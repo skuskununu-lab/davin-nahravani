@@ -67,7 +67,13 @@ async function tile(entry, original, cut) {
   );
   const layers = [];
   if (cut) {
-    layers.push({ input: await sharp(cut).resize(W - 20, H - 64, { fit: 'inside' }).toBuffer(), top: 54, left: 10 });
+    layers.push({
+      input: await sharp(cut)
+        .resize(W - 20, H - 64, { fit: 'inside' })
+        .toBuffer(),
+      top: 54,
+      left: 10,
+    });
   }
   if (original) {
     layers.push({ input: await sharp(original).resize(90, 90, { fit: 'cover' }).toBuffer(), top: H - 96, left: W - 96 });

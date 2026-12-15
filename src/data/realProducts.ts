@@ -61,8 +61,14 @@ export const REAL_PRODUCTS: Table = {
     luxury: { brand: 'Max Mara', model: 'Silk Crêpe de Chine Shirt', price: 550, site: 'maxmara.com' },
   },
   'Knit sweater': {
-    budget: { brand: 'Uniqlo', model: 'Extra Fine Merino Crew Neck Sweater', price: 40, site: 'uniqlo.com' },
-    mid: { brand: 'COS', model: 'Merino Wool Crew-Neck Jumper', price: 79, site: 'cos.com' },
+    budget: {
+      brand: 'Uniqlo',
+      model: 'Extra Fine Merino Crew Neck Sweater',
+      price: 40,
+      site: 'uniqlo.com',
+      women: { brand: 'Mango', model: 'Round Neck Knit Sweater', price: 40, site: 'zalando.de' },
+    },
+    mid: { brand: 'Selected Homme', model: 'Crew Neck Sweater', price: 60, site: 'zalando.de' },
     premium: { brand: 'Polo Ralph Lauren', model: 'Cable-Knit Wool-Cashmere Sweater', price: 399, site: 'ralphlauren.de' },
     luxury: { brand: 'Loro Piana', model: 'Ribbed-Knit Cashmere Sweater', price: 1350, site: 'loropiana.com' },
   },
@@ -74,7 +80,13 @@ export const REAL_PRODUCTS: Table = {
   },
   Blazer: {
     budget: { brand: 'Uniqlo', model: 'AirSense Jacket', price: 80, site: 'uniqlo.com' },
-    mid: { brand: 'Massimo Dutti', model: 'Wool Blend Suit Blazer', price: 199, site: 'massimodutti.com' },
+    mid: {
+      brand: 'Selected Homme',
+      model: 'Slim Tribe Blazer',
+      price: 180,
+      site: 'zalando.de',
+      women: { brand: 'Mango', model: 'Tailored Blazer', price: 100 },
+    },
     premium: { brand: 'Polo Ralph Lauren', model: 'Single Breasted Sportcoat', price: 599, site: 'ralphlauren.de' },
     luxury: { brand: 'Brunello Cucinelli', model: 'Wool Blazer', price: 3200, site: 'brunellocucinelli.com' },
   },
@@ -99,17 +111,23 @@ export const REAL_PRODUCTS: Table = {
   'Leather jacket': {
     mid: {
       brand: 'AllSaints',
-      model: 'Cargo Leather Biker Jacket',
+      model: 'Balfern Leather Biker Jacket',
       price: 449,
       site: 'allsaints.com',
-      women: { model: 'Balfern Leather Biker Jacket' },
+      women: { model: 'Cargo Leather Biker Jacket' },
     },
     premium: { brand: 'Schott NYC', model: 'Perfecto 618 Leather Jacket', price: 750, site: 'schottnyc.com' },
     luxury: { brand: 'Saint Laurent', model: 'Leather Biker Jacket', price: 5500, site: 'ysl.com' },
   },
   'Wool coat': {
     budget: { brand: 'Uniqlo', model: 'Wool Blend Chesterfield Coat', price: 130, site: 'uniqlo.com' },
-    mid: { brand: 'Massimo Dutti', model: 'Wool Blend Coat', price: 229, site: 'massimodutti.com' },
+    mid: {
+      brand: 'Mango',
+      model: 'Classic Wool Coat',
+      price: 199,
+      site: 'zalando.de',
+      men: { brand: 'Selected Homme', model: 'Rainar Wool Coat', price: 230 },
+    },
     premium: {
       brand: "'S Max Mara",
       model: 'Messi Wool Coat',
@@ -127,7 +145,7 @@ export const REAL_PRODUCTS: Table = {
   },
   'Trench coat': {
     budget: { brand: 'Uniqlo', model: 'Trench Coat', price: 120, site: 'uniqlo.com' },
-    mid: { brand: 'Massimo Dutti', model: 'Trench Coat', price: 199, site: 'massimodutti.com' },
+    mid: { brand: 'Mango', model: 'Classic Trench Coat', price: 150, site: 'zalando.de' },
     premium: { brand: 'Aquascutum', model: 'Broadgate Trench Coat', price: 990, site: 'aquascutum.com' },
     luxury: { brand: 'Burberry', model: 'Kensington Heritage Trench Coat', price: 2190, site: 'burberry.com' },
   },
@@ -139,7 +157,7 @@ export const REAL_PRODUCTS: Table = {
   },
   'Linen trousers': {
     budget: { brand: 'Uniqlo', model: 'Linen Blend Easy Pants', price: 35, site: 'uniqlo.com' },
-    mid: { brand: 'Massimo Dutti', model: 'Linen Trousers', price: 80, site: 'massimodutti.com' },
+    mid: { brand: 'Selected Homme', model: 'Slim Tapered Linen Blend Trousers', price: 70, site: 'zalando.de' },
     premium: { brand: 'Polo Ralph Lauren', model: 'Linen Suit Trouser', price: 229, site: 'ralphlauren.de' },
     luxury: { brand: 'Loro Piana', model: 'City Linen Pants', price: 900, site: 'loropiana.com' },
   },
@@ -150,7 +168,7 @@ export const REAL_PRODUCTS: Table = {
     luxury: { brand: 'Loro Piana', model: 'Cashmere Sweatpants', price: 1500, site: 'loropiana.com' },
   },
   Jeans: {
-    budget: { brand: 'Uniqlo', model: 'Regular Fit Jeans', price: 40, site: 'uniqlo.com' },
+    budget: { brand: 'Uniqlo', model: 'Colour Jeans Straight Fit', price: 40, site: 'uniqlo.com' },
     mid: {
       brand: "Levi's",
       model: '501 Original Jeans',
@@ -173,7 +191,7 @@ export const REAL_PRODUCTS: Table = {
     premium: { brand: 'Polo Ralph Lauren', model: 'Stretch Chino Shorts', price: 119, site: 'ralphlauren.de' },
   },
   'Midi skirt': {
-    budget: { brand: 'Uniqlo', model: 'Satin Narrow Skirt', price: 40, site: 'uniqlo.com' },
+    budget: { brand: 'Vila', model: 'Viellette Midi Skirt', price: 40, site: 'zalando.de' },
     mid: { brand: 'COS', model: 'Satin Midi Skirt', price: 79, site: 'cos.com' },
     premium: { brand: 'Ganni', model: 'Satin Midi Skirt', price: 195, site: 'ganni.com' },
     luxury: { brand: 'Max Mara', model: 'Carnet Silk Midi Skirt', price: 590, site: 'maxmara.com' },

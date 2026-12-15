@@ -81,7 +81,7 @@ function collectImages() {
 const page = await context.newPage();
 for (const [i, { name, url }] of links.entries()) {
   const file = slug(name);
-  if (report[file]?.ok && fs.existsSync(path.join(out, 'img', file))) continue;
+  if (report[file]?.ok && report[file].url === url && fs.existsSync(path.join(out, 'img', file))) continue;
   const entry = { name, url, file, ok: false };
   try {
     const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45_000 });

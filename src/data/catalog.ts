@@ -439,13 +439,15 @@ export function productLink(brand: string, model: string): string {
   return PRODUCT_URLS[`${brand}|${model}`] ?? `https://www.google.com/search?q=${encodeURIComponent(productQuery(brand, model))}`;
 }
 
+const HAS_PACKSHOTS = Object.keys(PACKSHOTS).length > 0;
+
 function buildCatalog(): Product[] {
   const products: Product[] = [];
   TEMPLATES.forEach((t, ti) => {
     t.genders.forEach((gender) => {
       // Nur Farben, für die es ein echtes Foto gibt – sonst passt das Bild nicht zum Namen.
       const palette = photoColors(t.name.en, gender) ?? [];
-      if (palette.length === 0) return;
+      if (!HAS_PACKSHOTS && palette.length === 0) return;
       t.tiers.forEach((tier, tierIndex) => {
         // Pro Preisklasse zwei Farben, rotierend, damit es Abwechslung gibt.
         const colorIds = [0, 1].map((k) => palette[(tierIndex * 2 + k + ti) % palette.length]);
@@ -456,11 +458,16 @@ function buildCatalog(): Product[] {
         const model = v.model ?? real.model;
         const brand = v.brand ?? real.brand;
         const site = v.site ?? real.site;
-        // Gibt es ein ausgelegtes Shop-Foto des Artikels, nur in dessen Farbe.
-        const key = packshotKey(brand, model);
-        const shot = PACKSHOTS[key];
-        const colors = shot && COLORS[shot.color] ? [shot.color] : colorIds;
+        // Nur Artikel mit geprüftem Link UND flach ausgelegtem Shop-Foto – in den Farben der Fotos.
+        // (Solange es noch keine Shop-Fotos gibt: Beispielfotos.)
+        const product = packshotKey(brand, model);
+        const shots = Object.entries(PACKSHOTS).filter(
+          ([, s]) => s.product === product && (!s.gender || s.gender === gender) && COLORS[s.color],
+        );
+        if (HAS_PACKSHOTS && shots.length === 0) return;
+        const colors = HAS_PACKSHOTS ? shots.map(([, s]) => s.color) : colorIds;
         Array.from(new Set(colors)).forEach((colorId) => {
+          const shot = shots.find(([, s]) => s.color === colorId);
           const color = COLORS[colorId];
           const fabrics = (tier === 'luxury' || tier === 'premium') && t.luxuryFabrics ? t.luxuryFabrics : t.fabrics;
           products.push({
@@ -483,7 +490,7 @@ function buildCatalog(): Product[] {
             shop: site,
             url: productLink(brand, model),
             imageUrl: photoFor(t.name.en, gender, colorId),
-            packshot: shot ? key : undefined,
+            packshot: shot?.[0],
             source: 'demo',
           });
         });

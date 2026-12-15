@@ -1,7 +1,371 @@
+import type { Gender } from '@/services/types';
+
+export interface Packshot {
+  product: string;
+  color: string;
+  gender?: Gender;
+  aspect: number;
+  source: number;
+}
+
 /**
  * Freigestellte Produktfotos der verlinkten Artikel (flach ausgelegt, von der Shopseite).
  * Nur für den Prototyp – vor dem App-Store-Start durch Bilder aus Partnerprogrammen ersetzen.
  * Erzeugt mit scripts/packshots/build.mjs – nicht von Hand ändern.
- * Schlüssel = Marke + Modell als slug, aspect = Höhe / Breite, color = Farbe auf dem Foto
+ * product = Marke + Modell als slug, color = Farbe auf dem Foto, gender = nur für Damen bzw. Herren,
+ * aspect = Höhe / Breite
  */
-export const PACKSHOTS: Record<string, { source: number; aspect: number; color: string }> = {};
+/* eslint-disable @typescript-eslint/no-require-imports */
+export const PACKSHOTS: Record<string, Packshot> = {
+  'allsaints-cargo-leather-biker-jacket--black': {
+    product: 'allsaints-cargo-leather-biker-jacket',
+    color: 'black',
+    gender: 'women',
+    aspect: 0.876,
+    source: require('../../assets/packshots/allsaints-cargo-leather-biker-jacket--black.webp'),
+  },
+  'barbour-beadnell-wax-jacket--black': {
+    product: 'barbour-beadnell-wax-jacket',
+    color: 'black',
+    gender: 'women',
+    aspect: 0.997,
+    source: require('../../assets/packshots/barbour-beadnell-wax-jacket--black.webp'),
+  },
+  'blundstone-500-chelsea-boot--brown': {
+    product: 'blundstone-500-chelsea-boot',
+    color: 'brown',
+    aspect: 0.707,
+    source: require('../../assets/packshots/blundstone-500-chelsea-boot--brown.webp'),
+  },
+  'brunello-cucinelli-wool-trousers--navy': {
+    product: 'brunello-cucinelli-wool-trousers',
+    color: 'navy',
+    gender: 'men',
+    aspect: 3.043,
+    source: require('../../assets/packshots/brunello-cucinelli-wool-trousers--navy.webp'),
+  },
+  'cos-leather-slingback-pumps--burgundy': {
+    product: 'cos-leather-slingback-pumps',
+    color: 'burgundy',
+    gender: 'women',
+    aspect: 0.497,
+    source: require('../../assets/packshots/cos-leather-slingback-pumps--burgundy.webp'),
+  },
+  'dr-martens-2976-smooth-leather-chelsea-boots--black': {
+    product: 'dr-martens-2976-smooth-leather-chelsea-boots',
+    color: 'black',
+    aspect: 0.799,
+    source: require('../../assets/packshots/dr-martens-2976-smooth-leather-chelsea-boots--black.webp'),
+  },
+  'dr-martens-adrian-tassel-loafers--black': {
+    product: 'dr-martens-adrian-tassel-loafers',
+    color: 'black',
+    aspect: 0.401,
+    source: require('../../assets/packshots/dr-martens-adrian-tassel-loafers--black.webp'),
+  },
+  'longchamp-le-pliage-original-m-tote--black': {
+    product: 'longchamp-le-pliage-original-m-tote',
+    color: 'black',
+    aspect: 1.046,
+    source: require('../../assets/packshots/longchamp-le-pliage-original-m-tote--black.webp'),
+  },
+  'mango-pointed-toe-leather-heeled-shoes--black': {
+    product: 'mango-pointed-toe-leather-heeled-shoes',
+    color: 'black',
+    gender: 'women',
+    aspect: 0.467,
+    source: require('../../assets/packshots/mango-pointed-toe-leather-heeled-shoes--black.webp'),
+  },
+  'manolo-blahnik-bb-105-pumps--black': {
+    product: 'manolo-blahnik-bb-105-pumps',
+    color: 'black',
+    gender: 'women',
+    aspect: 0.701,
+    source: require('../../assets/packshots/manolo-blahnik-bb-105-pumps--black.webp'),
+  },
+  'nike-club-unstructured-cap--black': {
+    product: 'nike-club-unstructured-cap',
+    color: 'black',
+    aspect: 0.517,
+    source: require('../../assets/packshots/nike-club-unstructured-cap--black.webp'),
+  },
+  'polo-ralph-lauren-cable-knit-wool-cashmere-sweater--grey': {
+    product: 'polo-ralph-lauren-cable-knit-wool-cashmere-sweater',
+    color: 'grey',
+    gender: 'men',
+    aspect: 1.077,
+    source: require('../../assets/packshots/polo-ralph-lauren-cable-knit-wool-cashmere-sweater--grey.webp'),
+  },
+  'polo-ralph-lauren-cotton-chino-baseball-cap--cream': {
+    product: 'polo-ralph-lauren-cotton-chino-baseball-cap',
+    color: 'cream',
+    aspect: 1.23,
+    source: require('../../assets/packshots/polo-ralph-lauren-cotton-chino-baseball-cap--cream.webp'),
+  },
+  'polo-ralph-lauren-linen-suit-trouser--navy': {
+    product: 'polo-ralph-lauren-linen-suit-trouser',
+    color: 'navy',
+    gender: 'men',
+    aspect: 2.8,
+    source: require('../../assets/packshots/polo-ralph-lauren-linen-suit-trouser--navy.webp'),
+  },
+  'polo-ralph-lauren-slim-fit-oxford-shirt--white': {
+    product: 'polo-ralph-lauren-slim-fit-oxford-shirt',
+    color: 'white',
+    gender: 'men',
+    aspect: 1.367,
+    source: require('../../assets/packshots/polo-ralph-lauren-slim-fit-oxford-shirt--white.webp'),
+  },
+  'polo-ralph-lauren-stretch-chino-shorts--navy': {
+    product: 'polo-ralph-lauren-stretch-chino-shorts',
+    color: 'navy',
+    gender: 'men',
+    aspect: 0.961,
+    source: require('../../assets/packshots/polo-ralph-lauren-stretch-chino-shorts--navy.webp'),
+  },
+  'polo-ralph-lauren-wool-blend-straight-leg-pant--camel': {
+    product: 'polo-ralph-lauren-wool-blend-straight-leg-pant',
+    color: 'camel',
+    gender: 'women',
+    aspect: 2.991,
+    source: require('../../assets/packshots/polo-ralph-lauren-wool-blend-straight-leg-pant--camel.webp'),
+  },
+  'rm-williams-comfort-craftsman-boot--brown': {
+    product: 'rm-williams-comfort-craftsman-boot',
+    color: 'brown',
+    gender: 'men',
+    aspect: 0.734,
+    source: require('../../assets/packshots/rm-williams-comfort-craftsman-boot--brown.webp'),
+  },
+  'schott-nyc-perfecto-618-leather-jacket--black': {
+    product: 'schott-nyc-perfecto-618-leather-jacket',
+    color: 'black',
+    aspect: 1.246,
+    source: require('../../assets/packshots/schott-nyc-perfecto-618-leather-jacket--black.webp'),
+  },
+  'sunspel-classic-crew-neck-t-shirt--navy': {
+    product: 'sunspel-classic-crew-neck-t-shirt',
+    color: 'navy',
+    gender: 'men',
+    aspect: 1.01,
+    source: require('../../assets/packshots/sunspel-classic-crew-neck-t-shirt--navy.webp'),
+  },
+  'sunspel-classic-crew-neck-t-shirt--white': {
+    product: 'sunspel-classic-crew-neck-t-shirt',
+    color: 'white',
+    gender: 'men',
+    aspect: 1.006,
+    source: require('../../assets/packshots/sunspel-classic-crew-neck-t-shirt--white.webp'),
+  },
+  'sunspel-classic-crew-neck-t-shirt--black': {
+    product: 'sunspel-classic-crew-neck-t-shirt',
+    color: 'black',
+    gender: 'men',
+    aspect: 1.014,
+    source: require('../../assets/packshots/sunspel-classic-crew-neck-t-shirt--black.webp'),
+  },
+  'sunspel-classic-crew-neck-t-shirt--grey': {
+    product: 'sunspel-classic-crew-neck-t-shirt',
+    color: 'grey',
+    gender: 'men',
+    aspect: 1.032,
+    source: require('../../assets/packshots/sunspel-classic-crew-neck-t-shirt--grey.webp'),
+  },
+  'sunspel-oxford-button-down-shirt--white': {
+    product: 'sunspel-oxford-button-down-shirt',
+    color: 'white',
+    gender: 'men',
+    aspect: 1.138,
+    source: require('../../assets/packshots/sunspel-oxford-button-down-shirt--white.webp'),
+  },
+  'uniqlo-airsense-jacket--navy': {
+    product: 'uniqlo-airsense-jacket',
+    color: 'navy',
+    gender: 'men',
+    aspect: 1.25,
+    source: require('../../assets/packshots/uniqlo-airsense-jacket--navy.webp'),
+  },
+  'uniqlo-chino-shorts--khaki': {
+    product: 'uniqlo-chino-shorts',
+    color: 'khaki',
+    gender: 'men',
+    aspect: 1.003,
+    source: require('../../assets/packshots/uniqlo-chino-shorts--khaki.webp'),
+  },
+  'uniqlo-chino-shorts--white': {
+    product: 'uniqlo-chino-shorts',
+    color: 'white',
+    gender: 'men',
+    aspect: 1.01,
+    source: require('../../assets/packshots/uniqlo-chino-shorts--white.webp'),
+  },
+  'uniqlo-colour-jeans-straight-fit--navy': {
+    product: 'uniqlo-colour-jeans-straight-fit',
+    color: 'navy',
+    gender: 'women',
+    aspect: 2.593,
+    source: require('../../assets/packshots/uniqlo-colour-jeans-straight-fit--navy.webp'),
+  },
+  'uniqlo-colour-jeans-straight-fit--khaki': {
+    product: 'uniqlo-colour-jeans-straight-fit',
+    color: 'khaki',
+    gender: 'women',
+    aspect: 2.593,
+    source: require('../../assets/packshots/uniqlo-colour-jeans-straight-fit--khaki.webp'),
+  },
+  'uniqlo-heattech-ribbed-beanie--grey': {
+    product: 'uniqlo-heattech-ribbed-beanie',
+    color: 'grey',
+    aspect: 0.913,
+    source: require('../../assets/packshots/uniqlo-heattech-ribbed-beanie--grey.webp'),
+  },
+  'uniqlo-heattech-ribbed-beanie--cream': {
+    product: 'uniqlo-heattech-ribbed-beanie',
+    color: 'cream',
+    aspect: 0.897,
+    source: require('../../assets/packshots/uniqlo-heattech-ribbed-beanie--cream.webp'),
+  },
+  'uniqlo-heattech-ribbed-beanie--black': {
+    product: 'uniqlo-heattech-ribbed-beanie',
+    color: 'black',
+    aspect: 0.937,
+    source: require('../../assets/packshots/uniqlo-heattech-ribbed-beanie--black.webp'),
+  },
+  'uniqlo-heattech-ribbed-beanie--brown': {
+    product: 'uniqlo-heattech-ribbed-beanie',
+    color: 'brown',
+    aspect: 0.907,
+    source: require('../../assets/packshots/uniqlo-heattech-ribbed-beanie--brown.webp'),
+  },
+  'uniqlo-heattech-ribbed-beanie--olive': {
+    product: 'uniqlo-heattech-ribbed-beanie',
+    color: 'olive',
+    aspect: 0.9,
+    source: require('../../assets/packshots/uniqlo-heattech-ribbed-beanie--olive.webp'),
+  },
+  'uniqlo-heattech-scarf--black': {
+    product: 'uniqlo-heattech-scarf',
+    color: 'black',
+    aspect: 1.275,
+    source: require('../../assets/packshots/uniqlo-heattech-scarf--black.webp'),
+  },
+  'uniqlo-heattech-scarf--cream': {
+    product: 'uniqlo-heattech-scarf',
+    color: 'cream',
+    aspect: 1.118,
+    source: require('../../assets/packshots/uniqlo-heattech-scarf--cream.webp'),
+  },
+  'uniqlo-heattech-scarf--grey': {
+    product: 'uniqlo-heattech-scarf',
+    color: 'grey',
+    aspect: 1.226,
+    source: require('../../assets/packshots/uniqlo-heattech-scarf--grey.webp'),
+  },
+  'uniqlo-heattech-scarf--camel': {
+    product: 'uniqlo-heattech-scarf',
+    color: 'camel',
+    aspect: 1.034,
+    source: require('../../assets/packshots/uniqlo-heattech-scarf--camel.webp'),
+  },
+  'uniqlo-oxford-slim-fit-shirt--sky': {
+    product: 'uniqlo-oxford-slim-fit-shirt',
+    color: 'sky',
+    gender: 'men',
+    aspect: 1.241,
+    source: require('../../assets/packshots/uniqlo-oxford-slim-fit-shirt--sky.webp'),
+  },
+  'uniqlo-rayon-blouse--rose': {
+    product: 'uniqlo-rayon-blouse',
+    color: 'rose',
+    gender: 'women',
+    aspect: 1.113,
+    source: require('../../assets/packshots/uniqlo-rayon-blouse--rose.webp'),
+  },
+  'uniqlo-smart-ankle-pants--khaki': {
+    product: 'uniqlo-smart-ankle-pants',
+    color: 'khaki',
+    gender: 'men',
+    aspect: 2.288,
+    source: require('../../assets/packshots/uniqlo-smart-ankle-pants--khaki.webp'),
+  },
+  'uniqlo-smart-ankle-pants--cream': {
+    product: 'uniqlo-smart-ankle-pants',
+    color: 'cream',
+    gender: 'men',
+    aspect: 2.141,
+    source: require('../../assets/packshots/uniqlo-smart-ankle-pants--cream.webp'),
+  },
+  'uniqlo-smart-ankle-pants--navy': {
+    product: 'uniqlo-smart-ankle-pants',
+    color: 'navy',
+    gender: 'men',
+    aspect: 2.215,
+    source: require('../../assets/packshots/uniqlo-smart-ankle-pants--navy.webp'),
+  },
+  'uniqlo-sweat-pullover-hoodie--grey': {
+    product: 'uniqlo-sweat-pullover-hoodie',
+    color: 'grey',
+    aspect: 1.289,
+    source: require('../../assets/packshots/uniqlo-sweat-pullover-hoodie--grey.webp'),
+  },
+  'uniqlo-sweat-pullover-hoodie--cream': {
+    product: 'uniqlo-sweat-pullover-hoodie',
+    color: 'cream',
+    aspect: 1.264,
+    source: require('../../assets/packshots/uniqlo-sweat-pullover-hoodie--cream.webp'),
+  },
+  'uniqlo-sweat-pullover-hoodie--charcoal': {
+    product: 'uniqlo-sweat-pullover-hoodie',
+    color: 'charcoal',
+    aspect: 1.243,
+    source: require('../../assets/packshots/uniqlo-sweat-pullover-hoodie--charcoal.webp'),
+  },
+  'uniqlo-sweat-pullover-hoodie--black': {
+    product: 'uniqlo-sweat-pullover-hoodie',
+    color: 'black',
+    aspect: 1.228,
+    source: require('../../assets/packshots/uniqlo-sweat-pullover-hoodie--black.webp'),
+  },
+  'uniqlo-sweat-pullover-hoodie--burgundy': {
+    product: 'uniqlo-sweat-pullover-hoodie',
+    color: 'burgundy',
+    aspect: 1.171,
+    source: require('../../assets/packshots/uniqlo-sweat-pullover-hoodie--burgundy.webp'),
+  },
+  'uniqlo-sweat-pullover-hoodie--brown': {
+    product: 'uniqlo-sweat-pullover-hoodie',
+    color: 'brown',
+    aspect: 1.318,
+    source: require('../../assets/packshots/uniqlo-sweat-pullover-hoodie--brown.webp'),
+  },
+  'uniqlo-trench-coat--khaki': {
+    product: 'uniqlo-trench-coat',
+    color: 'khaki',
+    aspect: 1.591,
+    source: require('../../assets/packshots/uniqlo-trench-coat--khaki.webp'),
+  },
+  'uniqlo-u-crew-neck-t-shirt--coral': {
+    product: 'uniqlo-u-crew-neck-t-shirt',
+    color: 'coral',
+    aspect: 1.054,
+    source: require('../../assets/packshots/uniqlo-u-crew-neck-t-shirt--coral.webp'),
+  },
+  'uniqlo-wide-fit-sweatpants--olive': {
+    product: 'uniqlo-wide-fit-sweatpants',
+    color: 'olive',
+    aspect: 1.972,
+    source: require('../../assets/packshots/uniqlo-wide-fit-sweatpants--olive.webp'),
+  },
+  'vans-old-skool--black': {
+    product: 'vans-old-skool',
+    color: 'black',
+    aspect: 0.416,
+    source: require('../../assets/packshots/vans-old-skool--black.webp'),
+  },
+  'veja-campo-sneaker--white': {
+    product: 'veja-campo-sneaker',
+    color: 'white',
+    aspect: 0.513,
+    source: require('../../assets/packshots/veja-campo-sneaker--white.webp'),
+  },
+};

@@ -6,14 +6,12 @@
  */
 export const PRODUCT_URLS: Record<string, string> = {
   'Acne Studios|Canada Scarf': 'https://www.acnestudios.com/scarves/canada',
-  'adidas|Stan Smith': 'https://www.adidas.de/stan-smith-schuh/M20325.html',
   'AllSaints|Balfern Leather Biker Jacket': 'https://allsaints.com/eu/linking-lines/balfern-leather-biker-jacket/WL115E-5.html',
   'AllSaints|Cargo Leather Biker Jacket':
     'https://www.allsaints.com/eu/cargo-distressed-leather-biker-jacket/US5063108216990.html',
   'Aquascutum|Broadgate Trench Coat':
     'https://www.coggles.com/p/jackets-clothing-men-clothing/aquascutum-men-s-broadgate-single-breasted-trench-coat-navy/11043770',
   'Barbour|Beadnell Wax Jacket': 'https://www.barbour.com/gb/beadnell-waxed-jacket-LWX0667NY91.html',
-  'Barbour|Bedale Wax Jacket': 'https://www.barbour.com/row/bedale%C2%AE-waxed-jacket-MWX0018BE51.html',
   'Blundstone|500 Chelsea Boot': 'https://www.blundstone.com/stout-brown-premium-leather-v-cut-boots-mens-style-500',
   'Brunello Cucinelli|Cotton Jersey T-Shirt':
     'https://www.mytheresa.com/de/en/men/brunello-cucinelli-cotton-jersey-t-shirt-white-p01187247',
@@ -30,8 +28,6 @@ export const PRODUCT_URLS: Record<string, string> = {
     'https://www.mytheresa.com/en-us/common-projects-original-achilles-low-sneakers-1458135.html',
   'COS|Leather Slingback Pumps':
     'https://www.cos.com/en-au/women/accessories/shoes/product/pointed-patent-leather-slingback-pumps-burgundy-1230607002',
-  'COS|Merino Wool Crew-Neck Jumper':
-    'https://www.cos.com/en-de/women/womenswear/knitwear/jumpers/merino/product/merino-wool-crew-neck-jumper-beige-mlange-1317212001',
   'COS|Regular-Fit T-Shirt':
     'https://www.cos.com/en-gb/men/menswear/tshirts/regular-fit/product/regular-fit-cotton-t-shirt-white-1334757002',
   'COS|Relaxed Silk Shirt':
@@ -50,12 +46,7 @@ export const PRODUCT_URLS: Record<string, string> = {
   'Jimmy Choo|Romy 85 Pumps': 'https://us.jimmychoo.com/en/women/shoes/romy-85/taupe-suede-pumps-ROMY85KDU020035.html',
   "Levi's|501 Original High Rise Shorts":
     'https://levi.com/US/en_US/clothing/women/shorts/501-original-high-rise-shorts/p/563270250',
-  "Levi's|501 Original Jeans": 'https://www.levi.com/US/en_US/clothing/men/jeans/straight/501-original-mens-jeans/p/005013605',
   "Levi's|501 Original Shorts": 'https://www.levi.com/DE/en/clothing/men/shorts/501-original-shorts/p/365120292',
-  "Levi's|Original Trucker Jacket":
-    'https://www.levi.com/US/en_US/clothing/women/outerwear/jean-jackets/original-trucker-jacket/p/299450031',
-  "Levi's|Ribcage Straight Ankle Jeans": 'https://www.levi.com/FR/en/clothing/women/ribcage-straight-ankle-jeans/p/726930130',
-  "Levi's|The Trucker Jacket": 'https://www.levi.com/US/en_US/clothing/men/outerwear/jean-jackets/trucker-jacket/p/723340321',
   'Longchamp|Le Pliage Original M Tote': 'https://www.longchamp.com/us/en/products/tote-bag-m-L2605089001.html',
   'Loro Piana|Cashmere Baseball Cap': 'https://www.mytheresa.com/us/en/men/loro-piana-cashmere-baseball-cap-black-p00670434',
   'Loro Piana|Cashmere Overcoat': 'https://www.harryrosen.com/en/product/loro-piana-cashmere-overcoat-20026775',
@@ -64,10 +55,6 @@ export const PRODUCT_URLS: Record<string, string> = {
     'https://www.mrporter.com/en-gb/mens/product/loro-piana/clothing/lightweight-waterproof-jackets/traveller-shell-jacket/46376663162903840',
   'Mango|Pointed Toe Leather Heeled Shoes': 'https://www.johnlewis.com/mango-pointed-toe-leather-heeled-shoes-black/p115061317',
   'Manolo Blahnik|BB 105 Pumps': 'https://www.fwrd.com/product-manolo-blahnik-bb-105-suede-pumps-in-black-suede/MNIF-WZ5/',
-  'Massimo Dutti|Linen Trousers': 'https://www.massimodutti.com/us/men/trousers/linen-n2059',
-  'Massimo Dutti|Trench Coat': 'https://www.massimodutti.com/us/women/trench-coats-n1462',
-  'Massimo Dutti|Wool Blend Coat': 'https://www.massimodutti.com/gb/women/coats-n1426',
-  'Massimo Dutti|Wool Blend Suit Blazer': 'https://www.massimodutti.com/us/wool-blend-suit-blazer-l02041641',
   'Max Mara|101801 Icon Coat': 'https://bg.maxmara.com/p-1018015106001-madame-camel',
   'Max Mara|Silk Crêpe de Chine Shirt':
     'https://www.mytheresa.com/de/en/women/max-mara-silk-crepe-de-chine-shirt-white-p01182372',
@@ -140,6 +127,24 @@ export const PRODUCT_URLS: Record<string, string> = {
   'Uniqlo|Trench Coat': 'https://www.uniqlo.com/de/de/products/E487420-000/00',
   'Uniqlo|U Crew Neck T-Shirt': 'https://www.uniqlo.com/de/de/products/E422992-000/01',
   'Uniqlo|Wool Blend Chesterfield Coat': 'https://www.uniqlo.com/de/de/products/E471723-000/00',
-  'Uniqlo|Regular Fit Jeans': 'https://www.uniqlo.com/de/de/products/E467042-000/00',
-  'Uniqlo|Satin Narrow Skirt': 'https://www.uniqlo.com/de/de/products/E446398-000/00',
+  'Uniqlo|Colour Jeans Straight Fit': 'https://www.uniqlo.com/de/de/products/E467042-000/00',
+  "Levi's|501 Original Jeans": 'https://en.zalando.de/levis-501-straight-leg-jeans-blue-le222b007-951.html',
+  "Levi's|Ribcage Straight Ankle Jeans":
+    'https://en.zalando.de/levis-ribcage-straight-ankle-straight-leg-jeans-middle-road-le221n082-k13.html',
+  'adidas|Stan Smith': 'https://www.zalando.de/adidas-originals-stan-smith-sneaker-ad114d01j-a11.html',
+  "Levi's|The Trucker Jacket": 'https://www.zalando.de/levisr-the-trucker-jeansjacke-le222t00d-k12.html',
+  "Levi's|Original Trucker Jacket":
+    'https://en.zalando.de/levisr-original-trucker-denim-jacket-clean-dark-authentic-le221g02a-k11.html',
+  'Barbour|Bedale Wax Jacket': 'https://www.zalando.de/barbour-bedale-wax-jacket-uebergangsjacke-olive-ba222t0av-n11.html',
+  'Mango|Classic Wool Coat': 'https://www.zalando.de/mango-wollmantelklassischer-mantel-caramel-m9121u0id-b11.html',
+  'Selected Homme|Rainar Wool Coat': 'https://www.zalando.de/selected-homme-klassischer-mantel-black-se622t0qn-q11.html',
+  'Mango|Classic Trench Coat': 'https://en.zalando.de/mango-trenchcoat-beige-m9121u22d-b11.html',
+  'Mango|Round Neck Knit Sweater': 'https://www.zalando.de/mango-strickpullover-off-white-m9121i3ed-a11.html',
+  'Selected Homme|Crew Neck Sweater':
+    'https://www.zalando.de/selected-homme-rundhalsausschnitt-langarm-strickpullover-sky-captain-se622q0p9-k11.html',
+  'Selected Homme|Slim Tribe Blazer': 'https://www.zalando.de/selected-homme-slhslim-tribe-sakko-dark-blue-se622a0es-k11.html',
+  'Mango|Tailored Blazer': 'https://en.zalando.de/mango-blazer-grey-m9121g1tw-c11.html',
+  'Selected Homme|Slim Tapered Linen Blend Trousers':
+    'https://www.zalando.de/selected-homme-slh172-tape-brody-noos-stoffhose-vetiver-se622e0lb-m12.html',
+  'Vila|Viellette Midi Skirt': 'https://www.zalando.de/vila-viellette-maxirock-navy-blazer-v1021b0zm-k14.html',
 };

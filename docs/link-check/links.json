@@ -45,7 +45,7 @@
  },
  {
   "name": "Barbour Bedale Wax Jacket",
-  "url": "https://www.barbour.com/row/bedale%C2%AE-waxed-jacket-MWX0018BE51.html"
+  "url": "https://www.zalando.de/barbour-bedale-wax-jacket-uebergangsjacke-olive-ba222t0av-n11.html"
  },
  {
   "name": "Blundstone 500 Chelsea Boot",
@@ -78,10 +78,6 @@
  {
   "name": "COS Leather Slingback Pumps",
   "url": "https://www.cos.com/en-au/women/accessories/shoes/product/pointed-patent-leather-slingback-pumps-burgundy-1230607002"
- },
- {
-  "name": "COS Merino Wool Crew-Neck Jumper",
-  "url": "https://www.cos.com/en-de/women/womenswear/knitwear/jumpers/merino/product/merino-wool-crew-neck-jumper-beige-mlange-1317212001"
  },
  {
   "name": "COS Regular-Fit T-Shirt",
@@ -157,7 +153,7 @@
  },
  {
   "name": "Levi's 501 Original Jeans",
-  "url": "https://www.levi.com/US/en_US/clothing/men/jeans/straight/501-original-mens-jeans/p/005013605"
+  "url": "https://en.zalando.de/levis-501-straight-leg-jeans-blue-le222b007-951.html"
  },
  {
   "name": "Levi's 501 Original Shorts",
@@ -165,15 +161,15 @@
  },
  {
   "name": "Levi's Original Trucker Jacket",
-  "url": "https://www.levi.com/US/en_US/clothing/women/outerwear/jean-jackets/original-trucker-jacket/p/299450031"
+  "url": "https://en.zalando.de/levisr-original-trucker-denim-jacket-clean-dark-authentic-le221g02a-k11.html"
  },
  {
   "name": "Levi's Ribcage Straight Ankle Jeans",
-  "url": "https://www.levi.com/FR/en/clothing/women/ribcage-straight-ankle-jeans/p/726930130"
+  "url": "https://en.zalando.de/levis-ribcage-straight-ankle-straight-leg-jeans-middle-road-le221n082-k13.html"
  },
  {
   "name": "Levi's The Trucker Jacket",
-  "url": "https://www.levi.com/US/en_US/clothing/men/outerwear/jean-jackets/trucker-jacket/p/723340321"
+  "url": "https://www.zalando.de/levisr-the-trucker-jeansjacke-le222t00d-k12.html"
  },
  {
   "name": "Longchamp Le Pliage Original M Tote",
@@ -224,28 +220,28 @@
   "url": "https://www.mrporter.com/en-gb/mens/product/loro-piana/clothing/lightweight-waterproof-jackets/traveller-shell-jacket/46376663162903840"
  },
  {
+  "name": "Mango Classic Trench Coat",
+  "url": "https://en.zalando.de/mango-trenchcoat-beige-m9121u22d-b11.html"
+ },
+ {
+  "name": "Mango Classic Wool Coat",
+  "url": "https://www.zalando.de/mango-wollmantelklassischer-mantel-caramel-m9121u0id-b11.html"
+ },
+ {
   "name": "Mango Pointed Toe Leather Heeled Shoes",
   "url": "https://www.johnlewis.com/mango-pointed-toe-leather-heeled-shoes-black/p115061317"
  },
  {
+  "name": "Mango Round Neck Knit Sweater",
+  "url": "https://www.zalando.de/mango-strickpullover-off-white-m9121i3ed-a11.html"
+ },
+ {
+  "name": "Mango Tailored Blazer",
+  "url": "https://en.zalando.de/mango-blazer-grey-m9121g1tw-c11.html"
+ },
+ {
   "name": "Manolo Blahnik BB 105 Pumps",
   "url": "https://www.fwrd.com/product-manolo-blahnik-bb-105-suede-pumps-in-black-suede/MNIF-WZ5/"
- },
- {
-  "name": "Massimo Dutti Linen Trousers",
-  "url": "https://www.massimodutti.com/us/men/trousers/linen-n2059"
- },
- {
-  "name": "Massimo Dutti Trench Coat",
-  "url": "https://www.massimodutti.com/us/women/trench-coats-n1462"
- },
- {
-  "name": "Massimo Dutti Wool Blend Coat",
-  "url": "https://www.massimodutti.com/gb/women/coats-n1426"
- },
- {
-  "name": "Massimo Dutti Wool Blend Suit Blazer",
-  "url": "https://www.massimodutti.com/us/wool-blend-suit-blazer-l02041641"
  },
  {
   "name": "Max Mara 101801 Icon Coat",
@@ -312,6 +308,22 @@
   "url": "https://www.schottnyc.com/products/618-classic-perfecto-steerhide-leather-motorcycle-jacket"
  },
  {
+  "name": "Selected Homme Crew Neck Sweater",
+  "url": "https://www.zalando.de/selected-homme-rundhalsausschnitt-langarm-strickpullover-sky-captain-se622q0p9-k11.html"
+ },
+ {
+  "name": "Selected Homme Rainar Wool Coat",
+  "url": "https://www.zalando.de/selected-homme-klassischer-mantel-black-se622t0qn-q11.html"
+ },
+ {
+  "name": "Selected Homme Slim Tapered Linen Blend Trousers",
+  "url": "https://www.zalando.de/selected-homme-slh172-tape-brody-noos-stoffhose-vetiver-se622e0lb-m12.html"
+ },
+ {
+  "name": "Selected Homme Slim Tribe Blazer",
+  "url": "https://www.zalando.de/selected-homme-slhslim-tribe-sakko-dark-blue-se622a0es-k11.html"
+ },
+ {
   "name": "Sunspel Classic Crew Neck T-Shirt",
   "url": "https://www.sunspel.com/products/short-sleeve-crew-neck-t-shirt-navy"
  },
@@ -326,6 +338,10 @@
  {
   "name": "Uniqlo Chino Shorts",
   "url": "https://www.uniqlo.com/de/de/products/E460616-000/00"
+ },
+ {
+  "name": "Uniqlo Colour Jeans Straight Fit",
+  "url": "https://www.uniqlo.com/de/de/products/E467042-000/00"
  },
  {
   "name": "Uniqlo Extra Fine Merino Crew Neck Sweater",
@@ -354,14 +370,6 @@
  {
   "name": "Uniqlo Rayon Blouse",
   "url": "https://www.uniqlo.com/de/de/products/E479071-000/00"
- },
- {
-  "name": "Uniqlo Regular Fit Jeans",
-  "url": "https://www.uniqlo.com/de/de/products/E467042-000/00"
- },
- {
-  "name": "Uniqlo Satin Narrow Skirt",
-  "url": "https://www.uniqlo.com/de/de/products/E446398-000/00"
  },
  {
   "name": "Uniqlo Smart Ankle Pants",
@@ -396,11 +404,15 @@
   "url": "https://www.veja-store.com/en_us/p/campo-leather-white-california-CP0503121.html"
  },
  {
+  "name": "Vila Viellette Midi Skirt",
+  "url": "https://www.zalando.de/vila-viellette-maxirock-navy-blazer-v1021b0zm-k14.html"
+ },
+ {
   "name": "Vince Silk Shirt",
   "url": "https://www.mytheresa.com/de/en/women/vince-silk-shirt-silver-p00889311"
  },
  {
   "name": "adidas Stan Smith",
-  "url": "https://www.adidas.de/stan-smith-schuh/M20325.html"
+  "url": "https://www.zalando.de/adidas-originals-stan-smith-sneaker-ad114d01j-a11.html"
  }
 ]

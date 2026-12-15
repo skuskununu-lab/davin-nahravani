@@ -1,0 +1,88 @@
+{
+  "allsaints-cargo-leather-biker-jacket": { "gender": "women", "shots": [["08", "black"]] },
+  "barbour-beadnell-wax-jacket": { "gender": "women", "shots": [["10", "black"]] },
+  "blundstone-500-chelsea-boot": { "shots": [["02", "brown"]] },
+  "brunello-cucinelli-wool-trousers": { "gender": "men", "shots": [["00", "navy"]] },
+  "cos-leather-slingback-pumps": { "gender": "women", "shots": [["00", "burgundy"]] },
+  "dr-martens-2976-smooth-leather-chelsea-boots": { "shots": [["05", "black"]] },
+  "dr-martens-adrian-tassel-loafers": { "shots": [["00", "black"]] },
+  "longchamp-le-pliage-original-m-tote": { "shots": [["00", "black"]] },
+  "mango-pointed-toe-leather-heeled-shoes": { "gender": "women", "shots": [["00", "black"]] },
+  "manolo-blahnik-bb-105-pumps": { "gender": "women", "shots": [["00", "black"]] },
+  "nike-club-unstructured-cap": { "shots": [["11", "black"]] },
+  "polo-ralph-lauren-cable-knit-wool-cashmere-sweater": { "gender": "men", "shots": [["06", "grey"]] },
+  "polo-ralph-lauren-cotton-chino-baseball-cap": { "shots": [["00", "cream"]] },
+  "polo-ralph-lauren-linen-suit-trouser": { "gender": "men", "shots": [["03", "navy"]] },
+  "polo-ralph-lauren-slim-fit-oxford-shirt": { "gender": "men", "shots": [["03", "white"]] },
+  "polo-ralph-lauren-stretch-chino-shorts": { "gender": "men", "shots": [["00", "navy"]] },
+  "polo-ralph-lauren-wool-blend-straight-leg-pant": { "gender": "women", "shots": [["00", "camel"]] },
+  "rm-williams-comfort-craftsman-boot": { "gender": "men", "shots": [["00", "brown"]] },
+  "schott-nyc-perfecto-618-leather-jacket": { "shots": [["00", "black"]] },
+  "sunspel-classic-crew-neck-t-shirt": {
+    "gender": "men",
+    "shots": [
+      ["00", "navy"],
+      ["01", "white"],
+      ["02", "black"],
+      ["04", "grey"]
+    ]
+  },
+  "sunspel-oxford-button-down-shirt": { "gender": "men", "shots": [["00", "white"]] },
+  "uniqlo-airsense-jacket": { "gender": "men", "shots": [["02", "navy"]] },
+  "uniqlo-chino-shorts": {
+    "gender": "men",
+    "shots": [
+      ["00", "khaki"],
+      ["09", "white"]
+    ]
+  },
+  "uniqlo-heattech-ribbed-beanie": {
+    "shots": [
+      ["02", "grey"],
+      ["03", "cream"],
+      ["05", "black"],
+      ["08", "brown"],
+      ["10", "olive"]
+    ]
+  },
+  "uniqlo-heattech-scarf": {
+    "shots": [
+      ["03", "black"],
+      ["04", "cream"],
+      ["05", "grey"],
+      ["06", "camel"]
+    ]
+  },
+  "uniqlo-oxford-slim-fit-shirt": { "gender": "men", "shots": [["06", "sky"]] },
+  "uniqlo-rayon-blouse": { "gender": "women", "shots": [["02", "rose"]] },
+  "uniqlo-colour-jeans-straight-fit": {
+    "gender": "women",
+    "shots": [
+      ["04", "navy"],
+      ["05", "khaki"]
+    ]
+  },
+  "uniqlo-smart-ankle-pants": {
+    "gender": "men",
+    "shots": [
+      ["00", "khaki"],
+      ["08", "cream"],
+      ["09", "navy"]
+    ]
+  },
+  "uniqlo-sweat-pullover-hoodie": {
+    "shots": [
+      ["01", "grey"],
+      ["02", "cream"],
+      ["05", "charcoal"],
+      ["06", "black"],
+      ["07", "burgundy"],
+      ["10", "brown"]
+    ]
+  },
+  "uniqlo-trench-coat": { "shots": [["04", "khaki"]] },
+  "uniqlo-u-crew-neck-t-shirt": { "shots": [["04", "coral"]] },
+  "uniqlo-wide-fit-sweatpants": { "shots": [["05", "olive"]] },
+  "vans-old-skool": { "shots": [["00", "black"]] },
+  "veja-campo-sneaker": { "shots": [["00", "white"]] }
+}
