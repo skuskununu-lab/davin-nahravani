@@ -18,74 +18,74 @@ const only = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
 const seedArg = Number(args.find((a) => a.startsWith('--seed='))?.slice(7) ?? 0);
 fs.mkdirSync(outDir, { recursive: true });
 
-const FLAT =
-  'laid perfectly flat and neatly arranged, symmetrical, photographed from directly above, the whole item fully visible with wide empty margin on all sides';
-const SIDE = 'photographed from the side at a slight angle, the whole item fully visible with wide empty margin on all sides';
-const STYLE =
-  'isolated on a plain uniform light grey background, soft even studio lighting, very soft shadow, professional e-commerce packshot, sharp, high detail, no person, no hands, no hanger, no mannequin, no props, no text, no logo, no brand label';
+// Kurze, klare Beschreibungen – lange Listen mit "no …" verwirren das Modell
+// (es malt dann genau das: Bügel, Puppe …).
+const FLAT = 'laid flat, flat lay product photo from directly above, centered with lots of empty space around it';
+const SIDE = 'product photo, side view, centered with lots of empty space around it';
+const STYLE = 'plain light grey background, soft studio light, e-commerce catalog';
 
 // [Datei, Beschreibung, Ansicht, Format]
 const TALL = [576, 1024];
 const SQUARE = [768, 768];
 const WIDE = [1024, 576];
 const JOBS = [
-  ['cap-white', 'white cotton baseball cap with curved brim', SIDE, SQUARE],
-  ['cap-grey', 'heather grey cotton baseball cap with curved brim', SIDE, SQUARE],
-  ['cap-black', 'black cotton baseball cap with curved brim', SIDE, SQUARE],
-  ['beanie-black', 'black ribbed knit beanie hat with folded cuff', FLAT, SQUARE],
-  ['beanie-cream', 'cream white ribbed knit beanie hat with folded cuff', FLAT, SQUARE],
-  ['tshirt-white', 'plain white crew neck short-sleeve cotton t-shirt', FLAT, SQUARE],
-  ['tshirt-black', 'plain black crew neck short-sleeve cotton t-shirt', FLAT, SQUARE],
-  ['shirt-white', 'white long-sleeve button-down oxford shirt, buttoned, sleeves laid straight along the sides', FLAT, TALL],
-  ['shirt-sky', 'light sky blue long-sleeve button-down oxford shirt, buttoned, sleeves laid straight along the sides', FLAT, TALL],
-  ['blouse-cream', 'cream silk long-sleeve blouse, sleeves laid straight along the sides', FLAT, TALL],
-  ['sweater-brown', 'brown crew neck knit wool sweater, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['sweater-grey', 'grey crew neck knit wool sweater, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['sweater-cream', 'cream crew neck cable knit sweater, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['sweater-black', 'black crew neck fine knit merino sweater, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['hoodie-grey', 'heather grey pullover hoodie with kangaroo pocket, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['hoodie-black', 'black pullover hoodie with kangaroo pocket, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['blazer-black', 'black single-breasted tailored wool blazer, buttoned, sleeves laid straight along the sides', FLAT, TALL],
-  ['blazer-navy', 'navy single-breasted tailored wool blazer, buttoned, sleeves laid straight along the sides', FLAT, TALL],
-  ['lightjacket-brown', 'brown suede zip jacket, closed, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['lightjacket-denim', 'classic blue denim trucker jacket, buttoned, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['lightjacket-olive', 'olive green cotton field jacket, closed, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['leatherjacket-black', 'black leather biker jacket, zipped, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['leatherjacket-brown', 'brown leather jacket, zipped, sleeves laid straight along the sides', FLAT, SQUARE],
-  ['woolcoat-camel', 'camel wool long overcoat, buttoned, sleeves laid straight along the sides', FLAT, TALL],
-  ['woolcoat-grey', 'grey wool long overcoat, buttoned, sleeves laid straight along the sides', FLAT, TALL],
-  ['woolcoat-cream', 'cream white wool long overcoat, buttoned, sleeves laid straight along the sides', FLAT, TALL],
-  ['trench-khaki', 'beige khaki classic trench coat with belt, buttoned, sleeves laid straight along the sides', FLAT, TALL],
-  ['tailored-black', 'pair of black tailored wool trousers, both legs straight and parallel, full length', FLAT, TALL],
-  ['tailored-cream', 'pair of cream tailored trousers, both legs straight and parallel, full length', FLAT, TALL],
-  ['linen-khaki', 'pair of beige linen trousers, both legs straight and parallel, full length', FLAT, TALL],
-  ['linen-sage', 'pair of sage green linen trousers, both legs straight and parallel, full length', FLAT, TALL],
-  ['sweatpants-grey', 'pair of heather grey jogger sweatpants with drawstring, both legs straight and parallel, full length', FLAT, TALL],
-  ['jeans-denim', 'pair of classic mid blue straight leg denim jeans, both legs straight and parallel, full length', FLAT, TALL],
-  ['jeans-black', 'pair of black straight leg denim jeans, both legs straight and parallel, full length', FLAT, TALL],
-  ['jeans-sky', 'pair of light wash pale blue straight leg denim jeans, both legs straight and parallel, full length', FLAT, TALL],
-  ['shorts-denim', 'pair of mid blue denim shorts', FLAT, SQUARE],
-  ['shorts-khaki', 'pair of beige khaki chino shorts', FLAT, SQUARE],
-  ['skirt-black', 'black satin midi skirt', FLAT, TALL],
-  ['skirt-cream', 'cream satin midi skirt', FLAT, TALL],
-  ['skirt-brown', 'chocolate brown satin midi skirt', FLAT, TALL],
-  ['sneakers-white', 'pair of plain white leather low-top minimalist sneakers, side by side', SIDE, WIDE],
-  ['sneakers-black', 'pair of black low-top canvas skate sneakers with white soles, side by side', SIDE, WIDE],
-  ['boots-black', 'pair of black leather chelsea ankle boots, side by side', SIDE, WIDE],
-  ['boots-brown', 'pair of dark brown leather chelsea ankle boots, side by side', SIDE, WIDE],
-  ['boots-camel', 'pair of camel suede chelsea ankle boots, side by side', SIDE, WIDE],
-  ['loafers-brown', 'pair of brown leather penny loafers, side by side', SIDE, WIDE],
-  ['loafers-black', 'pair of black leather penny loafers, side by side', SIDE, WIDE],
-  ['loafers-camel', 'pair of camel suede loafers, side by side', SIDE, WIDE],
-  ['heels-black', 'pair of black leather pointed-toe high heel pumps, side by side', SIDE, WIDE],
-  ['heels-cream', 'pair of cream leather pointed-toe high heel pumps, side by side', SIDE, WIDE],
-  ['heels-rose', 'pair of dusty pink pointed-toe high heel pumps, side by side', SIDE, WIDE],
-  ['bag-brown', 'brown leather shoulder bag, front view', SIDE, SQUARE],
-  ['bag-camel', 'camel leather tote bag, front view', SIDE, SQUARE],
-  ['bag-grey', 'grey leather handbag, front view', SIDE, SQUARE],
-  ['bag-black', 'black leather tote bag, front view', SIDE, SQUARE],
-  ['scarf-grey', 'grey wool scarf with fringes, laid flat in a long straight line', FLAT, TALL],
-  ['scarf-sage', 'sage green wool scarf with fringes, laid flat in a long straight line', FLAT, TALL],
+  ['cap-white', 'a white cotton baseball cap with curved brim', SIDE, SQUARE],
+  ['cap-grey', 'a heather grey cotton baseball cap with curved brim', SIDE, SQUARE],
+  ['cap-black', 'a black cotton baseball cap with curved brim', SIDE, SQUARE],
+  ['beanie-black', 'a black ribbed knit beanie hat with folded cuff', FLAT, SQUARE],
+  ['beanie-cream', 'a cream white ribbed knit beanie hat with folded cuff', FLAT, SQUARE],
+  ['tshirt-white', 'a plain white crew neck t-shirt', FLAT, SQUARE],
+  ['tshirt-black', 'a plain black crew neck t-shirt', FLAT, SQUARE],
+  ['shirt-white', 'a white long-sleeve button-down oxford shirt, buttoned, sleeves at the sides', FLAT, TALL],
+  ['shirt-sky', 'a light sky blue long-sleeve button-down oxford shirt, buttoned, sleeves at the sides', FLAT, TALL],
+  ['blouse-cream', 'a cream silk long-sleeve blouse, sleeves at the sides', FLAT, TALL],
+  ['sweater-brown', 'a brown crew neck knit wool sweater, sleeves at the sides', FLAT, SQUARE],
+  ['sweater-grey', 'a grey crew neck knit wool sweater, sleeves at the sides', FLAT, SQUARE],
+  ['sweater-cream', 'a cream crew neck cable knit sweater, sleeves at the sides', FLAT, SQUARE],
+  ['sweater-black', 'a black crew neck fine knit merino sweater, sleeves at the sides', FLAT, SQUARE],
+  ['hoodie-grey', 'a heather grey pullover hoodie with kangaroo pocket, sleeves at the sides', FLAT, SQUARE],
+  ['hoodie-black', 'a black pullover hoodie with kangaroo pocket, sleeves at the sides', FLAT, SQUARE],
+  ['blazer-black', 'a black single-breasted tailored wool blazer, buttoned, sleeves at the sides', FLAT, TALL],
+  ['blazer-navy', 'a navy single-breasted tailored wool blazer, buttoned, sleeves at the sides', FLAT, TALL],
+  ['lightjacket-brown', 'a brown suede zip jacket, closed, sleeves at the sides', FLAT, SQUARE],
+  ['lightjacket-denim', 'a classic blue denim trucker jacket, buttoned, sleeves at the sides', FLAT, SQUARE],
+  ['lightjacket-olive', 'an olive green cotton field jacket, closed, sleeves at the sides', FLAT, SQUARE],
+  ['leatherjacket-black', 'a black leather biker jacket, zipped, sleeves at the sides', FLAT, SQUARE],
+  ['leatherjacket-brown', 'a brown leather jacket, zipped, sleeves at the sides', FLAT, SQUARE],
+  ['woolcoat-camel', 'a camel wool long overcoat, buttoned, sleeves at the sides', FLAT, TALL],
+  ['woolcoat-grey', 'a grey wool long overcoat, buttoned, sleeves at the sides', FLAT, TALL],
+  ['woolcoat-cream', 'a cream white wool long overcoat, buttoned, sleeves at the sides', FLAT, TALL],
+  ['trench-khaki', 'a beige khaki classic trench coat with belt, buttoned, sleeves at the sides', FLAT, TALL],
+  ['tailored-black', 'a pair of black tailored wool trousers, full length', FLAT, TALL],
+  ['tailored-cream', 'a pair of cream tailored trousers, full length', FLAT, TALL],
+  ['linen-khaki', 'a pair of beige linen trousers, full length', FLAT, TALL],
+  ['linen-sage', 'a pair of sage green linen trousers, full length', FLAT, TALL],
+  ['sweatpants-grey', 'a pair of heather grey jogger sweatpants with drawstring, full length', FLAT, TALL],
+  ['jeans-denim', 'a pair of classic mid blue straight leg denim jeans, full length', FLAT, TALL],
+  ['jeans-black', 'a pair of black straight leg denim jeans, full length', FLAT, TALL],
+  ['jeans-sky', 'a pair of light wash pale blue straight leg denim jeans, full length', FLAT, TALL],
+  ['shorts-denim', 'a pair of mid blue denim shorts', FLAT, SQUARE],
+  ['shorts-khaki', 'a pair of beige khaki chino shorts', FLAT, SQUARE],
+  ['skirt-black', 'a black satin midi skirt', FLAT, TALL],
+  ['skirt-cream', 'a cream satin midi skirt', FLAT, TALL],
+  ['skirt-brown', 'a chocolate brown satin midi skirt', FLAT, TALL],
+  ['sneakers-white', 'a pair of plain white leather low-top minimalist sneakers, side by side', SIDE, WIDE],
+  ['sneakers-black', 'a pair of black low-top canvas skate sneakers with white soles, side by side', SIDE, WIDE],
+  ['boots-black', 'a pair of black leather chelsea ankle boots, side by side', SIDE, WIDE],
+  ['boots-brown', 'a pair of dark brown leather chelsea ankle boots, side by side', SIDE, WIDE],
+  ['boots-camel', 'a pair of camel suede chelsea ankle boots, side by side', SIDE, WIDE],
+  ['loafers-brown', 'a pair of brown leather penny loafers, side by side', SIDE, WIDE],
+  ['loafers-black', 'a pair of black leather penny loafers, side by side', SIDE, WIDE],
+  ['loafers-camel', 'a pair of camel suede loafers, side by side', SIDE, WIDE],
+  ['heels-black', 'a pair of black leather pointed-toe high heel pumps, side by side', SIDE, WIDE],
+  ['heels-cream', 'a pair of cream leather pointed-toe high heel pumps, side by side', SIDE, WIDE],
+  ['heels-rose', 'a pair of dusty pink pointed-toe high heel pumps, side by side', SIDE, WIDE],
+  ['bag-brown', 'a brown leather shoulder bag, front view', SIDE, SQUARE],
+  ['bag-camel', 'a camel leather tote bag, front view', SIDE, SQUARE],
+  ['bag-grey', 'a grey leather handbag, front view', SIDE, SQUARE],
+  ['bag-black', 'a black leather tote bag, front view', SIDE, SQUARE],
+  ['scarf-grey', 'a grey wool scarf with fringes, laid flat in a long straight line', FLAT, TALL],
+  ['scarf-sage', 'a sage green wool scarf with fringes, laid flat in a long straight line', FLAT, TALL],
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -94,7 +94,7 @@ console.log(`${todo.length} Bilder zu erzeugen → ${outDir}`);
 
 for (let i = 0; i < todo.length; i++) {
   const [file, what, view, [w, h]] = todo[i];
-  const prompt = `Product photo of a ${what}, ${view}, ${STYLE}`;
+  const prompt = `${what}, ${view}, ${STYLE}`;
   const seed = 1000 + JOBS.findIndex((j) => j[0] === file) + seedArg;
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&seed=${seed}`;
   for (let attempt = 1; attempt <= 6; attempt++) {
