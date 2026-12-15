@@ -1,7 +1,7 @@
 /**
  * Ein Outfit im Detail:
- *  "Teile" = alle Teile groß untereinander (Kopf bis Fuß) mit echten Fotos,
- *  "Figur" = gezeichnete Figur zum Drehen.
+ *  oben die Übersicht (alle Teile zusammengelegt, nummeriert),
+ *  darunter die Liste der Teile mit Preis, Shop-Link und "Tauschen".
  */
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
@@ -14,8 +14,11 @@ import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
 
-import { FigureViewer } from './FigureViewer';
-import { LookStack } from './LookStack';
+import { MOOD_PHOTOS } from '@/data/photos';
+
+import { AdSlot } from './AdSlot';
+import { OutfitBoard } from './OutfitBoard';
+import { PieceList } from './PieceList';
 import { SwapSheet } from './SwapSheet';
 import { Badge, Button, T, formatPrice, tap } from './ui';
 
@@ -33,9 +36,6 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const { saveOutfit, isSaved, swapItem, taste } = useApp();
   const { width: windowWidth } = useWindowDimensions();
   const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
-  const figureHeight = Math.round(Math.min(pageWidth * 1.2, 520));
-
-  const [page, setPage] = useState(0);
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
 
   const alternatives = useMemo(
@@ -122,28 +122,20 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         </Pressable>
       </View>
 
-      {/* Umschalter Teile / Figur */}
-      <View style={styles.segment}>
-        {[t('results.pieces'), t('results.figure')].map((label, i) => (
-          <Pressable
-            key={label}
-            onPress={() => {
-              tap();
-              setPage(i);
-            }}
-            style={[styles.segmentItem, page === i && styles.segmentItemActive]}>
-            <T style={[styles.segmentText, page === i && styles.segmentTextActive]}>{label}</T>
-          </Pressable>
-        ))}
+      <View style={styles.sectionHead}>
+        <T variant="title" style={{ fontSize: 21 }}>
+          {t('results.overview')}
+        </T>
       </View>
+      <OutfitBoard items={outfit.items} width={pageWidth} />
 
-      {page === 0 ? (
-        <LookStack items={outfit.items} width={pageWidth} onSwap={setSwapTarget} />
-      ) : (
-        <View style={styles.figure}>
-          <FigureViewer items={outfit.items} width={pageWidth} height={figureHeight} />
-        </View>
-      )}
+      <View style={styles.sectionHead}>
+        <T variant="title" style={{ fontSize: 21 }}>
+          {t('results.piecesTitle')}
+        </T>
+        <T variant="small">{t('results.piecesHint')}</T>
+      </View>
+      <PieceList items={outfit.items} size={outfit.request?.size} onSwap={setSwapTarget} />
 
       {onRefine && (
         <Button
@@ -153,6 +145,13 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           onPress={onRefine}
         />
       )}
+      <AdSlot
+        brand="Maison Aurelle"
+        title={t('ads.resultsTitle')}
+        subtitle={t('ads.resultsSubtitle')}
+        cta={t('ads.cta')}
+        photo={MOOD_PHOTOS.adBag}
+      />
       {hasLive && (
         <T variant="small" style={styles.disclaimer}>
           {t('results.affiliate')}
@@ -180,6 +179,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
 
 const styles = StyleSheet.create({
   container: { gap: spacing.lg },
+  sectionHead: { gap: 2, marginTop: spacing.sm },
   header: { gap: spacing.sm },
   summary: {
     flexDirection: 'row',
@@ -192,16 +192,6 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   total: { fontSize: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.pill,
-    padding: 4,
-  },
-  segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: radius.pill },
-  segmentItemActive: { backgroundColor: colors.surface },
-  segmentText: { fontSize: 14, fontWeight: '700', color: colors.muted },
-  segmentTextActive: { color: colors.ink },
   actions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   iconBtn: {
     width: 42,
@@ -213,7 +203,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  figure: { alignItems: 'center' },
   disclaimer: { textAlign: 'center', paddingHorizontal: spacing.lg },
   budget: {
     flexDirection: 'row',

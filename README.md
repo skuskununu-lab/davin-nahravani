@@ -11,12 +11,13 @@ Gebaut mit **React Native + Expo** (eine Codebasis für iOS, Android und Web).
 | Bereich | Was geht | Echt oder Demo? |
 |---|---|---|
 | **Login** | Mit Apple anmelden (iPhone), ohne Konto ausprobieren | Apple: **echt**. Google: vorbereitet, braucht noch eine eigene App-Version (siehe unten) |
-| **Startseite** | Großes Foto oben, **Schnellstart** (ein Tipp auf „Büro“, „Date“ … = sofort 3 Outfits), Formular: **Damen/Herren**, Anlass, Style-Richtung, **Budget-Regler** (ganzes Outfit + pro Teil, zum Wischen), Wetter, Stoffe, „Mit meiner Kleidung“. Der Knopf „Outfits erstellen“ bleibt unten immer sichtbar | echt |
+| **Startseite** | Großes Foto oben, **Schnellstart** (ein Tipp auf „Büro“, „Date“ … = sofort 3 Outfits), **Outfit des Tages**, Formular: **Damen/Herren**, **Alter** und **Größe** (Regler), Anlass, Style-Richtung, **Budget-Regler** (ganzes Outfit + pro Teil, zum Wischen), Wetter, Stoffe, „Mit meiner Kleidung“. Der Knopf „Outfits erstellen“ bleibt unten immer sichtbar | echt |
 | **Budget** | Ist eine **harte Grenze**: kein Outfit kostet mehr als eingestellt, kein Teil mehr als „pro Teil“. Jedes Outfit zeigt „Im Budget“ | echt |
-| **Ideen-Feed** | Inspirationen antippen → gehen an die KI. Eine Karte zeigt, wie eine **bezahlte Marken-Platzierung** aussehen würde („Anzeige“) | Beispiel-Inhalte |
+| **Alter & Größe** | Das Alter ändert den Stil: Jüngere bekommen lockerere Teile (Streetwear, sportlich), ab ca. 40 wird es klassischer, ab ca. 50 keine Caps/Hoodies/Fischerhüte. Die Größe wird beim Shop-Link angezeigt („Größe M wählen“). Im Chat geht auch „ich bin 45“ oder „Größe L“ | echt (Regeln nach Umfragen/Studien, siehe `src/data/age.ts`) |
+| **Ideen-Feed & Anzeigen** | Inspirationen antippen → gehen an die KI. Auf Start- und Ergebnisseite zeigen Karten, wie **bezahlte Marken-Platzierungen** aussehen würden (immer „Anzeige“) | Beispiel-Inhalte |
 | **KI-Chat** (eigener Tab) | Schreiben („Herren-Outfit bis 300 €“, „wärmer“, „für eine Hochzeit“ …), **bis zu 3 Referenzfotos** schicken. Der Chat kennt das Formular, aber **was du im Chat schreibst, gewinnt** (z. B. Herren statt Damen, 300 € statt Luxus). Das Formular bleibt dabei unverändert. Eingabefeld bleibt über der Tastatur sichtbar | **Echte KI (Claude)**, sobald ein Schlüssel eingetragen ist (sieht dann auch die Fotos). Sonst eine einfache Demo-KI |
 | **Schrank** (eigener Tab) | Eigene Kleidung fotografieren, Art, Farbe, **Fit** und **Anlass** angeben. Dann „Outfit damit bauen“ → die KI stellt ein paar Fragen und baut das Outfit um dein Teil herum | echt (Fotos bleiben auf dem Gerät) |
-| **Ergebnis** | 3 Outfits pro Anfrage. Alle Teile **groß untereinander** (Kopf bis Fuß) mit Foto, Preis, „Zum Shop“ und „Tauschen“. „Neu mischen“ für neue Vorschläge. Umschalter „Figur“ zeigt die drehbare Figur | Figur: gezeichnet (v1). Später KI-Bilder, dann echtes 3D |
+| **Ergebnis** | 3 Outfits pro Anfrage. Oben **eine Übersicht**: alle Teile zusammengelegt wie ein Flat-Lay (Kopf oben, Schuhe unten), jedes mit Nummer. Darunter die **Liste mit denselben Nummern**: Foto, Preis, „Zum Shop“, „Tauschen“. „Neu mischen“ für neue Vorschläge | echt. Mit Channel3 liegen freigestellte Shop-Fotos auf der Fläche |
 | **Damen / Herren** | Streng getrennt: keine Damen-Teile (z. B. Pumps, Röcke) in Herren-Outfits und umgekehrt | echt |
 | **Teile tauschen** | Bei jedem Teil „Tauschen“ → passende Alternativen, die ins Budget passen | echt |
 | **Speichern & Teilen** | Outfits speichern (Tab „Gespeichert“), per Teilen-Menü verschicken | echt (Speicher: nur auf dem Gerät) |
@@ -125,7 +126,7 @@ Die KI erfindet keine Produkte: Sie plant das Outfit, die Teile kommen immer aus
 | Builds in der Cloud, Server-Hosting | **Expo-Konto** (EAS Build / EAS Hosting) | Start kostenlos | wenn wir eine eigene App-Version bauen |
 | Konten & gespeicherte Outfits in der Cloud | **Supabase** oder **Firebase** | Start kostenlos | wenn Outfits auf allen Geräten da sein sollen |
 | Mehr Produkte + eigene Provision (auch Luxus) | **Affiliate-Netzwerke**, z. B. **CJ**, **Rakuten Advertising**, **Awin**, **Impact** (Mytheresa z. B. über CJ und Rakuten) | Anmeldung kostenlos, Shops müssen dich **freigeben** | für echte Produktdaten + Provision |
-| KI-Bilder der Figur (vorne/Seite/hinten) | ein **Bild-KI-Dienst** | pro Bild | nächste Ausbaustufe |
+| KI-Bild „so sieht das Outfit an dir aus“ | ein **Bild-KI-Dienst** | pro Bild | später |
 
 > Hinweis: Viele Affiliate-Programme wollen vor der Freigabe eine Website oder App sehen. Ein guter erster Schritt ist eine einfache Landingpage für Outfitbuilder.
 
@@ -161,7 +162,7 @@ src/
     api/stylist+api.ts    SERVER: KI (Claude oder Demo) + Produkte (Channel3 oder Demo)
     api/health+api.ts     SERVER: was ist eingerichtet?
     api/wardrobe-detect+api.ts  SERVER: erkennt Kleidung auf Fotos (nur mit Claude)
-  components/             Bausteine (LookStack = Teile untereinander, Figur, Budget-Regler …)
+  components/             Bausteine (OutfitBoard = Übersicht, PieceList = Teile-Liste, AdSlot = Anzeige, Regler …)
   services/
     ai/plan.ts            Outfit-Plan (welche Teile gesucht werden)
     ai/intent.ts          Versteht Budget und Damen/Herren im Chat, prüft Teile
@@ -175,6 +176,7 @@ src/
     auth/                 Apple / Google / Demo-Login
     taste.ts              "Die App lernt deinen Geschmack"
   data/catalog.ts         Demo-Produkte
+  data/age.ts             Stil nach Alter (mit Quellen)
   data/photos.ts          Echte Beispielfotos (Unsplash) für die Demo-Teile
   data/garments.ts        Kleidungsarten (welche für Damen/Herren)
   data/inspiration.ts     Ideen-Feed (inkl. Beispiel-Anzeige)
@@ -205,6 +207,6 @@ npm run typecheck  # TypeScript-Prüfung
 3. Später: Anthropic-Schlüssel → echte KI, die auch Fotos versteht.
 4. Konten in der Cloud (Supabase/Firebase) + Google-Login im Development Build.
 5. Affiliate-Netzwerke (Awin, CJ, Rakuten …) für mehr Shops, Luxus-Marken und eigene Provision.
-6. KI-generierte Bilder der Figur mit den echten Teilen, später 3D.
+6. KI-Bilder: das Outfit an einer Person, später 3D.
 7. Marken-Platzierungen auf der Startseite (immer als „Anzeige“ markiert).
 8. TestFlight → App Store / Google Play.

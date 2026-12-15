@@ -8,7 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import type { Product, Slot } from '@/services/types';
 import { colors, radius } from '@/theme';
 
-import { sortHeadToToe } from './LookStack';
+import { sortHeadToToe } from './pieces';
 import { ProductImage } from './ProductImage';
 
 const WEIGHT: Record<Slot, number> = { head: 0.7, outer: 1.2, top: 1.2, bottom: 1.2, shoes: 0.8, accessory: 0.7 };

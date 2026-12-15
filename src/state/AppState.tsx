@@ -67,6 +67,8 @@ interface AppState {
   createOutfits(override?: Partial<OutfitRequest>): Promise<boolean>;
   /** "Neu mischen": neue Outfits mit denselben Wünschen wie beim letzten Mal (Formular oder Chat) */
   shuffleOutfits(): Promise<boolean>;
+  /** Fertige Outfits anzeigen (z. B. "Outfit des Tages") */
+  showOutfits(list: Outfit[]): void;
   sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
   removeChatRef(uri: string): void;
   newChat(): void;
@@ -251,6 +253,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [],
   );
+
+  const showOutfits = useCallback((list: Outfit[]) => {
+    setOutfits(list);
+    setLastNotice(null);
+    lastRequest.current = list[0]?.request ?? null;
+  }, []);
 
   const shuffleOutfits = useCallback(async () => {
     setBusy(true);
@@ -464,6 +472,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetRequest,
       createOutfits,
       shuffleOutfits,
+      showOutfits,
       sendChat,
       removeChatRef,
       newChat,
@@ -504,6 +513,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetRequest,
       createOutfits,
       shuffleOutfits,
+      showOutfits,
       sendChat,
       removeChatRef,
       newChat,

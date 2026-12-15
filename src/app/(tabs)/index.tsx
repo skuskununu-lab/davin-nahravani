@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
@@ -22,11 +22,16 @@ import { Logo } from '@/components/Logo';
 import { ProductImage } from '@/components/ProductImage';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
+import { AdSlot } from '@/components/AdSlot';
+import { MiniLook } from '@/components/MiniLook';
 import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
+import { CLOTHING_SIZES } from '@/data/age';
 import { INSPIRATIONS } from '@/data/inspiration';
 import { MOOD_PHOTOS } from '@/data/photos';
+import { generateOutfits } from '@/services/ai/engine';
+import { outfitTotal } from '@/services/products/budget';
 import type { Audience, FabricId, OccasionId, StyleId } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { colors, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing } from '@/theme';
@@ -49,6 +54,9 @@ const QUICK: { occasion: OccasionId; icon: keyof typeof Ionicons.glyphMap; bg: s
   { occasion: 'travel', icon: 'airplane-outline', bg: '#DFF0EC', fg: '#2B6B5E' },
   { occasion: 'sport', icon: 'barbell-outline', bg: '#E6EEDB', fg: '#4D6A2A' },
 ];
+
+const AGE_STOPS = [null, 16, 18, 20, 22, 25, 28, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80];
+const SIZE_STOPS = [null, 0, 1, 2, 3, 4, 5, 6];
 
 const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
 const FABRICS: FabricId[] = ['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical'];
@@ -102,8 +110,21 @@ function LoadingCard() {
 
 export default function HomeScreen() {
   const { t, i18n } = useTranslation();
-  const { user, request, updateRequest, resetRequest, createOutfits, sendInspiration, busy, aiMode, productMode, wardrobe, lastNotice } =
-    useApp();
+  const {
+    user,
+    request,
+    updateRequest,
+    resetRequest,
+    createOutfits,
+    sendInspiration,
+    showOutfits,
+    taste,
+    busy,
+    aiMode,
+    productMode,
+    wardrobe,
+    lastNotice,
+  } = useApp();
   const [failed, setFailed] = useState(false);
   const ownIds = request.ownItemIds ?? [];
 
@@ -119,6 +140,18 @@ export default function HomeScreen() {
   const firstName = user?.name?.split(' ')[0] ?? '';
   const locale = i18n.language === 'en' ? 'en' : 'de';
   const heroPhoto = request.gender === 'men' ? MOOD_PHOTOS.heroMen : MOOD_PHOTOS.heroWomen;
+
+  // Outfit des Tages: jeden Tag ein anderer Look (gleich für den ganzen Tag)
+  const today = new Date().toISOString().slice(0, 10);
+  const daily = useMemo(() => {
+    const seed = Number(today.replace(/-/g, '')) + (request.gender === 'men' ? 7 : 0);
+    return generateOutfits(
+      { ...request, occasion: null, styles: [], maxBudget: null, maxItemPrice: null, fabrics: [], ownItemIds: [] },
+      { seed, count: 1, locale, taste },
+    )[0];
+    // nur Geschlecht, Alter und Tag zählen – sonst ändert sich der Look bei jedem Tippen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today, request.gender, request.age, locale]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -188,6 +221,50 @@ export default function HomeScreen() {
         </ScrollView>
 
         <View style={styles.inner}>
+          {daily && (
+            <Animated.View entering={FadeInDown.delay(150).duration(400)}>
+              <Pressable
+                onPress={() => {
+                  tap();
+                  showOutfits([daily]);
+                  router.push('/results');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.dailyTitle')}: ${daily.title}`}
+                style={({ pressed }) => [styles.daily, shadowStrong, pressed && { transform: [{ scale: 0.99 }] }]}>
+                <MiniLook items={daily.items} width={112} height={150} max={4} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <View style={styles.dailyPill}>
+                    <Ionicons name="sunny" size={12} color={colors.gold} />
+                    <T style={styles.dailyPillText}>{t('home.dailyTitle')}</T>
+                  </View>
+                  <T variant="title" style={{ fontSize: 20, lineHeight: 25 }} numberOfLines={2}>
+                    {daily.title}
+                  </T>
+                  <T variant="small">{t('home.dailySubtitle')}</T>
+                  <View style={styles.dailyBottom}>
+                    <T style={styles.dailyPrice}>{formatPrice(outfitTotal(daily.items), locale)}</T>
+                    <View style={styles.dailyCta}>
+                      <T style={styles.dailyCtaText}>{t('home.dailyCta')}</T>
+                      <Ionicons name="arrow-forward" size={13} color={colors.white} />
+                    </View>
+                  </View>
+                </View>
+              </Pressable>
+            </Animated.View>
+          )}
+
+          <View style={{ marginTop: spacing.lg }}>
+            <AdSlot
+              brand="Casa Vellani"
+              title={t('ads.homeTitle')}
+              subtitle={t('ads.homeSubtitle')}
+              cta={t('ads.cta')}
+              photo={MOOD_PHOTOS.adAutumn}
+              onPress={() => onCreate({ occasion: 'everyday' })}
+            />
+          </View>
+
           <View style={styles.wishesHead}>
             <T variant="title" style={{ fontSize: 21 }}>
               {t('home.wishes')}
@@ -202,6 +279,34 @@ export default function HomeScreen() {
                   <Chip key={g} label={t(`gender.${g}`)} selected={request.gender === g} onPress={() => updateRequest({ gender: g })} />
                 ))}
               </ChipRow>
+            </Section>
+
+            <Section label={t('home.aboutYou')} icon="happy-outline">
+              <View style={styles.budgetItem}>
+                <T variant="small" style={styles.budgetLabel}>
+                  {t('home.age')}
+                </T>
+                <StepSlider
+                  stops={AGE_STOPS}
+                  value={request.age ?? null}
+                  onChange={(v) => updateRequest({ age: v })}
+                  format={(v) => (v === null ? t('home.any') : v === 80 ? '80+' : t('home.years', { n: v }))}
+                  accessibilityLabel={t('home.ageLabel')}
+                />
+              </View>
+              <View style={styles.budgetItem}>
+                <T variant="small" style={styles.budgetLabel}>
+                  {t('home.size')}
+                </T>
+                <StepSlider
+                  stops={SIZE_STOPS}
+                  value={request.size ? CLOTHING_SIZES.indexOf(request.size) : null}
+                  onChange={(v) => updateRequest({ size: v === null ? null : CLOTHING_SIZES[v] })}
+                  format={(v) => (v === null ? t('home.any') : CLOTHING_SIZES[v])}
+                  accessibilityLabel={t('home.sizeLabel')}
+                />
+              </View>
+              <T variant="small">{t('home.aboutHint')}</T>
             </Section>
 
             <Section label={t('home.occasion')} icon="calendar-outline">
@@ -433,6 +538,38 @@ const styles = StyleSheet.create({
   },
   quickText: { fontSize: 14, fontWeight: '700' },
   wishesHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
+  daily: {
+    marginTop: spacing.xl,
+    flexDirection: 'row',
+    gap: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    alignItems: 'center',
+  },
+  dailyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    backgroundColor: colors.goldSoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  dailyPillText: { color: colors.gold, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
+  dailyBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm },
+  dailyPrice: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  dailyCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.ink,
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  dailyCtaText: { color: colors.white, fontSize: 12, fontWeight: '700' },
   form: { gap: spacing.xl, padding: spacing.xl, borderWidth: 0 },
   section: { gap: spacing.md },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

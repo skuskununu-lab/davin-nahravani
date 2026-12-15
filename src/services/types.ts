@@ -102,8 +102,14 @@ export interface Product {
 }
 
 /** Was die Person auf der Startseite einstellt. */
+export type ClothingSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | '3XL';
+
 export interface OutfitRequest {
   gender: Audience;
+  /** Alter in Jahren – die KI passt den Stil an (siehe data/age.ts) */
+  age?: number | null;
+  /** Konfektionsgröße */
+  size?: ClothingSize | null;
   occasion: OccasionId | null;
   styles: StyleId[];
   /** Preisniveau als Stil-Hinweis (z. B. aus dem Chat: "edler", "günstiger"). Die €-Grenzen gehen immer vor. */
@@ -208,6 +214,8 @@ export const emptyTaste = (): TasteProfile => ({
 
 export const defaultRequest = (): OutfitRequest => ({
   gender: 'women',
+  age: null,
+  size: null,
   occasion: null,
   styles: [],
   budget: null,
@@ -226,6 +234,8 @@ export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): 
   if (merged.gender !== 'women' && merged.gender !== 'men') merged.gender = 'women';
   if (typeof merged.maxBudget !== 'number' || !(merged.maxBudget > 0)) merged.maxBudget = null;
   if (typeof merged.maxItemPrice !== 'number' || !(merged.maxItemPrice > 0)) merged.maxItemPrice = null;
+  if (typeof merged.age !== 'number' || !(merged.age >= 10 && merged.age <= 100)) merged.age = null;
+  if (!['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].includes(merged.size as string)) merged.size = null;
   merged.styles = merged.styles ?? [];
   merged.fabrics = merged.fabrics ?? [];
   merged.ownItemIds = merged.ownItemIds ?? [];

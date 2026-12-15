@@ -5,7 +5,7 @@
  * z. B. nie ein Damen-Outfit schicken, wenn du "Herren" schreibst, und
  * nie über dein Budget gehen, wenn du "300 €" schreibst.
  */
-import type { Audience, GarmentType, Product } from '@/services/types';
+import type { Audience, ClothingSize, GarmentType, Product } from '@/services/types';
 
 export type BudgetIntent =
   | { kind: 'amount'; amount: number; perItem: boolean }
@@ -84,4 +84,26 @@ export function fitsAudience(product: Pick<Product, 'gender' | 'type' | 'source'
     if (audience === 'women' && MEN_WORDS.test(title) && !WOMEN_WORDS.test(title)) return false;
   }
   return true;
+}
+
+/** "ich bin 45", "45 Jahre", "45 years old" → 45 */
+export function parseAge(text: string): number | null {
+  if (!text) return null;
+  const m =
+    text.match(/\b(\d{2})\s*(?:jahre?\b|jährig|j\.(?:\s|$)|years?\s*old|yo\b|y\/o)/i) ??
+    text.match(/\b(?:ich\s+bin|i'?m|i\s+am|bin)\s+(\d{2})\b(?!\s*(?:€|eur|euro|°|grad|cm|kg))/i) ??
+    text.match(/\b(?:alter|age)\s*:?\s*(\d{2})\b/i);
+  if (!m) return null;
+  const age = parseInt(m[1], 10);
+  return age >= 10 && age <= 100 ? age : null;
+}
+
+const SIZE_WORD = '(3xl|xxxl|xxl|xl|xs|s|m|l)';
+/** "Größe M", "size XL", "in L" → "M" / "XL" / "L" */
+export function parseSize(text: string): ClothingSize | null {
+  if (!text) return null;
+  const m = text.match(new RegExp(`\\b(?:größe|groesse|gr\\.|size|konfektionsgröße)\\s*:?\\s*${SIZE_WORD}\\b`, 'i'));
+  if (!m) return null;
+  const v = m[1].toUpperCase();
+  return (v === 'XXXL' ? '3XL' : v) as ClothingSize;
 }

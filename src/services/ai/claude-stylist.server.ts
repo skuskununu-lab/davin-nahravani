@@ -15,6 +15,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 
+import { ageProfile } from '@/data/age';
 import { COLORS } from '@/data/catalog';
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { budgetSplit } from '@/services/products/budget';
@@ -25,7 +26,7 @@ import { normalizeRequest, type GarmentType, type Locale, type OutfitRequest } f
 
 import { budgetNote, ownProducts } from './demo-stylist';
 import { neededSlots } from './engine';
-import { detectAudience, parseBudget } from './intent';
+import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
 import type { OutfitPlan } from './plan';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 
@@ -45,6 +46,8 @@ const StylistPlan = z.object({
     .describe('2-4 short tap-to-answer replies the user might send next (each max 6 words). Empty if not useful.'),
   updatedRequest: z.object({
     gender: z.enum(['women', 'men']),
+    age: z.number().nullable().describe("The user's age in years, or null if unknown"),
+    size: z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL']).nullable().describe('Clothing size, or null'),
     occasion: OccasionEnum.nullable(),
     styles: z.array(StyleEnum),
     priceLevel: TierEnum.nullable(),
@@ -90,6 +93,8 @@ How you plan an outfit:
 - The search text is in ${queryLang}: start with "Damen" or "Herren", then colour, material and cut, e.g. "Herren Rollkragenpullover Merinowolle dunkelgrün" or "Damen Wollmantel camel lang". Be specific so the photos of the 3 outfits look coherent.
 - Match the weather, keep formality consistent, build on neutrals with at most one accent colour.
 - The 3 outfits must be clearly different (different main pieces or colour story).
+- Dress the person for their age (if known): use the age hint you get, unless the user explicitly asks for a different vibe. Never make someone look older or younger than they want.
+- If a clothing size is known, mention it naturally only when useful (e.g. "in M"); do not put sizes into the search text.
 
 Strict rules – never break them:
 1. The newest user message always wins over the form values and over earlier messages. If the user asks for a men's outfit, plan only men's pieces even if the form says women (and the other way round). Set updatedRequest.gender accordingly.
@@ -129,6 +134,8 @@ function buildUserText(body: StylistRequestBody, request: OutfitRequest): string
     .join('\n');
   const form = {
     gender: request.gender,
+    age: request.age ?? null,
+    size: request.size ?? null,
     occasion: request.occasion,
     styles: request.styles,
     priceLevel: request.budget,
@@ -145,8 +152,10 @@ function buildUserText(body: StylistRequestBody, request: OutfitRequest): string
           budgetSplit(neededSlots(request).filter((s) => !(body.ownItems ?? []).some((o) => o.slot === s)), request.maxBudget),
         )}`
       : '';
+  const age = ageProfile(request.age);
   return [
     `Current wishes from the form and earlier chat (defaults – the newest message wins): ${JSON.stringify(form)}`,
+    age ? `Age hint (${request.age} years): ${age.hint}` : '',
     split,
     tasteText,
     own ? `The user's own pieces (must be in every outfit):\n${own}` : '',
@@ -203,6 +212,8 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   const request: OutfitRequest = normalizeRequest({
     ...baseRequest,
     gender: u.gender,
+    age: u.age ?? baseRequest.age,
+    size: u.size ?? baseRequest.size,
     occasion: u.occasion,
     styles: u.styles,
     budget: u.priceLevel,
@@ -219,6 +230,10 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   const message = body.message ?? '';
   const audience = detectAudience(message);
   if (audience) request.gender = audience;
+  const statedAge = parseAge(message);
+  if (statedAge) request.age = statedAge;
+  const statedSize = parseSize(message);
+  if (statedSize) request.size = statedSize;
   const budget = parseBudget(message);
   if (budget?.kind === 'clear') {
     request.maxBudget = null;

@@ -4,7 +4,7 @@
 import { CATALOG } from '@/data/catalog';
 import { demoStylist } from '@/services/ai/demo-stylist';
 import { applyChatMessage, generateOutfits } from '@/services/ai/engine';
-import { detectAudience, fitsAudience, parseBudget } from '@/services/ai/intent';
+import { detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from '@/services/ai/intent';
 import { fitToBudget, outfitTotal } from '@/services/products/budget';
 import { defaultRequest, normalizeRequest, type OutfitRequest, type Product } from '@/services/types';
 
@@ -165,4 +165,45 @@ it('normalizeRequest macht alte Anfragen (mit Unisex) gültig', () => {
   expect(r.gender).toBe('women');
   expect(r.maxBudget).toBeNull();
   expect(r.ownItemIds).toEqual([]);
+});
+
+describe('Alter und Größe', () => {
+  it('liest Alter und Größe aus dem Chat', () => {
+    expect(parseAge('Ich bin 45 Jahre alt')).toBe(45);
+    expect(parseAge('ich bin 23')).toBe(23);
+    expect(parseAge('bis 300 €')).toBeNull();
+    expect(parseAge('ich bin 30 € …')).toBeNull();
+    expect(parseSize('Größe M bitte')).toBe('M');
+    expect(parseSize('size xxl')).toBe('XXL');
+    expect(parseSize('mittel')).toBeNull();
+  });
+
+  it('ältere Leute bekommen keine Caps, Hoodies oder Bucket Hats', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const outs = generateOutfits({ ...defaultRequest(), gender: 'men', occasion: 'everyday', age: 66 }, { seed });
+      outs.forEach((o) => expect(o.items.some((p) => ['cap', 'hoodie', 'bucket'].includes(p.type))).toBe(false));
+    }
+  });
+
+  it('Jüngere bekommen lässigere Outfits als Ältere', () => {
+    const avg = (age: number) => {
+      const items = [1, 2, 3, 4, 5].flatMap((seed) =>
+        generateOutfits({ ...defaultRequest(), gender: 'women', occasion: 'everyday', age }, { seed }).flatMap((o) => o.items),
+      );
+      return items.reduce((s, p) => s + p.formality, 0) / items.length;
+    };
+    expect(avg(17)).toBeLessThan(avg(62));
+  });
+
+  it('Chat-Angaben zu Alter und Größe landen in der Anfrage', () => {
+    const { request } = applyChatMessage(defaultRequest(), 'Ich bin 52, Größe L', 'de');
+    expect(request.age).toBe(52);
+    expect(request.size).toBe('L');
+  });
+
+  it('normalizeRequest räumt ungültige Werte auf', () => {
+    const r = normalizeRequest({ age: 4, size: 'XXXXL' as never });
+    expect(r.age).toBeNull();
+    expect(r.size).toBeNull();
+  });
 });

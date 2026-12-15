@@ -6,6 +6,7 @@
  *  2. Auf dem Server, um für die echte KI (Claude) passende Kandidaten
  *     vorzusortieren, damit sie nur aus kaufbaren Produkten wählt.
  */
+import { ageProfile } from '@/data/age';
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, outfitTotal, slotCap } from '@/services/products/budget';
@@ -23,7 +24,7 @@ import type {
   TasteProfile,
 } from '@/services/types';
 
-import { detectAudience, fitsAudience, parseBudget } from './intent';
+import { detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from './intent';
 
 const TIERS: PriceTier[] = ['budget', 'mid', 'premium', 'luxury'];
 
@@ -76,8 +77,9 @@ export function targetFormality(req: OutfitRequest): number {
   const values: number[] = [];
   if (req.occasion) values.push(OCCASION_FORMALITY[req.occasion]);
   req.styles.forEach((s) => values.push(STYLE_FORMALITY[s]));
-  if (!values.length) return 2.8;
-  return values.reduce((a, b) => a + b, 0) / values.length;
+  const shift = ageProfile(req.age)?.formalityShift ?? 0;
+  if (!values.length) return 2.8 + shift;
+  return values.reduce((a, b) => a + b, 0) / values.length + shift;
 }
 
 function isNeutral(p: Product): boolean {
@@ -109,6 +111,16 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
     s += overlap > 0 ? 2 + overlap : -1.5;
   }
   if (req.occasion) s += p.occasions.includes(req.occasion) ? 2.5 : -1;
+
+  // Alter: passende Stile leicht bevorzugen, unpassende Teile abwerten
+  const age = ageProfile(req.age);
+  if (age) {
+    if (!req.styles.length) s += p.styles.some((st) => age.styles.includes(st)) ? 1.5 : -1;
+    if (age.avoid.includes(p.type)) s -= 4;
+    else if (age.rarely.includes(p.type)) s -= 1.5;
+    // Jogginghose & Co. (nur sportlich/Streetwear) passen ab 50 kaum
+    if (age.formalityShift >= 0.5 && p.slot === 'bottom' && p.styles.every((st) => st === 'sporty' || st === 'streetwear')) s -= 3;
+  }
 
   const cap = slotCap(p.slot, slots ?? neededSlots(req), req);
   if (cap) {
@@ -460,6 +472,16 @@ export function applyChatMessage(base: OutfitRequest, message: string, locale: L
       understood.push(locale === 'de' ? k.de : k.en);
     }
   });
+  const age = parseAge(message);
+  if (age) {
+    req.age = age;
+    understood.push(locale === 'de' ? `${age} Jahre` : `${age} years`);
+  }
+  const size = parseSize(message);
+  if (size) {
+    req.size = size;
+    understood.push(locale === 'de' ? `Größe ${size}` : `size ${size}`);
+  }
   const temp = message.match(/(-?\d{1,2})\s*(?:°|grad\b|degrees?\b)/i);
   if (temp) {
     req.temperature = Math.max(-30, Math.min(45, parseInt(temp[1], 10)));
