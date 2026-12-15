@@ -1,0 +1,866 @@
+[
+ {
+  "brand": "Nike",
+  "model": "Heritage86 Cap",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Anike.com%20Nike%20Heritage86%20Cap"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Cotton Chino Baseball Cap",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Cotton%20Chino%20Baseball%20Cap"
+ },
+ {
+  "brand": "Acne Studios",
+  "model": "Face Logo Cap",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aacnestudios.com%20Acne%20Studios%20Face%20Logo%20Cap"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Cashmere Baseball Cap",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Cashmere%20Baseball%20Cap"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "HEATTECH Knitted Beanie",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20HEATTECH%20Knitted%20Beanie"
+ },
+ {
+  "brand": "Carhartt WIP",
+  "model": "Acrylic Watch Hat",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acarhartt-wip.com%20Carhartt%20WIP%20Acrylic%20Watch%20Hat"
+ },
+ {
+  "brand": "Acne Studios",
+  "model": "Face Logo Beanie",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aacnestudios.com%20Acne%20Studios%20Face%20Logo%20Beanie"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Cashmere Beanie",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Cashmere%20Beanie"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "U Crew Neck T-Shirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20U%20Crew%20Neck%20T-Shirt%20women"
+ },
+ {
+  "brand": "COS",
+  "model": "Regular-Fit T-Shirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acos.com%20COS%20Regular-Fit%20T-Shirt%20women"
+ },
+ {
+  "brand": "Sunspel",
+  "model": "Classic Crew Neck T-Shirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Asunspel.com%20Sunspel%20Classic%20Crew%20Neck%20T-Shirt%20women"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Cotton Jersey T-Shirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Cotton%20Jersey%20T-Shirt%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "U Crew Neck T-Shirt",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20U%20Crew%20Neck%20T-Shirt%20men"
+ },
+ {
+  "brand": "COS",
+  "model": "Regular-Fit T-Shirt",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acos.com%20COS%20Regular-Fit%20T-Shirt%20men"
+ },
+ {
+  "brand": "Sunspel",
+  "model": "Classic Crew Neck T-Shirt",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Asunspel.com%20Sunspel%20Classic%20Crew%20Neck%20T-Shirt%20men"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Cotton Jersey T-Shirt",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Cotton%20Jersey%20T-Shirt%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Oxford Slim Fit Shirt",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Oxford%20Slim%20Fit%20Shirt%20men"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Slim Fit Oxford Shirt",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Slim%20Fit%20Oxford%20Shirt%20men"
+ },
+ {
+  "brand": "Sunspel",
+  "model": "Oxford Button-Down Shirt",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Asunspel.com%20Sunspel%20Oxford%20Button-Down%20Shirt%20men"
+ },
+ {
+  "brand": "Charvet",
+  "model": "Cotton Poplin Shirt",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amrporter.com%20Charvet%20Cotton%20Poplin%20Shirt%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Rayon Long-Sleeve Blouse",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Rayon%20Long-Sleeve%20Blouse%20women"
+ },
+ {
+  "brand": "COS",
+  "model": "Relaxed Silk Shirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acos.com%20COS%20Relaxed%20Silk%20Shirt%20women"
+ },
+ {
+  "brand": "Equipment",
+  "model": "Signature Silk Shirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aequipmentfr.com%20Equipment%20Signature%20Silk%20Shirt%20women"
+ },
+ {
+  "brand": "Max Mara",
+  "model": "Silk Crêpe de Chine Shirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amaxmara.com%20Max%20Mara%20Silk%20Cr%C3%AApe%20de%20Chine%20Shirt%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Extra Fine Merino Crew Neck Sweater",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Extra%20Fine%20Merino%20Crew%20Neck%20Sweater%20women"
+ },
+ {
+  "brand": "COS",
+  "model": "Merino Wool Crew-Neck Jumper",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acos.com%20COS%20Merino%20Wool%20Crew-Neck%20Jumper%20women"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Cable-Knit Cashmere Sweater",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Cable-Knit%20Cashmere%20Sweater%20women"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Baby Cashmere Crewneck Sweater",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Baby%20Cashmere%20Crewneck%20Sweater%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Extra Fine Merino Crew Neck Sweater",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Extra%20Fine%20Merino%20Crew%20Neck%20Sweater%20men"
+ },
+ {
+  "brand": "COS",
+  "model": "Merino Wool Crew-Neck Jumper",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acos.com%20COS%20Merino%20Wool%20Crew-Neck%20Jumper%20men"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Cable-Knit Cashmere Sweater",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Cable-Knit%20Cashmere%20Sweater%20men"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Baby Cashmere Crewneck Sweater",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Baby%20Cashmere%20Crewneck%20Sweater%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Sweat Pullover Hoodie",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Sweat%20Pullover%20Hoodie%20women"
+ },
+ {
+  "brand": "Champion",
+  "model": "Reverse Weave Hoodie",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Achampionstore.com%20Champion%20Reverse%20Weave%20Hoodie%20women"
+ },
+ {
+  "brand": "Acne Studios",
+  "model": "Face Patch Hoodie",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aacnestudios.com%20Acne%20Studios%20Face%20Patch%20Hoodie%20women"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Cotton Hooded Sweatshirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Cotton%20Hooded%20Sweatshirt%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Sweat Pullover Hoodie",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Sweat%20Pullover%20Hoodie%20men"
+ },
+ {
+  "brand": "Champion",
+  "model": "Reverse Weave Hoodie",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Achampionstore.com%20Champion%20Reverse%20Weave%20Hoodie%20men"
+ },
+ {
+  "brand": "Acne Studios",
+  "model": "Face Patch Hoodie",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aacnestudios.com%20Acne%20Studios%20Face%20Patch%20Hoodie%20men"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Cotton Hooded Sweatshirt",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Cotton%20Hooded%20Sweatshirt%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "AirSense Jacket",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20AirSense%20Jacket%20women"
+ },
+ {
+  "brand": "Massimo Dutti",
+  "model": "Wool Suit Blazer",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amassimodutti.com%20Massimo%20Dutti%20Wool%20Suit%20Blazer%20women"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Wool Twill Blazer",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Wool%20Twill%20Blazer%20women"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Wool Blazer",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Wool%20Blazer%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "AirSense Jacket",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20AirSense%20Jacket%20men"
+ },
+ {
+  "brand": "Massimo Dutti",
+  "model": "Wool Suit Blazer",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amassimodutti.com%20Massimo%20Dutti%20Wool%20Suit%20Blazer%20men"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Wool Twill Blazer",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Wool%20Twill%20Blazer%20men"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Wool Blazer",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Wool%20Blazer%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Pocketable UV Protection Parka",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Pocketable%20UV%20Protection%20Parka%20women"
+ },
+ {
+  "brand": "Levi's",
+  "model": "Original Trucker Jacket",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Alevi.com%20Levi's%20Original%20Trucker%20Jacket%20women"
+ },
+ {
+  "brand": "Barbour",
+  "model": "Beadnell Wax Jacket",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abarbour.com%20Barbour%20Beadnell%20Wax%20Jacket%20women"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Traveller Jacket",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Traveller%20Jacket%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Pocketable UV Protection Parka",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Pocketable%20UV%20Protection%20Parka%20men"
+ },
+ {
+  "brand": "Levi's",
+  "model": "The Trucker Jacket",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Alevi.com%20Levi's%20The%20Trucker%20Jacket%20men"
+ },
+ {
+  "brand": "Barbour",
+  "model": "Bedale Wax Jacket",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abarbour.com%20Barbour%20Bedale%20Wax%20Jacket%20men"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Traveller Jacket",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Traveller%20Jacket%20men"
+ },
+ {
+  "brand": "AllSaints",
+  "model": "Balfern Leather Biker Jacket",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aallsaints.com%20AllSaints%20Balfern%20Leather%20Biker%20Jacket%20women"
+ },
+ {
+  "brand": "Schott NYC",
+  "model": "Perfecto 618 Leather Jacket",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aschottnyc.com%20Schott%20NYC%20Perfecto%20618%20Leather%20Jacket%20women"
+ },
+ {
+  "brand": "Saint Laurent",
+  "model": "Classic Motorcycle Jacket",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aysl.com%20Saint%20Laurent%20Classic%20Motorcycle%20Jacket%20women"
+ },
+ {
+  "brand": "AllSaints",
+  "model": "Cargo Leather Biker Jacket",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aallsaints.com%20AllSaints%20Cargo%20Leather%20Biker%20Jacket%20men"
+ },
+ {
+  "brand": "Schott NYC",
+  "model": "Perfecto 618 Leather Jacket",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aschottnyc.com%20Schott%20NYC%20Perfecto%20618%20Leather%20Jacket%20men"
+ },
+ {
+  "brand": "Saint Laurent",
+  "model": "Classic Motorcycle Jacket",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aysl.com%20Saint%20Laurent%20Classic%20Motorcycle%20Jacket%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Wool Blend Chester Coat",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Wool%20Blend%20Chester%20Coat%20women"
+ },
+ {
+  "brand": "Massimo Dutti",
+  "model": "Wool Blend Coat",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amassimodutti.com%20Massimo%20Dutti%20Wool%20Blend%20Coat%20women"
+ },
+ {
+  "brand": "Max Mara",
+  "model": "Weekend Wool Coat",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amaxmara.com%20Max%20Mara%20Weekend%20Wool%20Coat%20women"
+ },
+ {
+  "brand": "Max Mara",
+  "model": "101801 Icon Coat",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amaxmara.com%20Max%20Mara%20101801%20Icon%20Coat%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Wool Blend Chester Coat",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Wool%20Blend%20Chester%20Coat%20men"
+ },
+ {
+  "brand": "Massimo Dutti",
+  "model": "Wool Blend Coat",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amassimodutti.com%20Massimo%20Dutti%20Wool%20Blend%20Coat%20men"
+ },
+ {
+  "brand": "BOSS",
+  "model": "Wool-Cashmere Coat",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Ahugoboss.com%20BOSS%20Wool-Cashmere%20Coat%20men"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Cashmere Overcoat",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Cashmere%20Overcoat%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Trench Coat",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Trench%20Coat%20women"
+ },
+ {
+  "brand": "Massimo Dutti",
+  "model": "Trench Coat",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amassimodutti.com%20Massimo%20Dutti%20Trench%20Coat%20women"
+ },
+ {
+  "brand": "Aquascutum",
+  "model": "Kingsway Trench Coat",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aaquascutum.com%20Aquascutum%20Kingsway%20Trench%20Coat%20women"
+ },
+ {
+  "brand": "Burberry",
+  "model": "Kensington Heritage Trench Coat",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aburberry.com%20Burberry%20Kensington%20Heritage%20Trench%20Coat%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Trench Coat",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Trench%20Coat%20men"
+ },
+ {
+  "brand": "Massimo Dutti",
+  "model": "Trench Coat",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amassimodutti.com%20Massimo%20Dutti%20Trench%20Coat%20men"
+ },
+ {
+  "brand": "Aquascutum",
+  "model": "Kingsway Trench Coat",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aaquascutum.com%20Aquascutum%20Kingsway%20Trench%20Coat%20men"
+ },
+ {
+  "brand": "Burberry",
+  "model": "Kensington Heritage Trench Coat",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aburberry.com%20Burberry%20Kensington%20Heritage%20Trench%20Coat%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Smart Ankle Pants",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Smart%20Ankle%20Pants%20women"
+ },
+ {
+  "brand": "COS",
+  "model": "Tailored Wool Trousers",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acos.com%20COS%20Tailored%20Wool%20Trousers%20women"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Wool Twill Trousers",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Wool%20Twill%20Trousers%20women"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Wool Trousers",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Wool%20Trousers%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Smart Ankle Pants",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Smart%20Ankle%20Pants%20men"
+ },
+ {
+  "brand": "COS",
+  "model": "Tailored Wool Trousers",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acos.com%20COS%20Tailored%20Wool%20Trousers%20men"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Wool Twill Trousers",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Wool%20Twill%20Trousers%20men"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Wool Trousers",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Wool%20Trousers%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Linen Blend Relaxed Pants",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Linen%20Blend%20Relaxed%20Pants%20women"
+ },
+ {
+  "brand": "Massimo Dutti",
+  "model": "Linen Trousers",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amassimodutti.com%20Massimo%20Dutti%20Linen%20Trousers%20women"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Linen Trousers",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Linen%20Trousers%20women"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Linen Trousers",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Linen%20Trousers%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Linen Blend Relaxed Pants",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Linen%20Blend%20Relaxed%20Pants%20men"
+ },
+ {
+  "brand": "Massimo Dutti",
+  "model": "Linen Trousers",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amassimodutti.com%20Massimo%20Dutti%20Linen%20Trousers%20men"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Linen Trousers",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Linen%20Trousers%20men"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Linen Trousers",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Linen%20Trousers%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Sweatpants",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Sweatpants%20women"
+ },
+ {
+  "brand": "Champion",
+  "model": "Reverse Weave Joggers",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Achampionstore.com%20Champion%20Reverse%20Weave%20Joggers%20women"
+ },
+ {
+  "brand": "Reigning Champ",
+  "model": "Midweight Terry Sweatpant",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Areigningchamp.com%20Reigning%20Champ%20Midweight%20Terry%20Sweatpant%20women"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Cashmere Jogging Pants",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Cashmere%20Jogging%20Pants%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Sweatpants",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Sweatpants%20men"
+ },
+ {
+  "brand": "Champion",
+  "model": "Reverse Weave Joggers",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Achampionstore.com%20Champion%20Reverse%20Weave%20Joggers%20men"
+ },
+ {
+  "brand": "Reigning Champ",
+  "model": "Midweight Terry Sweatpant",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Areigningchamp.com%20Reigning%20Champ%20Midweight%20Terry%20Sweatpant%20men"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Cashmere Jogging Pants",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Cashmere%20Jogging%20Pants%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Regular Fit Jeans",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Regular%20Fit%20Jeans%20women"
+ },
+ {
+  "brand": "Levi's",
+  "model": "Ribcage Straight Ankle Jeans",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Alevi.com%20Levi's%20Ribcage%20Straight%20Ankle%20Jeans%20women"
+ },
+ {
+  "brand": "Acne Studios",
+  "model": "1996 Loose Fit Jeans",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aacnestudios.com%20Acne%20Studios%201996%20Loose%20Fit%20Jeans%20women"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Denim Trousers",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Denim%20Trousers%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Regular Fit Jeans",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Regular%20Fit%20Jeans%20men"
+ },
+ {
+  "brand": "Levi's",
+  "model": "501 Original Jeans",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Alevi.com%20Levi's%20501%20Original%20Jeans%20men"
+ },
+ {
+  "brand": "Acne Studios",
+  "model": "1996 Loose Fit Jeans",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aacnestudios.com%20Acne%20Studios%201996%20Loose%20Fit%20Jeans%20men"
+ },
+ {
+  "brand": "Brunello Cucinelli",
+  "model": "Denim Trousers",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Abrunellocucinelli.com%20Brunello%20Cucinelli%20Denim%20Trousers%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Chino Shorts",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Chino%20Shorts%20women"
+ },
+ {
+  "brand": "Levi's",
+  "model": "501 Original High Rise Shorts",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Alevi.com%20Levi's%20501%20Original%20High%20Rise%20Shorts%20women"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Stretch Chino Shorts",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Stretch%20Chino%20Shorts%20women"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Chino Shorts",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Chino%20Shorts%20men"
+ },
+ {
+  "brand": "Levi's",
+  "model": "501 Original Shorts",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Alevi.com%20Levi's%20501%20Original%20Shorts%20men"
+ },
+ {
+  "brand": "Polo Ralph Lauren",
+  "model": "Stretch Chino Shorts",
+  "gender": "men",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aralphlauren.de%20Polo%20Ralph%20Lauren%20Stretch%20Chino%20Shorts%20men"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "Satin Narrow Skirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20Satin%20Narrow%20Skirt%20women"
+ },
+ {
+  "brand": "COS",
+  "model": "Satin Midi Skirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acos.com%20COS%20Satin%20Midi%20Skirt%20women"
+ },
+ {
+  "brand": "Ganni",
+  "model": "Satin Midi Skirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aganni.com%20Ganni%20Satin%20Midi%20Skirt%20women"
+ },
+ {
+  "brand": "Max Mara",
+  "model": "Silk Midi Skirt",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amaxmara.com%20Max%20Mara%20Silk%20Midi%20Skirt%20women"
+ },
+ {
+  "brand": "Vans",
+  "model": "Old Skool",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Avans.de%20Vans%20Old%20Skool"
+ },
+ {
+  "brand": "adidas",
+  "model": "Stan Smith",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aadidas.de%20adidas%20Stan%20Smith"
+ },
+ {
+  "brand": "Veja",
+  "model": "Campo Sneaker",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aveja-store.com%20Veja%20Campo%20Sneaker"
+ },
+ {
+  "brand": "Common Projects",
+  "model": "Original Achilles Low",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acommonprojects.com%20Common%20Projects%20Original%20Achilles%20Low"
+ },
+ {
+  "brand": "Blundstone",
+  "model": "500 Chelsea Boot",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Ablundstone.de%20Blundstone%20500%20Chelsea%20Boot"
+ },
+ {
+  "brand": "Dr. Martens",
+  "model": "2976 Smooth Leather Chelsea Boots",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Adrmartens.com%20Dr.%20Martens%202976%20Smooth%20Leather%20Chelsea%20Boots"
+ },
+ {
+  "brand": "R.M. Williams",
+  "model": "Comfort Craftsman Boot",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Armwilliams.com%20R.M.%20Williams%20Comfort%20Craftsman%20Boot"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Open Walk Ankle Boots",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Open%20Walk%20Ankle%20Boots"
+ },
+ {
+  "brand": "Dr. Martens",
+  "model": "Adrian Tassel Loafers",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Adrmartens.com%20Dr.%20Martens%20Adrian%20Tassel%20Loafers"
+ },
+ {
+  "brand": "G.H. Bass",
+  "model": "Weejuns Larson Penny Loafer",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aghbass-eu.com%20G.H.%20Bass%20Weejuns%20Larson%20Penny%20Loafer"
+ },
+ {
+  "brand": "J.M. Weston",
+  "model": "180 Moccasin Loafer",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Ajmweston.com%20J.M.%20Weston%20180%20Moccasin%20Loafer"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Summer Walk Loafers",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Summer%20Walk%20Loafers"
+ },
+ {
+  "brand": "Mango",
+  "model": "Leather Pumps",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amango.com%20Mango%20Leather%20Pumps%20women"
+ },
+ {
+  "brand": "COS",
+  "model": "Leather Slingback Pumps",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acos.com%20COS%20Leather%20Slingback%20Pumps%20women"
+ },
+ {
+  "brand": "Jimmy Choo",
+  "model": "Romy 85 Pumps",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Ajimmychoo.com%20Jimmy%20Choo%20Romy%2085%20Pumps%20women"
+ },
+ {
+  "brand": "Manolo Blahnik",
+  "model": "BB 105 Pumps",
+  "gender": "women",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Amanoloblahnik.com%20Manolo%20Blahnik%20BB%20105%20Pumps%20women"
+ },
+ {
+  "brand": "Longchamp",
+  "model": "Le Pliage Original M Tote",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Alongchamp.com%20Longchamp%20Le%20Pliage%20Original%20M%20Tote"
+ },
+ {
+  "brand": "Polène",
+  "model": "Numéro Un",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Apolene-paris.com%20Pol%C3%A8ne%20Num%C3%A9ro%20Un"
+ },
+ {
+  "brand": "Coach",
+  "model": "Tabby Shoulder Bag 26",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Acoach.com%20Coach%20Tabby%20Shoulder%20Bag%2026"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Extra Pocket L19 Bag",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Extra%20Pocket%20L19%20Bag"
+ },
+ {
+  "brand": "Uniqlo",
+  "model": "HEATTECH Knitted Scarf",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Auniqlo.com%20Uniqlo%20HEATTECH%20Knitted%20Scarf"
+ },
+ {
+  "brand": "Johnstons of Elgin",
+  "model": "Cashmere Scarf",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Ajohnstonsofelgin.com%20Johnstons%20of%20Elgin%20Cashmere%20Scarf"
+ },
+ {
+  "brand": "Acne Studios",
+  "model": "Canada Scarf",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aacnestudios.com%20Acne%20Studios%20Canada%20Scarf"
+ },
+ {
+  "brand": "Loro Piana",
+  "model": "Grande Unita Cashmere Scarf",
+  "gender": "unisex",
+  "url": "https://duckduckgo.com/?q=%5C%20site%3Aloropiana.com%20Loro%20Piana%20Grande%20Unita%20Cashmere%20Scarf"
+ }
+]

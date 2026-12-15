@@ -1,6 +1,8 @@
 /**
  * KI-Chat (eigener Tab): schreiben, bis zu 3 Referenzfotos schicken,
  * Outfits verfeinern, Outfits um eigene Teile bauen.
+ * Aufbau wie moderne KI-Apps: leerer Chat = Start-Karten, Antworten ohne Blase,
+ * Outfits als große Karten, Eingabe als eine runde Leiste.
  *
  * Tastatur: Die Eingabe bleibt immer über der Tastatur sichtbar
  * (KeyboardAvoidingView aus react-native-keyboard-controller misst die
@@ -11,13 +13,22 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MiniLook } from '@/components/MiniLook';
-import { Chip, T, tap } from '@/components/ui';
+import { Chip, T, formatPrice, tap } from '@/components/ui';
+import { outfitTotal } from '@/services/products/budget';
 import type { ChatMessage, ReferenceImage } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -28,50 +39,104 @@ const MAX_PHOTOS = 3;
 function OutfitPreview({ message }: { message: ChatMessage }) {
   const styles = useStyles();
   const colors = useColors();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language === 'en' ? 'en' : 'de';
   const { findOutfit } = useApp();
   const outfits = (message.outfitIds ?? []).map(findOutfit).filter((o) => !!o);
   if (!outfits.length) return null;
   return (
-    <Pressable
-      onPress={() => router.push('/results')}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.preview, pressed && { opacity: 0.85 }]}
-    >
-      <View style={styles.previewRow}>
+    <View style={styles.preview}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.previewRow}>
         {outfits.map((o) => (
-          <MiniLook key={o.id} items={o.items} width={78} height={128} max={3} />
+          <Pressable
+            key={o.id}
+            onPress={() => {
+              tap();
+              router.push(`/outfit/${o.id}`);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={o.title}
+            style={({ pressed }) => [styles.lookCard, pressed && { opacity: 0.85 }]}
+          >
+            <MiniLook items={o.items} width={136} height={176} max={6} />
+            <T numberOfLines={1} style={styles.lookTitle}>
+              {o.title}
+            </T>
+            <T variant="small">{formatPrice(outfitTotal(o.items), locale)}</T>
+          </Pressable>
         ))}
-      </View>
-      <View style={styles.previewCta}>
+      </ScrollView>
+      <Pressable onPress={() => router.push('/results')} hitSlop={8} accessibilityRole="button" style={styles.previewCta}>
         <T style={styles.previewCtaText}>{t('chat.showOutfits')}</T>
         <Ionicons name="arrow-forward" size={16} color={colors.accent} />
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Drei hüpfende Punkte, während die KI nachdenkt */
+function Dot({ delay }: { delay: number }) {
+  const styles = useStyles();
+  const v = useSharedValue(0.3);
+  useEffect(() => {
+    v.value = withDelay(
+      delay,
+      withRepeat(withSequence(withTiming(1, { duration: 350 }), withTiming(0.3, { duration: 350 })), -1),
+    );
+  }, [delay, v]);
+  const style = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * 3 }] }));
+  return <Animated.View style={[styles.dot, style]} />;
+}
+
+function Avatar() {
+  const styles = useStyles();
+  const colors = useColors();
+  return (
+    <View style={styles.avatar}>
+      <Ionicons name="sparkles" size={14} color={colors.white} />
+    </View>
   );
 }
 
 function Bubble({ message, showOutfits }: { message: ChatMessage; showOutfits: boolean }) {
   const styles = useStyles();
   const colors = useColors();
+  const { t } = useTranslation();
   const mine = message.role === 'user';
+  const images = !!message.imageUris?.length && (
+    <View style={styles.bubbleImages}>
+      {message.imageUris!.map((uri) => (
+        <Image key={uri} source={{ uri }} style={styles.bubbleImage} contentFit="cover" />
+      ))}
+    </View>
+  );
+  if (mine) {
+    return (
+      <View style={[styles.bubbleWrap, styles.right]}>
+        {images}
+        {!!message.text && (
+          <View style={[styles.bubble, styles.bubbleMine]}>
+            <T style={[styles.bubbleText, { color: colors.onInk }]} selectable>
+              {message.text}
+            </T>
+          </View>
+        )}
+      </View>
+    );
+  }
   return (
-    <View style={[styles.bubbleWrap, mine ? styles.right : styles.left]}>
-      {!!message.imageUris?.length && (
-        <View style={styles.bubbleImages}>
-          {message.imageUris.map((uri) => (
-            <Image key={uri} source={{ uri }} style={styles.bubbleImage} contentFit="cover" />
-          ))}
-        </View>
-      )}
+    <View style={styles.answer}>
+      <View style={styles.answerHead}>
+        <Avatar />
+        <T style={styles.answerName}>{t('chat.stylist')}</T>
+      </View>
+      {images}
       {!!message.text && (
-        <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-          <T style={[styles.bubbleText, mine && { color: colors.onInk }]} selectable>
-            {message.text}
-          </T>
-        </View>
+        <T style={styles.answerText} selectable>
+          {message.text}
+        </T>
       )}
-      {!mine && showOutfits && <OutfitPreview message={message} />}
+      {showOutfits && <OutfitPreview message={message} />}
     </View>
   );
 }
@@ -80,7 +145,8 @@ export default function ChatScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();
-  const { messages, sendChat, busy, chatRefs, removeChatRef, newChat, wardrobe, chatOwnIds, removeChatOwnItem } = useApp();
+  const { messages, sendChat, busy, chatRefs, removeChatRef, newChat, wardrobe, chatOwnIds, removeChatOwnItem, aiMode } =
+    useApp();
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState<ReferenceImage[]>([]);
   const [preparing, setPreparing] = useState(false);
@@ -93,6 +159,7 @@ export default function ChatScreen() {
   const slotsLeft = MAX_PHOTOS - photos.length;
 
   useEffect(() => {
+    if (messages.length <= 1 && !busy) return; // Start-Karten: oben bleiben
     const id = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 80);
     return () => clearTimeout(id);
   }, [messages.length, busy]);
@@ -143,18 +210,33 @@ export default function ChatScreen() {
   };
 
   const canSend = !busy && !preparing && (!!text.trim() || photos.length > 0);
+  const fresh = messages.length <= 1 && !busy;
   const quickChips = replySuggestions.length
     ? replySuggestions
-    : (['warmer', 'cheaper', 'elegant', 'casual'] as const).map((k) => t(`chat.suggestions.${k}`));
+    : fresh
+      ? []
+      : (['warmer', 'cheaper', 'elegant', 'casual'] as const).map((k) => t(`chat.suggestions.${k}`));
+  const starters = [
+    { key: 'office', icon: 'briefcase-outline', onPress: () => send(t('chat.starters.officeMessage')) },
+    { key: 'date', icon: 'wine-outline', onPress: () => send(t('chat.starters.dateMessage')) },
+    { key: 'own', icon: 'shirt-outline', onPress: () => router.push('/wardrobe') },
+    { key: 'photo', icon: 'camera-outline', onPress: pickPhotos },
+  ] as const;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <View style={styles.headerTitle}>
-          <View style={styles.avatar}>
-            <Ionicons name="sparkles" size={16} color={colors.white} />
+          <Avatar />
+          <View>
+            <T variant="heading">{t('chat.title')}</T>
+            <View style={styles.statusRow}>
+              <View style={[styles.statusDot, aiMode === 'claude' ? { backgroundColor: colors.success } : null]} />
+              <T variant="small" style={{ fontSize: 12 }}>
+                {aiMode === 'claude' ? t('chat.status_claude') : t('chat.status_demo')}
+              </T>
+            </View>
           </View>
-          <T variant="heading">{t('chat.title')}</T>
         </View>
         <Pressable
           onPress={() => {
@@ -163,13 +245,13 @@ export default function ChatScreen() {
             setPhotos([]);
             newChat();
           }}
-          disabled={busy}
+          disabled={busy || fresh}
           hitSlop={10}
-          style={styles.newChat}
+          style={({ pressed }) => [styles.newChat, (busy || fresh) && { opacity: 0.4 }, pressed && { opacity: 0.7 }]}
           accessibilityRole="button"
+          accessibilityLabel={t('chat.newChat')}
         >
-          <Ionicons name="create-outline" size={18} color={colors.ink} />
-          <T style={styles.newChatText}>{t('chat.newChat')}</T>
+          <Ionicons name="create-outline" size={20} color={colors.ink} />
         </Pressable>
       </View>
 
@@ -181,20 +263,61 @@ export default function ChatScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
         >
-          {messages.length === 1 && (
-            <T variant="small" style={styles.formHint}>
-              {t('chat.formHint')}
-            </T>
+          {fresh ? (
+            <View style={styles.empty}>
+              <View style={styles.emptyIcon}>
+                <Ionicons name="sparkles" size={26} color={colors.white} />
+              </View>
+              <T variant="title" style={styles.center}>
+                {t('chat.startTitle')}
+              </T>
+              <T variant="body" style={[styles.center, { color: colors.inkSoft }]}>
+                {t('chat.startText')}
+              </T>
+              <View style={styles.starters}>
+                {starters.map((st) => (
+                  <Pressable
+                    key={st.key}
+                    onPress={() => {
+                      tap();
+                      st.onPress();
+                    }}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.starter, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]}
+                  >
+                    <Ionicons name={st.icon} size={20} color={colors.accent} />
+                    <T style={styles.starterTitle}>{t(`chat.starters.${st.key}`)}</T>
+                    <T variant="small" numberOfLines={2}>
+                      {t(`chat.starters.${st.key}Text`)}
+                    </T>
+                  </Pressable>
+                ))}
+              </View>
+              <T variant="small" style={styles.center}>
+                {t('chat.formHint')}
+              </T>
+            </View>
+          ) : (
+            messages
+              .filter((m) => m.id !== 'welcome')
+              .map((m) => (
+                // Nur die neueste Antwort zeigt Outfits – ältere wurden durch neue Vorschläge ersetzt.
+                <Bubble key={m.id} message={m} showOutfits={m.id === latestWithOutfits} />
+              ))
           )}
-          {messages.map((m) => (
-            // Nur die neueste Antwort zeigt Outfits – ältere wurden durch neue Vorschläge ersetzt.
-            <Bubble key={m.id} message={m} showOutfits={m.id === latestWithOutfits} />
-          ))}
           {busy && (
-            <View style={[styles.bubbleWrap, styles.left]}>
-              <View style={[styles.bubble, styles.bubbleTheirs, styles.thinking]}>
-                <ActivityIndicator size="small" color={colors.muted} />
-                <T style={styles.bubbleText}>{t('chat.thinking')}</T>
+            <View style={styles.answer}>
+              <View style={styles.answerHead}>
+                <Avatar />
+                <T style={styles.answerName}>{t('chat.stylist')}</T>
+              </View>
+              <View style={styles.thinking}>
+                <Dot delay={0} />
+                <Dot delay={150} />
+                <Dot delay={300} />
+                <T variant="small" style={{ marginLeft: 6 }}>
+                  {t('chat.thinking')}
+                </T>
               </View>
             </View>
           )}
@@ -244,16 +367,18 @@ export default function ChatScreen() {
             </View>
           )}
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.suggestions}
-            keyboardShouldPersistTaps="handled"
-          >
-            {quickChips.map((label) => (
-              <Chip key={label} label={label} onPress={() => send(label)} />
-            ))}
-          </ScrollView>
+          {quickChips.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.suggestions}
+              keyboardShouldPersistTaps="handled"
+            >
+              {quickChips.map((label) => (
+                <Chip key={label} label={label} onPress={() => send(label)} />
+              ))}
+            </ScrollView>
+          )}
 
           {(photos.length > 0 || preparing) && (
             <View style={styles.photoRow}>
@@ -282,15 +407,16 @@ export default function ChatScreen() {
             </T>
           )}
 
-          <View style={styles.inputRow}>
+          <View style={styles.inputBar}>
             <Pressable
               onPress={pickPhotos}
               disabled={slotsLeft <= 0 || preparing}
+              hitSlop={6}
               style={[styles.iconBtn, (slotsLeft <= 0 || preparing) && { opacity: 0.4 }]}
               accessibilityRole="button"
               accessibilityLabel={t('chat.addPhoto')}
             >
-              <Ionicons name="image-outline" size={22} color={colors.ink} />
+              <Ionicons name="add" size={22} color={colors.ink} />
             </Pressable>
             <TextInput
               value={text}
@@ -307,11 +433,11 @@ export default function ChatScreen() {
             <Pressable
               onPress={() => send()}
               disabled={!canSend}
-              style={[styles.sendBtn, !canSend && { opacity: 0.4 }]}
+              style={[styles.sendBtn, !canSend && styles.sendOff]}
               accessibilityRole="button"
               accessibilityLabel={t('chat.send')}
             >
-              <Ionicons name="arrow-up" size={20} color={colors.white} />
+              <Ionicons name="arrow-up" size={18} color={canSend ? colors.onInk : colors.muted} />
             </Pressable>
           </View>
         </View>
@@ -339,25 +465,55 @@ const useStyles = makeStyles((colors) =>
       gap: spacing.sm,
     },
     avatar: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
+      width: 26,
+      height: 26,
+      borderRadius: 13,
       backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
     },
+    statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
     newChat: {
-      flexDirection: 'row',
+      width: 40,
+      height: 40,
+      borderRadius: 20,
       alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderRadius: radius.pill,
+      justifyContent: 'center',
       borderWidth: 1,
       borderColor: colors.line,
       backgroundColor: colors.surface,
     },
-    newChatText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+    center: { textAlign: 'center' },
+    empty: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.lg },
+    emptyIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: spacing.xs,
+    },
+    starters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginVertical: spacing.md, width: '100%' },
+    starter: {
+      flexBasis: '47%',
+      flexGrow: 1,
+      gap: 4,
+      padding: spacing.md,
+      borderRadius: radius.lg,
+      backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    starterTitle: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 4 },
+    answer: { gap: 8, alignSelf: 'stretch' },
+    answerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    answerName: { fontSize: 13, fontWeight: '700', color: colors.ink },
+    answerText: { fontSize: 15.5, lineHeight: 23, color: colors.ink },
+    dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.inkSoft },
+    lookCard: { width: 136, gap: 4 },
+    lookTitle: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 4 },
     messages: {
       padding: spacing.lg,
       gap: spacing.md,
@@ -385,16 +541,9 @@ const useStyles = makeStyles((colors) =>
       borderRadius: 12,
       backgroundColor: colors.surfaceMuted,
     },
-    thinking: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    preview: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.md,
-      padding: spacing.md,
-      gap: spacing.sm,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.line,
-    },
-    previewRow: { flexDirection: 'row', gap: spacing.sm },
+    thinking: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 34, paddingVertical: 4 },
+    preview: { gap: spacing.sm, marginTop: 2 },
+    previewRow: { gap: spacing.md, paddingRight: spacing.lg },
     previewCta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     previewCtaText: { color: colors.accent, fontWeight: '700', fontSize: 14 },
     composer: {
@@ -443,43 +592,43 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    inputRow: {
+    inputBar: {
       flexDirection: 'row',
       alignItems: 'flex-end',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.md,
-    },
-    iconBtn: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
+      gap: 6,
+      marginHorizontal: spacing.md,
+      padding: 5,
+      borderRadius: 26,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.line,
+    },
+    iconBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: colors.surfaceMuted,
       alignItems: 'center',
       justifyContent: 'center',
     },
     input: {
       flex: 1,
-      minHeight: 42,
+      minHeight: 38,
       maxHeight: 120,
-      backgroundColor: colors.surface,
-      borderRadius: 21,
-      borderWidth: 1,
-      borderColor: colors.line,
-      paddingHorizontal: spacing.lg,
-      paddingTop: 11,
-      paddingBottom: 11,
+      paddingHorizontal: 6,
+      paddingTop: 9,
+      paddingBottom: 9,
       fontSize: 15,
       color: colors.ink,
     },
     sendBtn: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      backgroundColor: colors.accent,
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: colors.ink,
       alignItems: 'center',
       justifyContent: 'center',
     },
+    sendOff: { backgroundColor: colors.surfaceMuted },
   }),
 );

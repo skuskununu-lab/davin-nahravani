@@ -87,7 +87,7 @@ function PieceRow({
         {!own && (
           <View style={styles.bottomRow}>
             <T style={styles.price}>{formatPrice(product.price, locale, product.currency)}</T>
-            {live && !!product.shop && (
+            {!!product.shop && (
               <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {t('results.atShop', { shop: product.shop })}
               </T>

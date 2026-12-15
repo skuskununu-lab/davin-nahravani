@@ -25,7 +25,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { AdSlot } from '@/components/AdSlot';
 import { MiniLook } from '@/components/MiniLook';
 import { RefPhotos } from '@/components/RefPhotos';
-import { AGE_STOPS, SIZE_STOPS, STYLES } from '@/data/options';
+import { AGE_STOPS, BUDGET_STOPS, SIZE_STOPS, STYLES } from '@/data/options';
 import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
@@ -43,8 +43,6 @@ const OCCASIONS: OccasionId[] = ['everyday', 'office', 'date', 'party', 'wedding
 const MAX_OWN = 3;
 
 /** Feste Schritte für die Budget-Regler; ganz rechts = kein Limit */
-const OUTFIT_STOPS = [50, 75, 100, 150, 200, 250, 300, 350, 400, 500, 600, 750, 1000, 1500, 2000, 3000, 5000, null];
-const ITEM_STOPS = [20, 30, 40, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, null];
 
 const QUICK: {
   occasion: OccasionId;
@@ -331,6 +329,7 @@ export default function HomeScreen() {
                 <StepSlider
                   onSlidingChange={setSliding}
                   stops={AGE_STOPS}
+                  fineStep={1}
                   value={request.age ?? null}
                   onChange={(v) => updateRequest({ age: v })}
                   format={(v) => (v === null ? t('home.any') : v === 80 ? '80+' : t('home.years', { n: v }))}
@@ -388,33 +387,16 @@ export default function HomeScreen() {
             </Section>
 
             <Section label={t('home.budget')} icon="wallet-outline">
-              <View style={styles.budgetItem}>
-                <T variant="small" style={styles.budgetLabel}>
-                  {t('home.budgetOutfit')}
-                </T>
-                <StepSlider
-                  onSlidingChange={setSliding}
-                  stops={OUTFIT_STOPS}
-                  value={request.maxBudget}
-                  onChange={(v) => updateRequest({ maxBudget: v })}
-                  format={money}
-                  accessibilityLabel={t('home.budgetOutfitLabel')}
-                />
-              </View>
-              <View style={styles.budgetItem}>
-                <T variant="small" style={styles.budgetLabel}>
-                  {t('home.budgetItem')}
-                </T>
-                <StepSlider
-                  onSlidingChange={setSliding}
-                  stops={ITEM_STOPS}
-                  value={request.maxItemPrice}
-                  onChange={(v) => updateRequest({ maxItemPrice: v })}
-                  format={money}
-                  accessibilityLabel={t('home.budgetItemLabel')}
-                />
-              </View>
-              {(request.maxBudget !== null || request.maxItemPrice !== null) && <T variant="small">{t('home.budgetHint')}</T>}
+              <StepSlider
+                onSlidingChange={setSliding}
+                stops={BUDGET_STOPS}
+                fineStep={1}
+                value={request.maxBudget}
+                onChange={(v) => updateRequest({ maxBudget: v, maxItemPrice: null })}
+                format={money}
+                accessibilityLabel={t('home.budgetOutfitLabel')}
+              />
+              <T variant="small">{t('home.budgetHint')}</T>
             </Section>
 
             <Section label={t('home.weather')} icon="partly-sunny-outline">

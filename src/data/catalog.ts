@@ -1,16 +1,18 @@
 /**
  * DEMO-KATALOG
  *
- * Diese Produkte sind erfunden (auch die Marken), damit der Prototyp ohne
- * Verträge und API-Schlüssel funktioniert. Die Fotos sind echte, frei nutzbare
- * Fotos (siehe photos.ts). Der Link führt zu einer echten Shopping-Suche nach
- * einem ähnlichen Teil.
+ * Echte Marken und echte Modelle (siehe realProducts.ts), damit der Prototyp ohne
+ * Verträge und API-Schlüssel funktioniert. Preise sind ungefähr. Die Fotos sind
+ * frei nutzbare Beispielfotos (siehe photos.ts), nicht das genaue Modell.
+ * Der Link sucht genau dieses Modell auf der Seite der Marke und springt
+ * direkt zum ersten Treffer (der Produktseite).
  *
  * Später ersetzen echte Quellen diesen Katalog (siehe services/products).
  */
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
 import { photoColors, photoFor } from './photos';
+import { REAL_PRODUCTS, type RealModel } from './realProducts';
 
 interface ColorDef {
   id: string;
@@ -52,27 +54,6 @@ export const COLORS: Record<string, ColorDef> = {
 /** Farben, die zu fast allem passen. */
 export const NEUTRALS = ['black', 'white', 'cream', 'camel', 'navy', 'grey', 'charcoal', 'brown', 'khaki', 'denim'];
 
-const BRANDS: Record<PriceTier, string[]> = {
-  budget: ['Basic Lane', 'Urban Thread'],
-  mid: ['Studio Nord', 'Atelier Mira'],
-  premium: ['Haus Ellery', 'Calder & Wren'],
-  luxury: ['Maison Aurelle', 'Casa Vellani'],
-};
-
-const SHOPS: Record<PriceTier, string> = {
-  budget: 'Demo-Shop Basics',
-  mid: 'Demo-Shop Modehaus',
-  premium: 'Demo-Shop Concept Store',
-  luxury: 'Demo-Shop Luxury',
-};
-
-const TIER_FACTOR: Record<PriceTier, number> = {
-  budget: 0.45,
-  mid: 1,
-  premium: 2.4,
-  luxury: 9,
-};
-
 interface Template {
   type: GarmentType;
   slot: Slot;
@@ -80,7 +61,6 @@ interface Template {
   genders: Gender[];
   /** 1 = sehr lässig, 5 = sehr formell */
   formality: Product['formality'];
-  basePrice: number;
   warmth: Product['warmth'];
   fabrics: FabricId[];
   /** bessere Stoffe ab dieser Preisklasse */
@@ -101,7 +81,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Baseball-Cap', en: 'Baseball cap' },
     genders: ['unisex'],
     formality: 1,
-    basePrice: 30,
     warmth: 1,
     fabrics: ['cotton'],
     luxuryFabrics: ['cashmere'],
@@ -116,7 +95,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Strickmütze', en: 'Knit beanie' },
     genders: ['unisex'],
     formality: 2,
-    basePrice: 32,
     warmth: 4,
     fabrics: ['wool'],
     luxuryFabrics: ['cashmere'],
@@ -131,7 +109,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Bucket Hat', en: 'Bucket hat' },
     genders: ['unisex'],
     formality: 1,
-    basePrice: 38,
     warmth: 1,
     fabrics: ['cotton', 'linen'],
     styles: ['streetwear', 'boho', 'avantgarde'],
@@ -146,7 +123,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'T-Shirt', en: 'T-shirt' },
     genders: ['women', 'men'],
     formality: 2,
-    basePrice: 35,
     warmth: 1,
     fabrics: ['cotton'],
     luxuryFabrics: ['cotton', 'silk'],
@@ -161,7 +137,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Hemd', en: 'Shirt' },
     genders: ['men'],
     formality: 4,
-    basePrice: 75,
     warmth: 2,
     fabrics: ['cotton'],
     luxuryFabrics: ['linen', 'silk'],
@@ -176,7 +151,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Bluse', en: 'Blouse' },
     genders: ['women'],
     formality: 4,
-    basePrice: 80,
     warmth: 2,
     fabrics: ['cotton'],
     luxuryFabrics: ['silk'],
@@ -191,7 +165,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Strickpullover', en: 'Knit sweater' },
     genders: ['women', 'men'],
     formality: 3,
-    basePrice: 95,
     warmth: 4,
     fabrics: ['wool'],
     luxuryFabrics: ['cashmere'],
@@ -206,7 +179,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Hoodie', en: 'Hoodie' },
     genders: ['women', 'men'],
     formality: 1,
-    basePrice: 80,
     warmth: 3,
     fabrics: ['cotton'],
     luxuryFabrics: ['cashmere'],
@@ -222,7 +194,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Blazer', en: 'Blazer' },
     genders: ['women', 'men'],
     formality: 5,
-    basePrice: 220,
     warmth: 2,
     fabrics: ['wool'],
     luxuryFabrics: ['wool', 'cashmere'],
@@ -237,7 +208,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Leichte Jacke', en: 'Light jacket' },
     genders: ['women', 'men'],
     formality: 2,
-    basePrice: 170,
     warmth: 3,
     fabrics: ['technical'],
     luxuryFabrics: ['suede'],
@@ -252,7 +222,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Lederjacke', en: 'Leather jacket' },
     genders: ['women', 'men'],
     formality: 3,
-    basePrice: 260,
     warmth: 3,
     fabrics: ['leather'],
     styles: ['streetwear', 'avantgarde', 'classic'],
@@ -266,7 +235,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Wollmantel', en: 'Wool coat' },
     genders: ['women', 'men'],
     formality: 4,
-    basePrice: 280,
     warmth: 5,
     fabrics: ['wool'],
     luxuryFabrics: ['cashmere'],
@@ -281,7 +249,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Trenchcoat', en: 'Trench coat' },
     genders: ['women', 'men'],
     formality: 4,
-    basePrice: 230,
     warmth: 3,
     fabrics: ['cotton', 'technical'],
     styles: ['classic', 'oldmoney', 'minimal'],
@@ -296,7 +263,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Stoffhose', en: 'Tailored trousers' },
     genders: ['women', 'men'],
     formality: 4,
-    basePrice: 95,
     warmth: 3,
     fabrics: ['wool'],
     luxuryFabrics: ['wool', 'cashmere'],
@@ -311,7 +277,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Leinenhose', en: 'Linen trousers' },
     genders: ['women', 'men'],
     formality: 3,
-    basePrice: 85,
     warmth: 1,
     fabrics: ['linen'],
     styles: ['oldmoney', 'boho', 'minimal'],
@@ -325,7 +290,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Jogginghose', en: 'Sweatpants' },
     genders: ['women', 'men'],
     formality: 1,
-    basePrice: 65,
     warmth: 3,
     fabrics: ['cotton'],
     luxuryFabrics: ['cashmere'],
@@ -340,7 +304,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Jeans', en: 'Jeans' },
     genders: ['women', 'men'],
     formality: 2,
-    basePrice: 100,
     warmth: 2,
     fabrics: ['denim'],
     styles: ['streetwear', 'smartcasual', 'minimal', 'classic', 'boho'],
@@ -354,7 +317,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Shorts', en: 'Shorts' },
     genders: ['women', 'men'],
     formality: 1,
-    basePrice: 50,
     warmth: 1,
     fabrics: ['cotton', 'linen'],
     styles: ['sporty', 'streetwear', 'boho', 'minimal'],
@@ -368,7 +330,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Midirock', en: 'Midi skirt' },
     genders: ['women'],
     formality: 4,
-    basePrice: 90,
     warmth: 2,
     fabrics: ['cotton', 'wool'],
     luxuryFabrics: ['silk'],
@@ -384,7 +345,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Sneaker', en: 'Sneakers' },
     genders: ['unisex'],
     formality: 2,
-    basePrice: 120,
     warmth: 2,
     fabrics: ['leather'],
     luxuryFabrics: ['leather', 'suede'],
@@ -399,7 +359,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Stiefeletten', en: 'Ankle boots' },
     genders: ['unisex'],
     formality: 3,
-    basePrice: 180,
     warmth: 4,
     fabrics: ['leather'],
     luxuryFabrics: ['suede', 'leather'],
@@ -414,7 +373,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Loafer', en: 'Loafers' },
     genders: ['unisex'],
     formality: 4,
-    basePrice: 160,
     warmth: 2,
     fabrics: ['leather'],
     luxuryFabrics: ['suede'],
@@ -429,7 +387,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Pumps', en: 'Heels' },
     genders: ['women'],
     formality: 5,
-    basePrice: 150,
     warmth: 1,
     fabrics: ['leather'],
     luxuryFabrics: ['suede', 'leather'],
@@ -445,7 +402,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Ledertasche', en: 'Leather bag' },
     genders: ['unisex'],
     formality: 3,
-    basePrice: 150,
     warmth: 1,
     fabrics: ['leather'],
     luxuryFabrics: ['leather', 'suede'],
@@ -460,7 +416,6 @@ const TEMPLATES: Template[] = [
     name: { de: 'Schal', en: 'Scarf' },
     genders: ['unisex'],
     formality: 3,
-    basePrice: 60,
     warmth: 4,
     fabrics: ['wool'],
     luxuryFabrics: ['cashmere'],
@@ -471,21 +426,16 @@ const TEMPLATES: Template[] = [
   },
 ];
 
-function roundPrice(value: number): number {
-  if (value < 100) return Math.round(value / 5) * 5 - 0.05;
-  if (value < 1000) return Math.round(value / 10) * 10 - 0.05;
-  return Math.round(value / 50) * 50;
+/**
+ * Link zum Produkt: Suche nach Marke + Modell auf der Seite der Marke,
+ * die direkt zum ersten Treffer springt ("\\" = "Auf gut Glück" bei DuckDuckGo).
+ * So landet man auf der Produktseite statt auf einer Trefferliste.
+ */
+export function productLink(brand: string, model: string, site: string, gender: Gender): string {
+  const who = gender === 'women' ? 'women' : gender === 'men' ? 'men' : '';
+  const query = ['\\', `site:${site}`, brand, model, who].filter(Boolean).join(' ');
+  return `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
 }
-
-function shoppingSearchUrl(query: string): string {
-  return `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(query)}`;
-}
-
-const GENDER_WORD: Record<Gender, string> = {
-  women: 'women',
-  men: 'men',
-  unisex: '',
-};
 
 function buildCatalog(): Product[] {
   const products: Product[] = [];
@@ -497,17 +447,19 @@ function buildCatalog(): Product[] {
       t.tiers.forEach((tier, tierIndex) => {
         // Pro Preisklasse zwei Farben, rotierend, damit es Abwechslung gibt.
         const colorIds = [0, 1].map((k) => palette[(tierIndex * 2 + k + ti) % palette.length]);
-        Array.from(new Set(colorIds)).forEach((colorId, ci) => {
+        const real = REAL_PRODUCTS[t.name.en]?.[tier];
+        if (!real) return;
+        const v: Partial<NonNullable<RealModel['women']>> =
+          (gender === 'women' ? real.women : gender === 'men' ? real.men : undefined) ?? {};
+        const model = v.model ?? real.model;
+        const brand = v.brand ?? real.brand;
+        const site = v.site ?? real.site;
+        Array.from(new Set(colorIds)).forEach((colorId) => {
           const color = COLORS[colorId];
           const fabrics = (tier === 'luxury' || tier === 'premium') && t.luxuryFabrics ? t.luxuryFabrics : t.fabrics;
-          const brandList = BRANDS[tier];
-          const brand = brandList[(ti + ci) % brandList.length];
-          const price = roundPrice(t.basePrice * TIER_FACTOR[tier] * (1 + ((ti + ci) % 3) * 0.08));
-          const fabricWordEn = fabrics[0] === 'technical' ? '' : fabrics[0];
-          const query = [color.name.en, fabricWordEn, t.name.en, GENDER_WORD[gender]].filter(Boolean).join(' ');
           products.push({
             id: `${t.type}-${ti}-${gender}-${tier}-${colorId}`,
-            name: t.name,
+            name: { de: model, en: model },
             brand,
             slot: t.slot,
             type: t.type,
@@ -519,11 +471,11 @@ function buildCatalog(): Product[] {
             formality: t.formality,
             styles: t.styles,
             occasions: t.occasions,
-            price,
+            price: v.price ?? real.price,
             currency: 'EUR',
             tier,
-            shop: SHOPS[tier],
-            url: shoppingSearchUrl(query),
+            shop: site,
+            url: productLink(brand, model, site, gender),
             imageUrl: photoFor(t.name.en, gender, colorId),
             source: 'demo',
           });

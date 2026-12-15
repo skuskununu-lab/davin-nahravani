@@ -3,8 +3,20 @@ import type { StyleId } from '@/services/types';
 
 export const STYLES: StyleId[] = ['oldmoney', 'minimal', 'streetwear', 'smartcasual', 'classic', 'sporty', 'boho', 'avantgarde'];
 
-/** Alters-Regler: null = egal */
-export const AGE_STOPS = [null, 16, 18, 20, 22, 25, 28, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80];
+/** Alters-Regler in 1-Jahres-Schritten: null = egal, 80 = 80+ */
+export const AGE_STOPS: (number | null)[] = [null, ...range(14, 80, 1)];
+
+/**
+ * Budget-Regler fürs ganze Outfit (null = kein Limit).
+ * Bis 300 € in 1-€-Schritten, darüber gröber; mit −/+ geht jeder Euro-Betrag.
+ */
+export const BUDGET_STOPS: (number | null)[] = [...range(20, 300, 1), ...range(305, 1000, 5), ...range(1025, 5000, 25), null];
+
+function range(from: number, to: number, step: number): number[] {
+  const out: number[] = [];
+  for (let v = from; v <= to; v += step) out.push(v);
+  return out;
+}
 
 /** Größen-Regler: Index in CLOTHING_SIZES, null = egal */
 export const SIZE_STOPS = [null, 0, 1, 2, 3, 4, 5, 6];

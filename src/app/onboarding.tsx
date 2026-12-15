@@ -103,6 +103,7 @@ export default function OnboardingScreen() {
               <StepSlider
                 onSlidingChange={setSliding}
                 stops={AGE_STOPS}
+                fineStep={1}
                 value={age}
                 onChange={setAge}
                 format={(v) => (v === null ? t('home.any') : v === 80 ? '80+' : t('home.years', { n: v }))}

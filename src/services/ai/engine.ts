@@ -167,8 +167,8 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
     if (avoidedTypes(prefs.notes).includes(p.type)) s -= 9;
   }
 
-  // Demo: Teile mit sauberem Produktfoto (freistellbar) leicht bevorzugen → realistischere Übersicht
-  if (p.source === 'demo' && p.imageUrl && canCutout(p.imageUrl)) s += 0.8;
+  // Demo: Teile mit sauberem Produktfoto (freistellbar) deutlich bevorzugen → saubere Übersicht ohne Foto-Kärtchen
+  if (p.source === 'demo' && p.imageUrl && canCutout(p.imageUrl)) s += 2.5;
 
   s += tasteScore(p, taste);
   return s;
@@ -262,8 +262,8 @@ export function describeOutfit(items: Product[], req: OutfitRequest, locale: Loc
   const parts = items
     .filter((p) => p.slot !== 'accessory' && p.source !== 'own')
     .map((p) => {
-      // Echte Shop-Titel sind lang – dann lieber die Art nennen ("Mantel")
-      const label = p.source === 'demo' ? p.name[locale] : GARMENTS[p.type].name[locale].split(' / ')[0];
+      // Modellnamen sind lang – in der Beschreibung lieber die Art nennen ("Mantel")
+      const label = GARMENTS[p.type].name[locale].split(' / ')[0];
       return `${label} (${p.colorName[locale]})`;
     });
   const total = outfitTotal(items);

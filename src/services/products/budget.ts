@@ -163,6 +163,6 @@ export function budgetMiss(
   return {
     max: maxBudget,
     cheapest,
-    suggest: cheapest ? Math.ceil(cheapest / 50) * 50 : null,
+    suggest: cheapest ? Math.ceil(cheapest) : null,
   };
 }

@@ -9,10 +9,13 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import { COLORS } from '@/data/catalog';
+import { GARMENTS } from '@/data/garments';
 import type { Inspiration } from '@/data/inspiration';
 import i18n, { deviceLocale } from '@/i18n';
 import { askStylist, fetchServerStatus, type OwnItemPayload, type StylistResponseBody } from '@/services/ai';
 import { newId } from '@/services/ai/engine';
+import { ownedTypes } from '@/services/ai/intent';
 import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
 import {
   defaultRequest,
@@ -132,6 +135,47 @@ function assistantMessage(result: StylistResponseBody): ChatMessage {
   };
 }
 
+/** Eigene Teile aus einer Chat-Nachricht mit Foto ("mit meinen Schuhen" + Foto). */
+function ownFromChat(text: string, images: ReferenceImage[], wardrobe: WardrobeItem[], ownIds: string[]): WardrobeItem[] {
+  const photos = images.filter((i) => i.base64);
+  if (!photos.length) return [];
+  const taken = new Set(wardrobe.filter((w) => ownIds.includes(w.id)).map((w) => w.slot));
+  const items: WardrobeItem[] = [];
+  ownedTypes(text).forEach(({ type, color }, i) => {
+    const info = GARMENTS[type];
+    const photo = photos[Math.min(i, photos.length - 1)];
+    if (taken.has(info.slot)) return;
+    taken.add(info.slot);
+    const c = COLORS[color ?? ''] ?? null;
+    const name = (l: Locale) => `${info.name[l].split(' / ')[0]}${c ? ` (${c.name[l]})` : ''}`;
+    items.push({
+      id: newId('own'),
+      name: { de: name('de'), en: name('en') },
+      brand: '',
+      slot: info.slot,
+      type,
+      gender: 'unisex',
+      colorName: c?.name ?? { de: '', en: '' },
+      colorHex: c?.hex ?? '#9C968E',
+      fabrics: [],
+      warmth: info.warmth,
+      formality: info.formality,
+      styles: [],
+      occasions: [],
+      price: 0,
+      currency: 'EUR',
+      tier: 'mid',
+      shop: '',
+      url: '',
+      source: 'own',
+      imageUrl: `data:${photo.mimeType ?? 'image/jpeg'};base64,${photo.base64}`,
+      addedAt: Date.now(),
+      fit: 'regular',
+    });
+  });
+  return items;
+}
+
 function toPayload(item: WardrobeItem): OwnItemPayload {
   const { imageUrl, addedAt: _addedAt, ...rest } = item;
   return { ...rest, imageBase64: base64FromDataUri(imageUrl) };
@@ -219,7 +263,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setWardrobe(await loadJson<WardrobeItem[]>(keys.wardrobe(u.id), []));
     setPreferencesState({ ...emptyPreferences(), ...(await loadJson<Partial<Preferences>>(keys.prefs(u.id), {})) });
     setFormRefs(await loadJson<ReferenceImage[]>(keys.formRefs(u.id), []));
-    setRequest(normalizeRequest(await loadJson<Partial<OutfitRequest> | null>(keys.form(u.id), null)));
+    // „Budget pro Teil“ gibt es im Formular nicht mehr
+    setRequest(
+      normalizeRequest({ ...(await loadJson<Partial<OutfitRequest> | null>(keys.form(u.id), null)), maxItemPrice: null }),
+    );
     // Wer schon Outfits gespeichert hat, ist kein neuer Nutzer → kein Quiz mehr
     const done = await loadJson<boolean | null>(keys.onboarded(u.id), null);
     setOnboarded(done ?? (await loadJson<Outfit[]>(keys.saved(u.id), [])).length > 0);
@@ -395,17 +442,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setMessages((prev) => [...prev, userMsg]);
       setBusy(true);
       try {
-        const { request: form, chatRequest: chatReq, chatOwnIds: ownIds } = latest.current;
+        const { request: form, chatRequest: chatReq } = latest.current;
         const base = opts.request ?? chatReq ?? form;
+        // "Outfit mit meinen Schuhen" + Foto → das Foto ist ein eigenes Teil:
+        // kommt in den Schrank und in jedes Outfit, es werden keine zweiten Schuhe vorgeschlagen.
+        const added = ownFromChat(opts.text, opts.images ?? [], latest.current.wardrobe, latest.current.chatOwnIds);
+        if (added.length) {
+          const ids = [...latest.current.chatOwnIds, ...added.map((i) => i.id)];
+          latest.current.wardrobe = [...added, ...latest.current.wardrobe];
+          latest.current.chatOwnIds = ids;
+          setWardrobe((prev) => [...added, ...prev]);
+          setChatOwnIds(ids);
+        }
+        const ownIds = latest.current.chatOwnIds;
         const result = await runStylist({
           request: base,
           message: opts.text,
-          images: opts.images,
+          // Fotos, die eigene Teile sind, sind keine Stil-Vorlagen
+          images: added.length ? [] : opts.images,
           ownIds: ownIds.length ? ownIds : base.ownItemIds,
           askFirst: opts.askFirst,
         });
         setChatRequest(result.request);
-        setMessages((prev) => [...prev, assistantMessage(result)]);
+        const reply = assistantMessage(result);
+        if (added.length)
+          reply.text = `${i18n.t('chat.ownAdded', { names: added.map((a) => a.name[latest.current.locale]).join(', ') })}\n\n${reply.text}`;
+        setMessages((prev) => [...prev, reply]);
       } catch {
         setMessages((prev) => [
           ...prev,

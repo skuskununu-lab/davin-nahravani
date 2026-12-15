@@ -5,6 +5,7 @@
  * z. B. nie ein Damen-Outfit schicken, wenn du "Herren" schreibst, und
  * nie über dein Budget gehen, wenn du "300 €" schreibst.
  */
+import { COLORS } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import type { Audience, ClothingSize, GarmentType, Product } from '@/services/types';
 
@@ -149,4 +150,48 @@ export function avoidedTypes(notes: string | null | undefined): GarmentType[] {
   if (avoidCache.size > 50) avoidCache.clear();
   avoidCache.set(notes, list);
   return list;
+}
+
+/**
+ * Teile, die die Person schon hat und im Chat zeigt, z. B. "Outfit mit meinen Schuhen",
+ * "zu dieser Jacke", "with my sneakers" → diese Art soll nicht noch einmal vorgeschlagen werden.
+ * Farbe steht oft dabei ("meine weißen Sneaker") → wird mit zurückgegeben.
+ */
+const OWN_GENERIC: [RegExp, GarmentType][] = [
+  [/\b(schuh\w*|shoes?)\b/, 'sneakers'],
+  [/\b(hose\w*|pants|trousers)\b/, 'trousers'],
+  [/\b(jacke\w*|jackets?)\b/, 'jacket'],
+  [/\b(oberteil\w*|tops?|shirt|t-?shirt)\b/, 'tshirt'],
+  [/\b(pulli\w*|pullover\w*|sweaters?)\b/, 'sweater'],
+  [/\b(tasche\w*|bags?)\b/, 'bag'],
+];
+const OWN_MARK = /\b(mein|dies|eigen)(e|en|em|er|es)?\b|\b(my|these|this|own)\b/;
+
+export function ownedTypes(text: string | null | undefined): { type: GarmentType; color: string | null }[] {
+  if (!text?.trim()) return [];
+  const out = new Map<GarmentType, string | null>();
+  const clauses = text.toLowerCase().split(/[.,;!?\n]|\bund\b|\band\b/);
+  for (const full of clauses) {
+    const mark = OWN_MARK.exec(full);
+    if (!mark) continue;
+    // Das Teil muss direkt danach kommen ("meine weißen Sneaker"), nicht irgendwo im Satz
+    const clause = full.slice(mark.index).split(/\s+/).slice(0, 4).join(' ');
+    let found: GarmentType | null = null;
+    for (const [type, info] of Object.entries(GARMENTS) as [GarmentType, (typeof GARMENTS)[GarmentType]][]) {
+      const words = [...info.name.de.split(' / '), ...info.name.en.split(' / '), ...(EXTRA_WORDS[type] ?? [])].map((w) =>
+        w.toLowerCase().trim(),
+      );
+      if (words.some((w) => w.length >= 3 && new RegExp(`\\b${w.replace(/[-]/g, '.?')}(e|en|n|s|es)?\\b`).test(clause))) {
+        found = type;
+        break;
+      }
+    }
+    found ??= OWN_GENERIC.find(([re]) => re.test(clause))?.[1] ?? null;
+    if (!found || out.has(found)) continue;
+    const color = Object.entries(COLORS).find(([, c]) =>
+      [c.name.de, c.name.en].some((n) => new RegExp(`\\b${n.toLowerCase().slice(0, Math.max(4, n.length - 1))}`).test(clause)),
+    )?.[0];
+    out.set(found, color ?? null);
+  }
+  return [...out].map(([type, color]) => ({ type, color }));
 }

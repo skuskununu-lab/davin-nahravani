@@ -61,7 +61,7 @@ export function ProductRow({ product, onSwap, onPress, selected }: Props) {
             <T variant="heading" style={styles.price}>
               {formatPrice(product.price, locale, product.currency)}
             </T>
-            {product.source !== 'demo' && !!product.shop && (
+            {!!product.shop && (
               <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {t('results.atShop', { shop: product.shop })}
               </T>

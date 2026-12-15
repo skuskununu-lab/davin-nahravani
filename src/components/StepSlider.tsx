@@ -1,11 +1,13 @@
 /**
  * Regler zum Wischen mit festen Schritten (z. B. fürs Budget).
  * Über dem Knopf steht klein der aktuelle Wert. Ganz rechts = "kein Limit".
+ * Mit `fineStep` gibt es links/rechts −/+ zum genauen Einstellen (gedrückt halten = schneller).
  */
+import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
-import { makeStyles, radius } from '@/theme';
+import { makeStyles, radius, useColors } from '@/theme';
 
 import { T, tap } from './ui';
 
@@ -18,6 +20,25 @@ interface Props {
   accessibilityLabel: string;
   /** Während des Schiebens: Seite darf nicht scrollen (Eltern setzen scrollEnabled). */
   onSlidingChange?(sliding: boolean): void;
+  /** Schrittweite für die −/+ Knöpfe (z. B. 1 € oder 1 Jahr) */
+  fineStep?: number;
+}
+
+/** Nächster Wert für −/+; `null` steht am Anfang ("egal") oder am Ende ("kein Limit"). */
+export function stepValue(stops: (number | null)[], value: number | null, delta: number): number | null {
+  const nums = stops.filter((s): s is number => s !== null);
+  const min = Math.min(...nums);
+  const max = Math.max(...nums);
+  const nullAtStart = stops[0] === null;
+  const nullAtEnd = stops[stops.length - 1] === null;
+  if (value === null) {
+    if (delta > 0) return nullAtStart ? min : null;
+    return nullAtEnd ? max : null;
+  }
+  const next = value + delta;
+  if (next > max) return nullAtEnd ? null : max;
+  if (next < min) return nullAtStart ? null : min;
+  return next;
 }
 
 const THUMB = 28;
@@ -40,8 +61,36 @@ export function nearestStop(stops: (number | null)[], value: number | null): num
   return best;
 }
 
-export function StepSlider({ stops, value, onChange, format, accessibilityLabel, onSlidingChange }: Props) {
+export function StepSlider({ stops, value, onChange, format, accessibilityLabel, onSlidingChange, fineStep }: Props) {
   const styles = useStyles();
+  const colors = useColors();
+  const valueRef = useRef(value);
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
+  const repeat = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopRepeat = () => {
+    if (repeat.current) clearTimeout(repeat.current);
+    repeat.current = null;
+  };
+  useEffect(() => stopRepeat, []);
+  // Gedrückt halten: erst langsam, dann immer schneller (bei großen Bereichen in 10er-Schritten)
+  const startRepeat = (dir: 1 | -1) => {
+    if (!fineStep) return;
+    let count = 0;
+    const stepOnce = () => {
+      const big = count > 20 && stops.length > 100;
+      const next = stepValue(stops, valueRef.current, dir * fineStep * (big ? 10 : 1));
+      if (next !== valueRef.current) {
+        valueRef.current = next;
+        if (count === 0) tap();
+        onChange(next);
+      }
+      count += 1;
+      repeat.current = setTimeout(stepOnce, count === 1 ? 380 : 70);
+    };
+    stepOnce();
+  };
   const [width, setWidth] = useState(0);
   const index = nearestStop(stops, value);
   const indexRef = useRef(index);
@@ -83,13 +132,14 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel,
   };
 
   const thumbX = xFor(index);
-  const label = format(stops[index]);
+  const label = format(value);
+  const showTicks = stops.length <= 24;
   const bubbleWidth = 92;
   const bubbleLeft = Math.max(0, Math.min(width - bubbleWidth, thumbX - bubbleWidth / 2));
 
-  return (
+  const slider = (
     <View
-      style={styles.wrap}
+      style={[styles.wrap, fineStep ? { flex: 1 } : null]}
       onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
       accessible
       accessibilityRole="adjustable"
@@ -108,6 +158,7 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel,
         <View style={styles.track} />
         <View style={[styles.fill, { width: Math.max(0, thumbX - (THUMB / 2 - 3)) }]} />
         {width > 0 &&
+          showTicks &&
           stops.map((_, i) => <View key={i} style={[styles.tick, { left: xFor(i) - 2 }, i <= index ? styles.tickOn : null]} />)}
         {width > 0 && <View style={[styles.thumb, { left: thumbX - THUMB / 2 }]} />}
       </View>
@@ -115,6 +166,27 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel,
         <T style={styles.endText}>{format(stops[0])}</T>
         <T style={styles.endText}>{format(stops[last])}</T>
       </View>
+    </View>
+  );
+  if (!fineStep) return slider;
+
+  const fineButton = (dir: 1 | -1) => (
+    <Pressable
+      onPressIn={() => startRepeat(dir)}
+      onPressOut={stopRepeat}
+      accessibilityRole="button"
+      accessibilityLabel={`${accessibilityLabel} ${dir > 0 ? '+' : '−'}`}
+      hitSlop={8}
+      style={({ pressed }) => [styles.fine, pressed && { opacity: 0.6 }]}
+    >
+      <Ionicons name={dir > 0 ? 'add' : 'remove'} size={18} color={colors.ink} />
+    </Pressable>
+  );
+  return (
+    <View style={styles.row}>
+      {fineButton(-1)}
+      {slider}
+      {fineButton(1)}
     </View>
   );
 }
@@ -166,5 +238,15 @@ const useStyles = makeStyles((colors) =>
       marginTop: 4,
     },
     endText: { fontSize: 11, color: colors.muted },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    fine: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      marginTop: 6,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceMuted,
+    },
   }),
 );

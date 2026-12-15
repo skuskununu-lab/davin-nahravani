@@ -4,7 +4,7 @@
 import { CATALOG } from '@/data/catalog';
 import { demoStylist } from '@/services/ai/demo-stylist';
 import { applyChatMessage, generateOutfits } from '@/services/ai/engine';
-import { avoidedTypes, detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from '@/services/ai/intent';
+import { ownedTypes, avoidedTypes, detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from '@/services/ai/intent';
 import { budgetMiss, fitToBudget, outfitTotal } from '@/services/products/budget';
 import { defaultRequest, normalizeRequest, type OutfitRequest, type Product } from '@/services/types';
 
@@ -254,7 +254,7 @@ describe('Budget reicht nicht', () => {
     expect(miss).not.toBeNull();
     expect(miss!.max).toBe(50);
     expect(miss!.cheapest).toBeGreaterThan(50);
-    expect(miss!.suggest! % 50).toBe(0);
+    expect(Number.isInteger(miss!.suggest!)).toBe(true);
     expect(miss!.suggest!).toBeGreaterThanOrEqual(miss!.cheapest!);
     const res = demoStylist({ request: req, locale: 'de', seed: 1 });
     expect(res.reply).toMatch(/Ein ganzes Outfit für 50 € gibt es leider nicht/);
@@ -287,5 +287,18 @@ describe('Vorlieben aus den Einstellungen', () => {
         }),
       );
     }
+  });
+});
+
+describe('Eigenes Teil im Chat', () => {
+  it('erkennt "meine Schuhe" und Farben', () => {
+    expect(ownedTypes('Mach ein Outfit mit meinen weißen Sneakern')).toEqual([{ type: 'sneakers', color: 'white' }]);
+    expect(ownedTypes('Outfit zu meinen Schuhen')[0].type).toBe('sneakers');
+    expect(ownedTypes('what goes with my black jacket?')).toEqual([{ type: 'jacket', color: 'black' }]);
+  });
+  it('reagiert nicht auf normale Wünsche', () => {
+    expect(ownedTypes('Ein Outfit mit Sneakern bitte')).toEqual([]);
+    expect(ownedTypes('Diesmal mit Schuhen')).toEqual([]);
+    expect(ownedTypes('meiner Meinung nach zu teuer, aber mit Jacke')).toEqual([]);
   });
 });

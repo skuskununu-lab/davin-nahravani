@@ -1,0 +1,156 @@
+/**
+ * "Unsichtbarer Körper" für die Outfit-Übersicht (wie bei Kleiderschrank-Apps):
+ * Jedes Teil bekommt seine echte Größe in Zentimetern und einen festen Platz am Körper.
+ *   Mütze oben · Oberteil an den Schultern · Jacke offen darüber
+ *   · Hose am Bund (Oberteil liegt ein paar cm darüber) · Schuhe unter den Hosenbeinen
+ *   · Tasche/Schal seitlich daneben.
+ * Am Ende wird alles zusammen in die Fläche eingepasst – so ist keine Hose riesig
+ * und kein Pullover winzig, und nichts liegt wild übereinander.
+ */
+import type { GarmentType, Product, Slot } from '@/services/types';
+
+/** Größte Höhe × Breite in cm, in die das Teil passt (flach ausgelegt). */
+const SIZE_CM: Record<GarmentType, [number, number]> = {
+  cap: [16, 26],
+  beanie: [22, 24],
+  bucket: [18, 32],
+  tshirt: [72, 78],
+  shirt: [78, 84],
+  sweater: [68, 88],
+  hoodie: [70, 88],
+  jacket: [70, 92],
+  blazer: [76, 92],
+  coat: [104, 98],
+  trousers: [104, 52],
+  jeans: [104, 52],
+  shorts: [50, 58],
+  skirt: [62, 56],
+  sneakers: [16, 36],
+  boots: [24, 36],
+  loafers: [14, 36],
+  heels: [18, 34],
+  bag: [32, 36],
+  scarf: [60, 30],
+};
+
+/** Wie viele cm das Oberteil über dem Hosenbund liegt */
+const TUCK_CM = 7;
+const GAP_CM = 4;
+
+export interface PlacedPiece {
+  product: Product;
+  /** Position und Größe in Pixeln auf der Fläche */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** offene Jacke: Hälften so weit (px) nach außen schieben, dass das Oberteil sichtbar ist */
+  open: number;
+  /** Zeichen-Reihenfolge: kleiner = weiter unten */
+  z: number;
+}
+
+const Z: Record<Slot, number> = { bottom: 0, shoes: 1, top: 2, outer: 3, accessory: 4, head: 5 };
+
+/**
+ * @param aspects Seitenverhältnis (Höhe / Breite) der freigestellten Bilder, sobald bekannt
+ * @param photos Teile, die nicht freigestellt sind (normales Foto) – eine Jacke als Foto
+ *               kann man nicht "offen" darüberlegen, sie liegt dann links daneben
+ */
+export function bodyLayout(
+  items: Product[],
+  board: { width: number; height: number; padding?: number },
+  aspects: Record<string, number> = {},
+  photos: Set<string> = new Set(),
+): PlacedPiece[] {
+  // 1) echte Größe in cm (Bild passt in den Kasten des Teils)
+  const size = (p: Product) => {
+    const [maxH, maxW] = SIZE_CM[p.type] ?? [60, 60];
+    const aspect = aspects[p.id] ?? maxH / maxW;
+    const w = Math.min(maxW, maxH / aspect);
+    return { w, h: w * aspect };
+  };
+  const one = (slot: Slot) => items.find((p) => p.slot === slot);
+  const head = one('head');
+  const top = one('top');
+  const outer = one('outer');
+  const bottom = one('bottom');
+  const shoes = one('shoes');
+  const extras = items.filter((p) => p.slot === 'accessory');
+
+  // 2) Plätze am Körper (cm, x = Mitte des Teils, y = Oberkante)
+  type Spot = { p: Product; cx: number; y: number; w: number; h: number; open: number };
+  const spots: Spot[] = [];
+  let y = 0;
+  if (head) {
+    const s = size(head);
+    spots.push({ p: head, cx: 0, y, ...s, open: 0 });
+    y += s.h + GAP_CM;
+  }
+  const shoulder = y;
+  let torsoEnd = shoulder;
+  let torsoHalf = 0;
+  if (top) {
+    const s = size(top);
+    spots.push({ p: top, cx: 0, y: shoulder, ...s, open: 0 });
+    torsoEnd = shoulder + s.h;
+    torsoHalf = s.w / 2;
+  }
+  const outerAside = !!outer && !!top && photos.has(outer.id);
+  if (outer && outerAside) {
+    const s = size(outer);
+    spots.push({ p: outer, cx: -(torsoHalf + GAP_CM + s.w / 2), y: shoulder, ...s, open: 0 });
+  } else if (outer) {
+    const s = size(outer);
+    // Offene Jacke über dem Oberteil: Hälften gehen so weit auf, dass ein Streifen des Oberteils sichtbar ist
+    const open = top ? Math.min(s.w * 0.16, Math.max(6, size(top).w * 0.18)) : 0;
+    spots.push({ p: outer, cx: 0, y: shoulder - 1, ...s, open });
+    // ein langer Mantel verdeckt die Hose nicht: die Hose richtet sich nach dem Oberteil darunter
+    if (!top) torsoEnd = shoulder + Math.min(s.h, 72);
+    torsoHalf = Math.max(torsoHalf, s.w / 2 + open);
+  }
+  let legsEnd = torsoEnd;
+  let legsHalf = 0;
+  if (bottom) {
+    const s = size(bottom);
+    const by = Math.max(shoulder, torsoEnd - TUCK_CM);
+    spots.push({ p: bottom, cx: 0, y: by, ...s, open: 0 });
+    legsEnd = by + s.h;
+    legsHalf = s.w / 2;
+  }
+  if (shoes) {
+    const s = size(shoes);
+    spots.push({ p: shoes, cx: 0, y: legsEnd + GAP_CM / 2, ...s, open: 0 });
+  }
+  // Accessoires rechts neben dem Körper, auf Hüfthöhe, untereinander
+  let ay = shoulder + 24;
+  extras.forEach((p) => {
+    const s = size(p);
+    const side = Math.max(torsoHalf, legsHalf) + GAP_CM;
+    spots.push({ p, cx: side + s.w / 2, y: ay, ...s, open: 0 });
+    ay += s.h + GAP_CM;
+  });
+  if (!spots.length) return [];
+
+  // 3) alles zusammen einpassen und mittig ausrichten
+  const left = Math.min(...spots.map((s) => s.cx - s.w / 2 - s.open));
+  const right = Math.max(...spots.map((s) => s.cx + s.w / 2 + s.open));
+  const topY = Math.min(...spots.map((s) => s.y));
+  const bottomY = Math.max(...spots.map((s) => s.y + s.h));
+  const pad = board.padding ?? Math.round(Math.min(board.width, board.height) * 0.07);
+  const scale = Math.min((board.width - pad * 2) / (right - left), (board.height - pad * 2) / (bottomY - topY));
+  const offX = (board.width - (right - left) * scale) / 2 - left * scale;
+  const offY = (board.height - (bottomY - topY) * scale) / 2 - topY * scale;
+
+  return spots
+    .map((s) => ({
+      product: s.p,
+      x: offX + (s.cx - s.w / 2) * scale,
+      y: offY + s.y * scale,
+      w: s.w * scale,
+      h: s.h * scale,
+      open: s.open * scale,
+      z: Z[s.p.slot],
+    }))
+    .sort((a, b) => a.z - b.z);
+}
