@@ -22,11 +22,20 @@ MAX_SIDE = 640
 def cut(path: Path) -> Image.Image:
     rgb = np.asarray(Image.open(path).convert('RGB')).astype(np.float32)
     h, w, _ = rgb.shape
-    border = np.concatenate([rgb[:6].reshape(-1, 3), rgb[-6:].reshape(-1, 3), rgb[:, :6].reshape(-1, 3), rgb[:, -6:].reshape(-1, 3)])
-    bg = np.median(border, axis=0)
+    # Hintergrund mit leichtem Verlauf: Fläche 2. Grades durch die Randpixel legen
+    yy, xx = np.mgrid[0:h, 0:w]
+    edge = np.zeros((h, w), bool)
+    edge[:8], edge[-8:], edge[:, :8], edge[:, -8:] = True, True, True, True
+    # Logo-Ecke unten rechts nicht als Hintergrund-Probe nehmen
+    edge[int(h * 0.88):, int(w * 0.7):] = False
+    X = np.stack([np.ones(h * w), xx.ravel() / w, yy.ravel() / h, (xx.ravel() / w) ** 2, (yy.ravel() / h) ** 2, xx.ravel() * yy.ravel() / (w * h)], 1)
+    sel = edge.ravel()
+    bg = np.zeros_like(rgb)
+    for c in range(3):
+        coef, *_ = np.linalg.lstsq(X[sel], rgb[..., c].ravel()[sel], rcond=None)
+        bg[..., c] = (X @ coef).reshape(h, w)
     dist = np.sqrt(((rgb - bg) ** 2).sum(axis=2))
-    # Hintergrund-Verlauf (Vignette) zulassen: Abstand zur lokal geglätteten Fläche
-    near = dist < 16
+    near = dist < 14
     labels, _ = ndimage.label(near)
     edge_labels = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
     background = np.isin(labels, edge_labels[edge_labels > 0])

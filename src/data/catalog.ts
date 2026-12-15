@@ -12,6 +12,7 @@
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
 import { packshotFor, photoColors, photoFor } from './photos';
+import { PRODUCT_URLS } from './productUrls';
 import { REAL_PRODUCTS, type RealModel } from './realProducts';
 
 interface ColorDef {
@@ -427,15 +428,15 @@ const TEMPLATES: Template[] = [
 ];
 
 /**
- * Link zum Produkt: eine normale Google-Suche nach Marke + Artikelname
- * (z. B. "Vans Old Skool"). Der erste Treffer ist die Produktseite.
+ * Link zum Produkt: die echte Produktseite im Shop (productUrls.ts).
+ * Nur falls dort nichts steht: Google-Suche nach Marke + Artikelname.
  */
 export function productQuery(brand: string, model: string): string {
   return `${brand} ${model}`;
 }
 
 export function productLink(brand: string, model: string): string {
-  return `https://www.google.com/search?q=${encodeURIComponent(productQuery(brand, model))}`;
+  return PRODUCT_URLS[`${brand}|${model}`] ?? `https://www.google.com/search?q=${encodeURIComponent(productQuery(brand, model))}`;
 }
 
 function buildCatalog(): Product[] {
