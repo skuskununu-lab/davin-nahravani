@@ -14,7 +14,10 @@ import { Buffer } from 'node:buffer';
 
 const args = process.argv.slice(2);
 const outDir = path.resolve(args.find((a) => !a.startsWith('--')) ?? 'packshots-raw');
-const only = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+const only = args
+  .find((a) => a.startsWith('--only='))
+  ?.slice(7)
+  .split(',');
 const seedArg = Number(args.find((a) => a.startsWith('--seed='))?.slice(7) ?? 0);
 fs.mkdirSync(outDir, { recursive: true });
 
