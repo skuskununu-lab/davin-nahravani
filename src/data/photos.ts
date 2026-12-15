@@ -13,6 +13,8 @@
  */
 import type { Audience } from '@/services/types';
 
+import { PACKSHOTS } from './packshots';
+
 export const PHOTO_CREDIT = 'Unsplash';
 
 const PHOTOS: Record<string, Record<string, string>> = {
@@ -171,6 +173,45 @@ export const NO_CUTOUT = new Set([
   '1573100925118-870b8efc799d', // Pumps rosé (Beine)
   '1457545195570-67f207084966', // Schal grau (Stapel)
 ]);
+
+/** Dateiname der Packshots (scripts/packshots/generate.mjs) pro Kleidungsart */
+const PACKSHOT_PREFIX: Record<string, string> = {
+  'Baseball cap': 'cap',
+  'Knit beanie': 'beanie',
+  'T-shirt': 'tshirt',
+  Shirt: 'shirt',
+  Blouse: 'blouse',
+  'Knit sweater': 'sweater',
+  Hoodie: 'hoodie',
+  Blazer: 'blazer',
+  'Light jacket': 'lightjacket',
+  'Leather jacket': 'leatherjacket',
+  'Wool coat': 'woolcoat',
+  'Trench coat': 'trench',
+  'Tailored trousers': 'tailored',
+  'Linen trousers': 'linen',
+  Sweatpants: 'sweatpants',
+  Jeans: 'jeans',
+  Shorts: 'shorts',
+  'Midi skirt': 'skirt',
+  Sneakers: 'sneakers',
+  'Ankle boots': 'boots',
+  Loafers: 'loafers',
+  Heels: 'heels',
+  'Leather bag': 'bag',
+  Scarf: 'scarf',
+};
+
+/** Sauberes, freigestelltes Produktfoto (falls vorhanden) */
+export function packshotFor(templateName: string, color: string): string | undefined {
+  const key = `${PACKSHOT_PREFIX[templateName]}-${color}`;
+  return PACKSHOTS[key] ? key : undefined;
+}
+
+/** Das Packshot eines Teils (Bild + Seitenverhältnis), sonst null */
+export function packshotOf(product: { packshot?: string }): { source: number; aspect: number } | null {
+  return (product.packshot && PACKSHOTS[product.packshot]) || null;
+}
 
 /** Kann dieses Foto freigestellt werden? */
 export function canCutout(url: string): boolean {

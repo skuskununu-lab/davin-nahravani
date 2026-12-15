@@ -9,6 +9,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { Product } from '@/services/types';
 import { makeStyles } from '@/theme';
 
+import { packshotOf } from '@/data/photos';
 import { cutoutUri } from '@/utils/api';
 
 import { GarmentArt } from './GarmentArt';
@@ -28,8 +29,17 @@ export function ProductImage({ product, artSize, style, fit, cutout }: Props) {
   const styles = useStyles();
   const [failed, setFailed] = useState(false);
   const [cutFailed, setCutFailed] = useState(false);
+  const packshot = packshotOf(product);
   const cutUri = cutout && !cutFailed ? cutoutUri(product) : null;
   const hasPhoto = !!product.imageUrl && !failed;
+  if (packshot) {
+    // Sauberes Produktfoto, fest in der App – ganz sichtbar auf ruhigem Grund
+    return (
+      <View style={[styles.box, styles.cutBox, style]}>
+        <Image source={packshot.source} style={styles.cutImage} contentFit="contain" accessibilityLabel={product.name.de} />
+      </View>
+    );
+  }
   if (cutUri) {
     return (
       <View style={[styles.box, styles.cutBox, style]}>

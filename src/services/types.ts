@@ -74,6 +74,8 @@ export interface Product {
   source: ProductSource;
   /** Echtes Produktfoto aus dem Shop (bei eigenen Teilen: dein Foto). */
   imageUrl?: string;
+  /** Demo-Teile: freigestelltes Produktfoto, das fest in der App liegt (Schlüssel in data/packshots.ts) */
+  packshot?: string;
 }
 
 /** Was die Person auf der Startseite einstellt. */

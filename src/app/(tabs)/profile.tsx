@@ -129,7 +129,7 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    avatarText: { fontSize: 22, fontWeight: '600', color: colors.gold },
+    avatarText: { fontSize: 22, lineHeight: 28, fontWeight: '600', color: colors.gold },
     section: { gap: spacing.md },
     prefBlock: { gap: spacing.sm },
     swatches: { flexDirection: 'row', gap: spacing.lg, flexWrap: 'wrap' },

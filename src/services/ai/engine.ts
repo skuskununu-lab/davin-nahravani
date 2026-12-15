@@ -9,7 +9,7 @@
 import { ageProfile } from '@/data/age';
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
-import { canCutout } from '@/data/photos';
+import { canCutout, packshotOf } from '@/data/photos';
 import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, keepWithinBudget, outfitTotal, slotCap } from '@/services/products/budget';
 import { normalizeRequest } from '@/services/types';
 import type {
@@ -168,7 +168,7 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
   }
 
   // Demo: Teile mit sauberem Produktfoto (freistellbar) deutlich bevorzugen → saubere Übersicht ohne Foto-Kärtchen
-  if (p.source === 'demo' && p.imageUrl && canCutout(p.imageUrl)) s += 2.5;
+  if (p.source === 'demo' && (packshotOf(p) || (p.imageUrl && canCutout(p.imageUrl)))) s += 2.5;
 
   s += tasteScore(p, taste);
   return s;

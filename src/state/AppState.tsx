@@ -303,6 +303,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(async (u: User) => {
     await saveJson(keys.user, u);
     await loadUserData(u);
+    // „Ohne Konto ausprobieren“ startet immer mit den Startfragen
+    if (u.provider === 'demo') setOnboarded(false);
     setUser(u);
   }, []);
 

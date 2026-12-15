@@ -69,11 +69,11 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
       </View>
 
       <View style={styles.summary}>
-        <View style={{ gap: 2 }}>
+        <View style={styles.totalBox}>
           <T variant="label">{t('results.total')}</T>
           <T style={styles.total}>{formatPrice(total, locale)}</T>
         </View>
-        <View style={{ alignItems: 'flex-end', gap: 6 }}>
+        <View style={styles.summaryRight}>
           {budget && (
             <View style={[styles.budget, !budget.ok && styles.budgetOver]}>
               <Ionicons
@@ -225,8 +225,11 @@ const useStyles = makeStyles((colors) =>
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.line,
     },
+    totalBox: { gap: 4, flexShrink: 0 },
+    summaryRight: { alignItems: 'flex-end', gap: 6, flexShrink: 1, marginLeft: spacing.md },
     total: {
       fontSize: 26,
+      lineHeight: 32,
       fontWeight: '800',
       color: colors.ink,
       letterSpacing: -0.5,

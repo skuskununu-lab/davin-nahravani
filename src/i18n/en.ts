@@ -228,7 +228,7 @@ const en: Translation = {
     swapSubtitle: 'Pick an alternative',
     empty: 'No outfits yet. Fill in the form or ask the chat.',
     demoProducts:
-      "Real brands and models, approximate prices, sample photos (Unsplash). The link searches for exactly this model on the brand's site and opens the first result.",
+      'Real brands and models, approximate prices. The pictures are sample images (AI), not the exact model. “Shop” searches Google for the item – the first result is the item.',
     affiliate: 'We may earn a commission when you buy through links on this page. The price stays the same for you.',
     budgetOk: 'Within budget',
     budgetOver: 'Over budget',

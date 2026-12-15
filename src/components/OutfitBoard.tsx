@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { Product } from '@/services/types';
 import { makeStyles, radius, useColors } from '@/theme';
+import { packshotOf } from '@/data/photos';
 import { cutoutUri } from '@/utils/api';
 
 import { bodyLayout } from './bodyLayout';
@@ -56,9 +57,16 @@ export function OutfitBoard({
   const sorted = sortHeadToToe(items);
   const [aspects, setAspects] = useState<Record<string, number>>({});
   const [failed, setFailed] = useState<Record<string, boolean>>({});
-  const photos = new Set(sorted.filter((p) => !cutoutUri(p) || failed[p.id]).map((p) => p.id));
-  const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, aspects, photos);
-  const waiting = sorted.some((p) => cutoutUri(p) && !failed[p.id] && !aspects[p.id]);
+  // Packshots liegen fest in der App (Größe bekannt), sonst wird übers Netz freigestellt.
+  const cutSource = (p: Product) => (packshotOf(p) ? 'local' : cutoutUri(p) ? 'server' : null);
+  const known: Record<string, number> = { ...aspects };
+  sorted.forEach((p) => {
+    const ps = packshotOf(p);
+    if (ps) known[p.id] = ps.aspect;
+  });
+  const photos = new Set(sorted.filter((p) => !cutSource(p) || failed[p.id]).map((p) => p.id));
+  const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, known, photos);
+  const waiting = sorted.some((p) => cutSource(p) === 'server' && !failed[p.id] && !aspects[p.id]);
 
   return (
     <Animated.View
@@ -141,10 +149,11 @@ function Piece({
   onFail(): void;
 }) {
   const styles = useStyles();
-  const uri = cutoutUri(product);
+  const packshot = packshotOf(product);
+  const uri = packshot ? null : cutoutUri(product);
 
   // Kein Freisteller möglich → normales Foto als kleiner Abzug
-  if (!uri || asPhoto) {
+  if ((!packshot && !uri) || asPhoto) {
     return (
       <View style={[StyleSheet.absoluteFill, styles.print]}>
         <ProductImage product={product} artSize={Math.round(Math.min(w, h) * 0.8)} fit="cover" style={styles.printImage} />
@@ -154,10 +163,10 @@ function Piece({
 
   const image = (style: ImageStyle) => (
     <Image
-      source={{ uri }}
+      source={packshot ? packshot.source : { uri: uri! }}
       style={style}
       contentFit="contain"
-      transition={250}
+      transition={packshot ? 0 : 250}
       recyclingKey={`${product.id}-cut`}
       onLoad={(e) => {
         const { width: iw, height: ih } = e.source;

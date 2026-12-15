@@ -245,7 +245,7 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
       justifyContent: 'space-between',
     },
-    genderText: { color: '#FFFFFF', fontSize: 20, fontWeight: '700' },
+    genderText: { color: '#FFFFFF', fontSize: 20, lineHeight: 26, fontWeight: '700' },
     swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
     swatchItem: { alignItems: 'center', gap: 4, width: 62 },
     swatch: {

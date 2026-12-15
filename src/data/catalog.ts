@@ -11,7 +11,7 @@
  */
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
-import { photoColors, photoFor } from './photos';
+import { packshotFor, photoColors, photoFor } from './photos';
 import { REAL_PRODUCTS, type RealModel } from './realProducts';
 
 interface ColorDef {
@@ -478,6 +478,7 @@ function buildCatalog(): Product[] {
             shop: site,
             url: productLink(brand, model),
             imageUrl: photoFor(t.name.en, gender, colorId),
+            packshot: packshotFor(t.name.en, colorId),
             source: 'demo',
           });
         });

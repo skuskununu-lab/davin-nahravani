@@ -55,9 +55,9 @@ export const REAL_PRODUCTS: Table = {
     luxury: { brand: 'Charvet', model: 'Cotton Poplin Shirt', price: 450, site: 'mrporter.com' },
   },
   Blouse: {
-    budget: { brand: 'Uniqlo', model: 'Rayon Long-Sleeve Blouse', price: 30, site: 'uniqlo.com' },
+    budget: { brand: 'Uniqlo', model: 'Rayon Blouse', price: 30, site: 'uniqlo.com' },
     mid: { brand: 'COS', model: 'Relaxed Silk Shirt', price: 115, site: 'cos.com' },
-    premium: { brand: 'Equipment', model: 'Signature Silk Shirt', price: 290, site: 'equipmentfr.com' },
+    premium: { brand: 'Equipment', model: 'Slim Signature Silk Shirt', price: 290, site: 'equipmentfr.com' },
     luxury: { brand: 'Max Mara', model: 'Silk Crêpe de Chine Shirt', price: 550, site: 'maxmara.com' },
   },
   'Knit sweater': {
@@ -69,12 +69,12 @@ export const REAL_PRODUCTS: Table = {
   Hoodie: {
     budget: { brand: 'Uniqlo', model: 'Sweat Pullover Hoodie', price: 35, site: 'uniqlo.com' },
     mid: { brand: 'Champion', model: 'Reverse Weave Hoodie', price: 90, site: 'championstore.com' },
-    premium: { brand: 'Acne Studios', model: 'Face Patch Hoodie', price: 280, site: 'acnestudios.com' },
+    premium: { brand: 'Acne Studios', model: 'Ferris Face Hoodie', price: 280, site: 'acnestudios.com' },
     luxury: { brand: 'Brunello Cucinelli', model: 'Cotton Hooded Sweatshirt', price: 890, site: 'brunellocucinelli.com' },
   },
   Blazer: {
     budget: { brand: 'Uniqlo', model: 'AirSense Jacket', price: 80, site: 'uniqlo.com' },
-    mid: { brand: 'Massimo Dutti', model: 'Wool Suit Blazer', price: 199, site: 'massimodutti.com' },
+    mid: { brand: 'Massimo Dutti', model: 'Wool Blend Suit Blazer', price: 199, site: 'massimodutti.com' },
     premium: { brand: 'Polo Ralph Lauren', model: 'Wool Twill Blazer', price: 599, site: 'ralphlauren.de' },
     luxury: { brand: 'Brunello Cucinelli', model: 'Wool Blazer', price: 3200, site: 'brunellocucinelli.com' },
   },
@@ -128,7 +128,7 @@ export const REAL_PRODUCTS: Table = {
   'Trench coat': {
     budget: { brand: 'Uniqlo', model: 'Trench Coat', price: 120, site: 'uniqlo.com' },
     mid: { brand: 'Massimo Dutti', model: 'Trench Coat', price: 199, site: 'massimodutti.com' },
-    premium: { brand: 'Aquascutum', model: 'Kingsway Trench Coat', price: 990, site: 'aquascutum.com' },
+    premium: { brand: 'Aquascutum', model: 'Broadgate Trench Coat', price: 990, site: 'aquascutum.com' },
     luxury: { brand: 'Burberry', model: 'Kensington Heritage Trench Coat', price: 2190, site: 'burberry.com' },
   },
   'Tailored trousers': {
@@ -138,16 +138,16 @@ export const REAL_PRODUCTS: Table = {
     luxury: { brand: 'Brunello Cucinelli', model: 'Wool Trousers', price: 990, site: 'brunellocucinelli.com' },
   },
   'Linen trousers': {
-    budget: { brand: 'Uniqlo', model: 'Linen Blend Relaxed Pants', price: 35, site: 'uniqlo.com' },
+    budget: { brand: 'Uniqlo', model: 'Linen Blend Easy Pants', price: 35, site: 'uniqlo.com' },
     mid: { brand: 'Massimo Dutti', model: 'Linen Trousers', price: 80, site: 'massimodutti.com' },
-    premium: { brand: 'Polo Ralph Lauren', model: 'Linen Trousers', price: 229, site: 'ralphlauren.de' },
+    premium: { brand: 'Polo Ralph Lauren', model: 'Linen Suit Trouser', price: 229, site: 'ralphlauren.de' },
     luxury: { brand: 'Loro Piana', model: 'Linen Trousers', price: 900, site: 'loropiana.com' },
   },
   Sweatpants: {
     budget: { brand: 'Uniqlo', model: 'Sweatpants', price: 30, site: 'uniqlo.com' },
     mid: { brand: 'Champion', model: 'Reverse Weave Joggers', price: 70, site: 'championstore.com' },
     premium: { brand: 'Reigning Champ', model: 'Midweight Terry Sweatpant', price: 150, site: 'reigningchamp.com' },
-    luxury: { brand: 'Loro Piana', model: 'Cashmere Jogging Pants', price: 1500, site: 'loropiana.com' },
+    luxury: { brand: 'Loro Piana', model: 'Cashmere Sweatpants', price: 1500, site: 'loropiana.com' },
   },
   Jeans: {
     budget: { brand: 'Uniqlo', model: 'Regular Fit Jeans', price: 40, site: 'uniqlo.com' },
@@ -203,7 +203,7 @@ export const REAL_PRODUCTS: Table = {
     luxury: { brand: 'Loro Piana', model: 'Summer Walk Loafers', price: 890, site: 'loropiana.com' },
   },
   Heels: {
-    budget: { brand: 'Mango', model: 'Leather Pumps', price: 50, site: 'mango.com' },
+    budget: { brand: 'Mango', model: 'Pointed Toe Leather Heeled Shoes', price: 50, site: 'mango.com' },
     mid: { brand: 'COS', model: 'Leather Slingback Pumps', price: 135, site: 'cos.com' },
     premium: { brand: 'Jimmy Choo', model: 'Romy 85 Pumps', price: 650, site: 'jimmychoo.com' },
     luxury: { brand: 'Manolo Blahnik', model: 'BB 105 Pumps', price: 725, site: 'manoloblahnik.com' },
