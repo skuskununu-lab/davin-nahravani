@@ -457,7 +457,11 @@ function buildCatalog(): Product[] {
           (gender === 'women' ? real.women : gender === 'men' ? real.men : undefined) ?? {};
         const model = v.model ?? real.model;
         const brand = v.brand ?? real.brand;
-        const site = v.site ?? real.site;
+        const url = productLink(brand, model);
+        // Shopname aus dem echten Link, damit „bei …“ immer zum Ziel von „Zum Shop“ passt.
+        const site = PRODUCT_URLS[`${brand}|${model}`]
+          ? new URL(url).hostname.replace(/^(www|en|us)\./, '')
+          : (v.site ?? real.site);
         // Nur Artikel mit geprüftem Link UND flach ausgelegtem Shop-Foto – in den Farben der Fotos.
         // (Solange es noch keine Shop-Fotos gibt: Beispielfotos.)
         const product = packshotKey(brand, model);
@@ -488,7 +492,7 @@ function buildCatalog(): Product[] {
             currency: 'EUR',
             tier,
             shop: site,
-            url: productLink(brand, model),
+            url,
             imageUrl: photoFor(t.name.en, gender, colorId),
             packshot: shot?.[0],
             source: 'demo',

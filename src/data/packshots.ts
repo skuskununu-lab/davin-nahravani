@@ -101,7 +101,7 @@ export const PACKSHOTS: Record<string, Packshot> = {
     product: 'mango-round-neck-knit-sweater',
     color: 'cream',
     gender: 'women',
-    aspect: 1.79,
+    aspect: 1.559,
     source: require('../../assets/packshots/mango-round-neck-knit-sweater--cream.webp'),
   },
   'mango-tailored-blazer--charcoal': {
