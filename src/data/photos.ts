@@ -174,38 +174,14 @@ export const NO_CUTOUT = new Set([
   '1457545195570-67f207084966', // Schal grau (Stapel)
 ]);
 
-/** Dateiname der Packshots (scripts/packshots/generate.mjs) pro Kleidungsart */
-const PACKSHOT_PREFIX: Record<string, string> = {
-  'Baseball cap': 'cap',
-  'Knit beanie': 'beanie',
-  'T-shirt': 'tshirt',
-  Shirt: 'shirt',
-  Blouse: 'blouse',
-  'Knit sweater': 'sweater',
-  Hoodie: 'hoodie',
-  Blazer: 'blazer',
-  'Light jacket': 'lightjacket',
-  'Leather jacket': 'leatherjacket',
-  'Wool coat': 'woolcoat',
-  'Trench coat': 'trench',
-  'Tailored trousers': 'tailored',
-  'Linen trousers': 'linen',
-  Sweatpants: 'sweatpants',
-  Jeans: 'jeans',
-  Shorts: 'shorts',
-  'Midi skirt': 'skirt',
-  Sneakers: 'sneakers',
-  'Ankle boots': 'boots',
-  Loafers: 'loafers',
-  Heels: 'heels',
-  'Leather bag': 'bag',
-  Scarf: 'scarf',
-};
-
-/** Sauberes, freigestelltes Produktfoto (falls vorhanden) */
-export function packshotFor(templateName: string, color: string): string | undefined {
-  const key = `${PACKSHOT_PREFIX[templateName]}-${color}`;
-  return PACKSHOTS[key] ? key : undefined;
+/** Schlüssel des Shop-Fotos eines Artikels (wie in scripts/catalog/browse.mjs) */
+export function packshotKey(brand: string, model: string): string {
+  return `${brand} ${model}`
+    .normalize('NFKD')
+    .replace(/[^\w\s-]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-');
 }
 
 /** Das Packshot eines Teils (Bild + Seitenverhältnis), sonst null */

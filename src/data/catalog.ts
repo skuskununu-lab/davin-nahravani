@@ -2,16 +2,16 @@
  * DEMO-KATALOG
  *
  * Echte Marken und echte Modelle (siehe realProducts.ts), damit der Prototyp ohne
- * Verträge und API-Schlüssel funktioniert. Preise sind ungefähr. Die Fotos sind
- * frei nutzbare Beispielfotos (siehe photos.ts), nicht das genaue Modell.
- * Der Link sucht genau dieses Modell auf der Seite der Marke und springt
- * direkt zum ersten Treffer (der Produktseite).
+ * Verträge und API-Schlüssel funktioniert. Preise sind ungefähr.
+ * Bild: das ausgelegte Foto von der Shopseite (packshots.ts), sonst ein freies Beispielfoto (photos.ts).
+ * Der Link führt direkt auf die Produktseite (productUrls.ts).
  *
  * Später ersetzen echte Quellen diesen Katalog (siehe services/products).
  */
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
-import { packshotFor, photoColors, photoFor } from './photos';
+import { PACKSHOTS } from './packshots';
+import { packshotKey, photoColors, photoFor } from './photos';
 import { PRODUCT_URLS } from './productUrls';
 import { REAL_PRODUCTS, type RealModel } from './realProducts';
 
@@ -456,7 +456,11 @@ function buildCatalog(): Product[] {
         const model = v.model ?? real.model;
         const brand = v.brand ?? real.brand;
         const site = v.site ?? real.site;
-        Array.from(new Set(colorIds)).forEach((colorId) => {
+        // Gibt es ein ausgelegtes Shop-Foto des Artikels, nur in dessen Farbe.
+        const key = packshotKey(brand, model);
+        const shot = PACKSHOTS[key];
+        const colors = shot && COLORS[shot.color] ? [shot.color] : colorIds;
+        Array.from(new Set(colors)).forEach((colorId) => {
           const color = COLORS[colorId];
           const fabrics = (tier === 'luxury' || tier === 'premium') && t.luxuryFabrics ? t.luxuryFabrics : t.fabrics;
           products.push({
@@ -479,7 +483,7 @@ function buildCatalog(): Product[] {
             shop: site,
             url: productLink(brand, model),
             imageUrl: photoFor(t.name.en, gender, colorId),
-            packshot: packshotFor(t.name.en, colorId),
+            packshot: shot ? key : undefined,
             source: 'demo',
           });
         });

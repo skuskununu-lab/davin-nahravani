@@ -227,8 +227,7 @@ const de = {
     swapTitle: 'Teil tauschen',
     swapSubtitle: 'Wähle eine Alternative',
     empty: 'Noch keine Outfits. Füll das Formular aus oder frag den Chat.',
-    demoProducts:
-      'Echte Marken und Modelle, Preise ungefähr. Die Bilder sind Beispielbilder (KI), nicht das genaue Modell. „Zum Shop“ sucht den Artikel bei Google – der erste Treffer ist er.',
+    demoProducts: 'Echte Marken und Modelle, Preise ungefähr. „Zum Shop“ öffnet direkt die Produktseite im Shop.',
     affiliate: 'Wir erhalten ggf. eine Provision, wenn du über diese Links kaufst. Für dich ändert sich der Preis nicht.',
     budgetOk: 'Im Budget',
     budgetOver: 'Über Budget',
