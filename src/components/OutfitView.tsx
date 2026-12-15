@@ -19,6 +19,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { alternativesFor } from '@/services/ai/engine';
+import { outfitTotal } from '@/services/products/budget';
 import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
@@ -51,9 +52,11 @@ export function OutfitView({ outfit, onRefine }: Props) {
     [swapTarget, outfit, taste],
   );
 
-  const total = outfit.items.reduce((sum, p) => sum + p.price, 0);
+  const total = outfitTotal(outfit.items);
   const saved = isSaved(outfit.id);
-  const onlyDemo = outfit.items.every((p) => p.source === 'demo');
+  const hasDemo = outfit.items.some((p) => p.source === 'demo');
+  const hasLive = outfit.items.some((p) => p.source === 'channel3' || p.source === 'affiliate');
+  const budget = outfit.budget;
 
   const goTo = (p: number) => {
     setPage(p);
@@ -66,8 +69,10 @@ export function OutfitView({ outfit, onRefine }: Props) {
   };
 
   const share = async () => {
-    const lines = outfit.items.map(
-      (p) => `• ${p.brand} – ${p.name[locale]} (${p.colorName[locale]}), ${formatPrice(p.price, locale)}: ${p.url}`,
+    const lines = outfit.items.map((p) =>
+      p.source === 'own'
+        ? `• ${t('results.ownItem')}: ${p.name[locale]} (${p.colorName[locale]})`
+        : `• ${p.brand} – ${p.name[locale]}, ${formatPrice(p.price, locale, p.currency)}: ${p.url}`,
     );
     await Share.share({
       message: [t('results.shareText', { title: outfit.title }), ...lines].join('\n'),
@@ -85,6 +90,19 @@ export function OutfitView({ outfit, onRefine }: Props) {
             {t('results.total')}: {formatPrice(total, locale)}
           </T>
         </View>
+        {budget && (
+          <View style={[styles.budget, !budget.ok && styles.budgetOver]}>
+            <Ionicons
+              name={budget.ok ? 'checkmark-circle' : 'alert-circle'}
+              size={16}
+              color={budget.ok ? colors.success : colors.accent}
+            />
+            <T variant="small" style={{ color: colors.inkSoft }}>
+              {budget.ok ? t('results.budgetOk') : t('results.budgetOver')} ·{' '}
+              {t('results.budgetOf', { max: formatPrice(budget.max, locale) })}
+            </T>
+          </View>
+        )}
       </View>
 
       {/* Umschalter Flat-Lay / Figur */}
@@ -152,7 +170,12 @@ export function OutfitView({ outfit, onRefine }: Props) {
           <ProductRow key={p.id} product={p} onSwap={() => setSwapTarget(p)} />
         ))}
       </View>
-      {onlyDemo && (
+      {hasLive && (
+        <T variant="small" style={styles.disclaimer}>
+          {t('results.affiliate')}
+        </T>
+      )}
+      {hasDemo && (
         <T variant="small" style={styles.disclaimer}>
           {t('results.demoProducts')}
         </T>
@@ -191,4 +214,18 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: spacing.sm },
   items: { gap: spacing.sm },
   disclaimer: { textAlign: 'center', paddingHorizontal: spacing.lg },
+  budget: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: spacing.xs,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  budgetOver: { backgroundColor: colors.accentSoft },
 });

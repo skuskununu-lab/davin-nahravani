@@ -1,16 +1,48 @@
 /**
  * Server-Route: POST /api/stylist
  * Läuft auf dem Entwicklungs-Server (npx expo start) bzw. später auf dem
- * Hosting (z. B. EAS Hosting). Hier – und nur hier – wird die echte KI benutzt.
+ * Hosting (z. B. EAS Hosting). Hier – und nur hier – werden die geheimen
+ * Schlüssel benutzt (Claude für die KI, Channel3 für echte Produkte).
+ *
+ *              | ohne Channel3            | mit Channel3
+ *  ohne Claude | Demo-KI + Demo-Produkte  | Demo-KI + echte Produkte
+ *  mit Claude  | Claude + Demo-Produkte   | Claude + echte Produkte
  */
 import Anthropic from '@anthropic-ai/sdk';
 
 import { claudeStylist, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
-import { demoStylist } from '@/services/ai/demo-stylist';
+import { demoStylist, demoStylistWithProvider, productSourceNotice } from '@/services/ai/demo-stylist';
 import type { StylistRequestBody, StylistResponseBody } from '@/services/ai/protocol';
+import { demoProvider } from '@/services/products';
+import { channel3FromEnv } from '@/services/products/channel3.server';
+import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 
 function notice(locale: 'de' | 'en', de: string, en: string) {
   return locale === 'de' ? de : en;
+}
+
+function claudeErrorNotice(error: unknown, locale: 'de' | 'en'): string {
+  if (error instanceof Anthropic.AuthenticationError) {
+    return notice(locale, 'Der KI-Schlüssel ist ungültig – Demo-KI springt ein.', 'The AI key is invalid – using the demo AI.');
+  }
+  if (error instanceof Anthropic.RateLimitError) {
+    return notice(locale, 'Die KI ist gerade ausgelastet – Demo-KI springt ein.', 'The AI is busy right now – using the demo AI.');
+  }
+  if (error instanceof Anthropic.APIError) {
+    return notice(locale, `KI-Fehler (${error.status}) – Demo-KI springt ein.`, `AI error (${error.status}) – using the demo AI.`);
+  }
+  return notice(locale, 'Die KI hat nicht geantwortet – Demo-KI springt ein.', 'The AI did not answer – using the demo AI.');
+}
+
+/** Demo-KI, wenn möglich mit echten Produkten; fällt bei Problemen auf Demo-Produkte zurück. */
+async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null): Promise<StylistResponseBody> {
+  if (!live) return demoStylist(body);
+  try {
+    return await demoStylistWithProvider(body, live);
+  } catch (error) {
+    console.warn('[stylist] product source failed, using demo products:', error);
+    return { ...demoStylist(body), notice: productSourceNotice(error, body.locale === 'en' ? 'en' : 'de') };
+  }
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -24,25 +56,27 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'missing request' }, { status: 400 });
   }
   const locale = body.locale === 'en' ? 'en' : 'de';
+  const live = channel3FromEnv();
 
   if (!hasClaudeCredentials()) {
-    return Response.json(demoStylist(body) satisfies StylistResponseBody);
+    return Response.json(await demoAnswer(body, live));
   }
 
   try {
-    return Response.json(await claudeStylist(body));
-  } catch (error) {
-    let text: string;
-    if (error instanceof Anthropic.AuthenticationError) {
-      text = notice(locale, 'Der KI-Schlüssel ist ungültig – Demo-KI springt ein.', 'The AI key is invalid – using the demo AI.');
-    } else if (error instanceof Anthropic.RateLimitError) {
-      text = notice(locale, 'Die KI ist gerade ausgelastet – Demo-KI springt ein.', 'The AI is busy right now – using the demo AI.');
-    } else if (error instanceof Anthropic.APIError) {
-      text = notice(locale, `KI-Fehler (${error.status}) – Demo-KI springt ein.`, `AI error (${error.status}) – using the demo AI.`);
-    } else {
-      text = notice(locale, 'Die KI hat nicht geantwortet – Demo-KI springt ein.', 'The AI did not answer – using the demo AI.');
+    try {
+      return Response.json(await claudeStylist(body, live ?? demoProvider));
+    } catch (error) {
+      // Produktquelle kaputt (Schlüssel/Guthaben)? Dann Claude mit Demo-Produkten.
+      if (live && error instanceof ProductSourceError) {
+        console.warn('[stylist] product source failed, Claude with demo products:', error);
+        const result = await claudeStylist(body, demoProvider);
+        return Response.json({ ...result, notice: productSourceNotice(error, locale) } satisfies StylistResponseBody);
+      }
+      throw error;
     }
+  } catch (error) {
     console.warn('[stylist] Claude failed, falling back to demo:', error);
-    return Response.json({ ...demoStylist(body), notice: text } satisfies StylistResponseBody);
+    const result = await demoAnswer(body, live);
+    return Response.json({ ...result, notice: result.notice ?? claudeErrorNotice(error, locale) } satisfies StylistResponseBody);
   }
 }

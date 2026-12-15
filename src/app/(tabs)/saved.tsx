@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FlatLay } from '@/components/FlatLay';
 import { T, formatPrice, tap } from '@/components/ui';
+import { outfitTotal } from '@/services/products/budget';
 import type { Locale } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
@@ -33,20 +34,23 @@ export default function SavedScreen() {
           )}
           <View style={styles.grid}>
             {saved.map((o) => (
-              <Pressable
-                key={o.id}
-                onPress={() => {
-                  tap();
-                  router.push({ pathname: '/outfit/[id]', params: { id: o.id } });
-                }}
-                style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}>
-                <FlatLay items={o.items} width={156} height={200} />
-                <View style={styles.cardBody}>
-                  <T variant="heading" numberOfLines={1} style={{ fontSize: 15 }}>
-                    {o.title}
-                  </T>
-                  <T variant="small">{formatPrice(o.items.reduce((s, p) => s + p.price, 0), locale)}</T>
-                </View>
+              <View key={o.id} style={styles.card}>
+                <Pressable
+                  onPress={() => {
+                    tap();
+                    router.push({ pathname: '/outfit/[id]', params: { id: o.id } });
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={o.title}
+                  style={({ pressed }) => pressed && { opacity: 0.85 }}>
+                  <FlatLay items={o.items} width={156} height={200} />
+                  <View style={styles.cardBody}>
+                    <T variant="heading" numberOfLines={1} style={{ fontSize: 15 }}>
+                      {o.title}
+                    </T>
+                    <T variant="small">{formatPrice(outfitTotal(o.items), locale)}</T>
+                  </View>
+                </Pressable>
                 <Pressable
                   onPress={() => removeSaved(o.id)}
                   hitSlop={8}
@@ -54,7 +58,7 @@ export default function SavedScreen() {
                   accessibilityLabel={t('saved.remove')}>
                   <Ionicons name="close" size={14} color={colors.ink} />
                 </Pressable>
-              </Pressable>
+              </View>
             ))}
           </View>
         </View>

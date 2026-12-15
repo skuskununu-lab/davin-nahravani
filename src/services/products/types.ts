@@ -1,28 +1,41 @@
-import type { Gender, GarmentType, PriceTier, Product, Slot } from '@/services/types';
+import type { Audience, GarmentType, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
 export interface ProductQuery {
-  gender: Gender;
-  slot?: Slot;
+  /** Damen- oder Herren-Outfit – wird streng eingehalten */
+  gender: Audience;
+  slot: Slot;
+  /** gewünschte Art, z. B. "coat" */
   type?: GarmentType;
-  tier?: PriceTier | null;
-  /** Freitext, z. B. "Kaschmir Pullover Camel" */
+  /** Suchtext, z. B. "Herren Kaschmirpullover camel Rundhals" */
   text?: string;
+  /** Höchstpreis in € für dieses Teil */
+  maxPrice?: number | null;
+  /** Preisniveau als Hinweis */
+  tier?: PriceTier | null;
+  styles?: StyleId[];
   limit?: number;
 }
 
 /**
- * Eine Produkt-Quelle. Heute gibt es nur den Demo-Katalog.
+ * Eine Produkt-Quelle.
+ *  - `demo`: erfundener Beispiel-Katalog (läuft ohne Schlüssel)
+ *  - `channel3`: echte Produkte aus Online-Shops mit Foto und direktem
+ *    Produktlink (braucht CHANNEL3_API_KEY, läuft nur auf dem Server)
  *
- * Geplant (legal, ohne Scraping):
- *  - Affiliate-Netzwerke: Produkt-Feeds von Shops über z. B. Awin,
- *    Rakuten Advertising, CJ, Impact. Viele Luxus-Shops sind dort vertreten.
- *  - Shopping-Suche: eine offizielle Such-API, die auf Shops verlinkt.
- *
- * Wichtig: Diese Quellen laufen auf dem Server (API-Route), weil dort die
- * geheimen Schlüssel liegen. Die App selbst kennt keine Schlüssel.
+ * Später können Affiliate-Netzwerke (Awin, CJ, Rakuten …) dazukommen.
+ * Quellen mit Schlüssel laufen immer auf dem Server, nie in der App.
  */
 export interface ProductProvider {
-  id: string;
+  id: 'demo' | 'channel3';
   search(query: ProductQuery): Promise<Product[]>;
-  getById(id: string): Promise<Product | undefined>;
+}
+
+export class ProductSourceError extends Error {
+  constructor(
+    public readonly reason: 'auth' | 'credits' | 'rate' | 'network' | 'http',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ProductSourceError';
+  }
 }

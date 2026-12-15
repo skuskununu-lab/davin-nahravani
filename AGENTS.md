@@ -44,5 +44,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 - Owner is a German-speaking beginner: user-facing texts and README are in simple German; UI strings live in `src/i18n/de.ts` + `src/i18n/en.ts` (same keys).
 - Real AI (Claude) runs only server-side in `src/app/api/stylist+api.ts` → `src/services/ai/claude-stylist.server.ts`; the key comes from `.env` (`ANTHROPIC_API_KEY`). Without a key, `src/services/ai/demo-stylist.ts` answers. Never import `*.server.ts` from client code.
-- Products: `src/services/products` is the provider interface; `src/data/catalog.ts` is invented demo data. Outfits must only contain products from a provider (the AI picks IDs, it never invents products).
+- Products: a planner (Claude or `demoPlan` in `src/services/ai/plan.ts`) produces an `OutfitPlan`; `src/services/products/fulfill.ts` fills it from a `ProductProvider` (`demoProvider` or `channel3.server.ts`, key `CHANNEL3_API_KEY`). The AI never invents products. On `ProductSourceError` the API route falls back to demo products with a notice.
+- Hard rules are enforced in code after the AI, not only in the prompt: audience (`fitsAudience`, only women/men), whole-outfit and per-item EUR caps (`fitToBudget` in `products/budget.ts`), own wardrobe items stay in every outfit. Chat text overrides the form (`parseBudget`, `detectAudience` in `ai/intent.ts`); the form state is never changed by the chat. Run requests through `normalizeRequest` before using them.
+- `*.server.ts` files may only be imported from `src/app/api/*+api.ts`.
 - Checks: `npm run typecheck`, `npm run lint`, `npm test`.

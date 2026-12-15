@@ -1,0 +1,165 @@
+/**
+ * Channel3-Anbindung (echte Produkte) – mit simulierter Antwort, ohne Internet.
+ * @jest-environment node
+ */
+import { demoPlan } from '@/services/ai/plan';
+import { outfitTotal } from '@/services/products/budget';
+import { channel3Provider, toProduct, type C3Product } from '@/services/products/channel3.server';
+import { fulfillPlans } from '@/services/products/fulfill';
+import { ProductSourceError, type ProductProvider } from '@/services/products/types';
+import { defaultRequest } from '@/services/types';
+
+function c3(id: string, patch: Partial<C3Product> = {}, price = 89.95): C3Product {
+  return {
+    id,
+    title: `Herren Wollpullover ${id}`,
+    brands: [{ id: 'b1', name: 'Echte Marke' }],
+    images: [
+      { url: `https://img.example/${id}-2.jpg`, is_main_image: false },
+      { url: `https://img.example/${id}.jpg`, cleaned_url: `https://img.example/${id}-clean.jpg`, is_main_image: true },
+    ],
+    gender: 'male',
+    materials: ['100% Merinowolle'],
+    colors: [{ hex: '#C39A6B', percentage: 80 }],
+    offers: [
+      {
+        url: `https://www.shop.example/p/${id}`,
+        domain: 'www.shop.example',
+        price: { price, currency: 'EUR' },
+        availability: 'InStock',
+      },
+    ],
+    ...patch,
+  };
+}
+
+function fakeFetch(products: C3Product[], status = 200) {
+  return jest.fn(async () =>
+    new Response(JSON.stringify({ products }), { status, headers: { 'Content-Type': 'application/json' } }),
+  ) as unknown as jest.MockedFunction<typeof fetch>;
+}
+
+describe('toProduct', () => {
+  it('nimmt das Hauptfoto, den direkten Shop-Link und erkennt Stoff + Farbe', () => {
+    const p = toProduct(c3('x1'), { gender: 'men', slot: 'top', type: 'sweater', styles: ['minimal'] })!;
+    expect(p).toMatchObject({
+      id: 'c3-x1',
+      brand: 'Echte Marke',
+      slot: 'top',
+      type: 'sweater',
+      gender: 'men',
+      price: 89.95,
+      currency: 'EUR',
+      shop: 'shop.example',
+      url: 'https://www.shop.example/p/x1',
+      source: 'channel3',
+      imageUrl: 'https://img.example/x1-clean.jpg',
+      styles: ['minimal'],
+    });
+    expect(p.fabrics).toContain('wool');
+    expect(p.colorName.de).toBe('Camel');
+  });
+
+  it('verwirft Produkte ohne Foto, ohne Lager oder in fremder Währung', () => {
+    const q = { gender: 'men' as const, slot: 'top' as const };
+    expect(toProduct(c3('a', { images: [] }), q)).toBeNull();
+    expect(
+      toProduct(c3('b', { offers: [{ url: 'u', domain: 'd', price: { price: 10, currency: 'EUR' }, availability: 'OutOfStock' }] }), q),
+    ).toBeNull();
+    expect(toProduct(c3('c', { offers: [{ url: 'u', domain: 'd', price: { price: 10, currency: 'USD' }, availability: 'InStock' }] }), q)).toBeNull();
+  });
+});
+
+describe('channel3Provider', () => {
+  it('schickt Damen/Herren, Höchstpreis und Land/Währung mit', async () => {
+    const fetchImpl = fakeFetch([c3('x1'), c3('x2', {}, 500)]);
+    const provider = channel3Provider({ apiKey: 'test-key', fetchImpl });
+    const found = await provider.search({ gender: 'men', slot: 'top', type: 'sweater', text: 'Herren Pullover', maxPrice: 120 });
+
+    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.trychannel3.com/v1/search');
+    expect((init.headers as Record<string, string>)['x-api-key']).toBe('test-key');
+    const body = JSON.parse(init.body as string);
+    expect(body).toMatchObject({
+      query: 'Herren Pullover',
+      filters: { gender: 'male', price: { max_price: 120 }, availability: ['InStock'] },
+      config: { country: 'DE', currency: 'EUR', language: 'de' },
+    });
+    // das 500-€-Teil fliegt raus, auch wenn die Quelle es liefert
+    expect(found.map((p) => p.id)).toEqual(['c3-x1']);
+  });
+
+  it('merkt sich gleiche Suchen (spart Guthaben)', async () => {
+    const fetchImpl = fakeFetch([c3('x1')]);
+    const provider = channel3Provider({ apiKey: 'k', fetchImpl });
+    await provider.search({ gender: 'men', slot: 'top', text: 'a' });
+    await provider.search({ gender: 'men', slot: 'top', text: 'a' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('meldet leeres Guthaben und falschen Schlüssel verständlich', async () => {
+    await expect(
+      channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([], 402) }).search({ gender: 'men', slot: 'top' }),
+    ).rejects.toMatchObject({ reason: 'credits' });
+    await expect(
+      channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([], 401) }).search({ gender: 'men', slot: 'top' }),
+    ).rejects.toBeInstanceOf(ProductSourceError);
+  });
+});
+
+describe('fulfillPlans', () => {
+  // Eine Quelle, die "aus Versehen" auch Damen-Teile und zu teure Teile liefert
+  const messyProvider: ProductProvider = {
+    id: 'channel3',
+    async search(q) {
+      const n = (s: string) => `${q.slot}-${q.type}-${s}`;
+      const mk = (id: string, gender: 'men' | 'women' | 'unisex', price: number, title = 'Teil') =>
+        toProduct(
+          c3(n(id), {
+            title,
+            gender: gender === 'men' ? 'male' : gender === 'women' ? 'female' : 'unisex',
+          }, price),
+          q,
+        )!;
+      return [
+        mk('women', 'women', 40, 'Damen Bluse'),
+        mk('heels', 'unisex', 30, 'High Heels Pumps'),
+        mk('pricey', 'men', 900),
+        mk('ok1', 'men', 70),
+        mk('ok2', 'unisex', 50),
+        mk('ok3', 'men', 35),
+      ];
+    },
+  };
+
+  it('hält Herren, Höchstpreise und Gesamtbudget ein und merkt sich Alternativen', async () => {
+    const request = { ...defaultRequest(), gender: 'men' as const, maxBudget: 260, temperature: 10 };
+    const plans = demoPlan(request, { locale: 'de', seed: 2 });
+    const outfits = await fulfillPlans(plans, { request, provider: messyProvider, locale: 'de', generatedBy: 'demo' });
+    expect(outfits.length).toBeGreaterThan(0);
+    outfits.forEach((o) => {
+      o.items.forEach((p) => {
+        expect(p.gender).not.toBe('women');
+        expect(p.name.de).not.toMatch(/Damen|Pumps/);
+        expect(p.url).toMatch(/^https:\/\/www\.shop\.example\/p\//);
+        expect(p.imageUrl).toBeTruthy();
+      });
+      expect(outfitTotal(o.items)).toBeLessThanOrEqual(260);
+      expect(o.budget?.ok).toBe(true);
+      expect(Object.keys(o.options ?? {}).length).toBeGreaterThan(0);
+    });
+  });
+
+  it('bricht bei leerem Guthaben ab, damit der Server auf Demo umschalten kann', async () => {
+    const broke: ProductProvider = {
+      id: 'channel3',
+      search: async () => {
+        throw new ProductSourceError('credits', 'leer');
+      },
+    };
+    const request = defaultRequest();
+    await expect(
+      fulfillPlans(demoPlan(request, { locale: 'de', seed: 1 }), { request, provider: broke, locale: 'de', generatedBy: 'demo' }),
+    ).rejects.toMatchObject({ reason: 'credits' });
+  });
+});

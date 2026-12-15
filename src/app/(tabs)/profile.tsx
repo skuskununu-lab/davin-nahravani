@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -12,7 +13,7 @@ import { colors, MAX_CONTENT_WIDTH, spacing } from '@/theme';
 
 export default function ProfileScreen() {
   const { t, i18n } = useTranslation();
-  const { user, taste, resetTaste, locale, setLocale, signOut } = useApp();
+  const { user, taste, resetTaste, locale, setLocale, signOut, wardrobe } = useApp();
   const prefs = topPreferences(taste, 4);
   const hasTaste = prefs.styles.length > 0 || prefs.colors.length > 0;
   const loc = i18n.language === 'en' ? 'en' : 'de';
@@ -76,16 +77,19 @@ export default function ProfileScreen() {
             </ChipRow>
           </Card>
 
-          <Card style={[styles.section, styles.soon]}>
-            <View style={styles.soonHeader}>
-              <Ionicons name="shirt-outline" size={20} color={colors.ink} />
-              <T variant="heading" style={{ flex: 1 }}>
-                {t('profile.ownClothes')}
-              </T>
-              <Badge label={t('profile.comingSoon')} tone="gold" />
-            </View>
-            <T variant="small">{t('profile.ownClothesText')}</T>
-          </Card>
+          <Pressable onPress={() => router.navigate('/wardrobe')} accessibilityRole="button">
+            <Card style={styles.section}>
+              <View style={styles.soonHeader}>
+                <Ionicons name="shirt-outline" size={20} color={colors.ink} />
+                <T variant="heading" style={{ flex: 1 }}>
+                  {t('profile.ownClothes')}
+                </T>
+                <Badge label={t('profile.wardrobeCount', { count: wardrobe.length })} tone="muted" />
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              </View>
+              <T variant="small">{t('profile.ownClothesText')}</T>
+            </Card>
+          </Pressable>
 
           <Button title={t('profile.logout')} variant="secondary" onPress={signOut} />
         </View>
@@ -113,6 +117,5 @@ const styles = StyleSheet.create({
   swatches: { flexDirection: 'row', gap: spacing.lg, flexWrap: 'wrap' },
   swatchItem: { alignItems: 'center', gap: 4 },
   swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: colors.line },
-  soon: { opacity: 0.85 },
   soonHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 });

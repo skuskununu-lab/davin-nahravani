@@ -1,0 +1,158 @@
+/**
+ * Macht aus Outfit-Plänen echte Outfits: sucht für jedes Teil passende
+ * Produkte bei der Produkt-Quelle und hält dabei STRENG ein:
+ *  - Damen bleibt Damen, Herren bleibt Herren
+ *  - Höchstpreis pro Teil und Budget fürs ganze Outfit
+ *  - eigene Teile aus dem Schrank sind in jedem Outfit dabei
+ */
+import { GARMENTS } from '@/data/garments';
+import { describeOutfit, newId, sortItems } from '@/services/ai/engine';
+import { fitsAudience } from '@/services/ai/intent';
+import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
+import type { Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
+
+import { fitToBudget, hardItemCap, slotCap } from './budget';
+import { ProductSourceError, type ProductProvider } from './types';
+
+const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
+const OPTIONS_PER_SLOT = 8;
+
+export interface FulfillContext {
+  request: OutfitRequest;
+  provider: ProductProvider;
+  ownItems?: Product[];
+  locale: Locale;
+  generatedBy: 'claude' | 'demo';
+  /** Beschreibung aus dem Plan übernehmen (Claude) oder neu bauen (Demo) */
+  usePlanText?: boolean;
+}
+
+/** Plan aufräumen: ein Teil pro Bereich, eigene Teile erzwingen, Preise begrenzen. */
+export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiece[] {
+  const own = ctx.ownItems ?? [];
+  const ownSlots = new Set(own.map((p) => p.slot));
+  const bySlot = new Map<Slot, PlanPiece>();
+  plan.pieces.forEach((piece) => {
+    if (!piece || !GARMENTS[piece.type]) return;
+    const slot = GARMENTS[piece.type].slot; // Bereich immer aus der Art ableiten
+    if (ownSlots.has(slot) || bySlot.has(slot)) return;
+    if (!GARMENTS[piece.type].audiences.includes(ctx.request.gender)) return; // z. B. Pumps im Herren-Outfit
+    bySlot.set(slot, { ...piece, slot, ownItemId: null });
+  });
+  const buySlots = [...bySlot.keys()];
+  const hard = hardItemCap(ctx.request);
+  const pieces = [...bySlot.values()].map((piece) => {
+    const caps = [piece.maxPrice, slotCap(piece.slot, buySlots, ctx.request), hard].filter(
+      (v): v is number => typeof v === 'number' && v > 0,
+    );
+    return { ...piece, maxPrice: caps.length ? Math.floor(Math.min(...caps)) : null };
+  });
+  own.forEach((p) => pieces.push({ slot: p.slot, type: p.type, query: '', maxPrice: null, ownItemId: p.id }));
+  return pieces;
+}
+
+async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(...(await Promise.all(items.slice(i, i + size).map(fn))));
+  }
+  return out;
+}
+
+export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Promise<Outfit[]> {
+  const { request, provider, locale } = ctx;
+  const ownById = new Map((ctx.ownItems ?? []).map((p) => [p.id, p]));
+  const normalized = plans.map((plan) => ({ plan, pieces: normalizePieces(plan, ctx) }));
+
+  // gleiche Suchen nur einmal ausführen (spart Guthaben)
+  const searchKey = (p: PlanPiece) => `${request.gender}|${p.slot}|${p.type}|${p.query}|${p.maxPrice ?? ''}`;
+  const unique = new Map<string, PlanPiece>();
+  normalized.forEach(({ pieces }) => pieces.filter((p) => !p.ownItemId).forEach((p) => unique.set(searchKey(p), p)));
+
+  const results = new Map<string, Product[]>();
+  const search = async (piece: PlanPiece, text: string) => {
+    try {
+      const found = await provider.search({
+        gender: request.gender,
+        slot: piece.slot,
+        type: piece.type,
+        text,
+        maxPrice: piece.maxPrice,
+        tier: request.budget,
+        styles: request.styles,
+        limit: 12,
+      });
+      return found
+        .map((p) => ({ ...p, slot: piece.slot, type: piece.type }))
+        .filter((p) => fitsAudience(p, request.gender) && (!piece.maxPrice || p.price <= piece.maxPrice));
+    } catch (error) {
+      // Schlüssel falsch / Guthaben leer → ganz abbrechen, sonst nur dieses Teil leer lassen
+      if (error instanceof ProductSourceError && (error.reason === 'auth' || error.reason === 'credits')) throw error;
+      console.warn('[fulfill] search failed', piece.query, error);
+      return [];
+    }
+  };
+
+  await inBatches([...unique.entries()], 4, async ([key, piece]) => {
+    let found = await search(piece, piece.query);
+    if (!found.length && REQUIRED.includes(piece.slot)) {
+      // zweiter Versuch mit einfacherem Suchtext
+      const simple = `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[piece.type].name.de.split(' / ')[0]}`;
+      found = await search(piece, simple);
+    }
+    results.set(key, found);
+  });
+
+  const usedIds = new Set<string>();
+  const outfits: Outfit[] = [];
+  for (const { plan, pieces } of normalized) {
+    const items: Product[] = [];
+    const options: Partial<Record<Slot, Product[]>> = {};
+    let missingRequired = false;
+    for (const piece of pieces) {
+      if (piece.ownItemId) {
+        const own = ownById.get(piece.ownItemId);
+        if (own) items.push(own);
+        continue;
+      }
+      const found = (results.get(searchKey(piece)) ?? []).filter((p) => !items.some((i) => i.id === p.id));
+      const pick = found.find((p) => !usedIds.has(p.id)) ?? found[0];
+      if (!pick) {
+        if (REQUIRED.includes(piece.slot)) missingRequired = true;
+        continue;
+      }
+      items.push(pick);
+      options[piece.slot] = found.filter((p) => p.id !== pick.id).slice(0, OPTIONS_PER_SLOT);
+    }
+    if (missingRequired) continue;
+
+    const pools: Partial<Record<Slot, Product[]>> = {};
+    (Object.keys(options) as Slot[]).forEach((slot) => {
+      const chosen = items.find((p) => p.slot === slot);
+      pools[slot] = [...(chosen ? [chosen] : []), ...(options[slot] ?? [])];
+    });
+    const fitted = fitToBudget(items, pools, request);
+    const finalItems = sortItems(fitted.items);
+    const slots = new Set(finalItems.map((p) => p.slot));
+    if (!REQUIRED.every((s) => slots.has(s))) continue;
+    finalItems.forEach((p) => usedIds.add(p.id));
+    // Alternativen ohne die gewählten Teile
+    (Object.keys(pools) as Slot[]).forEach((slot) => {
+      options[slot] = (pools[slot] ?? []).filter((p) => !finalItems.some((i) => i.id === p.id)).slice(0, OPTIONS_PER_SLOT);
+    });
+
+    const fallback = describeOutfit(finalItems, request, locale);
+    outfits.push({
+      id: newId('outfit'),
+      title: ctx.usePlanText ? plan.title?.trim() || fallback.title : fallback.title,
+      description: ctx.usePlanText && plan.description?.trim() ? plan.description.trim() : fallback.description,
+      items: finalItems,
+      createdAt: Date.now(),
+      request,
+      generatedBy: ctx.generatedBy,
+      options,
+      budget: fitted.budget,
+    });
+  }
+  return outfits.slice(0, 3);
+}

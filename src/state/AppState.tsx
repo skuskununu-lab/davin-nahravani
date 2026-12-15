@@ -1,17 +1,23 @@
 /**
  * Zentraler Zustand der App: wer angemeldet ist, Formular, Chat, Outfits,
- * gespeicherte Outfits und das gelernte Stil-Profil.
+ * gespeicherte Outfits, eigener Kleiderschrank und das gelernte Stil-Profil.
+ *
+ * Formular und Chat sind unabhängig:
+ *  - Das Formular baut Outfits genau nach deinen Angaben.
+ *  - Der Chat startet mit deinen Formular-Angaben, aber was du im Chat
+ *    sagst, gilt vor dem Formular – und das Formular bleibt unverändert.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Inspiration } from '@/data/inspiration';
 import i18n, { deviceLocale } from '@/i18n';
-import { askStylist, fetchAiMode } from '@/services/ai';
+import { askStylist, fetchServerStatus, type OwnItemPayload, type StylistResponseBody } from '@/services/ai';
 import { newId } from '@/services/ai/engine';
-import { learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
+import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
 import {
   defaultRequest,
   emptyTaste,
+  normalizeRequest,
   type ChatMessage,
   type Locale,
   type Outfit,
@@ -20,23 +26,37 @@ import {
   type ReferenceImage,
   type TasteProfile,
   type User,
+  type WardrobeItem,
 } from '@/services/types';
+import { base64FromDataUri } from '@/utils/images';
 
 import { keys, loadJson, removeKey, saveJson } from './storage';
 
 export type AiMode = 'claude' | 'demo' | 'offline' | 'unknown';
+export type ProductMode = 'channel3' | 'demo';
+
+const MAX_REFS = 3;
 
 interface AppState {
   ready: boolean;
   user: User | null;
   locale: Locale;
+  /** Formular auf der Startseite */
   request: OutfitRequest;
+  /** Wünsche im Chat (null = noch nichts im Chat gesagt → Formular gilt) */
+  chatRequest: OutfitRequest | null;
   outfits: Outfit[];
   messages: ChatMessage[];
   saved: Outfit[];
+  wardrobe: WardrobeItem[];
+  /** aktive Referenzfotos im Chat – gehen bei jeder Nachricht mit */
+  chatRefs: ReferenceImage[];
+  /** eigene Teile, um die der Chat gerade Outfits baut */
+  chatOwnIds: string[];
   taste: TasteProfile;
   busy: boolean;
   aiMode: AiMode;
+  productMode: ProductMode;
   lastNotice: string | null;
 
   signIn(user: User): Promise<void>;
@@ -44,15 +64,22 @@ interface AppState {
   setLocale(locale: Locale): void;
   updateRequest(patch: Partial<OutfitRequest>): void;
   resetRequest(): void;
-  createOutfits(): Promise<boolean>;
-  sendChat(text: string, images?: ReferenceImage[]): Promise<void>;
+  createOutfits(override?: Partial<OutfitRequest>): Promise<boolean>;
+  sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
+  removeChatRef(uri: string): void;
+  newChat(): void;
   sendInspiration(insp: Inspiration): Promise<void>;
+  startWardrobeChat(itemIds: string[]): Promise<void>;
+  removeChatOwnItem(id: string): void;
   saveOutfit(outfit: Outfit): void;
   removeSaved(outfitId: string): void;
   isSaved(outfitId: string): boolean;
   swapItem(outfitId: string, oldItem: Product, newItem: Product): void;
   findOutfit(outfitId: string): Outfit | undefined;
   resetTaste(): void;
+  addWardrobeItem(item: WardrobeItem): void;
+  updateWardrobeItem(id: string, patch: Partial<WardrobeItem>): void;
+  removeWardrobeItem(id: string): void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -61,24 +88,45 @@ function welcomeMessage(): ChatMessage {
   return { id: 'welcome', role: 'assistant', text: i18n.t('chat.welcome'), createdAt: Date.now() };
 }
 
+function assistantMessage(result: StylistResponseBody): ChatMessage {
+  return {
+    id: newId('msg'),
+    role: 'assistant',
+    text: result.notice ? `${result.reply}\n\n${result.notice}` : result.reply,
+    outfitIds: result.outfits.map((o) => o.id),
+    suggestions: result.suggestions,
+    createdAt: Date.now(),
+  };
+}
+
+function toPayload(item: WardrobeItem): OwnItemPayload {
+  const { imageUrl, addedAt: _addedAt, ...rest } = item;
+  return { ...rest, imageBase64: base64FromDataUri(imageUrl) };
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [locale, setLocaleState] = useState<Locale>(deviceLocale());
   const [request, setRequest] = useState<OutfitRequest>(defaultRequest());
+  const [chatRequest, setChatRequest] = useState<OutfitRequest | null>(null);
   const [outfits, setOutfits] = useState<Outfit[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMessage()]);
   const [saved, setSaved] = useState<Outfit[]>([]);
+  const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
+  const [chatRefs, setChatRefs] = useState<ReferenceImage[]>([]);
+  const [chatOwnIds, setChatOwnIds] = useState<string[]>([]);
   const [taste, setTaste] = useState<TasteProfile>(emptyTaste());
   const [busy, setBusy] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>('unknown');
+  const [productMode, setProductMode] = useState<ProductMode>('demo');
   const [lastNotice, setLastNotice] = useState<string | null>(null);
 
   // Immer die aktuellen Werte in async-Funktionen benutzen
-  const latest = useRef({ request, messages, taste, locale });
+  const latest = useRef({ request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds });
   useEffect(() => {
-    latest.current = { request, messages, taste, locale };
-  }, [request, messages, taste, locale]);
+    latest.current = { request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds };
+  }, [request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds]);
 
   // ---- Start: gespeicherte Daten laden ----
   useEffect(() => {
@@ -94,12 +142,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setMessages([welcomeMessage()]);
       setReady(true);
     })();
-    fetchAiMode().then(setAiMode);
+    fetchServerStatus().then((s) => {
+      setAiMode(s.ai);
+      setProductMode(s.products);
+    });
   }, []);
 
   async function loadUserData(u: User) {
     setSaved(await loadJson<Outfit[]>(keys.saved(u.id), []));
     setTaste(await loadJson<TasteProfile>(keys.taste(u.id), emptyTaste()));
+    setWardrobe(await loadJson<WardrobeItem[]>(keys.wardrobe(u.id), []));
   }
 
   // ---- Speichern, wenn sich etwas ändert ----
@@ -109,6 +161,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (ready && user) saveJson(keys.taste(user.id), taste);
   }, [taste, user, ready]);
+  useEffect(() => {
+    if (ready && user) saveJson(keys.wardrobe(user.id), wardrobe);
+  }, [wardrobe, user, ready]);
+
+  const resetChatState = useCallback(() => {
+    setMessages([welcomeMessage()]);
+    setChatRequest(null);
+    setChatRefs([]);
+    setChatOwnIds([]);
+  }, []);
 
   const signIn = useCallback(async (u: User) => {
     await saveJson(keys.user, u);
@@ -120,11 +182,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await removeKey(keys.user);
     setUser(null);
     setSaved([]);
+    setWardrobe([]);
     setTaste(emptyTaste());
     setOutfits([]);
-    setMessages([welcomeMessage()]);
     setRequest(defaultRequest());
-  }, []);
+    resetChatState();
+  }, [resetChatState]);
 
   const setLocale = useCallback((l: Locale) => {
     setLocaleState(l);
@@ -143,76 +206,86 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   /** gemeinsamer Weg für Formular und Chat */
   const runStylist = useCallback(
-    async (opts: { message?: string; images?: ReferenceImage[]; requestOverride?: OutfitRequest }) => {
-      const { request: req, messages: msgs, taste: tst, locale: loc } = latest.current;
-      const history = msgs
-        .filter((m) => m.id !== 'welcome')
-        .map((m) => ({ role: m.role, text: m.text }));
+    async (opts: {
+      request: OutfitRequest;
+      message?: string;
+      images?: ReferenceImage[];
+      ownIds?: string[];
+      askFirst?: boolean;
+    }): Promise<StylistResponseBody> => {
+      const { messages: msgs, taste: tst, locale: loc, wardrobe: wr } = latest.current;
+      const history = msgs.filter((m) => m.id !== 'welcome').map((m) => ({ role: m.role, text: m.text }));
       const images = (opts.images ?? [])
         .filter((i) => i.base64)
         .map((i) => ({ base64: i.base64!, mimeType: i.mimeType ?? 'image/jpeg' }));
+      const ownIds = opts.ownIds ?? opts.request.ownItemIds ?? [];
+      const ownItems = wr.filter((w) => ownIds.includes(w.id));
       const result = await askStylist({
         locale: loc,
-        request: opts.requestOverride ?? req,
+        request: { ...opts.request, ownItemIds: ownItems.map((w) => w.id) },
         message: opts.message,
         history,
         images,
+        ownItems: ownItems.map(toPayload),
+        askFirst: opts.askFirst,
         taste: tst,
         seed: Date.now(),
       });
-      setRequest(result.request);
-      setOutfits(result.outfits);
+      // Eigene Teile kommen ohne Foto zurück – das Foto liegt ja auf dem Handy
+      const withOwnPhotos = result.outfits.map((o) => ({
+        ...o,
+        items: o.items.map((p) => (p.source === 'own' ? (wr.find((w) => w.id === p.id) ?? p) : p)),
+      }));
+      if (withOwnPhotos.length) setOutfits(withOwnPhotos);
       setLastNotice(result.notice ?? null);
-      if (result.notice) setAiMode(result.mode === 'claude' ? 'claude' : 'offline');
+      if (result.notice && result.mode === 'demo') setAiMode((m) => (m === 'claude' ? 'claude' : 'offline'));
       else setAiMode(result.mode);
-      return result;
+      if (result.products) setProductMode(result.products);
+      return { ...result, outfits: withOwnPhotos };
     },
     [],
   );
 
-  const createOutfits = useCallback(async () => {
-    setBusy(true);
-    try {
-      const result = await runStylist({});
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: newId('msg'),
-          role: 'assistant',
-          text: result.notice ? `${result.reply}\n\n${result.notice}` : result.reply,
-          outfitIds: result.outfits.map((o) => o.id),
-          createdAt: Date.now(),
-        },
-      ]);
-      return result.outfits.length > 0;
-    } finally {
-      setBusy(false);
-    }
-  }, [runStylist]);
+  const createOutfits = useCallback(
+    async (override?: Partial<OutfitRequest>) => {
+      setBusy(true);
+      try {
+        const req = normalizeRequest({ ...latest.current.request, ...override });
+        const result = await runStylist({ request: req });
+        return result.outfits.length > 0;
+      } catch {
+        setLastNotice(i18n.t('common.error'));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [runStylist],
+  );
 
-  const sendChat = useCallback(
-    async (text: string, images?: ReferenceImage[], requestOverride?: OutfitRequest) => {
+  const chatTurn = useCallback(
+    async (opts: { text: string; images?: ReferenceImage[]; request?: OutfitRequest; askFirst?: boolean; shownImages?: string[] }) => {
       const userMsg: ChatMessage = {
         id: newId('msg'),
         role: 'user',
-        text,
-        imageUris: images?.map((i) => i.uri),
+        text: opts.text,
+        imageUris: opts.shownImages,
         createdAt: Date.now(),
       };
       setMessages((prev) => [...prev, userMsg]);
       setBusy(true);
       try {
-        const result = await runStylist({ message: text, images, requestOverride });
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: newId('msg'),
-            role: 'assistant',
-            text: result.notice ? `${result.reply}\n\n${result.notice}` : result.reply,
-            outfitIds: result.outfits.map((o) => o.id),
-            createdAt: Date.now(),
-          },
-        ]);
+        const { request: form, chatRequest: chatReq, chatOwnIds: ownIds } = latest.current;
+        const base = opts.request ?? chatReq ?? form;
+        const result = await runStylist({
+          request: base,
+          message: opts.text,
+          images: opts.images,
+          ownIds: ownIds.length ? ownIds : base.ownItemIds,
+          askFirst: opts.askFirst,
+        });
+        setChatRequest(result.request);
+        setMessages((prev) => [...prev, assistantMessage(result)]);
       } catch {
         setMessages((prev) => [
           ...prev,
@@ -225,30 +298,78 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [runStylist],
   );
 
+  const sendChat = useCallback(
+    async (text: string, newImages?: ReferenceImage[]) => {
+      let refs = latest.current.chatRefs;
+      if (newImages?.length) {
+        refs = [...newImages, ...refs].slice(0, MAX_REFS);
+        setChatRefs(refs);
+        latest.current.chatRefs = refs;
+      }
+      await chatTurn({ text, images: refs, shownImages: newImages?.map((i) => i.uri) });
+    },
+    [chatTurn],
+  );
+
+  const removeChatRef = useCallback((uri: string) => {
+    setChatRefs((prev) => prev.filter((r) => r.uri !== uri));
+  }, []);
+
+  const newChat = useCallback(() => {
+    resetChatState();
+    setLastNotice(null);
+  }, [resetChatState]);
+
   const sendInspiration = useCallback(
     async (insp: Inspiration) => {
       const loc = latest.current.locale;
       setTaste((t) => learnFromStyles(t, insp.styles));
+      const base = latest.current.chatRequest ?? latest.current.request;
       const next: OutfitRequest = {
-        ...latest.current.request,
+        ...base,
         styles: insp.styles,
         occasion: insp.occasion,
-        gender: insp.gender === 'unisex' ? latest.current.request.gender : insp.gender,
+        gender: insp.gender === 'women' || insp.gender === 'men' ? insp.gender : base.gender,
         inspirationId: insp.id,
       };
-      setRequest(next);
-      await sendChat(
-        i18n.t('chat.inspirationMessage', { title: insp.title[loc], subtitle: insp.subtitle[loc] }),
-        undefined,
-        next,
-      );
+      await chatTurn({
+        text: i18n.t('chat.inspirationMessage', { title: insp.title[loc], subtitle: insp.subtitle[loc] }),
+        request: next,
+      });
     },
-    [sendChat],
+    [chatTurn],
   );
+
+  const startWardrobeChat = useCallback(
+    async (itemIds: string[]) => {
+      const items = latest.current.wardrobe.filter((w) => itemIds.includes(w.id));
+      if (!items.length) return;
+      const loc = latest.current.locale;
+      setMessages([welcomeMessage()]);
+      setChatRefs([]);
+      setChatOwnIds(items.map((i) => i.id));
+      latest.current.chatOwnIds = items.map((i) => i.id);
+      latest.current.messages = [welcomeMessage()];
+      const base = normalizeRequest({ ...latest.current.request, ownItemIds: items.map((i) => i.id) });
+      setChatRequest(base);
+      await chatTurn({
+        text: i18n.t('chat.wardrobeMessage', { names: items.map((i) => i.name[loc]).join(', ') }),
+        request: base,
+        askFirst: true,
+        shownImages: items.map((i) => i.imageUrl),
+      });
+    },
+    [chatTurn],
+  );
+
+  const removeChatOwnItem = useCallback((id: string) => {
+    setChatOwnIds((prev) => prev.filter((x) => x !== id));
+    setChatRequest((r) => (r ? { ...r, ownItemIds: (r.ownItemIds ?? []).filter((x) => x !== id) } : r));
+  }, []);
 
   const saveOutfit = useCallback((outfit: Outfit) => {
     setSaved((prev) => (prev.some((o) => o.id === outfit.id) ? prev : [outfit, ...prev]));
-    setTaste((t) => learnFromSave(t, outfit.items));
+    setTaste((t) => learnFromSave(t, outfit.items.filter((p) => p.source !== 'own')));
   }, []);
 
   const removeSaved = useCallback((outfitId: string) => {
@@ -258,8 +379,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const isSaved = useCallback((outfitId: string) => saved.some((o) => o.id === outfitId), [saved]);
 
   const swapItem = useCallback((outfitId: string, oldItem: Product, newItem: Product) => {
-    const replace = (o: Outfit) =>
-      o.id === outfitId ? { ...o, items: o.items.map((p) => (p.id === oldItem.id ? newItem : p)) } : o;
+    const replace = (o: Outfit): Outfit => {
+      if (o.id !== outfitId) return o;
+      const items = o.items.map((p) => (p.id === oldItem.id ? newItem : p));
+      const options = o.options
+        ? {
+            ...o.options,
+            [oldItem.slot]: [oldItem, ...(o.options[oldItem.slot] ?? []).filter((p) => p.id !== newItem.id)],
+          }
+        : o.options;
+      const total = items.filter((p) => p.source !== 'own').reduce((s, p) => s + p.price, 0);
+      const budget = o.request.maxBudget ? { max: o.request.maxBudget, total, ok: total <= o.request.maxBudget } : o.budget;
+      return { ...o, items, options, budget };
+    };
     setOutfits((prev) => prev.map(replace));
     setSaved((prev) => prev.map(replace));
     setTaste((t) => learnFromSwap(t, oldItem, newItem));
@@ -272,45 +404,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const resetTaste = useCallback(() => setTaste(emptyTaste()), []);
 
+  const addWardrobeItem = useCallback((item: WardrobeItem) => {
+    setWardrobe((prev) => [item, ...prev]);
+    setTaste((t) => learnFromProducts(t, [item], 0.5));
+  }, []);
+
+  const updateWardrobeItem = useCallback((id: string, patch: Partial<WardrobeItem>) => {
+    setWardrobe((prev) => prev.map((w) => (w.id === id ? ({ ...w, ...patch } as WardrobeItem) : w)));
+  }, []);
+
+  const removeWardrobeItem = useCallback((id: string) => {
+    setWardrobe((prev) => prev.filter((w) => w.id !== id));
+    setRequest((r) => ({ ...r, ownItemIds: (r.ownItemIds ?? []).filter((x) => x !== id) }));
+    setChatOwnIds((prev) => prev.filter((x) => x !== id));
+  }, []);
+
   const value = useMemo<AppState>(
     () => ({
       ready,
       user,
       locale,
       request,
+      chatRequest,
       outfits,
       messages,
       saved,
+      wardrobe,
+      chatRefs,
+      chatOwnIds,
       taste,
       busy,
       aiMode,
-      lastNotice,
-      signIn,
-      signOut,
-      setLocale,
-      updateRequest,
-      resetRequest,
-      createOutfits,
-      sendChat: (text, images) => sendChat(text, images),
-      sendInspiration,
-      saveOutfit,
-      removeSaved,
-      isSaved,
-      swapItem,
-      findOutfit,
-      resetTaste,
-    }),
-    [
-      ready,
-      user,
-      locale,
-      request,
-      outfits,
-      messages,
-      saved,
-      taste,
-      busy,
-      aiMode,
+      productMode,
       lastNotice,
       signIn,
       signOut,
@@ -319,13 +444,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetRequest,
       createOutfits,
       sendChat,
+      removeChatRef,
+      newChat,
       sendInspiration,
+      startWardrobeChat,
+      removeChatOwnItem,
       saveOutfit,
       removeSaved,
       isSaved,
       swapItem,
       findOutfit,
       resetTaste,
+      addWardrobeItem,
+      updateWardrobeItem,
+      removeWardrobeItem,
+    }),
+    [
+      ready,
+      user,
+      locale,
+      request,
+      chatRequest,
+      outfits,
+      messages,
+      saved,
+      wardrobe,
+      chatRefs,
+      chatOwnIds,
+      taste,
+      busy,
+      aiMode,
+      productMode,
+      lastNotice,
+      signIn,
+      signOut,
+      setLocale,
+      updateRequest,
+      resetRequest,
+      createOutfits,
+      sendChat,
+      removeChatRef,
+      newChat,
+      sendInspiration,
+      startWardrobeChat,
+      removeChatOwnItem,
+      saveOutfit,
+      removeSaved,
+      isSaved,
+      swapItem,
+      findOutfit,
+      resetTaste,
+      addWardrobeItem,
+      updateWardrobeItem,
+      removeWardrobeItem,
     ],
   );
 

@@ -7,7 +7,9 @@
  *     vorzusortieren, damit sie nur aus kaufbaren Produkten wählt.
  */
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
-import { matchesGender } from '@/services/products';
+import { GARMENTS } from '@/data/garments';
+import { fitToBudget, hardItemCap, outfitTotal, slotCap } from '@/services/products/budget';
+import { normalizeRequest } from '@/services/types';
 import type {
   GarmentType,
   Locale,
@@ -20,6 +22,8 @@ import type {
   StyleId,
   TasteProfile,
 } from '@/services/types';
+
+import { detectAudience, fitsAudience, parseBudget } from './intent';
 
 const TIERS: PriceTier[] = ['budget', 'mid', 'premium', 'luxury'];
 
@@ -95,7 +99,7 @@ function tasteScore(p: Product, taste?: TasteProfile): number {
 }
 
 /** Punktzahl: Wie gut passt ein einzelnes Teil zur Anfrage? */
-export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfile): number {
+export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfile, slots?: Slot[]): number {
   let s = 0;
   const warmth = targetWarmth(req.temperature);
   const formality = targetFormality(req);
@@ -106,7 +110,13 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
   }
   if (req.occasion) s += p.occasions.includes(req.occasion) ? 2.5 : -1;
 
-  if (req.budget) {
+  const cap = slotCap(p.slot, slots ?? neededSlots(req), req);
+  if (cap) {
+    // Budget gut ausnutzen, aber nie drüber
+    const ratio = p.price / cap;
+    s += ratio <= 1 ? 2 * ratio : -6 * ratio;
+    if (req.budget) s += p.tier === req.budget ? 0.8 : 0;
+  } else if (req.budget) {
     const diff = Math.abs(TIERS.indexOf(p.tier) - TIERS.indexOf(req.budget));
     s += diff === 0 ? 3 : diff === 1 ? 0 : -4;
   } else {
@@ -175,10 +185,18 @@ export function candidatesFor(
   req: OutfitRequest,
   taste?: TasteProfile,
   catalog: Product[] = CATALOG,
+  slots?: Slot[],
 ): Product[] {
+  const cap = hardItemCap(req);
   return catalog
-    .filter((p) => p.slot === slot && matchesGender(p, req.gender) && allowedForWeather(p, req))
-    .map((p) => ({ p, s: scoreProduct(p, req, taste) }))
+    .filter(
+      (p) =>
+        p.slot === slot &&
+        fitsAudience(p, req.gender) &&
+        allowedForWeather(p, req) &&
+        (!cap || p.price <= cap),
+    )
+    .map((p) => ({ p, s: scoreProduct(p, req, taste, slots) }))
     .sort((a, b) => b.s - a.s)
     .map((x) => x.p);
 }
@@ -227,9 +245,19 @@ export function describeOutfit(items: Product[], req: OutfitRequest, locale: Loc
   const inWord = locale === 'de' ? 'in' : 'in';
   const title = `${style} ${inWord} ${main.colorName[locale]}`;
   const parts = items
-    .filter((p) => p.slot !== 'accessory')
-    .map((p) => `${p.name[locale]} (${p.colorName[locale]})`);
-  const total = items.reduce((sum, p) => sum + p.price, 0);
+    .filter((p) => p.slot !== 'accessory' && p.source !== 'own')
+    .map((p) => {
+      // Echte Shop-Titel sind lang – dann lieber die Art nennen ("Mantel")
+      const label = p.source === 'demo' ? p.name[locale] : GARMENTS[p.type].name[locale].split(' / ')[0];
+      return `${label} (${p.colorName[locale]})`;
+    });
+  const total = outfitTotal(items);
+  const own = items.filter((p) => p.source === 'own');
+  const ownText = own.length
+    ? locale === 'de'
+      ? ` Mit deinem Teil: ${own.map((p) => p.name.de).join(', ')}.`
+      : ` With your own: ${own.map((p) => p.name.en).join(', ')}.`
+    : '';
   const priceText =
     locale === 'de'
       ? `Gesamt ca. ${Math.round(total).toLocaleString('de-DE')} €.`
@@ -240,7 +268,7 @@ export function describeOutfit(items: Product[], req: OutfitRequest, locale: Loc
         ? ` Passend für ${req.temperature} °C${req.rain ? ' und Regen' : ''}.`
         : ` Works for ${req.temperature} °C${req.rain ? ' and rain' : ''}.`
       : '';
-  const description = `${parts.join(' · ')}.${weather} ${priceText}`;
+  const description = `${parts.join(' · ')}.${weather}${ownText} ${priceText}`;
   return { title, description };
 }
 
@@ -256,6 +284,8 @@ export interface GenerateOptions {
   locale?: Locale;
   taste?: TasteProfile;
   catalog?: Product[];
+  /** eigene Teile aus dem Schrank, die in jedes Outfit sollen */
+  ownItems?: Product[];
 }
 
 /** Baut `count` verschiedene Outfits (Standard: 3). */
@@ -263,19 +293,23 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
   const count = opts.count ?? 3;
   const locale = opts.locale ?? 'de';
   const rand = seededRandom(opts.seed ?? Date.now());
-  const slots = neededSlots(req);
+  const own = (opts.ownItems ?? []).filter((p, i, all) => all.findIndex((o) => o.slot === p.slot) === i);
+  const ownSlots = own.map((p) => p.slot);
+  const slots = Array.from(new Set([...neededSlots(req), ...ownSlots]));
+  const buySlots = slots.filter((s) => !ownSlots.includes(s));
   const used = new Map<string, number>();
   const usedTopTypes = new Map<GarmentType, number>();
   const outfits: Outfit[] = [];
 
   const pools = new Map<Slot, Product[]>();
-  slots.forEach((slot) => pools.set(slot, candidatesFor(slot, req, opts.taste, opts.catalog).slice(0, 24)));
+  buySlots.forEach((slot) => pools.set(slot, candidatesFor(slot, req, opts.taste, opts.catalog, buySlots).slice(0, 24)));
+  const poolRecord = Object.fromEntries(pools) as Partial<Record<Slot, Product[]>>;
 
   for (let i = 0; i < count; i++) {
-    const chosen: Product[] = [];
+    const chosen: Product[] = [...own];
     // Reihenfolge: zuerst das Hauptteil, dann der Rest passend dazu
     const order: Slot[] = ['top', 'bottom', 'outer', 'shoes', 'head', 'accessory'].filter((s) =>
-      slots.includes(s as Slot),
+      buySlots.includes(s as Slot),
     ) as Slot[];
     for (const slot of order) {
       const pool = pools.get(slot) ?? [];
@@ -294,11 +328,13 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
       });
       if (best) chosen.push(best);
     }
-    chosen.forEach((p) => used.set(p.id, (used.get(p.id) ?? 0) + 1));
-    const top = chosen.find((p) => p.slot === 'top');
+    const fitted = fitToBudget(chosen, poolRecord, req);
+    fitted.items.forEach((p) => used.set(p.id, (used.get(p.id) ?? 0) + 1));
+    const top = fitted.items.find((p) => p.slot === 'top');
     if (top) usedTopTypes.set(top.type, (usedTopTypes.get(top.type) ?? 0) + 1);
 
-    const items = sortItems(chosen);
+    const items = sortItems(fitted.items);
+    if (!items.length) continue;
     const { title, description } = describeOutfit(items, req, locale);
     outfits.push({
       id: newId('outfit'),
@@ -308,6 +344,7 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
       createdAt: Date.now(),
       request: req,
       generatedBy: 'demo',
+      budget: fitted.budget,
     });
   }
   return outfits;
@@ -321,8 +358,13 @@ export function alternativesFor(
   limit = 8,
 ): Product[] {
   const others = outfit.items.filter((p) => p.id !== product.id);
-  return candidatesFor(product.slot, outfit.request, taste)
-    .filter((p) => p.id !== product.id)
+  const req = normalizeRequest(outfit.request);
+  // Beim Tauschen darf das Gesamtbudget nicht gesprengt werden
+  const room = req.maxBudget ? req.maxBudget - outfitTotal(others) : Infinity;
+  const fromOptions = outfit.options?.[product.slot];
+  const pool = fromOptions?.length ? fromOptions : candidatesFor(product.slot, req, taste);
+  return pool
+    .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= room)
     .map((p, rank) => ({ p, s: -rank * 0.3 + others.reduce((sum, o) => sum + pairScore(p, o), 0) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
@@ -347,13 +389,17 @@ const KEYWORDS: { re: RegExp; apply: (r: OutfitRequest) => void; de: string; en:
     en: 'lighter',
   },
   {
-    re: /günstiger|billiger|preiswert|weniger geld|cheaper|budget/i,
-    apply: (r) => (r.budget = TIERS[Math.max(0, TIERS.indexOf(r.budget ?? 'mid') - 1)]),
+    re: /günstiger|billiger|preiswert|weniger geld|weniger ausgeben|cheaper|less money/i,
+    apply: (r) => {
+      if (r.maxBudget) r.maxBudget = Math.max(30, Math.round((r.maxBudget * 0.7) / 10) * 10);
+      else if (r.maxItemPrice) r.maxItemPrice = Math.max(10, Math.round((r.maxItemPrice * 0.7) / 5) * 5);
+      else r.budget = TIERS[Math.max(0, TIERS.indexOf(r.budget ?? 'mid') - 1)];
+    },
     de: 'günstiger',
     en: 'cheaper',
   },
   {
-    re: /teurer|luxus|luxuriös|edler|hochwertiger|luxury|fancier/i,
+    re: /teurer|luxus|luxuriös|edler|hochwertiger|luxury|fancier|premium/i,
     apply: (r) => (r.budget = TIERS[Math.min(3, TIERS.indexOf(r.budget ?? 'mid') + 1)]),
     de: 'hochwertiger',
     en: 'more premium',
@@ -363,6 +409,7 @@ const KEYWORDS: { re: RegExp; apply: (r: OutfitRequest) => void; de: string; en:
   { re: /street|lässig|locker|casual/i, apply: (r) => (r.styles = ['streetwear', 'smartcasual']), de: 'lässiger', en: 'more casual' },
   { re: /minimal|schlicht|clean/i, apply: (r) => (r.styles = ['minimal']), de: 'schlichter', en: 'more minimal' },
   { re: /old money|quiet luxury/i, apply: (r) => (r.styles = ['oldmoney']), de: 'Old Money', en: 'old money' },
+  { re: /alltag|everyday|jeden tag|daily/i, apply: (r) => (r.occasion = 'everyday'), de: 'für den Alltag', en: 'for everyday' },
   { re: /büro|arbeit|office|meeting/i, apply: (r) => (r.occasion = 'office'), de: 'fürs Büro', en: 'for the office' },
   { re: /date|verabredung/i, apply: (r) => (r.occasion = 'date'), de: 'fürs Date', en: 'for a date' },
   { re: /hochzeit|wedding/i, apply: (r) => (r.occasion = 'wedding'), de: 'für eine Hochzeit', en: 'for a wedding' },
@@ -370,8 +417,6 @@ const KEYWORDS: { re: RegExp; apply: (r: OutfitRequest) => void; de: string; en:
   { re: /vorstellungsgespräch|bewerbung|interview/i, apply: (r) => (r.occasion = 'interview'), de: 'fürs Vorstellungsgespräch', en: 'for an interview' },
   { re: /reise|urlaub|travel|flug/i, apply: (r) => (r.occasion = 'travel'), de: 'für die Reise', en: 'for travel' },
   { re: /regen|rain/i, apply: (r) => (r.rain = true), de: 'regenfest', en: 'rain-ready' },
-  { re: /herren|männer|mann\b|for men|\bmen\b/i, apply: (r) => (r.gender = 'men'), de: 'für Herren', en: 'for men' },
-  { re: /damen|frauen|frau\b|for women|\bwomen\b/i, apply: (r) => (r.gender = 'women'), de: 'für Damen', en: 'for women' },
 ];
 
 export interface DemoChatResult {
@@ -383,12 +428,40 @@ export interface DemoChatResult {
 export function applyChatMessage(base: OutfitRequest, message: string, locale: Locale): DemoChatResult {
   const req: OutfitRequest = { ...base, styles: [...base.styles], fabrics: [...base.fabrics], colors: [...(base.colors ?? [])] };
   const understood: string[] = [];
+  const budget = parseBudget(message);
   KEYWORDS.forEach((k) => {
+    // Eine genannte Summe ("300 €") geht vor "günstiger"/"Luxus"
+    if (budget && (k.de === 'günstiger' || k.de === 'hochwertiger')) return;
     if (k.re.test(message)) {
       k.apply(req);
       understood.push(locale === 'de' ? k.de : k.en);
     }
   });
+  const temp = message.match(/(-?\d{1,2})\s*(?:°|grad\b|degrees?\b)/i);
+  if (temp) {
+    req.temperature = Math.max(-30, Math.min(45, parseInt(temp[1], 10)));
+    understood.push(`${req.temperature} °C`);
+  }
+  const audience = detectAudience(message);
+  if (audience) {
+    req.gender = audience;
+    understood.push(locale === 'de' ? (audience === 'men' ? 'Herren-Outfit' : 'Damen-Outfit') : audience === 'men' ? "men's outfit" : "women's outfit");
+  }
+  if (budget?.kind === 'clear') {
+    req.maxBudget = null;
+    req.maxItemPrice = null;
+    understood.push(locale === 'de' ? 'ohne Budget-Grenze' : 'no budget limit');
+  } else if (budget) {
+    if (budget.perItem) req.maxItemPrice = budget.amount;
+    else req.maxBudget = budget.amount;
+    req.budget = null;
+    const amount = budget.amount.toLocaleString(locale === 'de' ? 'de-DE' : 'en-GB');
+    understood.push(
+      locale === 'de'
+        ? `max. ${amount} € ${budget.perItem ? 'pro Teil' : 'fürs ganze Outfit'}`
+        : `max. €${amount} ${budget.perItem ? 'per piece' : 'for the whole outfit'}`,
+    );
+  }
   const lower = message.toLowerCase();
   Object.values(COLORS).forEach((c) => {
     if (lower.includes(c.name.de.toLowerCase()) || lower.includes(c.name.en.toLowerCase())) {

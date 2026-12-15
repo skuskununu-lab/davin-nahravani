@@ -7,6 +7,8 @@ export type Locale = 'de' | 'en';
 export type Localized = Record<Locale, string>;
 
 export type Gender = 'women' | 'men' | 'unisex';
+/** Für wen das Outfit ist. Damen = Damen-Outfit, Herren = Herren-Outfit – nie gemischt. */
+export type Audience = 'women' | 'men';
 
 /** Wo ein Teil am Körper sitzt – bestimmt die Reihenfolge im Flat-Lay. */
 export type Slot = 'head' | 'outer' | 'top' | 'bottom' | 'shoes' | 'accessory';
@@ -66,7 +68,10 @@ export type FabricId =
   | 'technical'
   | 'suede';
 
-/** Ein kaufbares Produkt (heute Beispieldaten, später aus Affiliate-Feeds / Shopping-Suche). */
+/** Woher ein Teil kommt. */
+export type ProductSource = 'demo' | 'channel3' | 'affiliate' | 'own';
+
+/** Ein kaufbares Produkt (Demo-Katalog, echte Shopping-Suche) oder ein eigenes Teil aus dem Schrank. */
 export interface Product {
   id: string;
   name: Localized;
@@ -84,22 +89,29 @@ export interface Product {
   styles: StyleId[];
   occasions: OccasionId[];
   price: number;
-  currency: 'EUR';
+  /** ISO-Währung, z. B. "EUR" */
+  currency: string;
   tier: PriceTier;
   shop: string;
-  /** Link zum Shop / zur Suche. Bei Affiliate-Produkten ist das der Tracking-Link. */
+  /** Direkter Link zur Produktseite im Shop (bei Demo-Produkten: eine Suche). */
   url: string;
   /** Woher das Produkt kommt – wichtig für Transparenz (z. B. "Anzeige"). */
-  source: 'demo' | 'affiliate' | 'shopping-search';
+  source: ProductSource;
+  /** Echtes Produktfoto aus dem Shop (bei eigenen Teilen: dein Foto). */
   imageUrl?: string;
 }
 
 /** Was die Person auf der Startseite einstellt. */
 export interface OutfitRequest {
-  gender: Gender;
+  gender: Audience;
   occasion: OccasionId | null;
   styles: StyleId[];
+  /** Preisniveau als Stil-Hinweis (z. B. aus dem Chat: "edler", "günstiger"). Die €-Grenzen gehen immer vor. */
   budget: PriceTier | null;
+  /** Harte Obergrenze in € fürs ganze Outfit */
+  maxBudget: number | null;
+  /** Harte Obergrenze in € für ein einzelnes Teil */
+  maxItemPrice: number | null;
   /** Temperatur in °C, manuell eingegeben */
   temperature: number | null;
   rain: boolean;
@@ -110,6 +122,15 @@ export interface OutfitRequest {
   note?: string;
   /** Name einer Inspiration aus dem Feed */
   inspirationId?: string;
+  /** Eigene Teile aus dem Schrank, die in jedes Outfit sollen */
+  ownItemIds?: string[];
+}
+
+/** Ergebnis der Budget-Prüfung eines Outfits. */
+export interface BudgetCheck {
+  max: number;
+  total: number;
+  ok: boolean;
 }
 
 export interface Outfit {
@@ -122,6 +143,9 @@ export interface Outfit {
   request: OutfitRequest;
   /** Wer das Outfit gebaut hat – echte KI oder Demo-Logik */
   generatedBy: 'claude' | 'demo';
+  /** Weitere passende Treffer pro Körperbereich – für "Tauschen" */
+  options?: Partial<Record<Slot, Product[]>>;
+  budget?: BudgetCheck;
 }
 
 export interface ChatMessage {
@@ -132,6 +156,8 @@ export interface ChatMessage {
   imageUris?: string[];
   /** IDs der Outfits, die zu dieser Antwort gehören */
   outfitIds?: string[];
+  /** Antwort-Vorschläge zum Antippen */
+  suggestions?: string[];
   createdAt: number;
 }
 
@@ -141,6 +167,18 @@ export interface ReferenceImage {
   base64?: string;
   mimeType?: string;
 }
+
+/** Ein eigenes Kleidungsstück. Das Foto liegt als kleines JPEG (data:-URI) auf dem Gerät. */
+export type Fit = 'slim' | 'regular' | 'relaxed' | 'oversized';
+
+export type WardrobeItem = Product & {
+  source: 'own';
+  imageUrl: string;
+  addedAt: number;
+  fit: Fit;
+  /** eigene Notiz, z. B. "Lieblingsjacke, sitzt etwas kurz" */
+  note?: string;
+};
 
 export interface User {
   id: string;
@@ -173,7 +211,23 @@ export const defaultRequest = (): OutfitRequest => ({
   occasion: null,
   styles: [],
   budget: null,
+  maxBudget: null,
+  maxItemPrice: null,
   temperature: null,
   rain: false,
   fabrics: [],
+  ownItemIds: [],
 });
+
+/** Ältere gespeicherte Anfragen (z. B. mit "unisex") in die aktuelle Form bringen. */
+export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): OutfitRequest {
+  const base = defaultRequest();
+  const merged = { ...base, ...(r ?? {}) } as OutfitRequest;
+  if (merged.gender !== 'women' && merged.gender !== 'men') merged.gender = 'women';
+  if (typeof merged.maxBudget !== 'number' || !(merged.maxBudget > 0)) merged.maxBudget = null;
+  if (typeof merged.maxItemPrice !== 'number' || !(merged.maxItemPrice > 0)) merged.maxItemPrice = null;
+  merged.styles = merged.styles ?? [];
+  merged.fabrics = merged.fabrics ?? [];
+  merged.ownItemIds = merged.ownItemIds ?? [];
+  return merged;
+}

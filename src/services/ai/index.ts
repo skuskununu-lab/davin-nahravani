@@ -1,14 +1,14 @@
 /**
  * So spricht die App mit dem Stylisten.
- * Erst wird der Server gefragt (dort kann die echte KI laufen).
+ * Erst wird der Server gefragt (dort können die echte KI und echte Produkte laufen).
  * Ist der Server nicht erreichbar, rechnet die Demo-KI direkt im Handy.
  */
 import { demoStylist } from './demo-stylist';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 
-export type { StylistRequestBody, StylistResponseBody } from './protocol';
+export type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
 
-const TIMEOUT_MS = 120_000;
+const TIMEOUT_MS = 150_000;
 
 export async function askStylist(body: StylistRequestBody): Promise<StylistResponseBody> {
   const controller = new AbortController();
@@ -22,7 +22,7 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as StylistResponseBody;
-    if (!Array.isArray(data.outfits)) throw new Error('bad response');
+    if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
     return data;
   } catch (error) {
     console.warn('[stylist] server not reachable, using on-device demo:', error);
@@ -39,13 +39,21 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
   }
 }
 
-export async function fetchAiMode(): Promise<'claude' | 'demo' | 'offline'> {
+export interface ServerStatus {
+  ai: 'claude' | 'demo' | 'offline';
+  products: 'channel3' | 'demo';
+}
+
+export async function fetchServerStatus(): Promise<ServerStatus> {
   try {
     const res = await fetch('/api/health');
-    if (!res.ok) return 'offline';
-    const data = (await res.json()) as { ai?: string };
-    return data.ai === 'claude' ? 'claude' : 'demo';
+    if (!res.ok) return { ai: 'offline', products: 'demo' };
+    const data = (await res.json()) as { ai?: string; products?: string };
+    return {
+      ai: data.ai === 'claude' ? 'claude' : 'demo',
+      products: data.products === 'channel3' ? 'channel3' : 'demo',
+    };
   } catch {
-    return 'offline';
+    return { ai: 'offline', products: 'demo' };
   }
 }

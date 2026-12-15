@@ -124,11 +124,11 @@ export function Badge({ label, tone = 'muted' }: { label: string; tone?: 'muted'
   );
 }
 
-export function formatPrice(value: number, locale: 'de' | 'en'): string {
+export function formatPrice(value: number, locale: 'de' | 'en', currency = 'EUR'): string {
   try {
     return new Intl.NumberFormat(locale === 'de' ? 'de-DE' : 'en-GB', {
       style: 'currency',
-      currency: 'EUR',
+      currency: currency || 'EUR',
       maximumFractionDigits: value >= 1000 ? 0 : 2,
     }).format(value);
   } catch {

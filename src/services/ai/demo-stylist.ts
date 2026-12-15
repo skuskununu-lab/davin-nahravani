@@ -1,42 +1,133 @@
 /**
  * Demo-Stylist: antwortet ohne echte KI. Läuft in der App und auf dem Server.
  */
-import type { Locale } from '@/services/types';
+import { GARMENTS } from '@/data/garments';
+import { fulfillPlans } from '@/services/products/fulfill';
+import { ProductSourceError, type ProductProvider } from '@/services/products/types';
+import { normalizeRequest, type Locale, type Outfit, type OutfitRequest, type Product } from '@/services/types';
 
 import { applyChatMessage, generateOutfits } from './engine';
-import type { StylistRequestBody, StylistResponseBody } from './protocol';
+import { demoPlan } from './plan';
+import type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
 
-export function demoStylist(body: StylistRequestBody): StylistResponseBody {
-  const locale: Locale = body.locale ?? 'de';
-  let request = body.request;
-  let understood: string[] = [];
-  if (body.message?.trim()) {
-    const result = applyChatMessage(body.request, body.message, locale);
-    request = result.request;
-    understood = result.understood;
+/** Eigene Teile aus der Anfrage in Produkte umwandeln (ohne Foto-Daten). */
+export function ownProducts(items?: OwnItemPayload[]): Product[] {
+  return (items ?? []).map(({ imageBase64: _img, fit: _fit, note: _note, ...p }) => ({ ...p, source: 'own' as const }));
+}
+
+/** Wünsche aus Formular + Chat-Nachricht. Der Chat gewinnt immer. */
+export function resolveRequest(body: StylistRequestBody): { request: OutfitRequest; understood: string[] } {
+  const base = normalizeRequest(body.request);
+  if (!body.message?.trim()) return { request: base, understood: [] };
+  const result = applyChatMessage(base, body.message, body.locale ?? 'de');
+  return { request: result.request, understood: result.understood };
+}
+
+export function askFirstReply(locale: Locale, own: Product[]): { reply: string; suggestions: string[] } {
+  const names = own.map((p) => p.name[locale] || GARMENTS[p.type].name[locale]).join(', ');
+  if (locale === 'en') {
+    return {
+      reply: `Nice piece${own.length > 1 ? 's' : ''}${names ? ` (${names})` : ''}! A few quick questions so the outfit really fits:\n1. Where do you want to wear it?\n2. What's the weather like?\n3. How much do you want to spend on the other pieces?\n4. Rather casual or dressed up?`,
+      suggestions: ['Everyday, ~15 °C, up to €200', 'Office, €300 for the outfit', 'Evening date, dressy', 'Just start'],
+    };
   }
-  const outfits = generateOutfits(request, { locale, taste: body.taste, seed: body.seed });
-  const hasImages = (body.images?.length ?? 0) > 0;
+  return {
+    reply: `Schönes Teil${names ? ` (${names})` : ''}! Ein paar kurze Fragen, damit das Outfit wirklich passt:\n1. Wofür willst du es tragen?\n2. Wie ist das Wetter?\n3. Wie viel willst du für die restlichen Teile ausgeben?\n4. Eher lässig oder schick?`,
+    suggestions: ['Alltag, ca. 15 °C, bis 200 €', 'Büro, 300 € fürs Outfit', 'Date am Abend, eher schick', 'Einfach loslegen'],
+  };
+}
 
+export function budgetNote(outfits: Outfit[], request: OutfitRequest, locale: Locale): string {
+  const missed = outfits.filter((o) => o.budget && !o.budget.ok);
+  if (!outfits.length) {
+    if (request.maxBudget || request.maxItemPrice) {
+      return locale === 'de'
+        ? ' Mit diesem Budget habe ich leider keine vollständigen Outfits gefunden – probier ein etwas höheres Budget.'
+        : " I couldn't find complete outfits within this budget – try a slightly higher one.";
+    }
+    return locale === 'de' ? ' Ich habe leider nichts Passendes gefunden.' : " I couldn't find anything that fits.";
+  }
+  if (missed.length && request.maxBudget) {
+    return locale === 'de'
+      ? ` Achtung: ${missed.length === 1 ? 'Ein Outfit liegt' : `${missed.length} Outfits liegen`} trotz günstigster Teile über ${request.maxBudget} €.`
+      : ` Note: ${missed.length} outfit(s) are above €${request.maxBudget} even with the cheapest pieces.`;
+  }
+  return '';
+}
+
+function demoReply(body: StylistRequestBody, understood: string[], outfits: Outfit[], request: OutfitRequest): string {
+  const locale: Locale = body.locale ?? 'de';
+  const n = outfits.length;
+  if (!n) return budgetNote(outfits, request, locale).trim();
+  const hasImages = (body.images?.length ?? 0) > 0;
   let reply: string;
   if (locale === 'de') {
     reply = body.message?.trim()
       ? understood.length
-        ? `Alles klar – ${understood.join(', ')}. Hier sind drei neue Vorschläge.`
-        : 'Ich habe drei neue Varianten für dich zusammengestellt.'
-      : 'Hier sind drei Outfits zu deinen Angaben.';
-    if (hasImages) {
-      reply += ' (Die Demo-KI kann Fotos noch nicht ansehen – mit echter KI geht das.)';
-    }
+        ? `Alles klar – ${understood.join(', ')}. Hier sind ${n} Vorschläge.`
+        : `Ich habe ${n} neue Varianten für dich zusammengestellt.`
+      : `Hier sind ${n} Outfits zu deinen Angaben.`;
+    if (hasImages) reply += ' (Fotos ansehen kann nur die echte KI – die Demo-KI liest nur deinen Text.)';
   } else {
     reply = body.message?.trim()
       ? understood.length
-        ? `Got it – ${understood.join(', ')}. Here are three new ideas.`
-        : 'Here are three new variations for you.'
-      : 'Here are three outfits based on your choices.';
-    if (hasImages) {
-      reply += " (The demo AI can't look at photos yet – the real AI can.)";
-    }
+        ? `Got it – ${understood.join(', ')}. Here are ${n} ideas.`
+        : `Here are ${n} new variations for you.`
+      : `Here are ${n} outfits based on your choices.`;
+    if (hasImages) reply += ' (Only the real AI can look at photos – the demo AI reads your text.)';
   }
-  return { mode: 'demo', reply, request, outfits };
+  return reply + budgetNote(outfits, request, locale);
+}
+
+export function demoStylist(body: StylistRequestBody): StylistResponseBody {
+  const locale: Locale = body.locale ?? 'de';
+  const { request, understood } = resolveRequest(body);
+  const own = ownProducts(body.ownItems);
+
+  if (body.askFirst) {
+    const { reply, suggestions } = askFirstReply(locale, own);
+    return { mode: 'demo', products: 'demo', reply, request, outfits: [], suggestions };
+  }
+
+  const outfits = generateOutfits(request, { locale, taste: body.taste, seed: body.seed, ownItems: own });
+  return { mode: 'demo', products: 'demo', reply: demoReply(body, understood, outfits, request), request, outfits };
+}
+
+/**
+ * Ohne Claude, aber mit echter Produkt-Quelle (z. B. Channel3):
+ * die Demo-Logik plant die Outfits, die Quelle liefert echte Teile.
+ */
+export async function demoStylistWithProvider(
+  body: StylistRequestBody,
+  provider: ProductProvider,
+): Promise<StylistResponseBody> {
+  const locale: Locale = body.locale ?? 'de';
+  const { request, understood } = resolveRequest(body);
+  const own = ownProducts(body.ownItems);
+  if (body.askFirst) {
+    const { reply, suggestions } = askFirstReply(locale, own);
+    return { mode: 'demo', products: provider.id, reply, request, outfits: [], suggestions };
+  }
+  const plans = demoPlan(request, { locale, taste: body.taste, seed: body.seed, ownItems: own });
+  const outfits = await fulfillPlans(plans, { request, provider, ownItems: own, locale, generatedBy: 'demo' });
+  return { mode: 'demo', products: provider.id, reply: demoReply(body, understood, outfits, request), request, outfits };
+}
+
+export function productSourceNotice(error: unknown, locale: Locale): string {
+  const reason = error instanceof ProductSourceError ? error.reason : 'network';
+  const de: Record<string, string> = {
+    auth: 'Der Channel3-Schlüssel ist ungültig – es werden Demo-Produkte gezeigt.',
+    credits: 'Das Gratis-Guthaben der Produktsuche ist diesen Monat aufgebraucht – es werden Demo-Produkte gezeigt.',
+    rate: 'Die Produktsuche ist gerade ausgelastet – es werden Demo-Produkte gezeigt.',
+    network: 'Die Produktsuche ist gerade nicht erreichbar – es werden Demo-Produkte gezeigt.',
+    http: 'Die Produktsuche hatte einen Fehler – es werden Demo-Produkte gezeigt.',
+  };
+  const en: Record<string, string> = {
+    auth: 'The Channel3 key is invalid – showing demo products.',
+    credits: "The product search's free credits are used up this month – showing demo products.",
+    rate: 'The product search is busy – showing demo products.',
+    network: 'The product search is not reachable – showing demo products.',
+    http: 'The product search had an error – showing demo products.',
+  };
+  return (locale === 'de' ? de : en)[reason] ?? de.network;
 }

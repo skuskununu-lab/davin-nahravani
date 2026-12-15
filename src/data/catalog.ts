@@ -524,6 +524,32 @@ function buildCatalog(): Product[] {
 
 export const CATALOG: Product[] = buildCatalog();
 
+function rgb(hex: string): [number, number, number] | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** Die ähnlichste Farbe aus unserer Palette, z. B. für Fotos aus Shops. */
+export function nearestColorId(hex: string): string {
+  const target = rgb(hex);
+  if (!target) return 'grey';
+  let best = 'grey';
+  let bestDist = Infinity;
+  Object.values(COLORS).forEach((c) => {
+    const v = rgb(c.hex)!;
+    // gewichtete Distanz – grob an das menschliche Sehen angepasst
+    const d = 2 * (v[0] - target[0]) ** 2 + 4 * (v[1] - target[1]) ** 2 + 3 * (v[2] - target[2]) ** 2;
+    if (d < bestDist) {
+      bestDist = d;
+      best = c.id;
+    }
+  });
+  return best;
+}
+
 export function colorIdFromHex(hex: string): string | undefined {
-  return Object.values(COLORS).find((c) => c.hex === hex)?.id;
+  if (!hex) return undefined;
+  return Object.values(COLORS).find((c) => c.hex.toLowerCase() === hex.toLowerCase())?.id ?? nearestColorId(hex);
 }

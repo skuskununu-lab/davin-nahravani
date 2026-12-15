@@ -44,6 +44,11 @@ export function SwapSheet({ visible, current, alternatives, onPick, onClose }: P
           {alternatives.map((p) => (
             <ProductRow key={p.id} product={p} onPress={() => onPick(p)} />
           ))}
+          {!alternatives.length && (
+            <T variant="body" style={{ textAlign: 'center', paddingVertical: spacing.xl }}>
+              {t('results.noAlternatives')}
+            </T>
+          )}
         </ScrollView>
       </SafeAreaView>
     </Modal>

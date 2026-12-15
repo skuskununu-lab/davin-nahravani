@@ -41,8 +41,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Outfitbuilder braucht Zugriff auf deine Fotos, damit du der KI Referenz-Looks schicken kannst.",
-          "cameraPermission": false,
+          "photosPermission": "Outfitbuilder braucht Zugriff auf deine Fotos, damit du der KI Referenz-Looks und deine eigene Kleidung zeigen kannst.",
+          "cameraPermission": "Outfitbuilder braucht die Kamera, damit du deine eigene Kleidung fotografieren kannst.",
           "microphonePermission": false
         }
       ],

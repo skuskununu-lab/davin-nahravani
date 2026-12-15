@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { AppProvider, useApp } from '@/state/AppState';
 import { colors } from '@/theme';
@@ -39,7 +40,7 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={!!user}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="chat" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="wardrobe-add" options={{ presentation: 'modal' }} />
         <Stack.Screen name="results" />
         <Stack.Screen name="outfit/[id]" />
       </Stack.Protected>
@@ -50,12 +51,14 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider value={theme}>
-        <AppProvider>
-          <StatusBar style="dark" />
-          <RootNavigator />
-        </AppProvider>
-      </ThemeProvider>
+      <KeyboardProvider>
+        <ThemeProvider value={theme}>
+          <AppProvider>
+            <StatusBar style="dark" />
+            <RootNavigator />
+          </AppProvider>
+        </ThemeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

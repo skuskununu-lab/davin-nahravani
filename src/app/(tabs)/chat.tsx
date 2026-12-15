@@ -1,30 +1,27 @@
 /**
- * KI-Chat: schreiben, 2–3 Referenzfotos schicken, Outfits verfeinern.
+ * KI-Chat (eigener Tab): schreiben, bis zu 3 Referenzfotos schicken,
+ * Outfits verfeinern, Outfits um eigene Teile bauen.
+ *
+ * Tastatur: Die Eingabe bleibt immer über der Tastatur sichtbar
+ * (KeyboardAvoidingView aus react-native-keyboard-controller misst die
+ * echte Position auf dem Bildschirm – das klappt auch über der Tab-Leiste).
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-  type ScrollViewInstance,
-} from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { GarmentArt } from '@/components/GarmentArt';
+import { ProductImage } from '@/components/ProductImage';
 import { Chip, T, tap } from '@/components/ui';
 import type { ChatMessage, ReferenceImage } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
+import { shrinkImage } from '@/utils/images';
 
 const MAX_PHOTOS = 3;
 
@@ -36,17 +33,16 @@ function OutfitPreview({ message }: { message: ChatMessage }) {
   return (
     <Pressable
       onPress={() => router.push('/results')}
+      accessibilityRole="button"
       style={({ pressed }) => [styles.preview, pressed && { opacity: 0.85 }]}>
       <View style={styles.previewRow}>
         {outfits.map((o) => (
           <View key={o.id} style={styles.previewTile}>
             {o.items
-              .filter((p) => p.slot === 'top' || p.slot === 'outer' || p.slot === 'bottom' || p.slot === 'shoes')
+              .filter((p) => p.slot === 'outer' || p.slot === 'top' || p.slot === 'bottom' || p.slot === 'shoes')
               .slice(0, 3)
-              .map((p, i) => (
-                <View key={p.id} style={{ marginTop: i ? -8 : 0 }}>
-                  <GarmentArt type={p.type} color={p.colorHex} size={34} />
-                </View>
+              .map((p) => (
+                <ProductImage key={p.id} product={p} artSize={26} style={styles.previewPiece} />
               ))}
           </View>
         ))}
@@ -72,7 +68,9 @@ function Bubble({ message, showOutfits }: { message: ChatMessage; showOutfits: b
       )}
       {!!message.text && (
         <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-          <T style={[styles.bubbleText, mine && { color: colors.white }]}>{message.text}</T>
+          <T style={[styles.bubbleText, mine && { color: colors.white }]} selectable>
+            {message.text}
+          </T>
         </View>
       )}
       {!mine && showOutfits && <OutfitPreview message={message} />}
@@ -82,12 +80,17 @@ function Bubble({ message, showOutfits }: { message: ChatMessage; showOutfits: b
 
 export default function ChatScreen() {
   const { t } = useTranslation();
-  const { messages, sendChat, busy } = useApp();
+  const { messages, sendChat, busy, chatRefs, removeChatRef, newChat, wardrobe, chatOwnIds, removeChatOwnItem } = useApp();
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState<ReferenceImage[]>([]);
+  const [preparing, setPreparing] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const latestWithOutfits = [...messages].reverse().find((m) => m.outfitIds?.length)?.id;
+  const last = messages[messages.length - 1];
+  const replySuggestions = !busy && last?.role === 'assistant' ? (last.suggestions ?? []) : [];
+  const ownItems = wardrobe.filter((w) => chatOwnIds.includes(w.id));
+  const slotsLeft = MAX_PHOTOS - photos.length;
 
   useEffect(() => {
     const id = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 80);
@@ -100,35 +103,45 @@ export default function ChatScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
-        selectionLimit: MAX_PHOTOS - photos.length,
-        quality: 0.4,
-        base64: true,
+        selectionLimit: slotsLeft,
+        quality: 1,
       });
       if (result.canceled) return;
-      const picked: ReferenceImage[] = result.assets.map((a) => ({
-        uri: a.uri,
-        base64: a.base64 ?? undefined,
-        mimeType: a.mimeType ?? 'image/jpeg',
-      }));
+      setPreparing(true);
+      // Fotos verkleinern: schneller, günstiger, und HEIC wird zu JPEG
+      const picked = await Promise.all(
+        result.assets.slice(0, slotsLeft).map(async (a) => {
+          const small = await shrinkImage(a.uri, 1024, 0.7, { width: a.width, height: a.height });
+          return { uri: small.uri, base64: small.base64, mimeType: small.mimeType } satisfies ReferenceImage;
+        }),
+      );
       setPhotos((prev) => [...prev, ...picked].slice(0, MAX_PHOTOS));
-    } catch {
-      setHint(t('chat.photoPermission'));
+    } catch (error) {
+      console.warn('[chat] photo failed', error);
+      setHint(error instanceof Error && /permission/i.test(error.message) ? t('chat.photoPermission') : t('chat.photoError'));
+    } finally {
+      setPreparing(false);
     }
   };
 
   const send = async (override?: string) => {
     const typed = (override ?? text).trim();
-    if ((!typed && !photos.length) || busy) return;
+    if ((!typed && !photos.length) || busy || preparing) return;
     const message = typed || t('chat.photosOnly');
     tap();
     const images = photos;
-    setText('');
+    if (!override) setText('');
     setPhotos([]);
     await sendChat(message, images);
   };
 
+  const canSend = !busy && !preparing && (!!text.trim() || photos.length > 0);
+  const quickChips = replySuggestions.length
+    ? replySuggestions
+    : (['warmer', 'cheaper', 'elegant', 'casual'] as const).map((k) => t(`chat.suggestions.${k}`));
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <View style={styles.headerTitle}>
           <View style={styles.avatar}>
@@ -136,13 +149,34 @@ export default function ChatScreen() {
           </View>
           <T variant="heading">{t('chat.title')}</T>
         </View>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel={t('common.close')}>
-          <Ionicons name="close" size={26} color={colors.ink} />
+        <Pressable
+          onPress={() => {
+            tap();
+            setText('');
+            setPhotos([]);
+            newChat();
+          }}
+          disabled={busy}
+          hitSlop={10}
+          style={styles.newChat}
+          accessibilityRole="button">
+          <Ionicons name="create-outline" size={18} color={colors.ink} />
+          <T style={styles.newChatText}>{t('chat.newChat')}</T>
         </Pressable>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView ref={scroll} contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.flex}>
+        <ScrollView
+          ref={scroll}
+          style={styles.flex}
+          contentContainerStyle={styles.messages}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive">
+          {messages.length === 1 && (
+            <T variant="small" style={styles.formHint}>
+              {t('chat.formHint')}
+            </T>
+          )}
           {messages.map((m) => (
             // Nur die neueste Antwort zeigt Outfits – ältere wurden durch neue Vorschläge ersetzt.
             <Bubble key={m.id} message={m} showOutfits={m.id === latestWithOutfits} />
@@ -158,13 +192,58 @@ export default function ChatScreen() {
         </ScrollView>
 
         <View style={styles.composer}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestions} keyboardShouldPersistTaps="handled">
-            {(['warmer', 'cheaper', 'elegant', 'casual'] as const).map((k) => (
-              <Chip key={k} label={t(`chat.suggestions.${k}`)} onPress={() => send(t(`chat.suggestions.${k}`))} />
+          {ownItems.length > 0 && (
+            <View style={styles.contextRow}>
+              <Ionicons name="shirt-outline" size={14} color={colors.inkSoft} />
+              <T variant="small" style={styles.contextLabel}>
+                {t('chat.ownActive')}
+              </T>
+              {ownItems.map((item) => (
+                <View key={item.id}>
+                  <Image source={{ uri: item.imageUrl }} style={styles.contextThumb} contentFit="cover" />
+                  <Pressable
+                    style={styles.photoRemove}
+                    onPress={() => removeChatOwnItem(item.id)}
+                    hitSlop={8}
+                    accessibilityLabel={t('wardrobe.remove')}>
+                    <Ionicons name="close" size={11} color={colors.white} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+          {chatRefs.length > 0 && (
+            <View style={styles.contextRow}>
+              <Ionicons name="images-outline" size={14} color={colors.inkSoft} />
+              <T variant="small" style={styles.contextLabel}>
+                {t('chat.refsActive')}
+              </T>
+              {chatRefs.map((r) => (
+                <View key={r.uri}>
+                  <Image source={{ uri: r.uri }} style={styles.contextThumb} contentFit="cover" />
+                  <Pressable
+                    style={styles.photoRemove}
+                    onPress={() => removeChatRef(r.uri)}
+                    hitSlop={8}
+                    accessibilityLabel={t('wardrobe.remove')}>
+                    <Ionicons name="close" size={11} color={colors.white} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.suggestions}
+            keyboardShouldPersistTaps="handled">
+            {quickChips.map((label) => (
+              <Chip key={label} label={label} onPress={() => send(label)} />
             ))}
           </ScrollView>
 
-          {!!photos.length && (
+          {(photos.length > 0 || preparing) && (
             <View style={styles.photoRow}>
               {photos.map((p) => (
                 <View key={p.uri}>
@@ -172,11 +251,13 @@ export default function ChatScreen() {
                   <Pressable
                     style={styles.photoRemove}
                     onPress={() => setPhotos((prev) => prev.filter((x) => x.uri !== p.uri))}
-                    hitSlop={8}>
+                    hitSlop={8}
+                    accessibilityLabel={t('wardrobe.remove')}>
                     <Ionicons name="close" size={12} color={colors.white} />
                   </Pressable>
                 </View>
               ))}
+              {preparing && <ActivityIndicator color={colors.muted} />}
               <T variant="small" style={{ alignSelf: 'center' }}>
                 {photos.length}/{MAX_PHOTOS}
               </T>
@@ -191,8 +272,9 @@ export default function ChatScreen() {
           <View style={styles.inputRow}>
             <Pressable
               onPress={pickPhotos}
-              disabled={photos.length >= MAX_PHOTOS}
-              style={[styles.iconBtn, photos.length >= MAX_PHOTOS && { opacity: 0.4 }]}
+              disabled={slotsLeft <= 0 || preparing}
+              style={[styles.iconBtn, (slotsLeft <= 0 || preparing) && { opacity: 0.4 }]}
+              accessibilityRole="button"
               accessibilityLabel={t('chat.addPhoto')}>
               <Ionicons name="image-outline" size={22} color={colors.ink} />
             </Pressable>
@@ -206,11 +288,13 @@ export default function ChatScreen() {
               onSubmitEditing={() => send()}
               submitBehavior="submit"
               returnKeyType="send"
+              accessibilityLabel={t('chat.placeholder')}
             />
             <Pressable
               onPress={() => send()}
-              disabled={busy || (!text.trim() && !photos.length)}
-              style={[styles.sendBtn, (busy || (!text.trim() && !photos.length)) && { opacity: 0.4 }]}
+              disabled={!canSend}
+              style={[styles.sendBtn, !canSend && { opacity: 0.4 }]}
+              accessibilityRole="button"
               accessibilityLabel={t('chat.send')}>
               <Ionicons name="arrow-up" size={20} color={colors.white} />
             </Pressable>
@@ -223,6 +307,7 @@ export default function ChatScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -241,6 +326,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  newChat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  newChatText: { fontSize: 13, fontWeight: '600', color: colors.ink },
   messages: {
     padding: spacing.lg,
     gap: spacing.md,
@@ -248,12 +345,18 @@ const styles = StyleSheet.create({
     maxWidth: MAX_CONTENT_WIDTH,
     alignSelf: 'center',
   },
+  formHint: { textAlign: 'center', marginBottom: spacing.xs },
   bubbleWrap: { maxWidth: '86%', gap: 6 },
   left: { alignSelf: 'flex-start' },
   right: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   bubble: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
   bubbleMine: { backgroundColor: colors.ink, borderBottomRightRadius: 6 },
-  bubbleTheirs: { backgroundColor: colors.surface, borderBottomLeftRadius: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  bubbleTheirs: {
+    backgroundColor: colors.surface,
+    borderBottomLeftRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
   bubbleText: { fontSize: 15, lineHeight: 21, color: colors.ink },
   bubbleImages: { flexDirection: 'row', gap: 6 },
   bubbleImage: { width: 84, height: 108, borderRadius: 12, backgroundColor: colors.surfaceMuted },
@@ -269,12 +372,12 @@ const styles = StyleSheet.create({
   previewRow: { flexDirection: 'row', gap: spacing.sm },
   previewTile: {
     width: 64,
-    height: 92,
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: 4,
+    gap: 3,
   },
+  previewPiece: { width: 56, height: 36, borderRadius: 6 },
   previewCta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   previewCtaText: { color: colors.accent, fontWeight: '700', fontSize: 14 },
   composer: {
@@ -285,8 +388,17 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     backgroundColor: colors.background,
   },
+  contextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    flexWrap: 'wrap',
+  },
+  contextLabel: { flexShrink: 1 },
+  contextThumb: { width: 34, height: 42, borderRadius: 6, backgroundColor: colors.surfaceMuted },
   suggestions: { paddingHorizontal: spacing.lg, gap: spacing.sm },
-  photoRow: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg },
+  photoRow: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, alignItems: 'center' },
   photo: { width: 54, height: 68, borderRadius: 10, backgroundColor: colors.surfaceMuted },
   photoRemove: {
     position: 'absolute',

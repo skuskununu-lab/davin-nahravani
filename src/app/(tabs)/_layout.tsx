@@ -14,12 +14,30 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: { backgroundColor: colors.background, borderTopColor: colors.line },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        // Android: Tab-Leiste beim Tippen ausblenden, damit die Eingabe Platz hat
+        tabBarHideOnKeyboard: true,
       }}>
       <Tabs.Screen
         name="index"
         options={{
           title: t('tabs.home'),
           tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={22} color={color as string} />,
+        }}
+      />
+      <Tabs.Screen
+        name="chat"
+        options={{
+          title: t('tabs.chat'),
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={22} color={color as string} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="wardrobe"
+        options={{
+          title: t('tabs.wardrobe'),
+          tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'shirt' : 'shirt-outline'} size={22} color={color as string} />,
         }}
       />
       <Tabs.Screen

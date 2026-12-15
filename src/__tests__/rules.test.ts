@@ -1,0 +1,168 @@
+/**
+ * Die festen Regeln: Budget, Damen/Herren, Chat schlägt Formular, eigene Teile.
+ */
+import { CATALOG } from '@/data/catalog';
+import { demoStylist } from '@/services/ai/demo-stylist';
+import { applyChatMessage, generateOutfits } from '@/services/ai/engine';
+import { detectAudience, fitsAudience, parseBudget } from '@/services/ai/intent';
+import { fitToBudget, outfitTotal } from '@/services/products/budget';
+import { defaultRequest, normalizeRequest, type OutfitRequest, type Product } from '@/services/types';
+
+describe('parseBudget', () => {
+  it.each([
+    ['Ich will Sachen für 300 €', 300, false],
+    ['300€ bitte', 300, false],
+    ['bis 300 Euro', 300, false],
+    ['€ 450 maximal', 450, false],
+    ['Budget 1.500', 1500, false],
+    ['max. 2 000 €', 2000, false],
+    ['unter 250', 250, false],
+    ['höchstens 120 € pro Teil', 120, true],
+    ['80 Euro je Teil', 80, true],
+    ['up to €200 per item', 200, true],
+  ])('%s → %d', (text, amount, perItem) => {
+    expect(parseBudget(text)).toEqual({ kind: 'amount', amount, perItem });
+  });
+
+  it('versteht "Budget egal"', () => {
+    expect(parseBudget('Preis ist egal, Hauptsache schön')).toEqual({ kind: 'clear' });
+  });
+
+  it('verwechselt Temperaturen und kleine Zahlen nicht mit Geld', () => {
+    expect(parseBudget('es hat 12 Grad')).toBeNull();
+    expect(parseBudget('bis 20 Grad warm')).toBeNull();
+    expect(parseBudget('unter 15 °C')).toBeNull();
+    expect(parseBudget('3 Outfits bitte')).toBeNull();
+  });
+});
+
+describe('detectAudience', () => {
+  it.each([
+    ['Ich will ein Herren-Outfit', 'men'],
+    ['Herrenoutfit für die Hochzeit', 'men'],
+    ['für meinen Mann', 'men'],
+    ['something for men', 'men'],
+    ['Damen bitte', 'women'],
+    ['für meine Frau', 'women'],
+    ["women's look", 'women'],
+    ['erst Damen, nein doch lieber Herren', 'men'],
+  ])('%s → %s', (text, expected) => {
+    expect(detectAudience(text)).toBe(expected);
+  });
+
+  it('erkennt nichts, wenn nichts gesagt wird', () => {
+    expect(detectAudience('etwas wärmer bitte')).toBeNull();
+    expect(detectAudience('Damenschuhe sind schön')).toBe('women');
+  });
+});
+
+describe('fitsAudience', () => {
+  const base = CATALOG.find((p) => p.type === 'sneakers')!;
+  it('lässt keine Damen-Teile in Herren-Outfits', () => {
+    expect(fitsAudience({ ...base, type: 'heels', gender: 'unisex' }, 'men')).toBe(false);
+    expect(fitsAudience({ ...base, gender: 'women' }, 'men')).toBe(false);
+    expect(fitsAudience({ ...base, name: { de: 'Damen Sneaker', en: 'Damen Sneaker' } }, 'men')).toBe(false);
+    expect(fitsAudience({ ...base, name: { de: 'Herren Dress Shirt', en: '' }, gender: 'men' }, 'men')).toBe(true);
+    expect(fitsAudience(base, 'men')).toBe(true);
+  });
+  it('eigene Teile passen immer', () => {
+    expect(fitsAudience({ ...base, source: 'own', gender: 'women' }, 'men')).toBe(true);
+  });
+});
+
+describe('Chat schlägt Formular (Demo-KI)', () => {
+  const form: OutfitRequest = { ...defaultRequest(), gender: 'women', budget: 'luxury', temperature: 6 };
+
+  it('Herren + 300 € im Chat: nur Herren-Teile, nie über 300 €', () => {
+    const res = demoStylist({ locale: 'de', request: form, message: 'Ich will ein Herren-Outfit für 300 €', seed: 7 });
+    expect(res.request.gender).toBe('men');
+    expect(res.request.maxBudget).toBe(300);
+    expect(res.request.budget).toBeNull(); // "Luxus" aus dem Formular zählt nicht mehr
+    expect(res.outfits).toHaveLength(3);
+    res.outfits.forEach((o) => {
+      expect(o.items.every((p) => fitsAudience(p, 'men'))).toBe(true);
+      expect(outfitTotal(o.items)).toBeLessThanOrEqual(300);
+    });
+    expect(res.reply).toContain('300');
+  });
+
+  it('"Luxus" im Formular, aber 300 € – über viele Zufallswerte nie drüber', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const outfits = generateOutfits({ ...form, maxBudget: 300 }, { seed });
+      outfits.forEach((o) => expect(outfitTotal(o.items)).toBeLessThanOrEqual(300));
+    }
+  });
+
+  it('Budget pro Teil gilt für jedes Teil', () => {
+    const outfits = generateOutfits({ ...defaultRequest(), maxItemPrice: 60, temperature: 5 }, { seed: 3 });
+    outfits.flatMap((o) => o.items).forEach((p) => expect(p.price).toBeLessThanOrEqual(60));
+  });
+
+  it('günstiger senkt ein gesetztes Budget', () => {
+    const { request } = applyChatMessage({ ...defaultRequest(), maxBudget: 500 }, 'etwas günstiger bitte', 'de');
+    expect(request.maxBudget).toBe(350);
+  });
+
+  it('Herren-Outfits enthalten nie Pumps oder Röcke', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      generateOutfits({ ...defaultRequest(), gender: 'men', occasion: 'wedding', temperature: 22 }, { seed })
+        .flatMap((o) => o.items)
+        .forEach((p) => {
+          expect(p.type).not.toBe('heels');
+          expect(p.type).not.toBe('skirt');
+          expect(p.gender).not.toBe('women');
+        });
+    }
+  });
+});
+
+describe('eigene Teile', () => {
+  const own: Product = {
+    ...CATALOG.find((p) => p.type === 'coat')!,
+    id: 'own-coat',
+    source: 'own',
+    price: 0,
+    name: { de: 'Mein Mantel', en: 'My coat' },
+  };
+
+  it('sind in jedem Outfit, kosten nichts und ersetzen den Bereich', () => {
+    const outfits = generateOutfits({ ...defaultRequest(), temperature: 20, maxBudget: 200 }, { seed: 5, ownItems: [own] });
+    expect(outfits).toHaveLength(3);
+    outfits.forEach((o) => {
+      expect(o.items.filter((p) => p.slot === 'outer').map((p) => p.id)).toEqual(['own-coat']);
+      expect(outfitTotal(o.items)).toBeLessThanOrEqual(200);
+    });
+  });
+
+  it('Demo-KI fragt erst nach, wenn askFirst gesetzt ist', () => {
+    const res = demoStylist({ locale: 'de', request: defaultRequest(), askFirst: true, ownItems: [own] });
+    expect(res.outfits).toEqual([]);
+    expect(res.reply).toContain('Mein Mantel');
+    expect(res.suggestions?.length).toBeGreaterThan(1);
+  });
+});
+
+describe('fitToBudget', () => {
+  const p = (id: string, slot: Product['slot'], price: number): Product => ({ ...CATALOG[0], id, slot, price, source: 'demo' });
+
+  it('tauscht das teuerste Teil gegen ein günstigeres', () => {
+    const items = [p('coat', 'outer', 400), p('top', 'top', 50), p('pants', 'bottom', 60), p('shoes', 'shoes', 90)];
+    const res = fitToBudget(items, { outer: [p('coat2', 'outer', 150), p('coat3', 'outer', 90)] }, { maxBudget: 350, maxItemPrice: null });
+    expect(res.budget).toEqual({ max: 350, total: 350, ok: true });
+    expect(res.items.map((i) => i.id)).toContain('coat2');
+  });
+
+  it('lässt notfalls Accessoires weg und meldet, wenn es nicht reicht', () => {
+    const items = [p('top', 'top', 200), p('bag', 'accessory', 100), p('pants', 'bottom', 200), p('shoes', 'shoes', 200)];
+    const res = fitToBudget(items, {}, { maxBudget: 500, maxItemPrice: null });
+    expect(res.items.map((i) => i.id)).not.toContain('bag');
+    expect(res.budget?.ok).toBe(false);
+  });
+});
+
+it('normalizeRequest macht alte Anfragen (mit Unisex) gültig', () => {
+  const r = normalizeRequest({ gender: 'unisex' as never, styles: ['minimal'] });
+  expect(r.gender).toBe('women');
+  expect(r.maxBudget).toBeNull();
+  expect(r.ownItemIds).toEqual([]);
+});

@@ -35,4 +35,5 @@ export const keys = {
   locale: 'ob.locale',
   saved: (userId: string) => `ob.saved.${userId}`,
   taste: (userId: string) => `ob.taste.${userId}`,
+  wardrobe: (userId: string) => `ob.wardrobe.${userId}`,
 };

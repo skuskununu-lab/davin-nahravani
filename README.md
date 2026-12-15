@@ -11,15 +11,18 @@ Gebaut mit **React Native + Expo** (eine Codebasis für iOS, Android und Web).
 | Bereich | Was geht | Echt oder Demo? |
 |---|---|---|
 | **Login** | Mit Apple anmelden (iPhone), ohne Konto ausprobieren | Apple: **echt**. Google: vorbereitet, braucht noch eine eigene App-Version (siehe unten) |
-| **Startseite** | Formular: Für (Damen/Herren/Unisex), Anlass, Style-Richtung, Budget, Wetter (Temperatur + Regen), Stoffe | echt |
+| **Startseite** | Formular: **Damen/Herren**, Anlass, Style-Richtung, **Budget fürs ganze Outfit** und **Budget pro Teil** (frei einstellbar mit −/+), Wetter, Stoffe, „Mit meiner Kleidung“ | echt |
+| **Budget** | Ist eine **harte Grenze**: kein Outfit kostet mehr als eingestellt, kein Teil mehr als „pro Teil“. Jedes Outfit zeigt „Im Budget“ | echt |
 | **Ideen-Feed** | Inspirationen antippen → gehen an die KI. Eine Karte zeigt, wie eine **bezahlte Marken-Platzierung** aussehen würde („Anzeige“) | Beispiel-Inhalte |
-| **KI-Chat** (Knopf unten rechts) | Schreiben („wärmer“, „günstiger“, „für eine Hochzeit“ …), **bis zu 3 Referenzfotos** schicken, Outfits verfeinern | **Echte KI (Claude)**, sobald ein Schlüssel eingetragen ist. Sonst eine einfache Demo-KI |
-| **Ergebnis** | 3 Outfits pro Anfrage. **Flat-Lay** (Teile übereinander), nach links wischen → **Figur**, die man drehen kann (vorne/Seite/hinten) | Figur: gezeichnet (v1). Später KI-Bilder, dann echtes 3D |
-| **Teile tauschen** | Bei jedem Teil „Tauschen“ → passende Alternativen | echt |
+| **KI-Chat** (eigener Tab) | Schreiben („Herren-Outfit bis 300 €“, „wärmer“, „für eine Hochzeit“ …), **bis zu 3 Referenzfotos** schicken. Der Chat kennt das Formular, aber **was du im Chat schreibst, gewinnt** (z. B. Herren statt Damen, 300 € statt Luxus). Das Formular bleibt dabei unverändert. Eingabefeld bleibt über der Tastatur sichtbar | **Echte KI (Claude)**, sobald ein Schlüssel eingetragen ist (sieht dann auch die Fotos). Sonst eine einfache Demo-KI |
+| **Schrank** (eigener Tab) | Eigene Kleidung fotografieren, Art, Farbe, **Fit** und **Anlass** angeben. Dann „Outfit damit bauen“ → die KI stellt ein paar Fragen und baut das Outfit um dein Teil herum | echt (Fotos bleiben auf dem Gerät) |
+| **Ergebnis** | 3 Outfits pro Anfrage. **Foto-Collage** mit den echten Shop-Fotos (oder gezeichnetes Flat-Lay bei Demo-Produkten), nach links wischen → **Figur**, die man drehen kann | Figur: gezeichnet (v1). Später KI-Bilder, dann echtes 3D |
+| **Damen / Herren** | Streng getrennt: keine Damen-Teile (z. B. Pumps, Röcke) in Herren-Outfits und umgekehrt | echt |
+| **Teile tauschen** | Bei jedem Teil „Tauschen“ → passende Alternativen, die ins Budget passen | echt |
 | **Speichern & Teilen** | Outfits speichern (Tab „Gespeichert“), per Teilen-Menü verschicken | echt (Speicher: nur auf dem Gerät) |
-| **Geschmack lernen** | Speichern/Tauschen/Inspirationen verändern dein Stil-Profil → beeinflusst die nächsten Vorschläge (siehe Tab „Profil“) | echt |
-| **Produkte** | Preise, Marken, Stoffe, „Zum Shop“-Link | **Demo-Produkte** (erfundene Marken). Der Link sucht ähnliche **echte** Teile in der Google-Shopping-Suche |
-| **Sprache** | Deutsch, Englisch umschaltbar im Profil | echt (weitere Sprachen leicht ergänzbar) |
+| **Geschmack lernen** | Speichern/Tauschen/Inspirationen verändern dein Stil-Profil → beeinflusst die nächsten Vorschläge | echt |
+| **Produkte** | Echte Teile mit **Shop-Foto**, Preis, Shop-Name und **Direkt-Link zur Produktseite** (Größe wählen, kaufen) | **Echt mit Channel3-Schlüssel** (siehe unten). Ohne Schlüssel: Demo-Produkte (erfundene Marken) |
+| **Sprache** | Deutsch, Englisch umschaltbar im Profil | echt |
 
 ---
 
@@ -64,26 +67,49 @@ Es erscheint ein **QR-Code**. Öffne auf dem iPhone die **Kamera**, halte sie au
 
 ---
 
-## Echte KI einschalten (Claude)
+## Echte Produkte einschalten (Channel3, kostenlos)
 
-Ohne Schlüssel läuft eine einfache **Demo-KI** (versteht Wörter wie „wärmer“, „günstiger“, „elegant“, Farben, Anlässe). Für die echte KI:
+Damit die App **echte Teile mit Shop-Fotos und Direkt-Links** zeigt, braucht sie eine Produkt-Datenquelle. Wir nutzen **Channel3**: Die kennen Millionen Produkte aus vielen Shops (inkl. Foto, Preis, Verfügbarkeit, Link zur Produktseite) – ganz offiziell.
 
-1. Konto anlegen auf <https://console.anthropic.com> und dort einen **API-Schlüssel** erstellen (kostet grob 5–10 Cent pro KI-Antwort).
-2. Im Projektordner die Datei `.env.example` kopieren und `.env` nennen:
+> **Warum nicht einfach die Fotos direkt von Zalando, Galeria & Co. nehmen?** Die App darf Shop-Seiten nicht einfach auslesen („Scraping“): Das verbieten die Nutzungsbedingungen der Shops, Fotos sind urheberrechtlich geschützt, und Shops blockieren so etwas oft – dann wäre die App im App Store angreifbar und würde ständig kaputtgehen. Channel3 liefert genau diese Shop-Fotos und Links, aber erlaubt und zuverlässig.
+
+1. Kostenloses Konto anlegen auf <https://trychannel3.com> und dort einen **API-Schlüssel** erstellen.
+2. Im Projektordner (falls noch nicht da) die Datei `.env` anlegen:
    ```bash
    cp .env.example .env
    ```
-3. Die Datei `.env` öffnen (z. B. mit TextEdit) und den Schlüssel eintragen:
+3. `.env` öffnen (z. B. mit TextEdit) und eintragen:
    ```
-   ANTHROPIC_API_KEY=sk-ant-…
+   CHANNEL3_API_KEY=dein-schlüssel
    ```
 4. App neu starten (`Ctrl + C`, dann `npx expo start`).
 
-Oben auf der Startseite steht dann **„KI: Claude aktiv“**.
+Auf der Startseite steht dann **„Produkte: echt (Channel3)“**.
 
-**Wichtig:** Der Schlüssel bleibt auf deinem Mac (im Server-Teil der App) und kommt **nie aufs Handy**. Die Datei `.env` wird nicht zu GitHub hochgeladen.
+- Kostenlos sind **1.000 Suchen pro Monat**. Eine Outfit-Anfrage braucht ca. 12–15 Suchen → reicht für ca. **70 Anfragen im Monat** (Ergebnisse werden 30 Minuten zwischengespeichert).
+- Ist das Guthaben leer oder Channel3 nicht erreichbar, nimmt die App automatisch wieder die Demo-Produkte und sagt das im Chat.
+- Channel3 bekommt einen Teil der Provision, wenn jemand über einen Link kauft. Deshalb steht unter den Outfits ein kurzer **Hinweis auf Provisions-Links** (gesetzlich nötig).
 
-Die KI wählt nur Teile aus der Produktliste aus – sie kann also keine Produkte erfinden.
+---
+
+## Echte KI einschalten (Claude)
+
+Ohne Schlüssel läuft eine einfache **Demo-KI**: Sie versteht z. B. „Herren“, „Damen“, „bis 300 €“, „200 € pro Teil“, „15 °C“, „wärmer“, „günstiger“, „elegant“, Farben und Anlässe. Die ganze App funktioniert damit.
+
+Wenn du später die echte KI willst:
+
+1. Konto anlegen auf <https://console.anthropic.com> und dort einen **API-Schlüssel** erstellen (kostet grob 5–10 Cent pro KI-Antwort).
+2. In `.env` eintragen:
+   ```
+   ANTHROPIC_API_KEY=sk-ant-…
+   ```
+3. App neu starten.
+
+Oben auf der Startseite steht dann **„KI: Claude aktiv“**. Die KI sieht dann auch deine Referenzfotos und Schrank-Fotos und erkennt Kleidungsstücke auf Fotos automatisch.
+
+**Wichtig:** Beide Schlüssel bleiben auf deinem Mac (im Server-Teil der App) und kommen **nie aufs Handy**. Die Datei `.env` wird nicht zu GitHub hochgeladen.
+
+Die KI erfindet keine Produkte: Sie plant das Outfit, die Teile kommen immer aus der Produktquelle. Budget und Damen/Herren werden danach noch einmal **fest geprüft**.
 
 ---
 
@@ -91,14 +117,14 @@ Die KI wählt nur Teile aus der Produktliste aus – sie kann also keine Produkt
 
 | Wofür | Konto / Schlüssel | Kosten (ca.) | Wann nötig |
 |---|---|---|---|
-| Echte KI im Chat | **Anthropic API** (console.anthropic.com) | nach Verbrauch, grob 5–10 Cent pro KI-Antwort | jetzt schon nutzbar |
+| Echte Produkte, Fotos, Direkt-Links | **Channel3** (trychannel3.com) | kostenlos bis 1.000 Suchen/Monat | **jetzt** (als Nächstes) |
+| Echte KI im Chat | **Anthropic API** (console.anthropic.com) | nach Verbrauch, grob 5–10 Cent pro KI-Antwort | wenn du willst, App läuft auch ohne |
 | App in den **App Store**, Apple-Login in der eigenen App | **Apple Developer Program** | 99 $ pro Jahr | vor dem Release / für TestFlight |
 | App in **Google Play** | **Google Play Console** | einmalig ca. 25 $ | vor dem Android-Release |
 | **Google-Login** | **Google Cloud Console** (OAuth-Client-IDs für iOS + Android) | kostenlos | mit dem Development Build |
 | Builds in der Cloud, Server-Hosting | **Expo-Konto** (EAS Build / EAS Hosting) | Start kostenlos | wenn wir eine eigene App-Version bauen |
 | Konten & gespeicherte Outfits in der Cloud | **Supabase** oder **Firebase** | Start kostenlos | wenn Outfits auf allen Geräten da sein sollen |
-| Echte Produkte (auch Luxus) | **Affiliate-Netzwerke**, z. B. **CJ**, **Rakuten Advertising**, **Awin**, **Impact** (Mytheresa z. B. über CJ und Rakuten) | Anmeldung kostenlos, Shops müssen dich **freigeben** | für echte Produktdaten + Provision |
-| Shopping-Suche als Ergänzung | eine **offizielle Shopping-Such-API** (Anbieter + Nutzungsbedingungen prüfen) | meist kostenpflichtig | wenn ein Shop in keinem Netzwerk ist |
+| Mehr Produkte + eigene Provision (auch Luxus) | **Affiliate-Netzwerke**, z. B. **CJ**, **Rakuten Advertising**, **Awin**, **Impact** (Mytheresa z. B. über CJ und Rakuten) | Anmeldung kostenlos, Shops müssen dich **freigeben** | für echte Produktdaten + Provision |
 | KI-Bilder der Figur (vorne/Seite/hinten) | ein **Bild-KI-Dienst** | pro Bild | nächste Ausbaustufe |
 
 > Hinweis: Viele Affiliate-Programme wollen vor der Freigabe eine Website oder App sehen. Ein guter erster Schritt ist eine einfache Landingpage für Outfitbuilder.
@@ -124,22 +150,32 @@ Am besten verbinden wir das gleich mit Supabase oder Firebase, damit Konten und 
 src/
   app/                    Alle Bildschirme (jede Datei = ein Screen)
     login.tsx             Anmeldung
-    (tabs)/index.tsx      Startseite: Formular + Ideen-Feed + Chat-Knopf
+    (tabs)/index.tsx      Startseite: Formular + Ideen-Feed
+    (tabs)/chat.tsx       KI-Chat mit Fotos (eigener Tab)
+    (tabs)/wardrobe.tsx   Schrank: eigene Kleidung
     (tabs)/saved.tsx      Gespeicherte Outfits
     (tabs)/profile.tsx    Profil, Stil-Profil, Sprache
-    chat.tsx              KI-Chat mit Fotos
+    wardrobe-add.tsx      Kleidungsstück fotografieren + beschreiben
     results.tsx           Die 3 Outfits
     outfit/[id].tsx       Ein einzelnes Outfit
-    api/stylist+api.ts    SERVER: hier spricht die App mit Claude
-    api/health+api.ts     SERVER: ist die echte KI eingerichtet?
-  components/             Bausteine (Flat-Lay, Figur, Produktzeile, Buttons …)
+    api/stylist+api.ts    SERVER: KI (Claude oder Demo) + Produkte (Channel3 oder Demo)
+    api/health+api.ts     SERVER: was ist eingerichtet?
+    api/wardrobe-detect+api.ts  SERVER: erkennt Kleidung auf Fotos (nur mit Claude)
+  components/             Bausteine (Foto-Collage, Figur, Produktzeile, −/+ Regler …)
   services/
+    ai/plan.ts            Outfit-Plan (welche Teile gesucht werden)
+    ai/intent.ts          Versteht Budget und Damen/Herren im Chat, prüft Teile
     ai/engine.ts          Demo-KI: Regeln für Wetter, Anlass, Budget, Farben
+    ai/demo-stylist.ts    Demo-Antworten im Chat
     ai/claude-stylist.server.ts   Anbindung an Claude (nur Server)
-    products/             Produkt-Quellen (heute: Demo-Katalog)
+    products/channel3.server.ts   Echte Produkte über Channel3 (nur Server)
+    products/fulfill.ts   Macht aus dem Plan echte Outfits (mit Regeln)
+    products/budget.ts    Hält das Budget ein
+    products/index.ts     Demo-Produktquelle
     auth/                 Apple / Google / Demo-Login
     taste.ts              "Die App lernt deinen Geschmack"
   data/catalog.ts         Demo-Produkte
+  data/garments.ts        Kleidungsarten (welche für Damen/Herren)
   data/inspiration.ts     Ideen-Feed (inkl. Beispiel-Anzeige)
   i18n/de.ts, en.ts       Alle Texte (Deutsch / Englisch)
   state/AppState.tsx      Zentraler Zustand + Speichern auf dem Gerät
@@ -163,11 +199,11 @@ npm run typecheck  # TypeScript-Prüfung
 
 ## Nächste Schritte (Vorschlag)
 
-1. Auf dem iPhone ausprobieren, Feedback sammeln.
-2. Anthropic-Schlüssel eintragen → echte KI testen, auch mit Referenzfotos.
-3. Konten in der Cloud (Supabase/Firebase) + Google-Login im Development Build.
-4. Bei Affiliate-Netzwerken bewerben → echte Produkte statt Demo-Katalog.
-5. KI-generierte Bilder für die Figur (vorne/Seite/hinten), später 3D.
-6. „Eigene Kleidung hochladen“.
+1. Neue Version auf dem iPhone testen (vor allem: Chat-Eingabe über der Tastatur, Budget-Regler, Schrank).
+2. **Channel3-Konto anlegen** und Schlüssel eintragen → echte Teile mit Shop-Fotos und Direkt-Links.
+3. Später: Anthropic-Schlüssel → echte KI, die auch Fotos versteht.
+4. Konten in der Cloud (Supabase/Firebase) + Google-Login im Development Build.
+5. Affiliate-Netzwerke (Awin, CJ, Rakuten …) für mehr Shops, Luxus-Marken und eigene Provision.
+6. KI-generierte Bilder der Figur mit den echten Teilen, später 3D.
 7. Marken-Platzierungen auf der Startseite (immer als „Anzeige“ markiert).
 8. TestFlight → App Store / Google Play.

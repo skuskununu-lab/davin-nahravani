@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { Locale, Product } from '@/services/types';
 import { colors, radius, spacing } from '@/theme';
 
-import { GarmentArt } from './GarmentArt';
+import { ProductImage } from './ProductImage';
 import { Badge, T, formatPrice } from './ui';
 
 export async function openShop(url: string) {
@@ -32,35 +32,48 @@ export function ProductRow({ product, onSwap, onPress, selected }: Props) {
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const fabric = product.fabrics.map((f) => t(`fabrics.${f}`)).join(', ');
+  const own = product.source === 'own';
+  const details = [product.colorName[locale], fabric, t(`slots.${product.slot}`)].filter(Boolean).join(' · ');
 
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => [styles.row, selected && styles.selected, pressed && { opacity: 0.8 }]}>
-      <View style={styles.thumb}>
-        <GarmentArt type={product.type} color={product.colorHex} size={52} />
-      </View>
+      <ProductImage product={product} artSize={52} style={styles.thumb} />
       <View style={styles.info}>
         <View style={styles.brandRow}>
-          <T variant="label" style={{ fontSize: 11 }}>
-            {product.brand}
+          <T variant="label" style={{ fontSize: 11, flexShrink: 1 }} numberOfLines={1}>
+            {own ? t('results.ownItem') : product.brand}
           </T>
-          {product.tier === 'luxury' && <Badge label={t('tiers.luxury')} tone="gold" />}
+          {!own && product.tier === 'luxury' && <Badge label={t('tiers.luxury')} tone="gold" />}
         </View>
-        <T variant="heading" style={styles.name} numberOfLines={1}>
+        <T variant="heading" style={styles.name} numberOfLines={2}>
           {product.name[locale]}
         </T>
         <T variant="small" numberOfLines={1}>
-          {product.colorName[locale]} · {fabric} · {t(`slots.${product.slot}`)}
+          {details}
         </T>
-        <T variant="heading" style={styles.price}>
-          {formatPrice(product.price, locale)}
-        </T>
+        {!own && (
+          <View style={styles.priceRow}>
+            <T variant="heading" style={styles.price}>
+              {formatPrice(product.price, locale, product.currency)}
+            </T>
+            {product.source !== 'demo' && !!product.shop && (
+              <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {t('results.atShop', { shop: product.shop })}
+              </T>
+            )}
+          </View>
+        )}
       </View>
-      {(onSwap || !onPress) && (
+      {!own && (onSwap || !onPress) && (
         <View style={styles.actions}>
-          <Pressable onPress={() => openShop(product.url)} style={[styles.action, styles.actionPrimary]}>
+          <Pressable
+            onPress={() => openShop(product.url)}
+            style={[styles.action, styles.actionPrimary]}
+            accessibilityRole="link"
+            accessibilityLabel={`${t('results.buy')}: ${product.name[locale]}`}>
             <T style={styles.actionTextPrimary}>{t('results.buy')}</T>
           </Pressable>
           {onSwap && (
@@ -88,17 +101,15 @@ const styles = StyleSheet.create({
   },
   selected: { borderColor: colors.ink, borderWidth: 1.5 },
   thumb: {
-    width: 64,
-    height: 64,
+    width: 72,
+    height: 84,
     borderRadius: radius.sm,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   info: { flex: 1, gap: 1 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { fontSize: 15 },
-  price: { fontSize: 15, marginTop: 2 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 2 },
+  price: { fontSize: 15 },
   actions: { gap: 6 },
   action: {
     paddingHorizontal: 12,
