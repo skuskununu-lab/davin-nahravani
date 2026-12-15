@@ -1,0 +1,167 @@
+/**
+ * ECHTE FOTOS FÜR DIE DEMO-TEILE
+ *
+ * Frei nutzbare Fotos von Unsplash (Unsplash-Lizenz: kostenlos, auch kommerziell,
+ * ohne Namensnennung). Die Bilder werden direkt von images.unsplash.com geladen.
+ *
+ * Schlüssel pro Kleidungsart (englischer Name im Katalog):
+ *   "farbe"          → für alle
+ *   "women:farbe"    → nur Damen
+ *   "men:farbe"      → nur Herren
+ *
+ * Mit Channel3-Schlüssel kommen stattdessen die echten Shop-Fotos.
+ */
+import type { Audience } from '@/services/types';
+
+export const PHOTO_CREDIT = 'Unsplash';
+
+const PHOTOS: Record<string, Record<string, string>> = {
+  'Baseball cap': {
+    white: '1588850561407-ed78c282e89b',
+    grey: '1521369909029-2afed882baee',
+    black: '1523380744952-b7e00e6e2ffa',
+  },
+  'Knit beanie': {
+    black: '1618354691792-d1d42acfd860',
+    cream: '1775805043561-832a11d75870',
+  },
+  'T-shirt': {
+    white: '1581655353564-df123a1eb820',
+    black: '1583743814966-8936f5b7be1a',
+  },
+  Shirt: {
+    white: '1603252109612-24fa03d145c8',
+    sky: '1602810316693-3667c854239a',
+  },
+  Blouse: {
+    white: '1612889002991-fbfaf775d231',
+    cream: '1608234807905-4466023792f5',
+  },
+  'Knit sweater': {
+    brown: '1773747310662-e7cc9e681226',
+    grey: '1574201635302-388dd92a4c3f',
+    cream: '1601379327928-bedfaf9da2d0',
+    black: '1611312449297-a69dc9c3987b',
+  },
+  Hoodie: {
+    grey: '1556821840-3a63f95609a7',
+    black: '1579572331145-5e53b299c64e',
+  },
+  Blazer: {
+    black: '1592343516109-362f7bd871aa',
+    navy: '1770757587875-18505e8c4054',
+  },
+  'Light jacket': {
+    brown: '1591047139829-d91aecb6caea',
+    denim: '1543076447-215ad9ba6923',
+    'men:olive': '1629353689974-af4d5c70440f',
+  },
+  'Leather jacket': {
+    black: '1551028719-00167b16eac5',
+    brown: '1623854156816-4c4fc355ffc7',
+  },
+  'Wool coat': {
+    'women:camel': '1539533113208-f6df8cc8b543',
+    'women:grey': '1739301722226-b60b59c3590a',
+    'women:cream': '1680690395101-1b2a56c0ac21',
+    'men:camel': '1619603364937-8d7af41ef206',
+  },
+  'Trench coat': {
+    'women:khaki': '1589400445193-c881a4b0b38a',
+    'men:khaki': '1619603364904-c0498317e145',
+  },
+  'Tailored trousers': {
+    'women:black': '1767631338127-8cd80ee2f9df',
+    'women:cream': '1789110853687-71692f0e86be',
+    'men:black': '1584865288642-42078afe6942',
+    'men:cream': '1791573391881-98b6b072e7ff',
+  },
+  'Linen trousers': {
+    khaki: '1789110520148-bb52ba37759b',
+    sage: '1789110520410-4fce7246f844',
+  },
+  Sweatpants: {
+    'women:grey': '1602573991155-21f0143bb45c',
+    'men:grey': '1506629082955-511b1aa562c8',
+  },
+  Jeans: {
+    denim: '1714143136372-ddaf8b606da7',
+    black: '1718252540617-6ecda2b56b57',
+    sky: '1602293589930-45aad59ba3ab',
+  },
+  Shorts: {
+    denim: '1591195853828-11db59a44f6b',
+    'men:khaki': '1612913334025-bedf136f8715',
+  },
+  'Midi skirt': {
+    black: '1708363390847-b4af54f45273',
+    cream: '1582142306909-195724d33ffc',
+    brown: '1618244942912-7351be026e8b',
+  },
+  Sneakers: {
+    white: '1544441892-794166f1e3be',
+    black: '1682381886432-ced34bdbd033',
+  },
+  'Ankle boots': {
+    black: '1534233812932-59b8fa1b780c',
+    brown: '1777987601677-3059be0e1388',
+    camel: '1608629601270-a0007becead3',
+  },
+  Loafers: {
+    brown: '1616406432452-07bc5938759d',
+    black: '1760616172899-0681b97a2de3',
+    camel: '1576792741377-eb0f4f6d1a47',
+  },
+  Heels: {
+    black: '1596703263926-eb0762ee17e4',
+    cream: '1535043934128-cf0b28d52f95',
+    rose: '1573100925118-870b8efc799d',
+  },
+  'Leather bag': {
+    brown: '1598532163257-ae3c6b2524b6',
+    camel: '1600857062241-98e5dba7f214',
+    grey: '1605733513597-a8f8341084e6',
+    black: '1758542988969-39a10168b2ce',
+  },
+  Scarf: {
+    grey: '1457545195570-67f207084966',
+    sage: '1643312892626-80632ef6d7dc',
+  },
+};
+
+/** Bild-Adresse in passender Größe (Unsplash rechnet sie passend um). */
+export function unsplashUrl(id: string, width = 900): string {
+  return `https://images.unsplash.com/photo-${id}?w=${width}&q=80&auto=format&fit=crop`;
+}
+
+/** Farben, für die es ein Foto gibt (für diese Zielgruppe). `null` = Art hat keine Fotos. */
+export function photoColors(templateName: string, audience: Audience | 'unisex'): string[] | null {
+  const map = PHOTOS[templateName];
+  if (!map) return null;
+  const colors = new Set<string>();
+  for (const key of Object.keys(map)) {
+    const [prefix, color] = key.includes(':') ? key.split(':') : [null, key];
+    if (!prefix || prefix === audience) colors.add(color);
+  }
+  return [...colors];
+}
+
+export function photoFor(templateName: string, audience: Audience | 'unisex', color: string): string | undefined {
+  const map = PHOTOS[templateName];
+  if (!map) return undefined;
+  const id = (audience !== 'unisex' ? map[`${audience}:${color}`] : undefined) ?? map[color];
+  return id ? unsplashUrl(id) : undefined;
+}
+
+/** Stimmungsbilder für den Ideen-Feed und die Startseite. */
+export const MOOD_PHOTOS = {
+  quietLuxury: unsplashUrl('1539533113208-f6df8cc8b543', 700),
+  cityStreet: unsplashUrl('1556821840-3a63f95609a7', 700),
+  autumn: unsplashUrl('1589400445193-c881a4b0b38a', 700),
+  dateNight: unsplashUrl('1708363390847-b4af54f45273', 700),
+  officeSharp: unsplashUrl('1617137984095-74e4e5e3613f', 700),
+  summerLinen: unsplashUrl('1789110853687-71692f0e86be', 700),
+  winterCozy: unsplashUrl('1619603364937-8d7af41ef206', 700),
+  heroWomen: unsplashUrl('1608234808654-2a8875faa7fd', 900),
+  heroMen: unsplashUrl('1617137968427-85924c800a22', 900),
+} as const;

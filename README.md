@@ -11,17 +11,17 @@ Gebaut mit **React Native + Expo** (eine Codebasis für iOS, Android und Web).
 | Bereich | Was geht | Echt oder Demo? |
 |---|---|---|
 | **Login** | Mit Apple anmelden (iPhone), ohne Konto ausprobieren | Apple: **echt**. Google: vorbereitet, braucht noch eine eigene App-Version (siehe unten) |
-| **Startseite** | Formular: **Damen/Herren**, Anlass, Style-Richtung, **Budget fürs ganze Outfit** und **Budget pro Teil** (frei einstellbar mit −/+), Wetter, Stoffe, „Mit meiner Kleidung“ | echt |
+| **Startseite** | Großes Foto oben, **Schnellstart** (ein Tipp auf „Büro“, „Date“ … = sofort 3 Outfits), Formular: **Damen/Herren**, Anlass, Style-Richtung, **Budget-Regler** (ganzes Outfit + pro Teil, zum Wischen), Wetter, Stoffe, „Mit meiner Kleidung“. Der Knopf „Outfits erstellen“ bleibt unten immer sichtbar | echt |
 | **Budget** | Ist eine **harte Grenze**: kein Outfit kostet mehr als eingestellt, kein Teil mehr als „pro Teil“. Jedes Outfit zeigt „Im Budget“ | echt |
 | **Ideen-Feed** | Inspirationen antippen → gehen an die KI. Eine Karte zeigt, wie eine **bezahlte Marken-Platzierung** aussehen würde („Anzeige“) | Beispiel-Inhalte |
 | **KI-Chat** (eigener Tab) | Schreiben („Herren-Outfit bis 300 €“, „wärmer“, „für eine Hochzeit“ …), **bis zu 3 Referenzfotos** schicken. Der Chat kennt das Formular, aber **was du im Chat schreibst, gewinnt** (z. B. Herren statt Damen, 300 € statt Luxus). Das Formular bleibt dabei unverändert. Eingabefeld bleibt über der Tastatur sichtbar | **Echte KI (Claude)**, sobald ein Schlüssel eingetragen ist (sieht dann auch die Fotos). Sonst eine einfache Demo-KI |
 | **Schrank** (eigener Tab) | Eigene Kleidung fotografieren, Art, Farbe, **Fit** und **Anlass** angeben. Dann „Outfit damit bauen“ → die KI stellt ein paar Fragen und baut das Outfit um dein Teil herum | echt (Fotos bleiben auf dem Gerät) |
-| **Ergebnis** | 3 Outfits pro Anfrage. **Foto-Collage** mit den echten Shop-Fotos (oder gezeichnetes Flat-Lay bei Demo-Produkten), nach links wischen → **Figur**, die man drehen kann | Figur: gezeichnet (v1). Später KI-Bilder, dann echtes 3D |
+| **Ergebnis** | 3 Outfits pro Anfrage. Alle Teile **groß untereinander** (Kopf bis Fuß) mit Foto, Preis, „Zum Shop“ und „Tauschen“. „Neu mischen“ für neue Vorschläge. Umschalter „Figur“ zeigt die drehbare Figur | Figur: gezeichnet (v1). Später KI-Bilder, dann echtes 3D |
 | **Damen / Herren** | Streng getrennt: keine Damen-Teile (z. B. Pumps, Röcke) in Herren-Outfits und umgekehrt | echt |
 | **Teile tauschen** | Bei jedem Teil „Tauschen“ → passende Alternativen, die ins Budget passen | echt |
 | **Speichern & Teilen** | Outfits speichern (Tab „Gespeichert“), per Teilen-Menü verschicken | echt (Speicher: nur auf dem Gerät) |
 | **Geschmack lernen** | Speichern/Tauschen/Inspirationen verändern dein Stil-Profil → beeinflusst die nächsten Vorschläge | echt |
-| **Produkte** | Echte Teile mit **Shop-Foto**, Preis, Shop-Name und **Direkt-Link zur Produktseite** (Größe wählen, kaufen) | **Echt mit Channel3-Schlüssel** (siehe unten). Ohne Schlüssel: Demo-Produkte (erfundene Marken) |
+| **Produkte** | Echte Teile mit **Shop-Foto**, Preis, Shop-Name und **Direkt-Link zur Produktseite** (Größe wählen, kaufen) | **Echt mit Channel3-Schlüssel** (siehe unten). Ohne Schlüssel: Demo-Teile mit **echten Beispielfotos** (frei nutzbar von Unsplash), Marken erfunden |
 | **Sprache** | Deutsch, Englisch umschaltbar im Profil | echt |
 
 ---
@@ -161,7 +161,7 @@ src/
     api/stylist+api.ts    SERVER: KI (Claude oder Demo) + Produkte (Channel3 oder Demo)
     api/health+api.ts     SERVER: was ist eingerichtet?
     api/wardrobe-detect+api.ts  SERVER: erkennt Kleidung auf Fotos (nur mit Claude)
-  components/             Bausteine (Foto-Collage, Figur, Produktzeile, −/+ Regler …)
+  components/             Bausteine (LookStack = Teile untereinander, Figur, Budget-Regler …)
   services/
     ai/plan.ts            Outfit-Plan (welche Teile gesucht werden)
     ai/intent.ts          Versteht Budget und Damen/Herren im Chat, prüft Teile
@@ -175,6 +175,7 @@ src/
     auth/                 Apple / Google / Demo-Login
     taste.ts              "Die App lernt deinen Geschmack"
   data/catalog.ts         Demo-Produkte
+  data/photos.ts          Echte Beispielfotos (Unsplash) für die Demo-Teile
   data/garments.ts        Kleidungsarten (welche für Damen/Herren)
   data/inspiration.ts     Ideen-Feed (inkl. Beispiel-Anzeige)
   i18n/de.ts, en.ts       Alle Texte (Deutsch / Englisch)

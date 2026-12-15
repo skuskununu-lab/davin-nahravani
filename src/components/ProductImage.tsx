@@ -16,7 +16,7 @@ interface Props {
   /** Größe der Zeichnung, falls kein Foto da ist */
   artSize: number;
   style?: StyleProp<ViewStyle>;
-  /** "cover" für eigene Fotos, "contain" für Shop-Fotos (ganzes Teil sichtbar) */
+  /** "contain" für Shop-Fotos (freigestellt, ganzes Teil sichtbar), sonst "cover" */
   fit?: 'contain' | 'cover';
 }
 
@@ -29,7 +29,7 @@ export function ProductImage({ product, artSize, style, fit }: Props) {
         <Image
           source={{ uri: product.imageUrl }}
           style={StyleSheet.absoluteFill}
-          contentFit={fit ?? (product.source === 'own' ? 'cover' : 'contain')}
+          contentFit={fit ?? (product.source === 'channel3' || product.source === 'affiliate' ? 'contain' : 'cover')}
           transition={150}
           recyclingKey={product.id}
           onError={() => setFailed(true)}

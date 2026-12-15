@@ -2,8 +2,9 @@
  * DEMO-KATALOG
  *
  * Diese Produkte sind erfunden (auch die Marken), damit der Prototyp ohne
- * Verträge und API-Schlüssel funktioniert. Der Link führt zu einer echten
- * Shopping-Suche nach einem ähnlichen Teil.
+ * Verträge und API-Schlüssel funktioniert. Die Fotos sind echte, frei nutzbare
+ * Fotos (siehe photos.ts). Der Link führt zu einer echten Shopping-Suche nach
+ * einem ähnlichen Teil.
  *
  * Später ersetzen echte Quellen diesen Katalog (siehe services/products).
  */
@@ -18,6 +19,8 @@ import type {
   Slot,
   StyleId,
 } from '@/services/types';
+
+import { photoColors, photoFor } from './photos';
 
 interface ColorDef {
   id: string;
@@ -482,9 +485,12 @@ function buildCatalog(): Product[] {
   const products: Product[] = [];
   TEMPLATES.forEach((t, ti) => {
     t.genders.forEach((gender) => {
+      // Nur Farben, für die es ein echtes Foto gibt – sonst passt das Bild nicht zum Namen.
+      const palette = photoColors(t.name.en, gender) ?? [];
+      if (palette.length === 0) return;
       t.tiers.forEach((tier, tierIndex) => {
         // Pro Preisklasse zwei Farben, rotierend, damit es Abwechslung gibt.
-        const colorIds = [0, 1].map((k) => t.colors[(tierIndex * 2 + k + ti) % t.colors.length]);
+        const colorIds = [0, 1].map((k) => palette[(tierIndex * 2 + k + ti) % palette.length]);
         Array.from(new Set(colorIds)).forEach((colorId, ci) => {
           const color = COLORS[colorId];
           const fabrics =
@@ -513,6 +519,7 @@ function buildCatalog(): Product[] {
             tier,
             shop: SHOPS[tier],
             url: shoppingSearchUrl(query),
+            imageUrl: photoFor(t.name.en, gender, colorId),
             source: 'demo',
           });
         });

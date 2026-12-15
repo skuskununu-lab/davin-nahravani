@@ -65,6 +65,8 @@ interface AppState {
   updateRequest(patch: Partial<OutfitRequest>): void;
   resetRequest(): void;
   createOutfits(override?: Partial<OutfitRequest>): Promise<boolean>;
+  /** "Neu mischen": neue Outfits mit denselben Wünschen wie beim letzten Mal (Formular oder Chat) */
+  shuffleOutfits(): Promise<boolean>;
   sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
   removeChatRef(uri: string): void;
   newChat(): void;
@@ -123,6 +125,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lastNotice, setLastNotice] = useState<string | null>(null);
 
   // Immer die aktuellen Werte in async-Funktionen benutzen
+  const lastRequest = useRef<OutfitRequest | null>(null);
   const latest = useRef({ request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds });
   useEffect(() => {
     latest.current = { request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds };
@@ -236,7 +239,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...o,
         items: o.items.map((p) => (p.source === 'own' ? (wr.find((w) => w.id === p.id) ?? p) : p)),
       }));
-      if (withOwnPhotos.length) setOutfits(withOwnPhotos);
+      if (withOwnPhotos.length) {
+        setOutfits(withOwnPhotos);
+        lastRequest.current = result.request;
+      }
       setLastNotice(result.notice ?? null);
       if (result.notice && result.mode === 'demo') setAiMode((m) => (m === 'claude' ? 'claude' : 'offline'));
       else setAiMode(result.mode);
@@ -245,6 +251,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [],
   );
+
+  const shuffleOutfits = useCallback(async () => {
+    setBusy(true);
+    try {
+      const req = normalizeRequest(lastRequest.current ?? latest.current.request);
+      const result = await runStylist({ request: req });
+      return result.outfits.length > 0;
+    } catch {
+      setLastNotice(i18n.t('common.error'));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, [runStylist]);
 
   const createOutfits = useCallback(
     async (override?: Partial<OutfitRequest>) => {
@@ -443,6 +463,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateRequest,
       resetRequest,
       createOutfits,
+      shuffleOutfits,
       sendChat,
       removeChatRef,
       newChat,
@@ -482,6 +503,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateRequest,
       resetRequest,
       createOutfits,
+      shuffleOutfits,
       sendChat,
       removeChatRef,
       newChat,

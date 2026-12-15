@@ -14,6 +14,6 @@ export function Logo({ size = 34 }: { size?: number }) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end' },
-  word: { fontFamily: fonts.serif, color: colors.ink, letterSpacing: -0.8 },
+  word: { fontFamily: fonts.serifBold, color: colors.ink, letterSpacing: -0.8 },
   dot: { borderRadius: 999, backgroundColor: colors.accent, marginLeft: 3 },
 });

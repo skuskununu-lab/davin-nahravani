@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MiniLook } from '@/components/MiniLook';
 import { OutfitView } from '@/components/OutfitView';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { T, tap } from '@/components/ui';
@@ -13,7 +14,7 @@ import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
 
 export default function ResultsScreen() {
   const { t } = useTranslation();
-  const { outfits, lastNotice } = useApp();
+  const { outfits, lastNotice, shuffleOutfits, busy } = useApp();
   const [selected, setSelected] = useState(0);
   const index = Math.min(selected, Math.max(0, outfits.length - 1));
   const outfit = outfits[index];
@@ -46,11 +47,20 @@ export default function ResultsScreen() {
                     setSelected(i);
                   }}
                   style={[styles.look, i === index && styles.lookActive]}>
-                  <T style={[styles.lookText, i === index && styles.lookTextActive]}>{t('results.look', { n: i + 1 })}</T>
+                  <MiniLook items={o.items} width={64} height={84} max={3} />
+                  <T numberOfLines={1} style={[styles.lookText, i === index && styles.lookTextActive]}>{t('results.look', { n: i + 1 })}</T>
                 </Pressable>
               ))}
             </View>
-            <OutfitView key={outfit.id} outfit={outfit} onRefine={() => router.push('/chat')} />
+            <OutfitView
+              key={outfit.id}
+              outfit={outfit}
+              onRefine={() => router.push('/chat')}
+              shuffling={busy}
+              onShuffle={async () => {
+                if (await shuffleOutfits()) setSelected(0);
+              }}
+            />
           </View>
         </ScrollView>
       )}
@@ -68,13 +78,14 @@ const styles = StyleSheet.create({
   look: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 10,
-    borderRadius: radius.pill,
+    gap: 6,
+    padding: 8,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surface,
   },
   lookActive: { backgroundColor: colors.ink, borderColor: colors.ink },
-  lookText: { fontWeight: '600', color: colors.inkSoft },
+  lookText: { fontWeight: '700', fontSize: 14, color: colors.inkSoft, flexShrink: 1 },
   lookTextActive: { color: colors.white },
 });

@@ -98,11 +98,13 @@ export function fitToBudget(
         (p) => p.price < item.price && (!itemCap || p.price <= itemCap) && !current.some((c) => c.id === p.id),
       );
       if (!pool.length) continue;
-      // am liebsten die kleinste Änderung, die das Budget schon einhält
-      const enough = pool.filter((p) => item.price - p.price >= over).sort((a, b) => b.price - a.price)[0];
-      const choice = enough ?? [...pool].sort((a, b) => a.price - b.price)[0];
+      // Die Pools sind nach Passform sortiert (bestes zuerst). Am liebsten das
+      // passendste Teil, das das Budget schon einhält – sonst das passendste günstigere.
+      const enough = pool.find((p) => item.price - p.price >= over);
+      const choice = enough ?? pool[0];
+      const rank = (pools[item.slot] ?? []).indexOf(choice);
       const saving = item.price - choice.price;
-      const score = enough ? 1e9 - saving : saving;
+      const score = enough ? 1e9 - rank * 1000 - saving / 1000 : saving;
       if (!best || score > best.score) best = { from: item, to: choice, score };
     }
     if (best) {

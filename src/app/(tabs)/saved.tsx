@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { FlatLay } from '@/components/FlatLay';
+import { MiniLook } from '@/components/MiniLook';
 import { T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
 import type { Locale } from '@/services/types';
@@ -43,7 +43,7 @@ export default function SavedScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={o.title}
                   style={({ pressed }) => pressed && { opacity: 0.85 }}>
-                  <FlatLay items={o.items} width={156} height={200} />
+                  <MiniLook items={o.items} width={156} height={240} />
                   <View style={styles.cardBody}>
                     <T variant="heading" numberOfLines={1} style={{ fontSize: 15 }}>
                       {o.title}

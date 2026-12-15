@@ -147,7 +147,7 @@ describe('Geschmack lernen', () => {
   });
 
   it('beeinflusst die Punktzahl', () => {
-    const navy = CATALOG.find((p) => p.colorHex === COLORS.navy.hex && p.slot === 'top')!;
+    const navy = CATALOG.find((p) => p.colorHex === COLORS.grey.hex && p.slot === 'top')!;
     const base = scoreProduct(navy, req());
     let taste = emptyTaste();
     for (let i = 0; i < 3; i++) taste = learnFromSave(taste, [navy]);
@@ -158,5 +158,28 @@ describe('Geschmack lernen', () => {
     const [a, b] = CATALOG.filter((p) => p.slot === 'shoes' && p.colorHex !== CATALOG[0].colorHex);
     const taste = learnFromSwap(emptyTaste(), a, b);
     expect(scoreProduct(b, req(), taste)).toBeGreaterThan(scoreProduct(b, req()));
+  });
+});
+
+describe('Anlass und Budget zusammen', () => {
+  it('kein Hoodie oder Jogginghose zur Hochzeit oder ins Büro – auch mit kleinem Budget', () => {
+    for (const [gender, occasion, maxBudget] of [
+      ['men', 'wedding', 600],
+      ['women', 'office', 250],
+      ['men', 'office', 300],
+    ] as const) {
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const outs = generateOutfits({ ...req(), gender, occasion, maxBudget, budget: null }, { seed });
+        expect(outs).toHaveLength(3);
+        outs.forEach((o) => {
+          expect(o.budget?.ok).toBe(true);
+          expect(o.items.some((p) => p.type === 'hoodie' || p.name.de === 'Jogginghose')).toBe(false);
+        });
+      }
+    }
+  });
+
+  it('jedes Demo-Teil hat ein echtes Foto', () => {
+    expect(CATALOG.every((p) => p.imageUrl?.startsWith('https://images.unsplash.com/'))).toBe(true);
   });
 });

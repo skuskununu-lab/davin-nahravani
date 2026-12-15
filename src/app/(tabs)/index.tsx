@@ -1,10 +1,17 @@
 /**
- * Startseite: Formular (Für, Anlass, Style, Budget, Wetter, Stoffe, eigene Teile) + Ideen-Feed.
+ * Startseite:
+ *  - Hero-Karte mit Foto ("Dein KI-Stylist")
+ *  - Schnellstart: ein Tipp auf einen Anlass = sofort 3 Outfits
+ *  - Formular (Für, Anlass, Style, Budget-Regler, Wetter, Stoffe, eigene Teile)
+ *  - Ideen-Feed mit Fotos
+ *  - Knopf "Outfits erstellen" bleibt unten immer sichtbar
  * Der KI-Chat hat einen eigenen Tab.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
@@ -13,20 +20,37 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { InspirationCard } from '@/components/InspirationCard';
 import { Logo } from '@/components/Logo';
 import { ProductImage } from '@/components/ProductImage';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+
+import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
-import { Badge, Button, Card, Chip, ChipRow, T } from '@/components/ui';
+import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { INSPIRATIONS } from '@/data/inspiration';
+import { MOOD_PHOTOS } from '@/data/photos';
 import type { Audience, FabricId, OccasionId, StyleId } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
+import { colors, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing } from '@/theme';
 
 const GENDERS: Audience[] = ['women', 'men'];
 const OCCASIONS: OccasionId[] = ['everyday', 'office', 'date', 'party', 'wedding', 'travel', 'sport', 'interview'];
 const STYLES: StyleId[] = ['oldmoney', 'minimal', 'streetwear', 'smartcasual', 'classic', 'sporty', 'boho', 'avantgarde'];
 const MAX_OWN = 3;
 
-/** größere Schritte bei größeren Beträgen */
-const moneyStep = (v: number) => (v < 100 ? 10 : v < 500 ? 25 : v < 2000 ? 50 : 250);
+/** Feste Schritte für die Budget-Regler; ganz rechts = kein Limit */
+const OUTFIT_STOPS = [50, 75, 100, 150, 200, 250, 300, 350, 400, 500, 600, 750, 1000, 1500, 2000, 3000, 5000, null];
+const ITEM_STOPS = [20, 30, 40, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, null];
+
+const QUICK: { occasion: OccasionId; icon: keyof typeof Ionicons.glyphMap; bg: string; fg: string }[] = [
+  { occasion: 'everyday', icon: 'cafe-outline', bg: '#F3E7DA', fg: '#8A5A33' },
+  { occasion: 'office', icon: 'briefcase-outline', bg: '#E3E8F1', fg: '#2F4468' },
+  { occasion: 'date', icon: 'wine-outline', bg: '#F6DFE2', fg: '#8C2F45' },
+  { occasion: 'party', icon: 'sparkles-outline', bg: '#EDE3F6', fg: '#5E3C88' },
+  { occasion: 'wedding', icon: 'heart-outline', bg: '#FBE6DC', fg: '#B4492A' },
+  { occasion: 'travel', icon: 'airplane-outline', bg: '#DFF0EC', fg: '#2B6B5E' },
+  { occasion: 'sport', icon: 'barbell-outline', bg: '#E6EEDB', fg: '#4D6A2A' },
+];
+
+const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
 const FABRICS: FabricId[] = ['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical'];
 
 function toggle<T>(list: T[], value: T, max = 99): T[] {
@@ -34,12 +58,45 @@ function toggle<T>(list: T[], value: T, max = 99): T[] {
   return [...list, value].slice(-max);
 }
 
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
+function Section({
+  label,
+  icon,
+  children,
+}: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  children: React.ReactNode;
+}) {
   return (
     <View style={styles.section}>
-      <T variant="label">{label}</T>
+      <View style={styles.sectionHead}>
+        <View style={styles.sectionIcon}>
+          <Ionicons name={icon} size={14} color={colors.accent} />
+        </View>
+        <T variant="label" style={{ color: colors.inkSoft }}>
+          {label}
+        </T>
+      </View>
       {children}
     </View>
+  );
+}
+
+/** Während die KI arbeitet: wechselnde Texte statt nur eines Kreisels. */
+function LoadingCard() {
+  const { t } = useTranslation();
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setI((n) => (n + 1) % LOADING_KEYS.length), 1400);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <Animated.View entering={FadeIn.duration(200)} style={styles.loading}>
+      <Ionicons name="sparkles" size={18} color={colors.white} />
+      <Animated.Text key={i} entering={FadeInDown.duration(250)} style={styles.loadingText}>
+        {t(LOADING_KEYS[i])}
+      </Animated.Text>
+    </Animated.View>
   );
 }
 
@@ -50,15 +107,18 @@ export default function HomeScreen() {
   const [failed, setFailed] = useState(false);
   const ownIds = request.ownItemIds ?? [];
 
-  const onCreate = async () => {
+  const onCreate = async (override?: { occasion: OccasionId }) => {
     setFailed(false);
-    const ok = await createOutfits();
+    if (override) updateRequest(override);
+    const ok = await createOutfits(override);
     if (ok) router.push('/results');
     else setFailed(true);
   };
+  const money = (v: number | null) => (v === null ? t('home.budgetNone') : formatPrice(v, locale).replace(/,00/, ''));
 
   const firstName = user?.name?.split(' ')[0] ?? '';
   const locale = i18n.language === 'en' ? 'en' : 'de';
+  const heroPhoto = request.gender === 'men' ? MOOD_PHOTOS.heroMen : MOOD_PHOTOS.heroWomen;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -74,13 +134,69 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          <View style={styles.hello}>
-            <T variant="small">{t('home.greeting', { name: firstName })}</T>
-            <T variant="display">{t('home.title')}</T>
+          <Animated.View entering={FadeInDown.duration(450)} style={[styles.hero, shadowStrong]}>
+            <Image source={{ uri: heroPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+            <LinearGradient
+              colors={['rgba(27,26,32,0.05)', 'rgba(27,26,32,0.55)', 'rgba(27,26,32,0.92)']}
+              locations={[0, 0.45, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.heroContent}>
+              <View style={styles.heroPill}>
+                <Ionicons name="sparkles" size={12} color={colors.white} />
+                <T style={styles.heroPillText}>{t('home.heroLabel')}</T>
+              </View>
+              <T variant="small" style={{ color: 'rgba(255,255,255,0.85)' }}>
+                {t('home.greeting', { name: firstName })}
+              </T>
+              <T variant="hero" style={{ color: colors.white }}>
+                {t('home.title')}
+              </T>
+              <T variant="body" style={{ color: 'rgba(255,255,255,0.85)' }}>
+                {t('home.heroSubtitle')}
+              </T>
+            </View>
+          </Animated.View>
+
+          <View style={styles.quickHead}>
+            <T variant="title" style={{ fontSize: 21 }}>
+              {t('home.quickStart')}
+            </T>
+            <T variant="small">{t('home.quickHint')}</T>
+          </View>
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
+          {QUICK.map((q, i) => (
+            <Animated.View key={q.occasion} entering={FadeInDown.delay(80 + i * 50).duration(350)}>
+              <Pressable
+                disabled={busy}
+                onPress={() => {
+                  tap();
+                  onCreate({ occasion: q.occasion });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.quickStart')}: ${t(`occasions.${q.occasion}`)}`}
+                style={({ pressed }) => [styles.quick, { backgroundColor: q.bg }, pressed && { transform: [{ scale: 0.96 }] }]}>
+                <View style={styles.quickIcon}>
+                  <Ionicons name={q.icon} size={20} color={q.fg} />
+                </View>
+                <T style={[styles.quickText, { color: q.fg }]}>{t(`occasions.${q.occasion}`)}</T>
+              </Pressable>
+            </Animated.View>
+          ))}
+        </ScrollView>
+
+        <View style={styles.inner}>
+          <View style={styles.wishesHead}>
+            <T variant="title" style={{ fontSize: 21 }}>
+              {t('home.wishes')}
+            </T>
+            <T variant="small">{t('home.wishesHint')}</T>
           </View>
 
-          <Card style={styles.form}>
-            <Section label={t('home.forWhom')}>
+          <Card style={[styles.form, shadowStrong]}>
+            <Section label={t('home.forWhom')} icon="person-outline">
               <ChipRow>
                 {GENDERS.map((g) => (
                   <Chip key={g} label={t(`gender.${g}`)} selected={request.gender === g} onPress={() => updateRequest({ gender: g })} />
@@ -88,7 +204,7 @@ export default function HomeScreen() {
               </ChipRow>
             </Section>
 
-            <Section label={t('home.occasion')}>
+            <Section label={t('home.occasion')} icon="calendar-outline">
               <ChipRow>
                 {OCCASIONS.map((o) => (
                   <Chip
@@ -101,7 +217,7 @@ export default function HomeScreen() {
               </ChipRow>
             </Section>
 
-            <Section label={t('home.style')}>
+            <Section label={t('home.style')} icon="color-palette-outline">
               <ChipRow>
                 {STYLES.map((s) => (
                   <Chip
@@ -114,51 +230,37 @@ export default function HomeScreen() {
               </ChipRow>
             </Section>
 
-            <Section label={t('home.budget')}>
-              <View style={styles.budgetGrid}>
-                <View style={styles.budgetItem}>
-                  <T variant="small">{t('home.budgetOutfit')}</T>
-                  <Stepper
-                    value={request.maxBudget}
-                    onChange={(v) => updateRequest({ maxBudget: v })}
-                    step={moneyStep}
-                    min={20}
-                    max={50000}
-                    start={300}
-                    unit="€"
-                    emptyLabel={t('home.budgetAny')}
-                    clearBelowMin
-                    accessibilityLabel={t('home.budgetOutfitLabel')}
-                    decreaseLabel={`${t('home.budgetOutfitLabel')} −`}
-                    increaseLabel={`${t('home.budgetOutfitLabel')} +`}
-                    inputWidth={64}
-                  />
-                </View>
-                <View style={styles.budgetItem}>
-                  <T variant="small">{t('home.budgetItem')}</T>
-                  <Stepper
-                    value={request.maxItemPrice}
-                    onChange={(v) => updateRequest({ maxItemPrice: v })}
-                    step={moneyStep}
-                    min={10}
-                    max={20000}
-                    start={100}
-                    unit="€"
-                    emptyLabel={t('home.budgetAny')}
-                    clearBelowMin
-                    accessibilityLabel={t('home.budgetItemLabel')}
-                    decreaseLabel={`${t('home.budgetItemLabel')} −`}
-                    increaseLabel={`${t('home.budgetItemLabel')} +`}
-                    inputWidth={64}
-                  />
-                </View>
+            <Section label={t('home.budget')} icon="wallet-outline">
+              <View style={styles.budgetItem}>
+                <T variant="small" style={styles.budgetLabel}>
+                  {t('home.budgetOutfit')}
+                </T>
+                <StepSlider
+                  stops={OUTFIT_STOPS}
+                  value={request.maxBudget}
+                  onChange={(v) => updateRequest({ maxBudget: v })}
+                  format={money}
+                  accessibilityLabel={t('home.budgetOutfitLabel')}
+                />
+              </View>
+              <View style={styles.budgetItem}>
+                <T variant="small" style={styles.budgetLabel}>
+                  {t('home.budgetItem')}
+                </T>
+                <StepSlider
+                  stops={ITEM_STOPS}
+                  value={request.maxItemPrice}
+                  onChange={(v) => updateRequest({ maxItemPrice: v })}
+                  format={money}
+                  accessibilityLabel={t('home.budgetItemLabel')}
+                />
               </View>
               {(request.maxBudget !== null || request.maxItemPrice !== null) && (
                 <T variant="small">{t('home.budgetHint')}</T>
               )}
             </Section>
 
-            <Section label={t('home.weather')}>
+            <Section label={t('home.weather')} icon="partly-sunny-outline">
               <View style={styles.weatherRow}>
                 <Stepper
                   value={request.temperature}
@@ -183,7 +285,7 @@ export default function HomeScreen() {
               </View>
             </Section>
 
-            <Section label={t('home.fabrics')}>
+            <Section label={t('home.fabrics')} icon="layers-outline">
               <ChipRow>
                 {FABRICS.map((f) => (
                   <Chip
@@ -196,7 +298,7 @@ export default function HomeScreen() {
               </ChipRow>
             </Section>
 
-            <Section label={t('home.own')}>
+            <Section label={t('home.own')} icon="shirt-outline">
               {wardrobe.length ? (
                 <>
                   <T variant="small">{t('home.ownHint')}</T>
@@ -246,13 +348,6 @@ export default function HomeScreen() {
             )}
 
             <Button
-              title={busy ? t('home.creating') : t('home.create')}
-              variant="primary"
-              loading={busy}
-              icon={!busy ? <Ionicons name="sparkles" size={18} color={colors.white} /> : undefined}
-              onPress={onCreate}
-            />
-            <Button
               title={t('home.reset')}
               variant="ghost"
               small
@@ -281,22 +376,93 @@ export default function HomeScreen() {
           ))}
         </ScrollView>
       </KeyboardAwareScrollView>
+
+      <View style={styles.ctaBar} pointerEvents="box-none">
+        {busy ? (
+          <LoadingCard />
+        ) : (
+          <Button
+            title={t('home.create')}
+            variant="accent"
+            icon={<Ionicons name="sparkles" size={18} color={colors.white} />}
+            onPress={() => onCreate()}
+            style={[styles.cta, shadowStrong]}
+          />
+        )}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingBottom: 120 },
+  scroll: { paddingBottom: 110 },
   inner: { paddingHorizontal: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.sm },
-  hello: { marginTop: spacing.lg, marginBottom: spacing.xl, gap: spacing.xs },
-  form: { gap: spacing.xl, padding: spacing.xl },
+  hero: {
+    height: 400,
+    borderRadius: radius.lg + 6,
+    overflow: 'hidden',
+    marginTop: spacing.md,
+    backgroundColor: colors.night,
+    justifyContent: 'flex-end',
+  },
+  heroContent: { padding: spacing.xl, gap: spacing.sm },
+  heroPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    backgroundColor: colors.accent,
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: spacing.xs,
+  },
+  heroPillText: { color: colors.white, fontSize: 12, fontWeight: '700', letterSpacing: 0.4 },
+  quickHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
+  quickRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingBottom: 4 },
+  quick: { width: 96, height: 104, borderRadius: radius.lg, padding: spacing.md, justifyContent: 'space-between' },
+  quickIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickText: { fontSize: 14, fontWeight: '700' },
+  wishesHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
+  form: { gap: spacing.xl, padding: spacing.xl, borderWidth: 0 },
   section: { gap: spacing.md },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  sectionIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  budgetLabel: { color: colors.inkSoft, fontWeight: '600' },
+  ctaBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.md, alignItems: 'center' },
+  cta: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2 },
+  loading: {
+    width: '100%',
+    maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2,
+    minHeight: 52,
+    borderRadius: radius.pill,
+    backgroundColor: colors.night,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xl,
+  },
+  loadingText: { color: colors.white, fontSize: 15, fontWeight: '600' },
   badges: { flexDirection: 'row', gap: 6, flexShrink: 1, flexWrap: 'wrap', justifyContent: 'flex-end' },
   weatherRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap' },
-  budgetGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
-  budgetItem: { gap: spacing.xs },
+  budgetItem: { gap: 2 },
   ownRow: { gap: spacing.sm, paddingVertical: 2 },
   ownTile: {
     width: 72,

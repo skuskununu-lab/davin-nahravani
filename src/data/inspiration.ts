@@ -6,6 +6,8 @@
  */
 import type { Gender, GarmentType, Localized, OccasionId, StyleId } from '@/services/types';
 
+import { MOOD_PHOTOS } from './photos';
+
 export interface Inspiration {
   id: string;
   title: Localized;
@@ -16,12 +18,15 @@ export interface Inspiration {
   /** Mini-Flat-Lay: Teile von oben nach unten */
   pieces: { type: GarmentType; color: string }[];
   background: string;
+  /** Stimmungsfoto (frei nutzbar, Unsplash) */
+  photo: string;
   sponsored?: { brand: string };
 }
 
 export const INSPIRATIONS: Inspiration[] = [
   {
     id: 'insp-quiet-luxury',
+    photo: MOOD_PHOTOS.quietLuxury,
     title: { de: 'Quiet Luxury', en: 'Quiet luxury' },
     subtitle: { de: 'Kaschmir, Camel, Loafer', en: 'Cashmere, camel, loafers' },
     gender: 'women',
@@ -36,6 +41,7 @@ export const INSPIRATIONS: Inspiration[] = [
   },
   {
     id: 'insp-city-street',
+    photo: MOOD_PHOTOS.cityStreet,
     title: { de: 'City Streetwear', en: 'City streetwear' },
     subtitle: { de: 'Hoodie, Cap, weiße Sneaker', en: 'Hoodie, cap, white sneakers' },
     gender: 'men',
@@ -51,6 +57,7 @@ export const INSPIRATIONS: Inspiration[] = [
   },
   {
     id: 'insp-sponsored',
+    photo: MOOD_PHOTOS.autumn,
     title: { de: 'Herbst-Kollektion', en: 'Autumn collection' },
     subtitle: { de: 'Beispiel für eine Marken-Platzierung', en: 'Example of a brand placement' },
     gender: 'unisex',
@@ -66,6 +73,7 @@ export const INSPIRATIONS: Inspiration[] = [
   },
   {
     id: 'insp-date-night',
+    photo: MOOD_PHOTOS.dateNight,
     title: { de: 'Date Night', en: 'Date night' },
     subtitle: { de: 'Seidenbluse, Midirock, Pumps', en: 'Silk blouse, midi skirt, heels' },
     gender: 'women',
@@ -80,6 +88,7 @@ export const INSPIRATIONS: Inspiration[] = [
   },
   {
     id: 'insp-office-sharp',
+    photo: MOOD_PHOTOS.officeSharp,
     title: { de: 'Büro, aber entspannt', en: 'Relaxed office' },
     subtitle: { de: 'Blazer, Hemd, Stoffhose', en: 'Blazer, shirt, trousers' },
     gender: 'men',
@@ -95,6 +104,7 @@ export const INSPIRATIONS: Inspiration[] = [
   },
   {
     id: 'insp-summer-linen',
+    photo: MOOD_PHOTOS.summerLinen,
     title: { de: 'Sommer in Leinen', en: 'Summer linen' },
     subtitle: { de: 'Hell, luftig, Bucket Hat', en: 'Light, airy, bucket hat' },
     gender: 'unisex',
@@ -110,6 +120,7 @@ export const INSPIRATIONS: Inspiration[] = [
   },
   {
     id: 'insp-winter-cozy',
+    photo: MOOD_PHOTOS.winterCozy,
     title: { de: 'Winter, warm & schick', en: 'Cozy winter' },
     subtitle: { de: 'Wollmantel, Mütze, Boots', en: 'Wool coat, beanie, boots' },
     gender: 'unisex',

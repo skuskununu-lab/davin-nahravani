@@ -16,7 +16,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ProductImage } from '@/components/ProductImage';
+import { MiniLook } from '@/components/MiniLook';
 import { Chip, T, tap } from '@/components/ui';
 import type { ChatMessage, ReferenceImage } from '@/services/types';
 import { useApp } from '@/state/AppState';
@@ -37,14 +37,7 @@ function OutfitPreview({ message }: { message: ChatMessage }) {
       style={({ pressed }) => [styles.preview, pressed && { opacity: 0.85 }]}>
       <View style={styles.previewRow}>
         {outfits.map((o) => (
-          <View key={o.id} style={styles.previewTile}>
-            {o.items
-              .filter((p) => p.slot === 'outer' || p.slot === 'top' || p.slot === 'bottom' || p.slot === 'shoes')
-              .slice(0, 3)
-              .map((p) => (
-                <ProductImage key={p.id} product={p} artSize={26} style={styles.previewPiece} />
-              ))}
-          </View>
+          <MiniLook key={o.id} items={o.items} width={78} height={128} max={3} />
         ))}
       </View>
       <View style={styles.previewCta}>
@@ -370,14 +363,6 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   previewRow: { flexDirection: 'row', gap: spacing.sm },
-  previewTile: {
-    width: 64,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surfaceMuted,
-    padding: 4,
-    gap: 3,
-  },
-  previewPiece: { width: 56, height: 36, borderRadius: 6 },
   previewCta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   previewCtaText: { color: colors.accent, fontWeight: '700', fontSize: 14 },
   composer: {

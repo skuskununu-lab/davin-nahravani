@@ -8,7 +8,7 @@
  */
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
-import { fitToBudget, hardItemCap, outfitTotal, slotCap } from '@/services/products/budget';
+import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, outfitTotal, slotCap } from '@/services/products/budget';
 import { normalizeRequest } from '@/services/types';
 import type {
   GarmentType,
@@ -302,7 +302,14 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
   const outfits: Outfit[] = [];
 
   const pools = new Map<Slot, Product[]>();
-  buySlots.forEach((slot) => pools.set(slot, candidatesFor(slot, req, opts.taste, opts.catalog, buySlots).slice(0, 24)));
+  const formality = targetFormality(req);
+  buySlots.forEach((slot) => {
+    const all = candidatesFor(slot, req, opts.taste, opts.catalog, buySlots);
+    // Kein Hoodie zur Hochzeit: Teile, die vom Anlass zu weit weg sind, fliegen raus
+    // (solange genug andere übrig bleiben).
+    const fitting = all.filter((p) => Math.abs(p.formality - formality) <= 2);
+    pools.set(slot, (fitting.length >= 3 ? fitting : all).slice(0, 24));
+  });
   const poolRecord = Object.fromEntries(pools) as Partial<Record<Slot, Product[]>>;
 
   for (let i = 0; i < count; i++) {
@@ -311,9 +318,22 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
     const order: Slot[] = ['top', 'bottom', 'outer', 'shoes', 'head', 'accessory'].filter((s) =>
       buySlots.includes(s as Slot),
     ) as Slot[];
-    for (const slot of order) {
-      const pool = pools.get(slot) ?? [];
+    let spent = 0;
+    for (const [slotIndex, slot] of order.entries()) {
+      let pool = pools.get(slot) ?? [];
       if (!pool.length) continue;
+      // Gesamtbudget schon beim Aussuchen einhalten: für die noch fehlenden
+      // Pflicht-Teile das günstigste mögliche Teil zurücklegen.
+      if (req.maxBudget) {
+        const reserve = order
+          .slice(slotIndex + 1)
+          .filter((s) => !OPTIONAL_SLOTS.includes(s))
+          .reduce((sum, s) => sum + Math.min(...(pools.get(s) ?? []).map((p) => p.price), Infinity), 0);
+        const allowed = req.maxBudget - spent - (Number.isFinite(reserve) ? reserve : 0);
+        const affordable = pool.filter((p) => p.price <= allowed);
+        if (!affordable.length && OPTIONAL_SLOTS.includes(slot)) continue;
+        if (affordable.length) pool = affordable;
+      }
       let best: Product | undefined;
       let bestScore = -Infinity;
       pool.forEach((p, rank) => {
@@ -326,7 +346,10 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
           best = p;
         }
       });
-      if (best) chosen.push(best);
+      if (best) {
+        chosen.push(best);
+        spent += best.price;
+      }
     }
     const fitted = fitToBudget(chosen, poolRecord, req);
     fitted.items.forEach((p) => used.set(p.id, (used.get(p.id) ?? 0) + 1));

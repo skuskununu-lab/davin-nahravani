@@ -21,15 +21,16 @@ export function tap() {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
 }
 
-type Variant = 'display' | 'title' | 'heading' | 'body' | 'small' | 'label';
+type Variant = 'hero' | 'display' | 'title' | 'heading' | 'body' | 'small' | 'label';
 
 export function T({ variant = 'body', style, ...rest }: TextProps & { variant?: Variant }) {
   return <Text style={[textStyles[variant], style]} {...rest} />;
 }
 
 const textStyles = StyleSheet.create<Record<Variant, TextStyle>>({
-  display: { fontFamily: fonts.serif, fontSize: 32, lineHeight: 38, color: colors.ink, letterSpacing: -0.5 },
-  title: { fontFamily: fonts.serif, fontSize: 24, lineHeight: 30, color: colors.ink },
+  hero: { fontFamily: fonts.serifBold, fontSize: 38, lineHeight: 44, color: colors.ink, letterSpacing: -0.6 },
+  display: { fontFamily: fonts.serifBold, fontSize: 32, lineHeight: 38, color: colors.ink, letterSpacing: -0.5 },
+  title: { fontFamily: fonts.serif, fontSize: 25, lineHeight: 31, color: colors.ink, letterSpacing: -0.2 },
   heading: { fontSize: 17, fontWeight: '600', color: colors.ink },
   body: { fontSize: 15, lineHeight: 21, color: colors.inkSoft },
   small: { fontSize: 13, lineHeight: 18, color: colors.muted },

@@ -1,21 +1,11 @@
 /**
  * Ein Outfit im Detail:
- *  Seite 1 = Flat-Lay, nach links wischen = Figur (drehbar).
- *  Darunter: alle Teile mit Preis, Shop-Link und "Tauschen".
+ *  "Teile" = alle Teile groß untereinander (Kopf bis Fuß) mit echten Fotos,
+ *  "Figur" = gezeichnete Figur zum Drehen.
  */
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useRef, useState } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-  type NativeScrollEvent,
-  type ScrollViewInstance,
-  type NativeSyntheticEvent,
-} from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { alternativesFor } from '@/services/ai/engine';
@@ -25,26 +15,27 @@ import { useApp } from '@/state/AppState';
 import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
 
 import { FigureViewer } from './FigureViewer';
-import { FlatLay } from './FlatLay';
-import { ProductRow } from './ProductRow';
+import { LookStack } from './LookStack';
 import { SwapSheet } from './SwapSheet';
 import { Badge, Button, T, formatPrice, tap } from './ui';
 
 interface Props {
   outfit: Outfit;
   onRefine?: () => void;
+  /** "Neu mischen": ein neues Outfit mit denselben Wünschen */
+  onShuffle?: () => void;
+  shuffling?: boolean;
 }
 
-export function OutfitView({ outfit, onRefine }: Props) {
+export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const { saveOutfit, isSaved, swapItem, taste } = useApp();
   const { width: windowWidth } = useWindowDimensions();
   const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
-  const pageHeight = Math.round(Math.min(pageWidth * 1.15, 460));
+  const figureHeight = Math.round(Math.min(pageWidth * 1.2, 520));
 
   const [page, setPage] = useState(0);
-  const pager = useRef<ScrollViewInstance>(null);
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
 
   const alternatives = useMemo(
@@ -57,16 +48,6 @@ export function OutfitView({ outfit, onRefine }: Props) {
   const hasDemo = outfit.items.some((p) => p.source === 'demo');
   const hasLive = outfit.items.some((p) => p.source === 'channel3' || p.source === 'affiliate');
   const budget = outfit.budget;
-
-  const goTo = (p: number) => {
-    setPage(p);
-    pager.current?.scrollTo({ x: p * pageWidth, animated: true });
-    tap();
-  };
-
-  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setPage(Math.round(e.nativeEvent.contentOffset.x / pageWidth));
-  };
 
   const share = async () => {
     const lines = outfit.items.map((p) =>
@@ -82,60 +63,32 @@ export function OutfitView({ outfit, onRefine }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <T variant="title">{outfit.title}</T>
+        <T variant="display">{outfit.title}</T>
         <T variant="body">{outfit.description}</T>
-        <View style={styles.metaRow}>
+      </View>
+
+      <View style={styles.summary}>
+        <View style={{ gap: 2 }}>
+          <T variant="label">{t('results.total')}</T>
+          <T style={styles.total}>{formatPrice(total, locale)}</T>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 6 }}>
+          {budget && (
+            <View style={[styles.budget, !budget.ok && styles.budgetOver]}>
+              <Ionicons
+                name={budget.ok ? 'checkmark-circle' : 'alert-circle'}
+                size={15}
+                color={budget.ok ? colors.success : colors.accent}
+              />
+              <T style={[styles.budgetText, !budget.ok && { color: colors.accent }]}>
+                {budget.ok ? t('results.budgetOk') : t('results.budgetOver')} ·{' '}
+                {t('results.budgetOf', { max: formatPrice(budget.max, locale) })}
+              </T>
+            </View>
+          )}
           <Badge label={t(`results.by_${outfit.generatedBy}`)} tone={outfit.generatedBy === 'claude' ? 'accent' : 'muted'} />
-          <T variant="heading" style={{ fontSize: 15 }}>
-            {t('results.total')}: {formatPrice(total, locale)}
-          </T>
         </View>
-        {budget && (
-          <View style={[styles.budget, !budget.ok && styles.budgetOver]}>
-            <Ionicons
-              name={budget.ok ? 'checkmark-circle' : 'alert-circle'}
-              size={16}
-              color={budget.ok ? colors.success : colors.accent}
-            />
-            <T variant="small" style={{ color: colors.inkSoft }}>
-              {budget.ok ? t('results.budgetOk') : t('results.budgetOver')} ·{' '}
-              {t('results.budgetOf', { max: formatPrice(budget.max, locale) })}
-            </T>
-          </View>
-        )}
       </View>
-
-      {/* Umschalter Flat-Lay / Figur */}
-      <View style={styles.segment}>
-        {[t('results.flatlay'), t('results.figure')].map((label, i) => (
-          <Pressable key={label} onPress={() => goTo(i)} style={[styles.segmentItem, page === i && styles.segmentItemActive]}>
-            <T style={[styles.segmentText, page === i && styles.segmentTextActive]}>{label}</T>
-          </Pressable>
-        ))}
-      </View>
-
-      <ScrollView
-        ref={pager}
-        horizontal
-        pagingEnabled
-        // Auf der Figur-Seite dreht Wischen die Figur – zurück geht's über den Umschalter.
-        scrollEnabled={page === 0}
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={onScrollEnd}
-        onScrollEndDrag={onScrollEnd}
-        style={{ width: pageWidth, alignSelf: 'center' }}>
-        <View style={{ width: pageWidth }}>
-          <FlatLay items={outfit.items} width={pageWidth} height={pageHeight} />
-        </View>
-        <View style={{ width: pageWidth }}>
-          <FigureViewer items={outfit.items} width={pageWidth} height={pageHeight} />
-        </View>
-      </ScrollView>
-      {page === 0 && (
-        <T variant="small" style={styles.hint}>
-          {t('results.swipeHint')}
-        </T>
-      )}
 
       <View style={styles.actions}>
         <Button
@@ -146,30 +99,60 @@ export function OutfitView({ outfit, onRefine }: Props) {
           style={{ flex: 1 }}
           small
         />
-        <Button
-          title={t('results.share')}
-          variant="secondary"
-          icon={<Ionicons name="share-outline" size={18} color={colors.ink} />}
-          onPress={share}
-          style={{ flex: 1 }}
-          small
-        />
+        {onShuffle && (
+          <Button
+            title={t('results.shuffle')}
+            variant="secondary"
+            loading={shuffling}
+            icon={<Ionicons name="dice-outline" size={18} color={colors.ink} />}
+            onPress={onShuffle}
+            style={{ flex: 1 }}
+            small
+          />
+        )}
+        <Pressable
+          onPress={() => {
+            tap();
+            share();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={t('results.share')}
+          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.8 }]}>
+          <Ionicons name="share-outline" size={20} color={colors.ink} />
+        </Pressable>
       </View>
+
+      {/* Umschalter Teile / Figur */}
+      <View style={styles.segment}>
+        {[t('results.pieces'), t('results.figure')].map((label, i) => (
+          <Pressable
+            key={label}
+            onPress={() => {
+              tap();
+              setPage(i);
+            }}
+            style={[styles.segmentItem, page === i && styles.segmentItemActive]}>
+            <T style={[styles.segmentText, page === i && styles.segmentTextActive]}>{label}</T>
+          </Pressable>
+        ))}
+      </View>
+
+      {page === 0 ? (
+        <LookStack items={outfit.items} width={pageWidth} onSwap={setSwapTarget} />
+      ) : (
+        <View style={styles.figure}>
+          <FigureViewer items={outfit.items} width={pageWidth} height={figureHeight} />
+        </View>
+      )}
+
       {onRefine && (
         <Button
           title={t('results.refine')}
-          variant="ghost"
+          variant="secondary"
           icon={<Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.ink} />}
           onPress={onRefine}
-          small
         />
       )}
-
-      <View style={styles.items}>
-        {outfit.items.map((p) => (
-          <ProductRow key={p.id} product={p} onSwap={() => setSwapTarget(p)} />
-        ))}
-      </View>
       {hasLive && (
         <T variant="small" style={styles.disclaimer}>
           {t('results.affiliate')}
@@ -196,36 +179,51 @@ export function OutfitView({ outfit, onRefine }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.md },
-  header: { gap: spacing.xs },
-  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.xs },
+  container: { gap: spacing.lg },
+  header: { gap: spacing.sm },
+  summary: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  total: { fontSize: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   segment: {
     flexDirection: 'row',
     backgroundColor: colors.surfaceMuted,
     borderRadius: radius.pill,
-    padding: 3,
-    alignSelf: 'center',
+    padding: 4,
   },
-  segmentItem: { paddingHorizontal: spacing.lg, paddingVertical: 7, borderRadius: radius.pill },
+  segmentItem: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: radius.pill },
   segmentItemActive: { backgroundColor: colors.surface },
-  segmentText: { fontSize: 14, fontWeight: '600', color: colors.muted },
+  segmentText: { fontSize: 14, fontWeight: '700', color: colors.muted },
   segmentTextActive: { color: colors.ink },
-  hint: { textAlign: 'center', marginTop: -spacing.xs },
-  actions: { flexDirection: 'row', gap: spacing.sm },
-  items: { gap: spacing.sm },
+  actions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  iconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  figure: { alignItems: 'center' },
   disclaimer: { textAlign: 'center', paddingHorizontal: spacing.lg },
   budget: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.surface,
+    gap: 5,
+    backgroundColor: colors.successSoft,
     borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    marginTop: spacing.xs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
   },
   budgetOver: { backgroundColor: colors.accentSoft },
+  budgetText: { fontSize: 12, fontWeight: '700', color: colors.success },
 });
