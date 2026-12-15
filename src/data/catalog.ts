@@ -12,6 +12,7 @@
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
 import { photoColors, photoFor } from './photos';
+import { PRODUCT_URLS } from './productUrls';
 import { REAL_PRODUCTS, type RealModel } from './realProducts';
 
 interface ColorDef {
@@ -427,14 +428,24 @@ const TEMPLATES: Template[] = [
 ];
 
 /**
- * Link zum Produkt: Suche nach Marke + Modell auf der Seite der Marke,
- * die direkt zum ersten Treffer springt ("\\" = "Auf gut Glück" bei DuckDuckGo).
- * So landet man auf der Produktseite statt auf einer Trefferliste.
+ * Link zum Produkt:
+ *  1. geprüfte direkte Produktseite (productUrls.ts, vom Mac mit scripts/catalog/resolve-links.mjs ermittelt)
+ *  2. sonst Google "Auf gut Glück" nach Marke + Modell auf der Seite der Marke
+ *     → springt direkt zum ersten Treffer (der Produktseite) statt zu einer Trefferliste.
  */
-export function productLink(brand: string, model: string, site: string, gender: Gender): string {
+export function productSearch(brand: string, model: string, site: string, gender: Gender): string {
   const who = gender === 'women' ? 'women' : gender === 'men' ? 'men' : '';
-  const query = ['\\', `site:${site}`, brand, model, who].filter(Boolean).join(' ');
-  return `https://duckduckgo.com/?q=${encodeURIComponent(query)}`;
+  return [`site:${site}`, brand, model, who].filter(Boolean).join(' ');
+}
+
+export function productLink(brand: string, model: string, site: string, gender: Gender): string {
+  const direct = PRODUCT_URLS[productKey(brand, model, gender)];
+  if (direct) return direct;
+  return `https://www.google.com/search?btnI=1&q=${encodeURIComponent(productSearch(brand, model, site, gender))}`;
+}
+
+export function productKey(brand: string, model: string, gender: Gender): string {
+  return `${brand}|${model}|${gender}`;
 }
 
 function buildCatalog(): Product[] {
