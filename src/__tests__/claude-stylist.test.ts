@@ -66,7 +66,7 @@ it('plant Outfits, sucht echte Teile dazu und nutzt claude-opus-5-5 mit Fallback
         {
           title: 'Büro klassisch',
           pieces: [
-            piece('shirt', 'Damen Bluse weiß Seide'),
+            piece('tshirt', 'Damen T-Shirt schwarz Baumwolle'),
             piece('trousers', 'Damen Stoffhose schwarz'),
             piece('loafers', 'Damen Loafer braun Leder'),
           ],
@@ -108,8 +108,8 @@ it('plant Outfits, sucht echte Teile dazu und nutzt claude-opus-5-5 mit Fallback
     expect(slots).toEqual(expect.arrayContaining(['top', 'bottom', 'shoes']));
     expect(new Set(slots).size).toBe(slots.length); // ein Teil pro Bereich
   });
-  // Die Suchtexte steuern die Auswahl: weiße Bluse, Kaschmirpullover
-  expect(res.outfits[0].items.find((p) => p.slot === 'top')?.colorName.de).toBe('Weiß');
+  // Die Suchtexte steuern die Auswahl: schwarzes T-Shirt, Kaschmirpullover
+  expect(res.outfits[0].items.find((p) => p.slot === 'top')?.colorName.de).toBe('Schwarz');
   expect(res.outfits[1].items.find((p) => p.slot === 'top')?.fabrics).toContain('cashmere');
 
   const call = mockParse.mock.calls[0][0];

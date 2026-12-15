@@ -105,6 +105,21 @@ export interface OutfitRequest {
   inspirationId?: string;
   /** Eigene Teile aus dem Schrank, die in jedes Outfit sollen */
   ownItemIds?: string[];
+  /** Eigene Vorlieben aus den Einstellungen (gelten immer) */
+  preferences?: Preferences | null;
+}
+
+/** Eigene Vorlieben aus den Einstellungen – gelten für jede Anfrage. */
+export interface Preferences {
+  /** Freitext, z. B. "Ich mag erdige Töne, keine Röcke, lieber weite Hosen" */
+  notes: string;
+  /** Farb-IDs aus dem Katalog */
+  likeColors: string[];
+  avoidColors: string[];
+}
+
+export function emptyPreferences(): Preferences {
+  return { notes: '', likeColors: [], avoidColors: [] };
 }
 
 /** Ergebnis der Budget-Prüfung eines Outfits. */
@@ -214,5 +229,14 @@ export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): 
   merged.styles = merged.styles ?? [];
   merged.fabrics = merged.fabrics ?? [];
   merged.ownItemIds = merged.ownItemIds ?? [];
+  const p = merged.preferences;
+  merged.preferences =
+    p && (p.notes?.trim() || p.likeColors?.length || p.avoidColors?.length)
+      ? {
+          notes: String(p.notes ?? '').slice(0, 600),
+          likeColors: Array.isArray(p.likeColors) ? p.likeColors.slice(0, 12) : [],
+          avoidColors: Array.isArray(p.avoidColors) ? p.avoidColors.slice(0, 12) : [],
+        }
+      : null;
   return merged;
 }

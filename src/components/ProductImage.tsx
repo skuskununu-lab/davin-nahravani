@@ -9,6 +9,8 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { Product } from '@/services/types';
 import { makeStyles } from '@/theme';
 
+import { cutoutUri } from '@/utils/api';
+
 import { GarmentArt } from './GarmentArt';
 
 interface Props {
@@ -18,12 +20,31 @@ interface Props {
   style?: StyleProp<ViewStyle>;
   /** "contain" für Shop-Fotos (freigestellt, ganzes Teil sichtbar), sonst "cover" */
   fit?: 'contain' | 'cover';
+  /** freigestelltes Bild auf ruhigem Hintergrund zeigen (wenn möglich) */
+  cutout?: boolean;
 }
 
-export function ProductImage({ product, artSize, style, fit }: Props) {
+export function ProductImage({ product, artSize, style, fit, cutout }: Props) {
   const styles = useStyles();
   const [failed, setFailed] = useState(false);
+  const [cutFailed, setCutFailed] = useState(false);
+  const cutUri = cutout && !cutFailed ? cutoutUri(product) : null;
   const hasPhoto = !!product.imageUrl && !failed;
+  if (cutUri) {
+    return (
+      <View style={[styles.box, styles.cutBox, style]}>
+        <Image
+          source={{ uri: cutUri }}
+          style={styles.cutImage}
+          contentFit="contain"
+          transition={150}
+          recyclingKey={`${product.id}-cut`}
+          onError={() => setCutFailed(true)}
+          accessibilityLabel={product.name.de}
+        />
+      </View>
+    );
+  }
   return (
     <View style={[styles.box, hasPhoto && styles.photoBox, style]}>
       {hasPhoto ? (
@@ -56,5 +77,7 @@ const useStyles = makeStyles((colors) =>
       backgroundColor: colors.surfaceMuted,
     },
     photoBox: { backgroundColor: colors.white },
+    cutBox: { backgroundColor: colors.board },
+    cutImage: { position: 'absolute', top: 8, left: 8, right: 8, bottom: 8 },
   }),
 );

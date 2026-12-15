@@ -161,6 +161,9 @@ function buildUserText(body: StylistRequestBody, request: OutfitRequest): string
   return [
     `Current wishes from the form and earlier chat (defaults – the newest message wins): ${JSON.stringify(form)}`,
     age ? `Age hint (${request.age} years): ${age.hint}` : '',
+    request.preferences
+      ? `Personal preferences from the user's settings (always respect them unless the newest message says otherwise): ${JSON.stringify(request.preferences)}`
+      : '',
     split,
     tasteText,
     own ? `The user's own pieces (must be in every outfit):\n${own}` : '',

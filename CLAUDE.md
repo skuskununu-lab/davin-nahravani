@@ -76,4 +76,4 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Read `AGENTS.md` first: stack (Expo SDK 58, Expo Router), where the AI and products live, the hard rules and the checks.
 - The owner is a German-speaking beginner. Ask questions and explain results in simple German, without jargon. UI texts go into `src/i18n/de.ts` and `src/i18n/en.ts` (same keys).
 - "Verified" here means: `npm run typecheck`, `npm run lint` and `npm test` pass, and for UI changes the screen was checked in the browser (Expo web).
-- Never put API keys in the app or in git. They live only in `.env` on the server side (`ANTHROPIC_API_KEY`, `CHANNEL3_API_KEY`).
+- Never put API keys in the app or in git. They live only in `.env` on the server side (`ANTHROPIC_API_KEY`, `CHANNEL3_API_KEY`, `FASHN_API_KEY`).

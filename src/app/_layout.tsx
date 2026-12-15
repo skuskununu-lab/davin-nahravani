@@ -19,7 +19,7 @@ import { AppThemeProvider, useTheme } from '@/theme';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
-  const { ready, user } = useApp();
+  const { ready, user, onboarded } = useApp();
   const { colors, scheme } = useTheme();
   const navTheme = useMemo(() => {
     const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
@@ -61,8 +61,12 @@ function RootNavigator() {
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" />
         </Stack.Protected>
-        <Stack.Protected guard={!!user}>
+        <Stack.Protected guard={!!user && !onboarded}>
+          <Stack.Screen name="onboarding" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!user && onboarded}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="settings" />
           <Stack.Screen name="wardrobe-add" options={{ presentation: 'modal' }} />
           <Stack.Screen name="results" />
           <Stack.Screen name="outfit/[id]" />

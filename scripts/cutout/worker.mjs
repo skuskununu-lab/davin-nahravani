@@ -12,7 +12,7 @@
  */
 import { Buffer } from 'node:buffer';
 import { createWriteStream, existsSync, mkdirSync } from 'node:fs';
-import { rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import readline from 'node:readline';
 import { Readable } from 'node:stream';
@@ -100,7 +100,53 @@ export async function cutout(input) {
     .then((png) => sharp(png).trim({ threshold: 10 }).webp({ quality: 86, alphaQuality: 90 }).toBuffer());
 }
 
+/**
+ * Outfit als EIN Bild zusammenlegen (für die Anprobe am Model):
+ * freigestellte Teile von Kopf bis Fuß auf weißem Grund.
+ */
+const COMPOSE_BOXES = {
+  head: [0.36, 0.0, 0.28, 0.12],
+  outer: [0.08, 0.1, 0.5, 0.36],
+  top: [0.3, 0.1, 0.44, 0.34],
+  bottom: [0.28, 0.43, 0.44, 0.38],
+  shoes: [0.3, 0.82, 0.4, 0.17],
+  accessory: [0.72, 0.5, 0.26, 0.22],
+};
+
+async function compose(job) {
+  const W = 1024;
+  const H = 1365;
+  const hasOuter = job.parts.some((p) => p.slot === 'outer');
+  const layers = [];
+  for (const part of job.parts) {
+    const box = COMPOSE_BOXES[part.slot];
+    if (!box) continue;
+    let [x, y, w, h] = box;
+    if (part.slot === 'top' && hasOuter) x = 0.48; // Jacke links, Oberteil rechts daneben
+    const input = part.file ? await readFile(part.file) : await loadImage(part.src);
+    const img = await sharp(input)
+      .resize(Math.round(w * W), Math.round(h * H), { fit: 'inside' })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+    layers.push({
+      input: img.data,
+      left: Math.round(x * W + (w * W - img.info.width) / 2),
+      top: Math.round(y * H + (h * H - img.info.height) / 2),
+    });
+  }
+  return sharp({ create: { width: W, height: H, channels: 3, background: '#ffffff' } })
+    .composite(layers)
+    .jpeg({ quality: 88 })
+    .toBuffer();
+}
+
 async function handle(job) {
+  if (job.type === 'compose') {
+    const jpg = await compose(job);
+    mkdirSync(path.dirname(job.out), { recursive: true });
+    await writeFile(job.out, jpg);
+    return;
+  }
   const buf = await loadImage(job.src);
   const webp = await cutout(buf);
   mkdirSync(path.dirname(job.out), { recursive: true });

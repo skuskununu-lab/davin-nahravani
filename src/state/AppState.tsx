@@ -16,18 +16,21 @@ import { newId } from '@/services/ai/engine';
 import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
 import {
   defaultRequest,
+  emptyPreferences,
   emptyTaste,
   normalizeRequest,
   type ChatMessage,
   type Locale,
   type Outfit,
   type OutfitRequest,
+  type Preferences,
   type Product,
   type ReferenceImage,
   type TasteProfile,
   type User,
   type WardrobeItem,
 } from '@/services/types';
+import { setHapticsEnabled } from '@/components/ui';
 import { base64FromDataUri } from '@/utils/images';
 
 import { keys, loadJson, removeKey, saveJson } from './storage';
@@ -36,6 +39,11 @@ export type AiMode = 'claude' | 'demo' | 'offline' | 'unknown';
 export type ProductMode = 'channel3' | 'demo';
 
 const MAX_REFS = 3;
+
+/** Allgemeine Einstellungen (für alle Konten auf dem Gerät) */
+export interface AppSettings {
+  haptics: boolean;
+}
 
 interface AppState {
   ready: boolean;
@@ -57,7 +65,15 @@ interface AppState {
   busy: boolean;
   aiMode: AiMode;
   productMode: ProductMode;
+  tryOnReady: boolean;
   lastNotice: string | null;
+  /** eigene Vorlieben aus den Einstellungen */
+  preferences: Preferences;
+  /** Stil-Quiz beim ersten Start erledigt? */
+  onboarded: boolean;
+  /** Referenzfotos auf der Startseite (gehen bei „Outfits erstellen" mit) */
+  formRefs: ReferenceImage[];
+  settings: AppSettings;
 
   signIn(user: User): Promise<void>;
   signOut(): Promise<void>;
@@ -84,6 +100,14 @@ interface AppState {
   addWardrobeItem(item: WardrobeItem): void;
   updateWardrobeItem(id: string, patch: Partial<WardrobeItem>): void;
   removeWardrobeItem(id: string): void;
+  setPreferences(patch: Partial<Preferences>): void;
+  /** Stil-Quiz abschließen: Angaben ins Formular, Vorlieben + Fotos speichern */
+  completeOnboarding(form: Partial<OutfitRequest>, prefs: Partial<Preferences>, refs: ReferenceImage[]): void;
+  addFormRefs(refs: ReferenceImage[]): void;
+  removeFormRef(uri: string): void;
+  updateSettings(patch: Partial<AppSettings>): void;
+  /** Konto und alle Daten auf diesem Gerät löschen */
+  deleteAllData(): Promise<void>;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -129,7 +153,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>('unknown');
   const [productMode, setProductMode] = useState<ProductMode>('demo');
+  const [tryOnReady, setTryOnReady] = useState(false);
   const [lastNotice, setLastNotice] = useState<string | null>(null);
+  const [preferences, setPreferencesState] = useState<Preferences>(emptyPreferences());
+  const [onboarded, setOnboarded] = useState(true);
+  const [formRefs, setFormRefs] = useState<ReferenceImage[]>([]);
+  const [settings, setSettings] = useState<AppSettings>({ haptics: true });
 
   // Immer die aktuellen Werte in async-Funktionen benutzen
   const lastRequest = useRef<OutfitRequest | null>(null);
@@ -142,6 +171,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     wardrobe,
     chatRefs,
     chatOwnIds,
+    preferences,
+    formRefs,
   });
   useEffect(() => {
     latest.current = {
@@ -153,8 +184,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       wardrobe,
       chatRefs,
       chatOwnIds,
+      preferences,
+      formRefs,
     };
-  }, [request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds]);
+  }, [request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds, preferences, formRefs]);
 
   // ---- Start: gespeicherte Daten laden ----
   useEffect(() => {
@@ -164,6 +197,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLocaleState(storedLocale);
         await i18n.changeLanguage(storedLocale);
       }
+      const storedSettings = await loadJson<AppSettings>(keys.settings, { haptics: true });
+      setSettings(storedSettings);
+      setHapticsEnabled(storedSettings.haptics);
       const storedUser = await loadJson<User | null>(keys.user, null);
       if (storedUser) await loadUserData(storedUser);
       setUser(storedUser);
@@ -173,6 +209,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     fetchServerStatus().then((s) => {
       setAiMode(s.ai);
       setProductMode(s.products);
+      setTryOnReady(s.tryon);
     });
   }, []);
 
@@ -180,6 +217,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSaved(await loadJson<Outfit[]>(keys.saved(u.id), []));
     setTaste(await loadJson<TasteProfile>(keys.taste(u.id), emptyTaste()));
     setWardrobe(await loadJson<WardrobeItem[]>(keys.wardrobe(u.id), []));
+    setPreferencesState({ ...emptyPreferences(), ...(await loadJson<Partial<Preferences>>(keys.prefs(u.id), {})) });
+    setFormRefs(await loadJson<ReferenceImage[]>(keys.formRefs(u.id), []));
+    setRequest(normalizeRequest(await loadJson<Partial<OutfitRequest> | null>(keys.form(u.id), null)));
+    // Wer schon Outfits gespeichert hat, ist kein neuer Nutzer → kein Quiz mehr
+    const done = await loadJson<boolean | null>(keys.onboarded(u.id), null);
+    setOnboarded(done ?? (await loadJson<Outfit[]>(keys.saved(u.id), [])).length > 0);
   }
 
   // ---- Speichern, wenn sich etwas ändert ----
@@ -192,6 +235,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (ready && user) saveJson(keys.wardrobe(user.id), wardrobe);
   }, [wardrobe, user, ready]);
+  useEffect(() => {
+    if (ready && user) saveJson(keys.prefs(user.id), preferences);
+  }, [preferences, user, ready]);
+  useEffect(() => {
+    if (ready && user) saveJson(keys.formRefs(user.id), formRefs);
+  }, [formRefs, user, ready]);
+  useEffect(() => {
+    // Formular merken (ohne eigene Teile – die können gelöscht werden)
+    if (ready && user) saveJson(keys.form(user.id), { ...request, ownItemIds: [] });
+  }, [request, user, ready]);
 
   const resetChatState = useCallback(() => {
     setMessages([welcomeMessage()]);
@@ -214,6 +267,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTaste(emptyTaste());
     setOutfits([]);
     setRequest(defaultRequest());
+    setPreferencesState(emptyPreferences());
+    setFormRefs([]);
+    setOnboarded(true);
     resetChatState();
   }, [resetChatState]);
 
@@ -241,7 +297,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ownIds?: string[];
       askFirst?: boolean;
     }): Promise<StylistResponseBody> => {
-      const { messages: msgs, taste: tst, locale: loc, wardrobe: wr } = latest.current;
+      const { messages: msgs, taste: tst, locale: loc, wardrobe: wr, preferences: prefs } = latest.current;
       const history = msgs.filter((m) => m.id !== 'welcome').map((m) => ({ role: m.role, text: m.text }));
       const images = (opts.images ?? [])
         .filter((i) => i.base64)
@@ -253,7 +309,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const ownItems = wr.filter((w) => ownIds.includes(w.id));
       const result = await askStylist({
         locale: loc,
-        request: { ...opts.request, ownItemIds: ownItems.map((w) => w.id) },
+        request: { ...opts.request, ownItemIds: ownItems.map((w) => w.id), preferences: prefs },
         message: opts.message,
         history,
         images,
@@ -308,7 +364,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...latest.current.request,
           ...override,
         });
-        const result = await runStylist({ request: req });
+        // Referenzfotos von der Startseite gehen mit (die echte KI sucht dann im selben Stil)
+        const result = await runStylist({ request: req, images: latest.current.formRefs });
         return result.outfits.length > 0;
       } catch {
         setLastNotice(i18n.t('common.error'));
@@ -513,6 +570,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setChatOwnIds((prev) => prev.filter((x) => x !== id));
   }, []);
 
+  const setPreferences = useCallback((patch: Partial<Preferences>) => {
+    setPreferencesState((p) => ({ ...p, ...patch }));
+  }, []);
+
+  const addFormRefs = useCallback((refs: ReferenceImage[]) => {
+    setFormRefs((prev) => [...prev, ...refs].slice(0, MAX_REFS));
+  }, []);
+
+  const removeFormRef = useCallback((uri: string) => {
+    setFormRefs((prev) => prev.filter((r) => r.uri !== uri));
+  }, []);
+
+  const completeOnboarding = useCallback(
+    (form: Partial<OutfitRequest>, prefs: Partial<Preferences>, refs: ReferenceImage[]) => {
+      setRequest((r) => normalizeRequest({ ...r, ...form }));
+      setPreferencesState((p) => ({ ...p, ...prefs }));
+      if (refs.length) setFormRefs(refs.slice(0, MAX_REFS));
+      setOnboarded(true);
+      if (user) saveJson(keys.onboarded(user.id), true);
+    },
+    [user],
+  );
+
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((s) => {
+      const next = { ...s, ...patch };
+      saveJson(keys.settings, next);
+      setHapticsEnabled(next.haptics);
+      return next;
+    });
+  }, []);
+
+  const deleteAllData = useCallback(async () => {
+    if (user) {
+      await Promise.all(
+        [keys.saved, keys.taste, keys.wardrobe, keys.prefs, keys.form, keys.formRefs, keys.onboarded].map((k) =>
+          removeKey(k(user.id)),
+        ),
+      );
+    }
+    await signOut();
+  }, [user, signOut]);
+
   const value = useMemo<AppState>(
     () => ({
       ready,
@@ -530,7 +630,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       busy,
       aiMode,
       productMode,
+      tryOnReady,
       lastNotice,
+      preferences,
+      onboarded,
+      formRefs,
+      settings,
       signIn,
       signOut,
       setLocale,
@@ -554,8 +659,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addWardrobeItem,
       updateWardrobeItem,
       removeWardrobeItem,
+      setPreferences,
+      completeOnboarding,
+      addFormRefs,
+      removeFormRef,
+      updateSettings,
+      deleteAllData,
     }),
     [
+      setPreferences,
+      completeOnboarding,
+      addFormRefs,
+      removeFormRef,
+      updateSettings,
+      deleteAllData,
       ready,
       user,
       locale,
@@ -571,7 +688,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       busy,
       aiMode,
       productMode,
+      tryOnReady,
       lastNotice,
+      preferences,
+      onboarded,
+      formRefs,
+      settings,
       signIn,
       signOut,
       setLocale,

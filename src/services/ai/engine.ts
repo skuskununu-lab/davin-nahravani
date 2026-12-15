@@ -9,6 +9,7 @@
 import { ageProfile } from '@/data/age';
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
+import { canCutout } from '@/data/photos';
 import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, keepWithinBudget, outfitTotal, slotCap } from '@/services/products/budget';
 import { normalizeRequest } from '@/services/types';
 import type {
@@ -24,7 +25,7 @@ import type {
   TasteProfile,
 } from '@/services/types';
 
-import { detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from './intent';
+import { avoidedTypes, detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from './intent';
 
 const TIERS: PriceTier[] = ['budget', 'mid', 'premium', 'luxury'];
 
@@ -156,6 +157,18 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
     const id = colorIdFromHex(p.colorHex);
     if (id && req.colors.includes(id)) s += 3;
   }
+
+  // Eigene Vorlieben aus den Einstellungen
+  const prefs = req.preferences;
+  if (prefs) {
+    const id = colorIdFromHex(p.colorHex);
+    if (id && prefs.likeColors.includes(id)) s += 1.5;
+    if (id && prefs.avoidColors.includes(id)) s -= 5;
+    if (avoidedTypes(prefs.notes).includes(p.type)) s -= 9;
+  }
+
+  // Demo: Teile mit sauberem Produktfoto (freistellbar) leicht bevorzugen → realistischere Übersicht
+  if (p.source === 'demo' && p.imageUrl && canCutout(p.imageUrl)) s += 0.8;
 
   s += tasteScore(p, taste);
   return s;
@@ -306,7 +319,15 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
   const pools = new Map<Slot, Product[]>();
   const formality = targetFormality(req);
   buySlots.forEach((slot) => {
-    const all = candidatesFor(slot, req, opts.taste, opts.catalog, buySlots);
+    let all = candidatesFor(slot, req, opts.taste, opts.catalog, buySlots);
+    // Pflicht-Teil (z. B. Schuhe) passt in kein Budget? Dann trotzdem das günstigste
+    // nehmen – ein Outfit ohne Schuhe ist kein Outfit. Die App sagt dann klar,
+    // dass es für dieses Budget kein ganzes Outfit gibt.
+    if (!all.length && !OPTIONAL_SLOTS.includes(slot)) {
+      all = candidatesFor(slot, { ...req, maxBudget: null }, opts.taste, opts.catalog, buySlots).sort(
+        (a, b) => a.price - b.price,
+      );
+    }
     // Kein Hoodie zur Hochzeit: Teile, die vom Anlass zu weit weg sind, fliegen raus
     // (solange genug andere übrig bleiben).
     const fitting = all.filter((p) => Math.abs(p.formality - formality) <= 2);

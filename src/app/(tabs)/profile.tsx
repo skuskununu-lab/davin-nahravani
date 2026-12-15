@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Badge, Button, Card, Chip, ChipRow, T } from '@/components/ui';
+import { Badge, Button, Card, ChipRow, T } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
 import { topPreferences } from '@/services/taste';
 import { useApp } from '@/state/AppState';
@@ -15,7 +15,7 @@ export default function ProfileScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { t, i18n } = useTranslation();
-  const { user, taste, resetTaste, locale, setLocale, signOut, wardrobe } = useApp();
+  const { user, taste, resetTaste, signOut, wardrobe } = useApp();
   const prefs = topPreferences(taste, 4);
   const hasTaste = prefs.styles.length > 0 || prefs.colors.length > 0;
   const loc = i18n.language === 'en' ? 'en' : 'de';
@@ -75,13 +75,18 @@ export default function ProfileScreen() {
             )}
           </Card>
 
-          <Card style={styles.section}>
-            <T variant="label">{t('profile.language')}</T>
-            <ChipRow>
-              <Chip label="Deutsch" selected={locale === 'de'} onPress={() => setLocale('de')} />
-              <Chip label="English" selected={locale === 'en'} onPress={() => setLocale('en')} />
-            </ChipRow>
-          </Card>
+          <Pressable onPress={() => router.push('/settings')} accessibilityRole="button">
+            <Card style={styles.section}>
+              <View style={styles.soonHeader}>
+                <Ionicons name="settings-outline" size={20} color={colors.ink} />
+                <T variant="heading" style={{ flex: 1 }}>
+                  {t('settings.title')}
+                </T>
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              </View>
+              <T variant="small">{t('settings.rowHint')}</T>
+            </Card>
+          </Pressable>
 
           <Pressable onPress={() => router.navigate('/wardrobe')} accessibilityRole="button">
             <Card style={styles.section}>

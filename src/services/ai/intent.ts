@@ -5,6 +5,7 @@
  * z. B. nie ein Damen-Outfit schicken, wenn du "Herren" schreibst, und
  * nie über dein Budget gehen, wenn du "300 €" schreibst.
  */
+import { GARMENTS } from '@/data/garments';
 import type { Audience, ClothingSize, GarmentType, Product } from '@/services/types';
 
 export type BudgetIntent = { kind: 'amount'; amount: number; perItem: boolean } | { kind: 'clear' };
@@ -111,4 +112,41 @@ export function parseSize(text: string): ClothingSize | null {
   if (!m) return null;
   const v = m[1].toUpperCase();
   return (v === 'XXXL' ? '3XL' : v) as ClothingSize;
+}
+
+/**
+ * Was jemand in seinen Vorlieben NICHT will, z. B. "keine Röcke", "nie Hoodies",
+ * "no skirts", "I hate heels" → Kleidungsarten, die die Demo-KI weglässt.
+ */
+const EXTRA_WORDS: Partial<Record<GarmentType, string[]>> = {
+  skirt: ['röcke', 'rock', 'röcken'],
+  coat: ['mäntel', 'mänteln'],
+  heels: ['high heels', 'absätze', 'absatzschuhe'],
+  shirt: ['blusen', 'hemden'],
+};
+
+const avoidCache = new Map<string, GarmentType[]>();
+
+export function avoidedTypes(notes: string | null | undefined): GarmentType[] {
+  if (!notes?.trim()) return [];
+  const cached = avoidCache.get(notes);
+  if (cached) return cached;
+  const out = new Set<GarmentType>();
+  const clauses = notes.toLowerCase().split(/[.,;!?\n]|\bund\b|\band\b|\baber\b|\bbut\b/);
+  const negation = /\b(kein\w*|nie|niemals|nicht|ohne|mag\s+kein\w*|hasse|no|never|not|without|hate|don'?t like|dislike)\b/;
+  for (const clause of clauses) {
+    if (!negation.test(clause)) continue;
+    for (const [type, info] of Object.entries(GARMENTS) as [GarmentType, (typeof GARMENTS)[GarmentType]][]) {
+      const words = [...info.name.de.split(' / '), ...info.name.en.split(' / '), ...(EXTRA_WORDS[type] ?? [])].map((w) =>
+        w.toLowerCase().trim(),
+      );
+      if (words.some((w) => w.length >= 3 && new RegExp(`\\b${w.replace(/[-]/g, '.?')}(e|en|n|s|es)?\\b`).test(clause))) {
+        out.add(type);
+      }
+    }
+  }
+  const list = [...out];
+  if (avoidCache.size > 50) avoidCache.clear();
+  avoidCache.set(notes, list);
+  return list;
 }

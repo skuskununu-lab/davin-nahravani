@@ -20,6 +20,7 @@ import { AdSlot } from './AdSlot';
 import { OutfitBoard } from './OutfitBoard';
 import { PieceList } from './PieceList';
 import { SwapSheet } from './SwapSheet';
+import { TryOnView } from './TryOnView';
 import { Badge, Button, T, formatPrice, tap } from './ui';
 
 interface Props {
@@ -39,6 +40,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const { width: windowWidth } = useWindowDimensions();
   const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
+  const [view, setView] = useState<'flat' | 'model'>('flat');
 
   const alternatives = useMemo(() => (swapTarget ? alternativesFor(swapTarget, outfit, taste) : []), [swapTarget, outfit, taste]);
 
@@ -129,7 +131,23 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           {t('results.overview')}
         </T>
       </View>
-      <OutfitBoard items={outfit.items} width={pageWidth} />
+      <View style={styles.toggle}>
+        {(['flat', 'model'] as const).map((v) => (
+          <Pressable
+            key={v}
+            onPress={() => {
+              tap();
+              setView(v);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: view === v }}
+            style={[styles.toggleItem, view === v && styles.toggleItemActive]}
+          >
+            <T style={[styles.toggleText, view === v && styles.toggleTextActive]}>{t(`tryon.view_${v}`)}</T>
+          </Pressable>
+        ))}
+      </View>
+      {view === 'flat' ? <OutfitBoard items={outfit.items} width={pageWidth} /> : <TryOnView outfit={outfit} width={pageWidth} />}
 
       <View style={styles.sectionHead}>
         <T variant="title" style={{ fontSize: 21 }}>
@@ -183,6 +201,19 @@ const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     container: { gap: spacing.lg },
     sectionHead: { gap: 2, marginTop: spacing.sm },
+    toggle: {
+      flexDirection: 'row',
+      backgroundColor: colors.surface,
+      borderRadius: radius.pill,
+      padding: 4,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+      alignSelf: 'flex-start',
+    },
+    toggleItem: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.pill },
+    toggleItemActive: { backgroundColor: colors.ink },
+    toggleText: { fontSize: 14, fontWeight: '600', color: colors.ink },
+    toggleTextActive: { color: colors.onInk },
     header: { gap: spacing.sm },
     summary: {
       flexDirection: 'row',

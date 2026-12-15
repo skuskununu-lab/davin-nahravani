@@ -24,6 +24,8 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { AdSlot } from '@/components/AdSlot';
 import { MiniLook } from '@/components/MiniLook';
+import { RefPhotos } from '@/components/RefPhotos';
+import { AGE_STOPS, SIZE_STOPS, STYLES } from '@/data/options';
 import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
@@ -32,13 +34,12 @@ import { INSPIRATIONS } from '@/data/inspiration';
 import { MOOD_PHOTOS } from '@/data/photos';
 import { generateOutfits } from '@/services/ai/engine';
 import { outfitTotal } from '@/services/products/budget';
-import type { Audience, FabricId, OccasionId, StyleId } from '@/services/types';
+import type { Audience, FabricId, OccasionId } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
 const GENDERS: Audience[] = ['women', 'men'];
 const OCCASIONS: OccasionId[] = ['everyday', 'office', 'date', 'party', 'wedding', 'travel', 'sport', 'interview'];
-const STYLES: StyleId[] = ['oldmoney', 'minimal', 'streetwear', 'smartcasual', 'classic', 'sporty', 'boho', 'avantgarde'];
 const MAX_OWN = 3;
 
 /** Feste Schritte für die Budget-Regler; ganz rechts = kein Limit */
@@ -69,9 +70,6 @@ const QUICK: {
   },
   { occasion: 'sport', icon: 'barbell-outline', bg: '#E6EEDB', fg: '#4D6A2A' },
 ];
-
-const AGE_STOPS = [null, 16, 18, 20, 22, 25, 28, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80];
-const SIZE_STOPS = [null, 0, 1, 2, 3, 4, 5, 6];
 
 const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
 const FABRICS: FabricId[] = ['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical'];
@@ -137,6 +135,9 @@ export default function HomeScreen() {
     productMode,
     wardrobe,
     lastNotice,
+    formRefs,
+    addFormRefs,
+    removeFormRef,
   } = useApp();
   const [failed, setFailed] = useState(false);
   const ownIds = request.ownItemIds ?? [];
@@ -315,6 +316,11 @@ export default function HomeScreen() {
                   />
                 ))}
               </ChipRow>
+            </Section>
+
+            <Section label={t('refs.title')} icon="images-outline">
+              <RefPhotos photos={formRefs} onAdd={addFormRefs} onRemove={removeFormRef} size={84} />
+              <T variant="small">{aiMode === 'claude' ? t('refs.hintClaude') : t('refs.hintDemo')}</T>
             </Section>
 
             <Section label={t('home.aboutYou')} icon="happy-outline">

@@ -8,6 +8,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
+import { canCutout } from '@/data/photos';
 import type { Product } from '@/services/types';
 
 export function apiUrl(path: string): string {
@@ -30,6 +31,7 @@ export function cutoutUri(product: Product): string | null {
   const url = product.imageUrl;
   if (!url) return null;
   if (product.source === 'channel3' || product.source === 'affiliate') return url;
-  if (url.startsWith('https://images.unsplash.com/')) return apiUrl(`/api/cutout?src=${encodeURIComponent(url)}`);
+  if (url.startsWith('https://images.unsplash.com/') && canCutout(url))
+    return apiUrl(`/api/cutout?src=${encodeURIComponent(url)}`);
   return null;
 }

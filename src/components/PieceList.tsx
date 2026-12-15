@@ -66,7 +66,7 @@ function PieceRow({
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}
     >
       <View style={styles.thumbWrap}>
-        <ProductImage product={product} artSize={48} style={styles.thumb} fit={live ? 'contain' : 'cover'} />
+        <ProductImage product={product} artSize={48} style={styles.thumb} fit={live ? 'contain' : 'cover'} cutout />
         <View style={styles.number}>
           <T style={styles.numberText}>{number}</T>
         </View>

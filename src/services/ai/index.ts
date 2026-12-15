@@ -42,18 +42,37 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
 export interface ServerStatus {
   ai: 'claude' | 'demo' | 'offline';
   products: 'channel3' | 'demo';
+  /** "Am Model"-Foto möglich (FASHN-Schlüssel auf dem Server) */
+  tryon: boolean;
 }
 
 export async function fetchServerStatus(): Promise<ServerStatus> {
   try {
     const res = await fetch('/api/health');
-    if (!res.ok) return { ai: 'offline', products: 'demo' };
-    const data = (await res.json()) as { ai?: string; products?: string };
+    if (!res.ok) return { ai: 'offline', products: 'demo', tryon: false };
+    const data = (await res.json()) as { ai?: string; products?: string; tryon?: boolean };
     return {
       ai: data.ai === 'claude' ? 'claude' : 'demo',
       products: data.products === 'channel3' ? 'channel3' : 'demo',
+      tryon: data.tryon === true,
     };
   } catch {
-    return { ai: 'offline', products: 'demo' };
+    return { ai: 'offline', products: 'demo', tryon: false };
+  }
+}
+
+/** Fragt beim Server ein Foto "am Model" an. Gibt die Bild-Adresse zurück oder null. */
+export async function requestTryOn(items: { src: string; slot: string }[], gender: 'women' | 'men'): Promise<string | null> {
+  try {
+    const res = await fetch('/api/tryon', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items, gender }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { image?: string };
+    return data.image ?? null;
+  } catch {
+    return null;
   }
 }

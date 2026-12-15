@@ -26,7 +26,7 @@ const PHOTOS: Record<string, Record<string, string>> = {
     cream: '1775805043561-832a11d75870',
   },
   'T-shirt': {
-    white: '1581655353564-df123a1eb820',
+    white: '1651761179569-4ba2aa054997',
     black: '1583743814966-8936f5b7be1a',
   },
   Shirt: {
@@ -34,13 +34,12 @@ const PHOTOS: Record<string, Record<string, string>> = {
     sky: '1602810316693-3667c854239a',
   },
   Blouse: {
-    white: '1612889002991-fbfaf775d231',
     cream: '1608234807905-4466023792f5',
   },
   'Knit sweater': {
     brown: '1773747310662-e7cc9e681226',
     grey: '1574201635302-388dd92a4c3f',
-    cream: '1601379327928-bedfaf9da2d0',
+    cream: '1621198059871-0d5f9b449233',
     black: '1611312449297-a69dc9c3987b',
   },
   Hoodie: {
@@ -57,7 +56,7 @@ const PHOTOS: Record<string, Record<string, string>> = {
     'men:olive': '1629353689974-af4d5c70440f',
   },
   'Leather jacket': {
-    black: '1551028719-00167b16eac5',
+    black: '1727515546577-f7d82a47b51d',
     brown: '1623854156816-4c4fc355ffc7',
   },
   'Wool coat': {
@@ -128,6 +127,56 @@ const PHOTOS: Record<string, Record<string, string>> = {
     sage: '1643312892626-80632ef6d7dc',
   },
 };
+
+/**
+ * Fotos, auf denen das Teil getragen wird (Person) oder mehrere Teile liegen.
+ * Die lassen sich nicht sauber freistellen → in der Outfit-Übersicht liegen sie
+ * als kleiner Foto-Abzug statt freigestellt. Geprüft mit scripts/cutout/prepare.mjs --sheet.
+ * Mit Channel3 (echte Shop-Fotos, schon freigestellt) fällt das weg.
+ */
+export const NO_CUTOUT = new Set([
+  '1523380744952-b7e00e6e2ffa', // Cap schwarz (Person)
+  '1775805043561-832a11d75870', // Mütze creme (Gesicht)
+  '1603252109612-24fa03d145c8', // Hemd weiß (Person)
+  '1602810316693-3667c854239a', // Hemd hellblau (Stapel)
+  '1612889002991-fbfaf775d231', // Bluse weiß
+  '1608234807905-4466023792f5', // Bluse creme (Person)
+  '1574201635302-388dd92a4c3f', // Pullover grau (Person)
+  '1611312449297-a69dc9c3987b', // Pullover schwarz (Stange)
+  '1556821840-3a63f95609a7', // Hoodie grau (Person)
+  '1579572331145-5e53b299c64e', // Hoodie schwarz (Person)
+  '1629353689974-af4d5c70440f', // Jacke oliv (Person)
+  '1623854156816-4c4fc355ffc7', // Lederjacke braun (Haken)
+  '1539533113208-f6df8cc8b543', // Mäntel und Trenchcoats (Personen)
+  '1739301722226-b60b59c3590a',
+  '1680690395101-1b2a56c0ac21',
+  '1619603364937-8d7af41ef206',
+  '1589400445193-c881a4b0b38a',
+  '1619603364904-c0498317e145',
+  '1767631338127-8cd80ee2f9df', // Stoffhosen (Personen)
+  '1789110853687-71692f0e86be',
+  '1584865288642-42078afe6942',
+  '1791573391881-98b6b072e7ff',
+  '1789110520148-bb52ba37759b', // Leinenhosen (mit Beinen und Schuhen)
+  '1789110520410-4fce7246f844',
+  '1602573991155-21f0143bb45c', // Jogginghosen
+  '1506629082955-511b1aa562c8',
+  '1602293589930-45aad59ba3ab', // Jeans hellblau (Ausschnitt)
+  '1612913334025-bedf136f8715', // Shorts Herren (Person)
+  '1708363390847-b4af54f45273', // Röcke (Personen)
+  '1582142306909-195724d33ffc',
+  '1618244942912-7351be026e8b',
+  '1760616172899-0681b97a2de3', // Loafer schwarz (Beine)
+  '1596703263926-eb0762ee17e4', // Pumps schwarz (Hand)
+  '1573100925118-870b8efc799d', // Pumps rosé (Beine)
+  '1457545195570-67f207084966', // Schal grau (Stapel)
+]);
+
+/** Kann dieses Foto freigestellt werden? */
+export function canCutout(url: string): boolean {
+  const id = /photo-([0-9]+-[0-9a-f]+)/.exec(url)?.[1];
+  return !!id && !NO_CUTOUT.has(id);
+}
 
 /** Bild-Adresse in passender Größe (Unsplash rechnet sie passend um). */
 export function unsplashUrl(id: string, width = 900): string {

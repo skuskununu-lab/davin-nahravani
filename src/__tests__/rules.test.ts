@@ -4,8 +4,8 @@
 import { CATALOG } from '@/data/catalog';
 import { demoStylist } from '@/services/ai/demo-stylist';
 import { applyChatMessage, generateOutfits } from '@/services/ai/engine';
-import { detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from '@/services/ai/intent';
-import { fitToBudget, outfitTotal } from '@/services/products/budget';
+import { avoidedTypes, detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from '@/services/ai/intent';
+import { budgetMiss, fitToBudget, outfitTotal } from '@/services/products/budget';
 import { defaultRequest, normalizeRequest, type OutfitRequest, type Product } from '@/services/types';
 
 describe('parseBudget', () => {
@@ -243,5 +243,49 @@ describe('Alter und Größe', () => {
     const r = normalizeRequest({ age: 4, size: 'XXXXL' as never });
     expect(r.age).toBeNull();
     expect(r.size).toBeNull();
+  });
+});
+
+describe('Budget reicht nicht', () => {
+  it('sagt klar, wenn es für 50 € kein ganzes Outfit gibt', () => {
+    const req = normalizeRequest({ ...defaultRequest(), gender: 'women', maxBudget: 50 });
+    const outfits = generateOutfits(req, { seed: 1 });
+    const miss = budgetMiss(outfits, req.maxBudget);
+    expect(miss).not.toBeNull();
+    expect(miss!.max).toBe(50);
+    expect(miss!.cheapest).toBeGreaterThan(50);
+    expect(miss!.suggest! % 50).toBe(0);
+    expect(miss!.suggest!).toBeGreaterThanOrEqual(miss!.cheapest!);
+    const res = demoStylist({ request: req, locale: 'de', seed: 1 });
+    expect(res.reply).toMatch(/Ein ganzes Outfit für 50 € gibt es leider nicht/);
+  });
+
+  it('meldet nichts, wenn das Budget reicht – und zeigt dann nur Outfits im Budget', () => {
+    const req = normalizeRequest({ ...defaultRequest(), gender: 'men', maxBudget: 600 });
+    const outfits = generateOutfits(req, { seed: 2 });
+    expect(budgetMiss(outfits, req.maxBudget)).toBeNull();
+    outfits.forEach((o) => expect(outfitTotal(o.items)).toBeLessThanOrEqual(600));
+  });
+});
+
+describe('Vorlieben aus den Einstellungen', () => {
+  it('versteht, was jemand nicht will', () => {
+    expect(avoidedTypes('Ich mag erdige Töne. Keine Röcke, keine High Heels!')).toEqual(
+      expect.arrayContaining(['skirt', 'heels']),
+    );
+    expect(avoidedTypes('no hoodies and never caps')).toEqual(expect.arrayContaining(['hoodie', 'cap']));
+    expect(avoidedTypes('Ich liebe Jeans und Sneaker')).toEqual([]);
+  });
+
+  it('lässt ungewollte Teile und Farben weg', () => {
+    const base = normalizeRequest({ ...defaultRequest(), gender: 'women', occasion: 'date' });
+    const req = { ...base, preferences: { notes: 'keine Röcke, keine Pumps', likeColors: [], avoidColors: ['black'] } };
+    for (let seed = 1; seed <= 5; seed++) {
+      generateOutfits(req, { seed }).forEach((o) =>
+        o.items.forEach((p) => {
+          expect(['skirt', 'heels']).not.toContain(p.type);
+        }),
+      );
+    }
   });
 });

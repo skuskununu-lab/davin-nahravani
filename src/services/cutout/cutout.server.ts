@@ -73,7 +73,7 @@ function fileFor(src: string): string {
   return path.join(CACHE_DIR, `${createHash('sha1').update(src).digest('hex')}.webp`);
 }
 
-function run(src: string, out: string): Promise<void> {
+function run(src: string, out: string, extra?: Record<string, unknown>): Promise<void> {
   const w = worker();
   const id = createHash('sha1').update(`${src}${Date.now()}${Math.random()}`).digest('hex').slice(0, 12);
   return new Promise<void>((resolve, reject) => {
@@ -91,7 +91,7 @@ function run(src: string, out: string): Promise<void> {
         reject(e);
       },
     });
-    w.proc.stdin.write(JSON.stringify({ id, src, out }) + '\n');
+    w.proc.stdin.write(JSON.stringify({ id, src, out, ...extra }) + '\n');
   });
 }
 
@@ -112,5 +112,40 @@ export async function getCutout(src: string): Promise<Buffer> {
     fails.set(src, Date.now());
     throw error;
   }
+  return readFile(out);
+}
+
+/** Erlaubt: Bilder aus dem Netz über https, aber keine Adressen im eigenen Netz. */
+export function isPublicImageUrl(src: string): boolean {
+  try {
+    const url = new URL(src);
+    if (url.protocol !== 'https:') return false;
+    const host = url.hostname;
+    if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return false;
+    if (/^[0-9.]+$/.test(host) || host.includes(':')) return false; // keine IP-Adressen
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Legt ein Outfit als ein Bild zusammen (JPEG, weißer Grund).
+ * Demo-Fotos werden dafür freigestellt, Shop-Fotos (Channel3) sind es schon.
+ */
+export async function composeOutfit(parts: { src: string; slot: string }[]): Promise<Buffer> {
+  const prepared: { slot: string; file?: string; src?: string }[] = [];
+  for (const part of parts) {
+    if (isAllowedSource(part.src)) {
+      await getCutout(part.src);
+      prepared.push({ slot: part.slot, file: fileFor(part.src) });
+    } else if (isPublicImageUrl(part.src)) {
+      prepared.push({ slot: part.slot, src: part.src });
+    }
+  }
+  if (!prepared.length) throw new Error('no usable images');
+  const key = createHash('sha1').update(JSON.stringify(prepared)).digest('hex');
+  const out = path.join(CACHE_DIR, `outfit-${key}.jpg`);
+  if (!existsSync(out)) await run('', out, { type: 'compose', parts: prepared });
   return readFile(out);
 }

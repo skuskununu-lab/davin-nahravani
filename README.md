@@ -17,13 +17,17 @@ Gebaut mit **React Native + Expo** (eine Codebasis für iOS, Android und Web).
 | **Ideen-Feed & Anzeigen** | Inspirationen antippen → gehen an die KI. Auf Start- und Ergebnisseite zeigen Karten, wie **bezahlte Marken-Platzierungen** aussehen würden (immer „Anzeige“) | Beispiel-Inhalte |
 | **KI-Chat** (eigener Tab) | Schreiben („Herren-Outfit bis 300 €“, „wärmer“, „für eine Hochzeit“ …), **bis zu 3 Referenzfotos** schicken. Der Chat kennt das Formular, aber **was du im Chat schreibst, gewinnt** (z. B. Herren statt Damen, 300 € statt Luxus). Das Formular bleibt dabei unverändert. Eingabefeld bleibt über der Tastatur sichtbar | **Echte KI (Claude)**, sobald ein Schlüssel eingetragen ist (sieht dann auch die Fotos). Sonst eine einfache Demo-KI |
 | **Schrank** (eigener Tab) | Eigene Kleidung fotografieren, Art, Farbe, **Fit** und **Anlass** angeben. Dann „Outfit damit bauen“ → die KI stellt ein paar Fragen und baut das Outfit um dein Teil herum | echt (Fotos bleiben auf dem Gerät) |
-| **Ergebnis** | 3 Outfits pro Anfrage. Oben **eine Übersicht**: alle Teile zusammengelegt wie ein Flat-Lay (Kopf oben, Schuhe unten), jedes mit Nummer. Darunter die **Liste mit denselben Nummern**: Foto, Preis, „Zum Shop“, „Tauschen“. „Neu mischen“ für neue Vorschläge | echt. Mit Channel3 liegen freigestellte Shop-Fotos auf der Fläche |
+| **Ergebnis** | 3 Outfits pro Anfrage. Oben **eine Übersicht**: alle Teile **freigestellt** (Hintergrund weg) und realistisch übereinandergelegt wie ein Flat-Lay, z. B. offene Jacke über dem Pullover. Jedes Teil mit Nummer, darunter die **Liste mit denselben Nummern**: Foto, Preis, „Zum Shop“, „Tauschen“. „Neu mischen“ für neue Vorschläge | echt. Das Freistellen macht eine KI auf deinem Mac (siehe unten). Mit Channel3 sind die Shop-Fotos schon freigestellt |
+| **Am Model** | Umschalter „Ausgelegt / Am Model“: ein echtes Foto, auf dem ein Model genau dieses Outfit trägt | braucht einen **FASHN-Schlüssel** (ein paar Cent pro Bild). Ohne Schlüssel erklärt die App, was fehlt |
+| **Budget zu klein** | Gibt es für das Budget kein ganzes Outfit (z. B. 50 €), sagt die App das klar und bietet „Mit X € neu suchen“ an | echt |
+| **Erster Start** | Kurzes Quiz: Damen/Herren, Alter, Größe, Styles, Lieblingsfarben und **optional 1–3 Referenzbilder**. Kann man überspringen | echt |
+| **Einstellungen** | **Hell / Dunkel / Wie Handy**, **eigene Vorlieben** als Text („keine Röcke, weite Hosen“), Lieblingsfarben und Farben, die man vermeiden will, Sprache, Vibration, Daten löschen | echt (Vorlieben gelten für jedes Outfit) |
 | **Damen / Herren** | Streng getrennt: keine Damen-Teile (z. B. Pumps, Röcke) in Herren-Outfits und umgekehrt | echt |
 | **Teile tauschen** | Bei jedem Teil „Tauschen“ → passende Alternativen, die ins Budget passen | echt |
 | **Speichern & Teilen** | Outfits speichern (Tab „Gespeichert“), per Teilen-Menü verschicken | echt (Speicher: nur auf dem Gerät) |
 | **Geschmack lernen** | Speichern/Tauschen/Inspirationen verändern dein Stil-Profil → beeinflusst die nächsten Vorschläge | echt |
 | **Produkte** | Echte Teile mit **Shop-Foto**, Preis, Shop-Name und **Direkt-Link zur Produktseite** (Größe wählen, kaufen) | **Echt mit Channel3-Schlüssel** (siehe unten). Ohne Schlüssel: Demo-Teile mit **echten Beispielfotos** (frei nutzbar von Unsplash), Marken erfunden |
-| **Sprache** | Deutsch, Englisch umschaltbar im Profil | echt |
+| **Sprache** | Deutsch, Englisch umschaltbar in den Einstellungen | echt |
 
 ---
 
@@ -114,6 +118,19 @@ Die KI erfindet keine Produkte: Sie plant das Outfit, die Teile kommen immer aus
 
 ---
 
+## Freisteller (Teile ausschneiden)
+
+Damit die Teile in der Übersicht realistisch übereinanderliegen, schneidet eine kleine KI (Modell „ISNet“, frei nutzbar, Apache-2.0) auf deinem Mac den Hintergrund weg. Das passiert automatisch:
+
+- Beim ersten Mal lädt der Mac das Modell einmal herunter (ca. 170 MB, nach `.cache/models`).
+- Jedes ausgeschnittene Bild wird in `.cache/cutouts` gespeichert und danach sofort angezeigt.
+- Alles vorab ausschneiden (schneller beim ersten Öffnen): `node scripts/cutout/prepare.mjs`
+- Fotos, auf denen das Teil **getragen** wird, eignen sich nicht – die stehen in `NO_CUTOUT` (`src/data/photos.ts`) und werden als normales Foto gezeigt.
+
+Wirklich realistisch für **jedes** Teil wird es mit echten Shop-Fotos (Channel3), weil Shops ihre Ware freigestellt fotografieren.
+
+---
+
 ## Welche Konten & Schlüssel du brauchst
 
 | Wofür | Konto / Schlüssel | Kosten (ca.) | Wann nötig |
@@ -126,7 +143,7 @@ Die KI erfindet keine Produkte: Sie plant das Outfit, die Teile kommen immer aus
 | Builds in der Cloud, Server-Hosting | **Expo-Konto** (EAS Build / EAS Hosting) | Start kostenlos | wenn wir eine eigene App-Version bauen |
 | Konten & gespeicherte Outfits in der Cloud | **Supabase** oder **Firebase** | Start kostenlos | wenn Outfits auf allen Geräten da sein sollen |
 | Mehr Produkte + eigene Provision (auch Luxus) | **Affiliate-Netzwerke**, z. B. **CJ**, **Rakuten Advertising**, **Awin**, **Impact** (Mytheresa z. B. über CJ und Rakuten) | Anmeldung kostenlos, Shops müssen dich **freigeben** | für echte Produktdaten + Provision |
-| KI-Bild „so sieht das Outfit an dir aus“ | ein **Bild-KI-Dienst** | pro Bild | später |
+| Foto „Outfit am Model“ | **FASHN** (fashn.ai), Schlüssel `FASHN_API_KEY` in `.env` | ein paar Cent pro Bild | wenn du die Model-Ansicht willst |
 
 > Hinweis: Viele Affiliate-Programme wollen vor der Freigabe eine Website oder App sehen. Ein guter erster Schritt ist eine einfache Landingpage für Outfitbuilder.
 
@@ -196,6 +213,7 @@ npm start          # App starten (Expo)
 npm test           # automatische Tests
 npm run lint       # Code-Prüfung
 npm run typecheck  # TypeScript-Prüfung
+npm run format     # Code einheitlich formatieren (Prettier)
 ```
 
 ---
@@ -207,6 +225,6 @@ npm run typecheck  # TypeScript-Prüfung
 3. Später: Anthropic-Schlüssel → echte KI, die auch Fotos versteht.
 4. Konten in der Cloud (Supabase/Firebase) + Google-Login im Development Build.
 5. Affiliate-Netzwerke (Awin, CJ, Rakuten …) für mehr Shops, Luxus-Marken und eigene Provision.
-6. KI-Bilder: das Outfit an einer Person, später 3D.
+6. FASHN-Schlüssel → „Am Model“-Fotos; später 3D.
 7. Marken-Platzierungen auf der Startseite (immer als „Anzeige“ markiert).
 8. TestFlight → App Store / Google Play.

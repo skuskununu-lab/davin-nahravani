@@ -17,8 +17,14 @@ import {
 
 import { fonts, makeStyles, radius, spacing, useColors, type Palette } from '@/theme';
 
+let hapticsOn = true;
+/** Vibration beim Tippen an/aus (Einstellungen) */
+export function setHapticsEnabled(on: boolean) {
+  hapticsOn = on;
+}
+
 export function tap() {
-  if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+  if (hapticsOn && Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
 }
 
 type Variant = 'hero' | 'display' | 'title' | 'heading' | 'body' | 'small' | 'label';

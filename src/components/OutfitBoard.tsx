@@ -37,15 +37,21 @@ interface Box {
  * Positionen als Anteil der Fläche (0–1). Die Größen sind so gewählt,
  * dass die Teile zueinander passen (Hose etwa so breit wie der Pullover usw.).
  */
-export function boardLayout(slots: Slot[]): Partial<Record<Slot, Box>> {
+export function boardLayout(slots: Slot[], outerCut = true): Partial<Record<Slot, Box>> {
   const has = (s: Slot) => slots.includes(s);
-  const layered = has('outer') && has('top');
+  // Jacke nur dann offen über das Oberteil legen, wenn sie freigestellt ist –
+  // ein Foto-Abzug würde das Oberteil sonst verdecken.
+  const layered = has('outer') && has('top') && outerCut;
+  const sideBySide = has('outer') && has('top') && !outerCut;
   const dy = has('head') ? 0.08 : 0.02; // Platz für die Mütze
   const out: Partial<Record<Slot, Box>> = {};
   if (has('head')) out.head = { x: 0.37, y: 0.01, w: 0.26, h: 0.12, rot: -5, align: 'center' };
   if (layered) {
     out.top = { x: 0.29, y: dy + 0.03, w: 0.42, h: 0.31, rot: 0, align: 'top' };
     out.outer = { x: 0.12, y: dy, w: 0.76, h: 0.38, rot: 0, align: 'top' };
+  } else if (sideBySide) {
+    out.outer = { x: 0.03, y: dy, w: 0.48, h: 0.34, rot: -4, align: 'top' };
+    out.top = { x: 0.5, y: dy + 0.03, w: 0.46, h: 0.31, rot: 3, align: 'top' };
   } else {
     const main: Slot = has('outer') ? 'outer' : 'top';
     out[main] = { x: 0.2, y: dy, w: 0.6, h: 0.35, rot: 0, align: 'top' };
@@ -74,20 +80,41 @@ const dropShadow: ViewStyle = Platform.select({
   },
 }) as ViewStyle;
 
-export function OutfitBoard({ items, width, numbered = true }: { items: Product[]; width: number; numbered?: boolean }) {
+export function OutfitBoard({
+  items,
+  width,
+  height: fixedHeight,
+  numbered = true,
+  compact = false,
+}: {
+  items: Product[];
+  width: number;
+  height?: number;
+  numbered?: boolean;
+  /** kleine Vorschau (ohne Animation, ohne Hinweise) */
+  compact?: boolean;
+}) {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();
-  const height = Math.round(width * 1.3);
+  const height = fixedHeight ?? Math.round(width * 1.3);
   const sorted = sortHeadToToe(items);
-  const boxes = boardLayout(sorted.map((p) => p.slot));
+  const outer = sorted.find((p) => p.slot === 'outer');
+  const outerCut = !outer || !!cutoutUri(outer);
+  const boxes = boardLayout(
+    sorted.map((p) => p.slot),
+    outerCut,
+  );
   const stacked = [...sorted].sort((a, b) => Z.indexOf(a.slot) - Z.indexOf(b.slot));
-  const hasTopUnder = sorted.some((p) => p.slot === 'top');
+  const hasTopUnder = outerCut && sorted.some((p) => p.slot === 'top');
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
   const waiting = sorted.some((p) => cutoutUri(p) && !loaded[p.id]);
 
   return (
-    <Animated.View entering={FadeIn.duration(300)} style={[styles.board, { width, height }]}>
+    <Animated.View
+      entering={compact ? undefined : FadeIn.duration(300)}
+      style={[styles.board, compact && styles.boardCompact, { width, height }]}
+    >
       <LinearGradient colors={[colors.board, colors.boardShade]} style={StyleSheet.absoluteFill} />
       <LinearGradient
         colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
@@ -101,7 +128,11 @@ export function OutfitBoard({ items, width, numbered = true }: { items: Product[
         const frame = { left: b.x * width, top: b.y * height, width: b.w * width, height: b.h * height };
         return (
           // Außen: Einblenden. Innen: Drehung. (Reanimated mag beides nicht am selben View.)
-          <Animated.View key={p.id} entering={ZoomIn.delay(80 + i * 70).duration(320)} style={[styles.piece, frame]}>
+          <Animated.View
+            key={p.id}
+            entering={compact ? undefined : ZoomIn.delay(80 + i * 70).duration(320)}
+            style={[styles.piece, frame]}
+          >
             <Piece
               product={p}
               box={b}
@@ -129,7 +160,7 @@ export function OutfitBoard({ items, width, numbered = true }: { items: Product[
             </Animated.View>
           );
         })}
-      {waiting && (
+      {waiting && !compact && (
         <View style={styles.status} pointerEvents="none">
           <T style={styles.statusText}>{t('results.cutting')}</T>
         </View>
@@ -160,7 +191,9 @@ function Piece({
   // Kein Freisteller möglich → Foto als kleiner Abzug (leicht gedreht)
   if (!uri || failed) {
     return (
-      <View style={[StyleSheet.absoluteFill, styles.print, { transform: [{ rotate: `${box.rot || (openJacket ? -3 : 2)}deg` }] }]}>
+      <View
+        style={[StyleSheet.absoluteFill, styles.print, { transform: [{ rotate: `${box.rot || (openJacket ? -3 : 2)}deg` }] }]}
+      >
         <ProductImage product={product} artSize={Math.round(Math.min(w, h) * 0.8)} fit="cover" style={styles.printImage} />
       </View>
     );
@@ -191,7 +224,9 @@ function Piece({
         <View style={[styles.half, dropShadow, { left: -OPEN * w, width: half, height: h, transform: [{ rotate: '-2deg' }] }]}>
           <View style={styles.clip}>{image({ position: 'absolute', left: 0, top: 0, width: w, height: h })}</View>
         </View>
-        <View style={[styles.half, dropShadow, { left: half + OPEN * w, width: half, height: h, transform: [{ rotate: '2deg' }] }]}>
+        <View
+          style={[styles.half, dropShadow, { left: half + OPEN * w, width: half, height: h, transform: [{ rotate: '2deg' }] }]}
+        >
           <View style={styles.clip}>{image({ position: 'absolute', left: -half, top: 0, width: w, height: h })}</View>
         </View>
       </>
@@ -208,6 +243,7 @@ function Piece({
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     board: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.board },
+    boardCompact: { borderRadius: radius.md },
     piece: { position: 'absolute' },
     half: { position: 'absolute', top: 0 },
     clip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' },

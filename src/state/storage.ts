@@ -36,4 +36,9 @@ export const keys = {
   saved: (userId: string) => `ob.saved.${userId}`,
   taste: (userId: string) => `ob.taste.${userId}`,
   wardrobe: (userId: string) => `ob.wardrobe.${userId}`,
+  prefs: (userId: string) => `ob.prefs.${userId}`,
+  form: (userId: string) => `ob.form.${userId}`,
+  formRefs: (userId: string) => `ob.formRefs.${userId}`,
+  onboarded: (userId: string) => `ob.onboarded.${userId}`,
+  settings: 'ob.settings',
 };
