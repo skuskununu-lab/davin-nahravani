@@ -12,7 +12,6 @@
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
 import { photoColors, photoFor } from './photos';
-import { PRODUCT_URLS } from './productUrls';
 import { REAL_PRODUCTS, type RealModel } from './realProducts';
 
 interface ColorDef {
@@ -428,24 +427,15 @@ const TEMPLATES: Template[] = [
 ];
 
 /**
- * Link zum Produkt:
- *  1. geprüfte direkte Produktseite (productUrls.ts, vom Mac mit scripts/catalog/resolve-links.mjs ermittelt)
- *  2. sonst Google "Auf gut Glück" nach Marke + Modell auf der Seite der Marke
- *     → springt direkt zum ersten Treffer (der Produktseite) statt zu einer Trefferliste.
+ * Link zum Produkt: eine normale Google-Suche nach Marke + Artikelname
+ * (z. B. "Vans Old Skool"). Der erste Treffer ist die Produktseite.
  */
-export function productSearch(brand: string, model: string, site: string, gender: Gender): string {
-  const who = gender === 'women' ? 'women' : gender === 'men' ? 'men' : '';
-  return [`site:${site}`, brand, model, who].filter(Boolean).join(' ');
+export function productQuery(brand: string, model: string): string {
+  return `${brand} ${model}`;
 }
 
-export function productLink(brand: string, model: string, site: string, gender: Gender): string {
-  const direct = PRODUCT_URLS[productKey(brand, model, gender)];
-  if (direct) return direct;
-  return `https://www.google.com/search?btnI=1&q=${encodeURIComponent(productSearch(brand, model, site, gender))}`;
-}
-
-export function productKey(brand: string, model: string, gender: Gender): string {
-  return `${brand}|${model}|${gender}`;
+export function productLink(brand: string, model: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(productQuery(brand, model))}`;
 }
 
 function buildCatalog(): Product[] {
@@ -486,7 +476,7 @@ function buildCatalog(): Product[] {
             currency: 'EUR',
             tier,
             shop: site,
-            url: productLink(brand, model, site, gender),
+            url: productLink(brand, model),
             imageUrl: photoFor(t.name.en, gender, colorId),
             source: 'demo',
           });

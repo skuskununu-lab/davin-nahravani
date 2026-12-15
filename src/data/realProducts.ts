@@ -3,7 +3,7 @@
  * Pro Kleidungsart und Preisklasse ein bekanntes Modell, das es seit Jahren gibt.
  * Preise sind ungefähre Listenpreise in Euro – im Shop kann es anders sein.
  * Der Link ist eine Suche nach genau diesem Modell auf der Seite der Marke,
- * die direkt zum ersten Treffer springt (siehe productLink in catalog.ts).
+ * nach Marke + Artikelname (siehe productLink in catalog.ts).
  */
 import type { PriceTier } from '@/services/types';
 

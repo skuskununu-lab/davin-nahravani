@@ -26,7 +26,7 @@ Gebaut mit **React Native + Expo** (eine Codebasis für iOS, Android und Web).
 | **Teile tauschen** | Bei jedem Teil „Tauschen“ → passende Alternativen, die ins Budget passen | echt |
 | **Speichern & Teilen** | Outfits speichern (Tab „Gespeichert“), per Teilen-Menü verschicken | echt (Speicher: nur auf dem Gerät) |
 | **Geschmack lernen** | Speichern/Tauschen/Inspirationen verändern dein Stil-Profil → beeinflusst die nächsten Vorschläge | echt |
-| **Produkte** | Echte Teile mit **Shop-Foto**, Preis, Shop-Name und **Direkt-Link zur Produktseite** (Größe wählen, kaufen) | **Echt mit Channel3-Schlüssel** (siehe unten). Ohne Schlüssel: **echte Marken und Modelle** (z. B. Levi's 501, adidas Stan Smith, Loro Piana; `src/data/realProducts.ts`), Preise ungefähr, Beispielfotos von Unsplash. Der Link geht direkt zur geprüften Produktseite (`src/data/productUrls.ts`, ermittelt mit `node scripts/catalog/resolve-links.mjs`), sonst per Google „Auf gut Glück“ zum ersten Treffer auf der Seite der Marke |
+| **Produkte** | Echte Teile mit **Shop-Foto**, Preis, Shop-Name und **Direkt-Link zur Produktseite** (Größe wählen, kaufen) | **Echt mit Channel3-Schlüssel** (siehe unten). Ohne Schlüssel: **echte Marken und Modelle** (z. B. Levi's 501, adidas Stan Smith, Loro Piana; `src/data/realProducts.ts`), Preise ungefähr, Beispielfotos von Unsplash. Der Link ist eine Google-Suche nach Marke + Artikelname (z. B. „Vans Old Skool“), der erste Treffer ist der Artikel |
 | **Sprache** | Deutsch, Englisch umschaltbar in den Einstellungen | echt |
 
 ---

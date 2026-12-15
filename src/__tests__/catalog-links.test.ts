@@ -1,33 +1,26 @@
 /**
- * Jedes Demo-Teil ist ein echtes Modell einer echten Marke, und der Link führt
- * direkt zur Produktseite (oder springt per Google "Auf gut Glück" zum ersten Treffer).
- * Schreibt außerdem docs/link-check/links.json für scripts/catalog/resolve-links.mjs.
+ * Jedes Demo-Teil ist ein echtes Modell einer echten Marke. Der Link ist eine
+ * normale Google-Suche nach Marke + Artikelname (ohne "site:" o. Ä.).
+ * Schreibt docs/link-check/links.json, damit man die Suchen von Hand prüfen kann.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { CATALOG, productKey, productSearch } from '@/data/catalog';
-import { PRODUCT_URLS } from '@/data/productUrls';
+import { CATALOG, productQuery } from '@/data/catalog';
 
 describe('Produkt-Links', () => {
-  it('jeder Link ist eine Produktseite oder springt per "Auf gut Glück" zum ersten Treffer', () => {
+  it('jeder Link sucht bei Google genau nach Marke + Artikelname', () => {
     CATALOG.forEach((p) => {
-      if (PRODUCT_URLS[productKey(p.brand, p.name.de, p.gender)]) return;
-      expect(p.url).toMatch(/^https:\/\/www\.google\.com\/search\?btnI=1&q=site%3A/);
-      expect(decodeURIComponent(p.url)).toContain(p.brand);
-      expect(decodeURIComponent(p.url)).toContain(p.name.de);
+      expect(p.url).toBe(`https://www.google.com/search?q=${encodeURIComponent(`${p.brand} ${p.name.de}`)}`);
+      expect(p.url).not.toContain('site%3A');
     });
   });
 
   it('Liste für die Link-Prüfung schreiben', () => {
-    const seen = new Map<string, { key: string; query: string; url: string }>();
-    CATALOG.forEach((p) => {
-      const key = productKey(p.brand, p.name.de, p.gender);
-      seen.set(key, { key, query: productSearch(p.brand, p.name.de, p.shop, p.gender), url: p.url });
-    });
+    const queries = [...new Set(CATALOG.map((p) => productQuery(p.brand, p.name.de)))].sort();
     const file = path.join(__dirname, '..', '..', 'docs', 'link-check', 'links.json');
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify([...seen.values()], null, 1) + '\n');
-    expect(seen.size).toBeGreaterThan(50);
+    fs.writeFileSync(file, JSON.stringify(queries, null, 1) + '\n');
+    expect(queries.length).toBeGreaterThan(50);
   });
 });
