@@ -1,0 +1,43 @@
+/** Ein einzelnes (z. B. gespeichertes) Outfit. */
+import { router, useLocalSearchParams } from 'expo-router';
+import React from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { OutfitView } from '@/components/OutfitView';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { T } from '@/components/ui';
+import { useApp } from '@/state/AppState';
+import { colors, MAX_CONTENT_WIDTH, spacing } from '@/theme';
+
+export default function OutfitScreen() {
+  const { t } = useTranslation();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { findOutfit } = useApp();
+  const outfit = id ? findOutfit(id) : undefined;
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScreenHeader title={outfit?.title ?? t('results.title')} />
+      {outfit ? (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={styles.inner}>
+            <OutfitView outfit={outfit} onRefine={() => router.push('/chat')} />
+          </View>
+        </ScrollView>
+      ) : (
+        <View style={styles.empty}>
+          <T>{t('results.empty')}</T>
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
+  scroll: { paddingBottom: spacing.xxl * 2 },
+  inner: { paddingHorizontal: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+});

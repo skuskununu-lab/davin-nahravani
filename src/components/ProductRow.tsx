@@ -1,0 +1,114 @@
+import * as WebBrowser from 'expo-web-browser';
+import React from 'react';
+import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+
+import type { Locale, Product } from '@/services/types';
+import { colors, radius, spacing } from '@/theme';
+
+import { GarmentArt } from './GarmentArt';
+import { Badge, T, formatPrice } from './ui';
+
+export async function openShop(url: string) {
+  if (Platform.OS === 'web') {
+    await Linking.openURL(url);
+    return;
+  }
+  try {
+    await WebBrowser.openBrowserAsync(url);
+  } catch {
+    await Linking.openURL(url);
+  }
+}
+
+interface Props {
+  product: Product;
+  onSwap?: () => void;
+  onPress?: () => void;
+  selected?: boolean;
+}
+
+export function ProductRow({ product, onSwap, onPress, selected }: Props) {
+  const { t, i18n } = useTranslation();
+  const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
+  const fabric = product.fabrics.map((f) => t(`fabrics.${f}`)).join(', ');
+
+  return (
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, selected && styles.selected, pressed && { opacity: 0.8 }]}>
+      <View style={styles.thumb}>
+        <GarmentArt type={product.type} color={product.colorHex} size={52} />
+      </View>
+      <View style={styles.info}>
+        <View style={styles.brandRow}>
+          <T variant="label" style={{ fontSize: 11 }}>
+            {product.brand}
+          </T>
+          {product.tier === 'luxury' && <Badge label={t('tiers.luxury')} tone="gold" />}
+        </View>
+        <T variant="heading" style={styles.name} numberOfLines={1}>
+          {product.name[locale]}
+        </T>
+        <T variant="small" numberOfLines={1}>
+          {product.colorName[locale]} · {fabric} · {t(`slots.${product.slot}`)}
+        </T>
+        <T variant="heading" style={styles.price}>
+          {formatPrice(product.price, locale)}
+        </T>
+      </View>
+      {(onSwap || !onPress) && (
+        <View style={styles.actions}>
+          <Pressable onPress={() => openShop(product.url)} style={[styles.action, styles.actionPrimary]}>
+            <T style={styles.actionTextPrimary}>{t('results.buy')}</T>
+          </Pressable>
+          {onSwap && (
+            <Pressable onPress={onSwap} style={styles.action}>
+              <T style={styles.actionText}>{t('results.swap')}</T>
+            </Pressable>
+          )}
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  selected: { borderColor: colors.ink, borderWidth: 1.5 },
+  thumb: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  info: { flex: 1, gap: 1 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  name: { fontSize: 15 },
+  price: { fontSize: 15, marginTop: 2 },
+  actions: { gap: 6 },
+  action: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: 'center',
+  },
+  actionPrimary: { backgroundColor: colors.ink, borderColor: colors.ink },
+  actionText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  actionTextPrimary: { fontSize: 13, fontWeight: '600', color: colors.white },
+});

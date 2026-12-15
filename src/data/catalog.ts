@@ -1,0 +1,529 @@
+/**
+ * DEMO-KATALOG
+ *
+ * Diese Produkte sind erfunden (auch die Marken), damit der Prototyp ohne
+ * Verträge und API-Schlüssel funktioniert. Der Link führt zu einer echten
+ * Shopping-Suche nach einem ähnlichen Teil.
+ *
+ * Später ersetzen echte Quellen diesen Katalog (siehe services/products).
+ */
+import type {
+  FabricId,
+  GarmentType,
+  Gender,
+  Localized,
+  OccasionId,
+  PriceTier,
+  Product,
+  Slot,
+  StyleId,
+} from '@/services/types';
+
+interface ColorDef {
+  id: string;
+  hex: string;
+  name: Localized;
+}
+
+export const COLORS: Record<string, ColorDef> = {
+  black: { id: 'black', hex: '#1F1E22', name: { de: 'Schwarz', en: 'Black' } },
+  white: { id: 'white', hex: '#F7F5F0', name: { de: 'Weiß', en: 'White' } },
+  cream: { id: 'cream', hex: '#EAE0CC', name: { de: 'Creme', en: 'Cream' } },
+  camel: { id: 'camel', hex: '#C29B6C', name: { de: 'Camel', en: 'Camel' } },
+  navy: { id: 'navy', hex: '#24324D', name: { de: 'Marine', en: 'Navy' } },
+  grey: { id: 'grey', hex: '#9A9893', name: { de: 'Grau', en: 'Grey' } },
+  charcoal: { id: 'charcoal', hex: '#3C3C40', name: { de: 'Anthrazit', en: 'Charcoal' } },
+  olive: { id: 'olive', hex: '#5F6B46', name: { de: 'Oliv', en: 'Olive' } },
+  brown: { id: 'brown', hex: '#6E4B36', name: { de: 'Braun', en: 'Brown' } },
+  burgundy: { id: 'burgundy', hex: '#6E2233', name: { de: 'Bordeaux', en: 'Burgundy' } },
+  sage: { id: 'sage', hex: '#A9B79C', name: { de: 'Salbei', en: 'Sage' } },
+  sky: { id: 'sky', hex: '#A8C4E0', name: { de: 'Hellblau', en: 'Sky blue' } },
+  denim: { id: 'denim', hex: '#4C6C92', name: { de: 'Denim-Blau', en: 'Denim blue' } },
+  coral: { id: 'coral', hex: '#E2603F', name: { de: 'Koralle', en: 'Coral' } },
+  rose: { id: 'rose', hex: '#E7B7BA', name: { de: 'Rosé', en: 'Rose' } },
+  khaki: { id: 'khaki', hex: '#BFB08A', name: { de: 'Khaki', en: 'Khaki' } },
+};
+
+/** Farben, die zu fast allem passen. */
+export const NEUTRALS = ['black', 'white', 'cream', 'camel', 'navy', 'grey', 'charcoal', 'brown', 'khaki', 'denim'];
+
+const BRANDS: Record<PriceTier, string[]> = {
+  budget: ['Basic Lane', 'Urban Thread'],
+  mid: ['Studio Nord', 'Atelier Mira'],
+  premium: ['Haus Ellery', 'Calder & Wren'],
+  luxury: ['Maison Aurelle', 'Casa Vellani'],
+};
+
+const SHOPS: Record<PriceTier, string> = {
+  budget: 'Demo-Shop Basics',
+  mid: 'Demo-Shop Modehaus',
+  premium: 'Demo-Shop Concept Store',
+  luxury: 'Demo-Shop Luxury',
+};
+
+const TIER_FACTOR: Record<PriceTier, number> = {
+  budget: 0.45,
+  mid: 1,
+  premium: 2.4,
+  luxury: 9,
+};
+
+interface Template {
+  type: GarmentType;
+  slot: Slot;
+  name: Localized;
+  genders: Gender[];
+  /** 1 = sehr lässig, 5 = sehr formell */
+  formality: Product['formality'];
+  basePrice: number;
+  warmth: Product['warmth'];
+  fabrics: FabricId[];
+  /** bessere Stoffe ab dieser Preisklasse */
+  luxuryFabrics?: FabricId[];
+  styles: StyleId[];
+  occasions: OccasionId[];
+  colors: string[];
+  tiers: PriceTier[];
+}
+
+const ALL_TIERS: PriceTier[] = ['budget', 'mid', 'premium', 'luxury'];
+
+const TEMPLATES: Template[] = [
+  // ---------- Kopf ----------
+  {
+    type: 'cap',
+    slot: 'head',
+    name: { de: 'Baseball-Cap', en: 'Baseball cap' },
+    genders: ['unisex'],
+    formality: 1,
+    basePrice: 30,
+    warmth: 1,
+    fabrics: ['cotton'],
+    luxuryFabrics: ['cashmere'],
+    styles: ['streetwear', 'sporty', 'minimal'],
+    occasions: ['everyday', 'sport', 'travel'],
+    colors: ['black', 'navy', 'cream', 'olive'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'beanie',
+    slot: 'head',
+    name: { de: 'Strickmütze', en: 'Knit beanie' },
+    genders: ['unisex'],
+    formality: 2,
+    basePrice: 32,
+    warmth: 4,
+    fabrics: ['wool'],
+    luxuryFabrics: ['cashmere'],
+    styles: ['minimal', 'streetwear', 'oldmoney', 'smartcasual'],
+    occasions: ['everyday', 'travel'],
+    colors: ['camel', 'grey', 'cream', 'burgundy', 'black'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'bucket',
+    slot: 'head',
+    name: { de: 'Bucket Hat', en: 'Bucket hat' },
+    genders: ['unisex'],
+    formality: 1,
+    basePrice: 38,
+    warmth: 1,
+    fabrics: ['cotton', 'linen'],
+    styles: ['streetwear', 'boho', 'avantgarde'],
+    occasions: ['everyday', 'travel', 'party'],
+    colors: ['cream', 'khaki', 'black', 'sage'],
+    tiers: ['budget', 'mid', 'premium'],
+  },
+  // ---------- Oberteile ----------
+  {
+    type: 'tshirt',
+    slot: 'top',
+    name: { de: 'T-Shirt', en: 'T-shirt' },
+    genders: ['women', 'men'],
+    formality: 2,
+    basePrice: 35,
+    warmth: 1,
+    fabrics: ['cotton'],
+    luxuryFabrics: ['cotton', 'silk'],
+    styles: ['minimal', 'streetwear', 'sporty', 'smartcasual'],
+    occasions: ['everyday', 'travel', 'sport', 'date'],
+    colors: ['white', 'black', 'grey', 'cream', 'sage', 'navy'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'shirt',
+    slot: 'top',
+    name: { de: 'Hemd', en: 'Shirt' },
+    genders: ['men'],
+    formality: 4,
+    basePrice: 75,
+    warmth: 2,
+    fabrics: ['cotton'],
+    luxuryFabrics: ['linen', 'silk'],
+    styles: ['oldmoney', 'classic', 'smartcasual', 'minimal'],
+    occasions: ['office', 'date', 'wedding', 'interview', 'everyday'],
+    colors: ['white', 'sky', 'cream', 'navy'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'shirt',
+    slot: 'top',
+    name: { de: 'Bluse', en: 'Blouse' },
+    genders: ['women'],
+    formality: 4,
+    basePrice: 80,
+    warmth: 2,
+    fabrics: ['cotton'],
+    luxuryFabrics: ['silk'],
+    styles: ['oldmoney', 'classic', 'smartcasual', 'boho'],
+    occasions: ['office', 'date', 'wedding', 'interview', 'party'],
+    colors: ['white', 'cream', 'rose', 'sky', 'black'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'sweater',
+    slot: 'top',
+    name: { de: 'Strickpullover', en: 'Knit sweater' },
+    genders: ['women', 'men'],
+    formality: 3,
+    basePrice: 95,
+    warmth: 4,
+    fabrics: ['wool'],
+    luxuryFabrics: ['cashmere'],
+    styles: ['oldmoney', 'minimal', 'classic', 'smartcasual'],
+    occasions: ['everyday', 'office', 'date', 'travel'],
+    colors: ['camel', 'cream', 'navy', 'grey', 'burgundy', 'sage'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'hoodie',
+    slot: 'top',
+    name: { de: 'Hoodie', en: 'Hoodie' },
+    genders: ['women', 'men'],
+    formality: 1,
+    basePrice: 80,
+    warmth: 3,
+    fabrics: ['cotton'],
+    luxuryFabrics: ['cashmere'],
+    styles: ['streetwear', 'sporty'],
+    occasions: ['everyday', 'sport', 'travel'],
+    colors: ['grey', 'black', 'olive', 'cream', 'coral'],
+    tiers: ALL_TIERS,
+  },
+  // ---------- Jacken & Mäntel ----------
+  {
+    type: 'blazer',
+    slot: 'outer',
+    name: { de: 'Blazer', en: 'Blazer' },
+    genders: ['women', 'men'],
+    formality: 5,
+    basePrice: 220,
+    warmth: 2,
+    fabrics: ['wool'],
+    luxuryFabrics: ['wool', 'cashmere'],
+    styles: ['oldmoney', 'classic', 'smartcasual', 'minimal', 'avantgarde'],
+    occasions: ['office', 'interview', 'wedding', 'date', 'party'],
+    colors: ['navy', 'black', 'camel', 'charcoal', 'cream'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'jacket',
+    slot: 'outer',
+    name: { de: 'Leichte Jacke', en: 'Light jacket' },
+    genders: ['women', 'men'],
+    formality: 2,
+    basePrice: 170,
+    warmth: 3,
+    fabrics: ['technical'],
+    luxuryFabrics: ['suede'],
+    styles: ['streetwear', 'sporty', 'smartcasual', 'minimal'],
+    occasions: ['everyday', 'travel', 'sport'],
+    colors: ['olive', 'black', 'khaki', 'navy', 'brown'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'jacket',
+    slot: 'outer',
+    name: { de: 'Lederjacke', en: 'Leather jacket' },
+    genders: ['women', 'men'],
+    formality: 3,
+    basePrice: 260,
+    warmth: 3,
+    fabrics: ['leather'],
+    styles: ['streetwear', 'avantgarde', 'classic'],
+    occasions: ['party', 'date', 'everyday'],
+    colors: ['black', 'brown', 'burgundy'],
+    tiers: ['mid', 'premium', 'luxury'],
+  },
+  {
+    type: 'coat',
+    slot: 'outer',
+    name: { de: 'Wollmantel', en: 'Wool coat' },
+    genders: ['women', 'men'],
+    formality: 4,
+    basePrice: 280,
+    warmth: 5,
+    fabrics: ['wool'],
+    luxuryFabrics: ['cashmere'],
+    styles: ['oldmoney', 'classic', 'minimal', 'smartcasual'],
+    occasions: ['office', 'everyday', 'wedding', 'interview', 'date'],
+    colors: ['camel', 'charcoal', 'navy', 'black', 'cream'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'coat',
+    slot: 'outer',
+    name: { de: 'Trenchcoat', en: 'Trench coat' },
+    genders: ['women', 'men'],
+    formality: 4,
+    basePrice: 230,
+    warmth: 3,
+    fabrics: ['cotton', 'technical'],
+    styles: ['classic', 'oldmoney', 'minimal'],
+    occasions: ['office', 'everyday', 'travel'],
+    colors: ['khaki', 'black', 'navy'],
+    tiers: ALL_TIERS,
+  },
+  // ---------- Unterteile ----------
+  {
+    type: 'trousers',
+    slot: 'bottom',
+    name: { de: 'Stoffhose', en: 'Tailored trousers' },
+    genders: ['women', 'men'],
+    formality: 4,
+    basePrice: 95,
+    warmth: 3,
+    fabrics: ['wool'],
+    luxuryFabrics: ['wool', 'cashmere'],
+    styles: ['oldmoney', 'classic', 'minimal', 'smartcasual', 'avantgarde'],
+    occasions: ['office', 'interview', 'wedding', 'date', 'everyday'],
+    colors: ['charcoal', 'navy', 'cream', 'camel', 'black', 'grey'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'trousers',
+    slot: 'bottom',
+    name: { de: 'Leinenhose', en: 'Linen trousers' },
+    genders: ['women', 'men'],
+    formality: 3,
+    basePrice: 85,
+    warmth: 1,
+    fabrics: ['linen'],
+    styles: ['oldmoney', 'boho', 'minimal'],
+    occasions: ['everyday', 'travel', 'date', 'wedding'],
+    colors: ['cream', 'white', 'khaki', 'sage'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'trousers',
+    slot: 'bottom',
+    name: { de: 'Jogginghose', en: 'Sweatpants' },
+    genders: ['women', 'men'],
+    formality: 1,
+    basePrice: 65,
+    warmth: 3,
+    fabrics: ['cotton'],
+    luxuryFabrics: ['cashmere'],
+    styles: ['sporty', 'streetwear'],
+    occasions: ['sport', 'everyday', 'travel'],
+    colors: ['grey', 'black', 'navy', 'cream'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'jeans',
+    slot: 'bottom',
+    name: { de: 'Jeans', en: 'Jeans' },
+    genders: ['women', 'men'],
+    formality: 2,
+    basePrice: 100,
+    warmth: 2,
+    fabrics: ['denim'],
+    styles: ['streetwear', 'smartcasual', 'minimal', 'classic', 'boho'],
+    occasions: ['everyday', 'date', 'travel', 'party'],
+    colors: ['denim', 'black', 'white', 'sky'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'shorts',
+    slot: 'bottom',
+    name: { de: 'Shorts', en: 'Shorts' },
+    genders: ['women', 'men'],
+    formality: 1,
+    basePrice: 50,
+    warmth: 1,
+    fabrics: ['cotton', 'linen'],
+    styles: ['sporty', 'streetwear', 'boho', 'minimal'],
+    occasions: ['everyday', 'sport', 'travel'],
+    colors: ['khaki', 'navy', 'cream', 'black'],
+    tiers: ['budget', 'mid', 'premium'],
+  },
+  {
+    type: 'skirt',
+    slot: 'bottom',
+    name: { de: 'Midirock', en: 'Midi skirt' },
+    genders: ['women'],
+    formality: 4,
+    basePrice: 90,
+    warmth: 2,
+    fabrics: ['cotton', 'wool'],
+    luxuryFabrics: ['silk'],
+    styles: ['oldmoney', 'classic', 'boho', 'minimal', 'avantgarde'],
+    occasions: ['office', 'date', 'wedding', 'party', 'everyday'],
+    colors: ['black', 'cream', 'camel', 'burgundy', 'sage', 'rose'],
+    tiers: ALL_TIERS,
+  },
+  // ---------- Schuhe ----------
+  {
+    type: 'sneakers',
+    slot: 'shoes',
+    name: { de: 'Sneaker', en: 'Sneakers' },
+    genders: ['unisex'],
+    formality: 2,
+    basePrice: 120,
+    warmth: 2,
+    fabrics: ['leather'],
+    luxuryFabrics: ['leather', 'suede'],
+    styles: ['streetwear', 'minimal', 'sporty', 'smartcasual'],
+    occasions: ['everyday', 'travel', 'sport', 'date'],
+    colors: ['white', 'black', 'cream', 'grey'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'boots',
+    slot: 'shoes',
+    name: { de: 'Stiefeletten', en: 'Ankle boots' },
+    genders: ['unisex'],
+    formality: 3,
+    basePrice: 180,
+    warmth: 4,
+    fabrics: ['leather'],
+    luxuryFabrics: ['suede', 'leather'],
+    styles: ['classic', 'oldmoney', 'streetwear', 'avantgarde', 'boho'],
+    occasions: ['everyday', 'office', 'date', 'party', 'travel'],
+    colors: ['brown', 'black', 'camel'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'loafers',
+    slot: 'shoes',
+    name: { de: 'Loafer', en: 'Loafers' },
+    genders: ['unisex'],
+    formality: 4,
+    basePrice: 160,
+    warmth: 2,
+    fabrics: ['leather'],
+    luxuryFabrics: ['suede'],
+    styles: ['oldmoney', 'classic', 'smartcasual', 'minimal'],
+    occasions: ['office', 'interview', 'wedding', 'date', 'everyday'],
+    colors: ['brown', 'black', 'camel', 'burgundy'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'heels',
+    slot: 'shoes',
+    name: { de: 'Pumps', en: 'Heels' },
+    genders: ['women'],
+    formality: 5,
+    basePrice: 150,
+    warmth: 1,
+    fabrics: ['leather'],
+    luxuryFabrics: ['suede', 'leather'],
+    styles: ['classic', 'oldmoney', 'avantgarde', 'minimal'],
+    occasions: ['party', 'wedding', 'date', 'office', 'interview'],
+    colors: ['black', 'camel', 'burgundy', 'rose'],
+    tiers: ALL_TIERS,
+  },
+  // ---------- Accessoires ----------
+  {
+    type: 'bag',
+    slot: 'accessory',
+    name: { de: 'Ledertasche', en: 'Leather bag' },
+    genders: ['unisex'],
+    formality: 3,
+    basePrice: 150,
+    warmth: 1,
+    fabrics: ['leather'],
+    luxuryFabrics: ['leather', 'suede'],
+    styles: ['oldmoney', 'classic', 'minimal', 'smartcasual', 'avantgarde'],
+    occasions: ['office', 'everyday', 'date', 'travel', 'wedding', 'party'],
+    colors: ['brown', 'black', 'camel', 'cream', 'burgundy'],
+    tiers: ALL_TIERS,
+  },
+  {
+    type: 'scarf',
+    slot: 'accessory',
+    name: { de: 'Schal', en: 'Scarf' },
+    genders: ['unisex'],
+    formality: 3,
+    basePrice: 60,
+    warmth: 4,
+    fabrics: ['wool'],
+    luxuryFabrics: ['cashmere'],
+    styles: ['oldmoney', 'classic', 'minimal', 'smartcasual'],
+    occasions: ['everyday', 'office', 'travel', 'date'],
+    colors: ['camel', 'grey', 'burgundy', 'cream', 'navy'],
+    tiers: ALL_TIERS,
+  },
+];
+
+function roundPrice(value: number): number {
+  if (value < 100) return Math.round(value / 5) * 5 - 0.05;
+  if (value < 1000) return Math.round(value / 10) * 10 - 0.05;
+  return Math.round(value / 50) * 50;
+}
+
+function shoppingSearchUrl(query: string): string {
+  return `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(query)}`;
+}
+
+const GENDER_WORD: Record<Gender, string> = { women: 'women', men: 'men', unisex: '' };
+
+function buildCatalog(): Product[] {
+  const products: Product[] = [];
+  TEMPLATES.forEach((t, ti) => {
+    t.genders.forEach((gender) => {
+      t.tiers.forEach((tier, tierIndex) => {
+        // Pro Preisklasse zwei Farben, rotierend, damit es Abwechslung gibt.
+        const colorIds = [0, 1].map((k) => t.colors[(tierIndex * 2 + k + ti) % t.colors.length]);
+        Array.from(new Set(colorIds)).forEach((colorId, ci) => {
+          const color = COLORS[colorId];
+          const fabrics =
+            (tier === 'luxury' || tier === 'premium') && t.luxuryFabrics ? t.luxuryFabrics : t.fabrics;
+          const brandList = BRANDS[tier];
+          const brand = brandList[(ti + ci) % brandList.length];
+          const price = roundPrice(t.basePrice * TIER_FACTOR[tier] * (1 + ((ti + ci) % 3) * 0.08));
+          const fabricWordEn = fabrics[0] === 'technical' ? '' : fabrics[0];
+          const query = [color.name.en, fabricWordEn, t.name.en, GENDER_WORD[gender]].filter(Boolean).join(' ');
+          products.push({
+            id: `${t.type}-${ti}-${gender}-${tier}-${colorId}`,
+            name: t.name,
+            brand,
+            slot: t.slot,
+            type: t.type,
+            gender,
+            colorName: color.name,
+            colorHex: color.hex,
+            fabrics,
+            warmth: t.warmth,
+            formality: t.formality,
+            styles: t.styles,
+            occasions: t.occasions,
+            price,
+            currency: 'EUR',
+            tier,
+            shop: SHOPS[tier],
+            url: shoppingSearchUrl(query),
+            source: 'demo',
+          });
+        });
+      });
+    });
+  });
+  return products;
+}
+
+export const CATALOG: Product[] = buildCatalog();
+
+export function colorIdFromHex(hex: string): string | undefined {
+  return Object.values(COLORS).find((c) => c.hex === hex)?.id;
+}
