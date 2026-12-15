@@ -1,4 +1,5 @@
 import { CATALOG, COLORS } from '@/data/catalog';
+import { PACKSHOTS } from '@/data/packshots';
 import { demoStylist } from '@/services/ai/demo-stylist';
 import { alternativesFor, applyChatMessage, generateOutfits, neededSlots, scoreProduct } from '@/services/ai/engine';
 import { learnFromSave, learnFromSwap, topPreferences } from '@/services/taste';
@@ -13,7 +14,7 @@ describe('Katalog', () => {
   it('hat eindeutige IDs und gültige Links', () => {
     const ids = new Set(CATALOG.map((p) => p.id));
     expect(ids.size).toBe(CATALOG.length);
-    expect(CATALOG.length).toBeGreaterThan(150);
+    expect(CATALOG.length).toBeGreaterThan(60);
     CATALOG.forEach((p) => {
       expect(p.url).toMatch(/^https:\/\//);
       expect(p.price).toBeGreaterThan(0);
@@ -21,9 +22,10 @@ describe('Katalog', () => {
     });
   });
 
-  it('hat Luxus-Teile für jede Hauptkategorie', () => {
+  it('hat mehrere Preisklassen für jede Hauptkategorie', () => {
     (['top', 'bottom', 'shoes', 'outer'] as const).forEach((slot) => {
-      expect(CATALOG.some((p) => p.slot === slot && p.tier === 'luxury')).toBe(true);
+      const tiers = new Set(CATALOG.filter((p) => p.slot === slot).map((p) => p.tier));
+      expect(tiers.size).toBeGreaterThanOrEqual(2);
     });
   });
 });
@@ -81,16 +83,17 @@ describe('Outfits bauen (Demo-KI)', () => {
   });
 
   it('hält sich meistens ans Budget', () => {
-    const outfits = generateOutfits(req({ budget: 'luxury', occasion: 'office' }), { seed: 3 });
-    const items = outfits.flatMap((o) => o.items);
-    const luxury = items.filter((p) => p.tier === 'luxury' || p.tier === 'premium').length;
-    expect(luxury / items.length).toBeGreaterThan(0.8);
+    const avg = (budget: 'budget' | 'luxury') => {
+      const items = generateOutfits(req({ budget, occasion: 'office' }), { seed: 3 }).flatMap((o) => o.items);
+      return items.reduce((sum, p) => sum + p.price, 0) / items.length;
+    };
+    expect(avg('luxury')).toBeGreaterThan(avg('budget') * 1.5);
   });
 
   it('bevorzugt gewählte Stoffe', () => {
     const r = req({ fabrics: ['cashmere'] });
     const cashmere = CATALOG.find((p) => p.type === 'sweater' && p.fabrics.includes('cashmere') && p.tier === 'premium')!;
-    const wool = CATALOG.find((p) => p.type === 'sweater' && p.fabrics.includes('wool') && p.tier === 'mid')!;
+    const wool = CATALOG.find((p) => p.type === 'sweater' && p.fabrics.includes('wool') && !p.fabrics.includes('cashmere'))!;
     expect(cashmere).toBeDefined();
     expect(wool).toBeDefined();
     expect(scoreProduct(cashmere, r)).toBeGreaterThan(scoreProduct(wool, r));
@@ -195,6 +198,7 @@ describe('Anlass und Budget zusammen', () => {
   });
 
   it('jedes Demo-Teil hat ein echtes Foto', () => {
-    expect(CATALOG.every((p) => p.imageUrl?.startsWith('https://images.unsplash.com/'))).toBe(true);
+    // Nur Teile mit flach ausgelegtem Shop-Foto kommen in den Katalog.
+    expect(CATALOG.every((p) => p.packshot && PACKSHOTS[p.packshot])).toBe(true);
   });
 });

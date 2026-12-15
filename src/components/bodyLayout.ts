@@ -9,11 +9,14 @@
  */
 import type { GarmentType, Product, Slot } from '@/services/types';
 
-/** Größte Höhe × Breite in cm, in die das Teil passt (flach ausgelegt). */
+/**
+ * Größte Höhe × Breite in cm, in die das Teil passt (flach ausgelegt).
+ * Kleine Teile (Schuhe, Mützen, Taschen) etwas größer als echt, damit man sie gut erkennt.
+ */
 const SIZE_CM: Record<GarmentType, [number, number]> = {
-  cap: [16, 26],
-  beanie: [22, 24],
-  bucket: [18, 32],
+  cap: [20, 32],
+  beanie: [26, 28],
+  bucket: [22, 38],
   tshirt: [72, 78],
   shirt: [78, 84],
   sweater: [68, 88],
@@ -25,11 +28,11 @@ const SIZE_CM: Record<GarmentType, [number, number]> = {
   jeans: [104, 52],
   shorts: [50, 58],
   skirt: [62, 56],
-  sneakers: [16, 36],
-  boots: [24, 36],
-  loafers: [14, 36],
-  heels: [18, 34],
-  bag: [32, 36],
+  sneakers: [22, 46],
+  boots: [32, 44],
+  loafers: [20, 46],
+  heels: [24, 42],
+  bag: [38, 42],
   scarf: [60, 30],
 };
 

@@ -211,8 +211,13 @@ export function candidatesFor(
   slots?: Slot[],
 ): Product[] {
   const cap = hardItemCap(req);
-  return catalog
-    .filter((p) => p.slot === slot && fitsAudience(p, req.gender) && allowedForWeather(p, req) && (!cap || p.price <= cap))
+  const fitting = catalog.filter(
+    (p) => p.slot === slot && fitsAudience(p, req.gender) && allowedForWeather(p, req) && (!cap || p.price <= cap),
+  );
+  // Was jemand ausdrücklich nicht will (z. B. "keine Röcke"), fliegt raus – solange es Alternativen gibt.
+  const avoided = avoidedTypes(req.preferences?.notes ?? '');
+  const wanted = fitting.filter((p) => !avoided.includes(p.type));
+  return (wanted.length ? wanted : fitting)
     .map((p) => ({ p, s: scoreProduct(p, req, taste, slots) }))
     .sort((a, b) => b.s - a.s)
     .map((x) => x.p);

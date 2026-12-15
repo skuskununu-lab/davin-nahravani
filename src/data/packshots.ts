@@ -63,6 +63,27 @@ export const PACKSHOTS: Record<string, Packshot> = {
     aspect: 0.401,
     source: require('../../assets/packshots/dr-martens-adrian-tassel-loafers--black.webp'),
   },
+  'levis-501-original-jeans--denim': {
+    product: 'levis-501-original-jeans',
+    color: 'denim',
+    gender: 'men',
+    aspect: 2.381,
+    source: require('../../assets/packshots/levis-501-original-jeans--denim.webp'),
+  },
+  'levis-original-trucker-jacket--denim': {
+    product: 'levis-original-trucker-jacket',
+    color: 'denim',
+    gender: 'women',
+    aspect: 1.573,
+    source: require('../../assets/packshots/levis-original-trucker-jacket--denim.webp'),
+  },
+  'levis-ribcage-straight-ankle-jeans--sky': {
+    product: 'levis-ribcage-straight-ankle-jeans',
+    color: 'sky',
+    gender: 'women',
+    aspect: 2.724,
+    source: require('../../assets/packshots/levis-ribcage-straight-ankle-jeans--sky.webp'),
+  },
   'longchamp-le-pliage-original-m-tote--black': {
     product: 'longchamp-le-pliage-original-m-tote',
     color: 'black',
@@ -75,6 +96,20 @@ export const PACKSHOTS: Record<string, Packshot> = {
     gender: 'women',
     aspect: 0.467,
     source: require('../../assets/packshots/mango-pointed-toe-leather-heeled-shoes--black.webp'),
+  },
+  'mango-round-neck-knit-sweater--cream': {
+    product: 'mango-round-neck-knit-sweater',
+    color: 'cream',
+    gender: 'women',
+    aspect: 1.79,
+    source: require('../../assets/packshots/mango-round-neck-knit-sweater--cream.webp'),
+  },
+  'mango-tailored-blazer--charcoal': {
+    product: 'mango-tailored-blazer',
+    color: 'charcoal',
+    gender: 'women',
+    aspect: 0.964,
+    source: require('../../assets/packshots/mango-tailored-blazer--charcoal.webp'),
   },
   'manolo-blahnik-bb-105-pumps--black': {
     product: 'manolo-blahnik-bb-105-pumps',
@@ -142,6 +177,20 @@ export const PACKSHOTS: Record<string, Packshot> = {
     color: 'black',
     aspect: 1.246,
     source: require('../../assets/packshots/schott-nyc-perfecto-618-leather-jacket--black.webp'),
+  },
+  'selected-homme-rainar-wool-coat--black': {
+    product: 'selected-homme-rainar-wool-coat',
+    color: 'black',
+    gender: 'men',
+    aspect: 1.737,
+    source: require('../../assets/packshots/selected-homme-rainar-wool-coat--black.webp'),
+  },
+  'selected-homme-slim-tapered-linen-blend-trousers--cream': {
+    product: 'selected-homme-slim-tapered-linen-blend-trousers',
+    color: 'cream',
+    gender: 'men',
+    aspect: 2.564,
+    source: require('../../assets/packshots/selected-homme-slim-tapered-linen-blend-trousers--cream.webp'),
   },
   'sunspel-classic-crew-neck-t-shirt--navy': {
     product: 'sunspel-classic-crew-neck-t-shirt',
@@ -367,5 +416,12 @@ export const PACKSHOTS: Record<string, Packshot> = {
     color: 'white',
     aspect: 0.513,
     source: require('../../assets/packshots/veja-campo-sneaker--white.webp'),
+  },
+  'vila-viellette-midi-skirt--navy': {
+    product: 'vila-viellette-midi-skirt',
+    color: 'navy',
+    gender: 'women',
+    aspect: 2.303,
+    source: require('../../assets/packshots/vila-viellette-midi-skirt--navy.webp'),
   },
 };
