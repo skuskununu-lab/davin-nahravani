@@ -53,10 +53,7 @@ export const demoProvider: ProductProvider = {
   id: 'demo',
   async search(query: ProductQuery) {
     return CATALOG.filter(
-      (p) =>
-        p.slot === query.slot &&
-        fitsAudience(p, query.gender) &&
-        (!query.maxPrice || p.price <= query.maxPrice),
+      (p) => p.slot === query.slot && fitsAudience(p, query.gender) && (!query.maxPrice || p.price <= query.maxPrice),
     )
       .map((p) => {
         let s = demoTextScore(p, query.text);

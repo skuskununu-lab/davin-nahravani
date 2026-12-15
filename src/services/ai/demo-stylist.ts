@@ -2,6 +2,7 @@
  * Demo-Stylist: antwortet ohne echte KI. Läuft in der App und auf dem Server.
  */
 import { GARMENTS } from '@/data/garments';
+import { budgetMiss } from '@/services/products/budget';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 import { normalizeRequest, type Locale, type Outfit, type OutfitRequest, type Product } from '@/services/types';
@@ -12,11 +13,17 @@ import type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './
 
 /** Eigene Teile aus der Anfrage in Produkte umwandeln (ohne Foto-Daten). */
 export function ownProducts(items?: OwnItemPayload[]): Product[] {
-  return (items ?? []).map(({ imageBase64: _img, fit: _fit, note: _note, ...p }) => ({ ...p, source: 'own' as const }));
+  return (items ?? []).map(({ imageBase64: _img, fit: _fit, note: _note, ...p }) => ({
+    ...p,
+    source: 'own' as const,
+  }));
 }
 
 /** Wünsche aus Formular + Chat-Nachricht. Der Chat gewinnt immer. */
-export function resolveRequest(body: StylistRequestBody): { request: OutfitRequest; understood: string[] } {
+export function resolveRequest(body: StylistRequestBody): {
+  request: OutfitRequest;
+  understood: string[];
+} {
   const base = normalizeRequest(body.request);
   if (!body.message?.trim()) return { request: base, understood: [] };
   const result = applyChatMessage(base, body.message, body.locale ?? 'de');
@@ -47,10 +54,17 @@ export function budgetNote(outfits: Outfit[], request: OutfitRequest, locale: Lo
     }
     return locale === 'de' ? ' Ich habe leider nichts Passendes gefunden.' : " I couldn't find anything that fits.";
   }
+  const miss = budgetMiss(outfits, request.maxBudget);
+  if (miss) {
+    const c = miss.cheapest ? Math.round(miss.cheapest) : null;
+    return locale === 'de'
+      ? ` Ein ganzes Outfit für ${miss.max} € gibt es leider nicht.${c ? ` Das günstigste, das ich finden konnte, kostet ${c} €.` : ''}`
+      : ` There is no complete outfit for €${miss.max}.${c ? ` The cheapest one I found costs €${c}.` : ''}`;
+  }
   if (missed.length && request.maxBudget) {
     return locale === 'de'
-      ? ` Achtung: ${missed.length === 1 ? 'Ein Outfit liegt' : `${missed.length} Outfits liegen`} trotz günstigster Teile über ${request.maxBudget} €.`
-      : ` Note: ${missed.length} outfit(s) are above €${request.maxBudget} even with the cheapest pieces.`;
+      ? ` Achtung: ${missed.length === 1 ? 'Ein Outfit liegt' : `${missed.length} Outfits liegen`} über ${request.maxBudget} €.`
+      : ` Note: ${missed.length} outfit(s) are above €${request.maxBudget}.`;
   }
   return '';
 }
@@ -86,31 +100,70 @@ export function demoStylist(body: StylistRequestBody): StylistResponseBody {
 
   if (body.askFirst) {
     const { reply, suggestions } = askFirstReply(locale, own);
-    return { mode: 'demo', products: 'demo', reply, request, outfits: [], suggestions };
+    return {
+      mode: 'demo',
+      products: 'demo',
+      reply,
+      request,
+      outfits: [],
+      suggestions,
+    };
   }
 
-  const outfits = generateOutfits(request, { locale, taste: body.taste, seed: body.seed, ownItems: own });
-  return { mode: 'demo', products: 'demo', reply: demoReply(body, understood, outfits, request), request, outfits };
+  const outfits = generateOutfits(request, {
+    locale,
+    taste: body.taste,
+    seed: body.seed,
+    ownItems: own,
+  });
+  return {
+    mode: 'demo',
+    products: 'demo',
+    reply: demoReply(body, understood, outfits, request),
+    request,
+    outfits,
+  };
 }
 
 /**
  * Ohne Claude, aber mit echter Produkt-Quelle (z. B. Channel3):
  * die Demo-Logik plant die Outfits, die Quelle liefert echte Teile.
  */
-export async function demoStylistWithProvider(
-  body: StylistRequestBody,
-  provider: ProductProvider,
-): Promise<StylistResponseBody> {
+export async function demoStylistWithProvider(body: StylistRequestBody, provider: ProductProvider): Promise<StylistResponseBody> {
   const locale: Locale = body.locale ?? 'de';
   const { request, understood } = resolveRequest(body);
   const own = ownProducts(body.ownItems);
   if (body.askFirst) {
     const { reply, suggestions } = askFirstReply(locale, own);
-    return { mode: 'demo', products: provider.id, reply, request, outfits: [], suggestions };
+    return {
+      mode: 'demo',
+      products: provider.id,
+      reply,
+      request,
+      outfits: [],
+      suggestions,
+    };
   }
-  const plans = demoPlan(request, { locale, taste: body.taste, seed: body.seed, ownItems: own });
-  const outfits = await fulfillPlans(plans, { request, provider, ownItems: own, locale, generatedBy: 'demo' });
-  return { mode: 'demo', products: provider.id, reply: demoReply(body, understood, outfits, request), request, outfits };
+  const plans = demoPlan(request, {
+    locale,
+    taste: body.taste,
+    seed: body.seed,
+    ownItems: own,
+  });
+  const outfits = await fulfillPlans(plans, {
+    request,
+    provider,
+    ownItems: own,
+    locale,
+    generatedBy: 'demo',
+  });
+  return {
+    mode: 'demo',
+    products: provider.id,
+    reply: demoReply(body, understood, outfits, request),
+    request,
+    outfits,
+  };
 }
 
 export function productSourceNotice(error: unknown, locale: Locale): string {

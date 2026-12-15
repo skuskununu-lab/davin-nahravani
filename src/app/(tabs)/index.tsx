@@ -34,7 +34,7 @@ import { generateOutfits } from '@/services/ai/engine';
 import { outfitTotal } from '@/services/products/budget';
 import type { Audience, FabricId, OccasionId, StyleId } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { colors, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
 const GENDERS: Audience[] = ['women', 'men'];
 const OCCASIONS: OccasionId[] = ['everyday', 'office', 'date', 'party', 'wedding', 'travel', 'sport', 'interview'];
@@ -45,13 +45,28 @@ const MAX_OWN = 3;
 const OUTFIT_STOPS = [50, 75, 100, 150, 200, 250, 300, 350, 400, 500, 600, 750, 1000, 1500, 2000, 3000, 5000, null];
 const ITEM_STOPS = [20, 30, 40, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, null];
 
-const QUICK: { occasion: OccasionId; icon: keyof typeof Ionicons.glyphMap; bg: string; fg: string }[] = [
+const QUICK: {
+  occasion: OccasionId;
+  icon: keyof typeof Ionicons.glyphMap;
+  bg: string;
+  fg: string;
+}[] = [
   { occasion: 'everyday', icon: 'cafe-outline', bg: '#F3E7DA', fg: '#8A5A33' },
-  { occasion: 'office', icon: 'briefcase-outline', bg: '#E3E8F1', fg: '#2F4468' },
+  {
+    occasion: 'office',
+    icon: 'briefcase-outline',
+    bg: '#E3E8F1',
+    fg: '#2F4468',
+  },
   { occasion: 'date', icon: 'wine-outline', bg: '#F6DFE2', fg: '#8C2F45' },
   { occasion: 'party', icon: 'sparkles-outline', bg: '#EDE3F6', fg: '#5E3C88' },
   { occasion: 'wedding', icon: 'heart-outline', bg: '#FBE6DC', fg: '#B4492A' },
-  { occasion: 'travel', icon: 'airplane-outline', bg: '#DFF0EC', fg: '#2B6B5E' },
+  {
+    occasion: 'travel',
+    icon: 'airplane-outline',
+    bg: '#DFF0EC',
+    fg: '#2B6B5E',
+  },
   { occasion: 'sport', icon: 'barbell-outline', bg: '#E6EEDB', fg: '#4D6A2A' },
 ];
 
@@ -66,15 +81,9 @@ function toggle<T>(list: T[], value: T, max = 99): T[] {
   return [...list, value].slice(-max);
 }
 
-function Section({
-  label,
-  icon,
-  children,
-}: {
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  children: React.ReactNode;
-}) {
+function Section({ label, icon, children }: { label: string; icon: keyof typeof Ionicons.glyphMap; children: React.ReactNode }) {
+  const styles = useStyles();
+  const colors = useColors();
   return (
     <View style={styles.section}>
       <View style={styles.sectionHead}>
@@ -92,6 +101,8 @@ function Section({
 
 /** Während die KI arbeitet: wechselnde Texte statt nur eines Kreisels. */
 function LoadingCard() {
+  const styles = useStyles();
+  const colors = useColors();
   const { t } = useTranslation();
   const [i, setI] = useState(0);
   useEffect(() => {
@@ -109,6 +120,8 @@ function LoadingCard() {
 }
 
 export default function HomeScreen() {
+  const styles = useStyles();
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const {
     user,
@@ -141,12 +154,23 @@ export default function HomeScreen() {
   const locale = i18n.language === 'en' ? 'en' : 'de';
   const heroPhoto = request.gender === 'men' ? MOOD_PHOTOS.heroMen : MOOD_PHOTOS.heroWomen;
 
+  // Während ein Regler geschoben wird, darf die Seite nicht scrollen.
+  const [sliding, setSliding] = useState(false);
+
   // Outfit des Tages: jeden Tag ein anderer Look (gleich für den ganzen Tag)
   const today = new Date().toISOString().slice(0, 10);
   const daily = useMemo(() => {
     const seed = Number(today.replace(/-/g, '')) + (request.gender === 'men' ? 7 : 0);
     return generateOutfits(
-      { ...request, occasion: null, styles: [], maxBudget: null, maxItemPrice: null, fabrics: [], ownItemIds: [] },
+      {
+        ...request,
+        occasion: null,
+        styles: [],
+        maxBudget: null,
+        maxItemPrice: null,
+        fabrics: [],
+        ownItemIds: [],
+      },
       { seed, count: 1, locale, taste },
     )[0];
     // nur Geschlecht, Alter und Tag zählen – sonst ändert sich der Look bei jedem Tippen
@@ -155,7 +179,12 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <KeyboardAwareScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" bottomOffset={24}>
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={24}
+        scrollEnabled={!sliding}
+      >
         <View style={styles.inner}>
           <View style={styles.topBar}>
             <Logo size={24} />
@@ -210,7 +239,8 @@ export default function HomeScreen() {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={`${t('home.quickStart')}: ${t(`occasions.${q.occasion}`)}`}
-                style={({ pressed }) => [styles.quick, { backgroundColor: q.bg }, pressed && { transform: [{ scale: 0.96 }] }]}>
+                style={({ pressed }) => [styles.quick, { backgroundColor: q.bg }, pressed && { transform: [{ scale: 0.96 }] }]}
+              >
                 <View style={styles.quickIcon}>
                   <Ionicons name={q.icon} size={20} color={q.fg} />
                 </View>
@@ -231,7 +261,8 @@ export default function HomeScreen() {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={`${t('home.dailyTitle')}: ${daily.title}`}
-                style={({ pressed }) => [styles.daily, shadowStrong, pressed && { transform: [{ scale: 0.99 }] }]}>
+                style={({ pressed }) => [styles.daily, shadowStrong, pressed && { transform: [{ scale: 0.99 }] }]}
+              >
                 <MiniLook items={daily.items} width={112} height={150} max={4} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <View style={styles.dailyPill}>
@@ -246,7 +277,7 @@ export default function HomeScreen() {
                     <T style={styles.dailyPrice}>{formatPrice(outfitTotal(daily.items), locale)}</T>
                     <View style={styles.dailyCta}>
                       <T style={styles.dailyCtaText}>{t('home.dailyCta')}</T>
-                      <Ionicons name="arrow-forward" size={13} color={colors.white} />
+                      <Ionicons name="arrow-forward" size={13} color={colors.onInk} />
                     </View>
                   </View>
                 </View>
@@ -276,7 +307,12 @@ export default function HomeScreen() {
             <Section label={t('home.forWhom')} icon="person-outline">
               <ChipRow>
                 {GENDERS.map((g) => (
-                  <Chip key={g} label={t(`gender.${g}`)} selected={request.gender === g} onPress={() => updateRequest({ gender: g })} />
+                  <Chip
+                    key={g}
+                    label={t(`gender.${g}`)}
+                    selected={request.gender === g}
+                    onPress={() => updateRequest({ gender: g })}
+                  />
                 ))}
               </ChipRow>
             </Section>
@@ -287,6 +323,7 @@ export default function HomeScreen() {
                   {t('home.age')}
                 </T>
                 <StepSlider
+                  onSlidingChange={setSliding}
                   stops={AGE_STOPS}
                   value={request.age ?? null}
                   onChange={(v) => updateRequest({ age: v })}
@@ -299,9 +336,14 @@ export default function HomeScreen() {
                   {t('home.size')}
                 </T>
                 <StepSlider
+                  onSlidingChange={setSliding}
                   stops={SIZE_STOPS}
                   value={request.size ? CLOTHING_SIZES.indexOf(request.size) : null}
-                  onChange={(v) => updateRequest({ size: v === null ? null : CLOTHING_SIZES[v] })}
+                  onChange={(v) =>
+                    updateRequest({
+                      size: v === null ? null : CLOTHING_SIZES[v],
+                    })
+                  }
                   format={(v) => (v === null ? t('home.any') : CLOTHING_SIZES[v])}
                   accessibilityLabel={t('home.sizeLabel')}
                 />
@@ -316,7 +358,11 @@ export default function HomeScreen() {
                     key={o}
                     label={t(`occasions.${o}`)}
                     selected={request.occasion === o}
-                    onPress={() => updateRequest({ occasion: request.occasion === o ? null : o })}
+                    onPress={() =>
+                      updateRequest({
+                        occasion: request.occasion === o ? null : o,
+                      })
+                    }
                   />
                 ))}
               </ChipRow>
@@ -341,6 +387,7 @@ export default function HomeScreen() {
                   {t('home.budgetOutfit')}
                 </T>
                 <StepSlider
+                  onSlidingChange={setSliding}
                   stops={OUTFIT_STOPS}
                   value={request.maxBudget}
                   onChange={(v) => updateRequest({ maxBudget: v })}
@@ -353,6 +400,7 @@ export default function HomeScreen() {
                   {t('home.budgetItem')}
                 </T>
                 <StepSlider
+                  onSlidingChange={setSliding}
                   stops={ITEM_STOPS}
                   value={request.maxItemPrice}
                   onChange={(v) => updateRequest({ maxItemPrice: v })}
@@ -360,9 +408,7 @@ export default function HomeScreen() {
                   accessibilityLabel={t('home.budgetItemLabel')}
                 />
               </View>
-              {(request.maxBudget !== null || request.maxItemPrice !== null) && (
-                <T variant="small">{t('home.budgetHint')}</T>
-              )}
+              {(request.maxBudget !== null || request.maxItemPrice !== null) && <T variant="small">{t('home.budgetHint')}</T>}
             </Section>
 
             <Section label={t('home.weather')} icon="partly-sunny-outline">
@@ -385,7 +431,7 @@ export default function HomeScreen() {
                   label={t('home.rain')}
                   selected={request.rain}
                   onPress={() => updateRequest({ rain: !request.rain })}
-                  leading={<Ionicons name="rainy-outline" size={15} color={request.rain ? colors.white : colors.inkSoft} />}
+                  leading={<Ionicons name="rainy-outline" size={15} color={request.rain ? colors.onInk : colors.inkSoft} />}
                 />
               </View>
             </Section>
@@ -421,11 +467,12 @@ export default function HomeScreen() {
                               ownItemIds: selected ? ownIds.filter((x) => x !== item.id) : [...ownIds, item.id].slice(-MAX_OWN),
                             })
                           }
-                          style={[styles.ownTile, selected && styles.ownTileSelected]}>
+                          style={[styles.ownTile, selected && styles.ownTileSelected]}
+                        >
                           <ProductImage product={item} artSize={40} style={StyleSheet.absoluteFill} />
                           {selected && (
                             <View style={styles.ownCheck}>
-                              <Ionicons name="checkmark" size={14} color={colors.white} />
+                              <Ionicons name="checkmark" size={14} color={colors.onInk} />
                             </View>
                           )}
                         </Pressable>
@@ -499,138 +546,200 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingBottom: 110 },
-  inner: { paddingHorizontal: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.sm },
-  hero: {
-    height: 400,
-    borderRadius: radius.lg + 6,
-    overflow: 'hidden',
-    marginTop: spacing.md,
-    backgroundColor: colors.night,
-    justifyContent: 'flex-end',
-  },
-  heroContent: { padding: spacing.xl, gap: spacing.sm },
-  heroPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.accent,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginBottom: spacing.xs,
-  },
-  heroPillText: { color: colors.white, fontSize: 12, fontWeight: '700', letterSpacing: 0.4 },
-  quickHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
-  quickRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingBottom: 4 },
-  quick: { width: 96, height: 104, borderRadius: radius.lg, padding: spacing.md, justifyContent: 'space-between' },
-  quickIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.7)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickText: { fontSize: 14, fontWeight: '700' },
-  wishesHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
-  daily: {
-    marginTop: spacing.xl,
-    flexDirection: 'row',
-    gap: spacing.lg,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    alignItems: 'center',
-  },
-  dailyPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.goldSoft,
-    borderRadius: radius.pill,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  dailyPillText: { color: colors.gold, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
-  dailyBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm },
-  dailyPrice: { fontSize: 16, fontWeight: '800', color: colors.ink },
-  dailyCta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.ink,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  dailyCtaText: { color: colors.white, fontSize: 12, fontWeight: '700' },
-  form: { gap: spacing.xl, padding: spacing.xl, borderWidth: 0 },
-  section: { gap: spacing.md },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  sectionIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  budgetLabel: { color: colors.inkSoft, fontWeight: '600' },
-  ctaBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.md, alignItems: 'center' },
-  cta: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2 },
-  loading: {
-    width: '100%',
-    maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2,
-    minHeight: 52,
-    borderRadius: radius.pill,
-    backgroundColor: colors.night,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xl,
-  },
-  loadingText: { color: colors.white, fontSize: 15, fontWeight: '600' },
-  badges: { flexDirection: 'row', gap: 6, flexShrink: 1, flexWrap: 'wrap', justifyContent: 'flex-end' },
-  weatherRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap' },
-  budgetItem: { gap: 2 },
-  ownRow: { gap: spacing.sm, paddingVertical: 2 },
-  ownTile: {
-    width: 72,
-    height: 88,
-    borderRadius: radius.sm,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  ownTileSelected: { borderColor: colors.ink },
-  ownCheck: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ownEmpty: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceMuted,
-  },
-  link: { color: colors.accent, fontWeight: '700', fontSize: 14 },
-  notice: { backgroundColor: colors.accentSoft, borderRadius: radius.md, padding: spacing.md },
-  feedHeader: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
-  feed: { paddingHorizontal: spacing.lg, gap: spacing.md },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingBottom: 110 },
+    inner: {
+      paddingHorizontal: spacing.lg,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: spacing.sm,
+    },
+    hero: {
+      height: 400,
+      borderRadius: radius.lg + 6,
+      overflow: 'hidden',
+      marginTop: spacing.md,
+      backgroundColor: colors.night,
+      justifyContent: 'flex-end',
+    },
+    heroContent: { padding: spacing.xl, gap: spacing.sm },
+    heroPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      alignSelf: 'flex-start',
+      backgroundColor: colors.accent,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      marginBottom: spacing.xs,
+    },
+    heroPillText: {
+      color: colors.white,
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 0.4,
+    },
+    quickHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
+    quickRow: {
+      paddingHorizontal: spacing.lg,
+      gap: spacing.sm,
+      paddingBottom: 4,
+    },
+    quick: {
+      width: 96,
+      height: 104,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      justifyContent: 'space-between',
+    },
+    quickIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: 'rgba(255,255,255,0.7)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    quickText: { fontSize: 14, fontWeight: '700' },
+    wishesHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
+    daily: {
+      marginTop: spacing.xl,
+      flexDirection: 'row',
+      gap: spacing.lg,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      alignItems: 'center',
+    },
+    dailyPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      alignSelf: 'flex-start',
+      backgroundColor: colors.goldSoft,
+      borderRadius: radius.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    dailyPillText: {
+      color: colors.gold,
+      fontSize: 11,
+      fontWeight: '800',
+      letterSpacing: 0.4,
+    },
+    dailyBottom: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: spacing.sm,
+    },
+    dailyPrice: { fontSize: 16, fontWeight: '800', color: colors.ink },
+    dailyCta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: colors.ink,
+      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    dailyCtaText: { color: colors.onInk, fontSize: 12, fontWeight: '700' },
+    form: { gap: spacing.xl, padding: spacing.xl, borderWidth: 0 },
+    section: { gap: spacing.md },
+    sectionHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    sectionIcon: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: colors.accentSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    budgetLabel: { color: colors.inkSoft, fontWeight: '600' },
+    ctaBar: {
+      position: 'absolute',
+      left: spacing.lg,
+      right: spacing.lg,
+      bottom: spacing.md,
+      alignItems: 'center',
+    },
+    cta: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2 },
+    loading: {
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2,
+      minHeight: 52,
+      borderRadius: radius.pill,
+      backgroundColor: colors.night,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.xl,
+    },
+    loadingText: { color: colors.white, fontSize: 15, fontWeight: '600' },
+    badges: {
+      flexDirection: 'row',
+      gap: 6,
+      flexShrink: 1,
+      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
+    },
+    weatherRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      flexWrap: 'wrap',
+    },
+    budgetItem: { gap: 2 },
+    ownRow: { gap: spacing.sm, paddingVertical: 2 },
+    ownTile: {
+      width: 72,
+      height: 88,
+      borderRadius: radius.sm,
+      overflow: 'hidden',
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    ownTileSelected: { borderColor: colors.ink },
+    ownCheck: {
+      position: 'absolute',
+      top: 4,
+      right: 4,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.ink,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    ownEmpty: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radius.md,
+      backgroundColor: colors.surfaceMuted,
+    },
+    link: { color: colors.accent, fontWeight: '700', fontSize: 14 },
+    notice: {
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.md,
+      padding: spacing.md,
+    },
+    feedHeader: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
+    feed: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  }),
+);

@@ -8,11 +8,13 @@ import { useTranslation } from 'react-i18next';
 
 import type { Inspiration } from '@/data/inspiration';
 import type { Locale } from '@/services/types';
-import { colors, radius, shadow, spacing } from '@/theme';
+import { makeStyles, radius, shadow, spacing, useColors } from '@/theme';
 
 import { Badge, T, tap } from './ui';
 
 export function InspirationCard({ item, onSend }: { item: Inspiration; onSend(): void }) {
+  const styles = useStyles();
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   return (
@@ -23,7 +25,8 @@ export function InspirationCard({ item, onSend }: { item: Inspiration; onSend():
       }}
       accessibilityRole="button"
       accessibilityLabel={`${item.title[locale]} – ${t('home.sendToAi')}`}
-      style={({ pressed }) => [styles.card, shadow, pressed && { transform: [{ scale: 0.98 }] }]}>
+      style={({ pressed }) => [styles.card, shadow, pressed && { transform: [{ scale: 0.98 }] }]}
+    >
       <View style={[StyleSheet.absoluteFill, { backgroundColor: item.background }]} />
       <Image source={{ uri: item.photo }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
       <LinearGradient
@@ -52,29 +55,36 @@ export function InspirationCard({ item, onSend }: { item: Inspiration; onSend():
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    width: 200,
-    height: 290,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    backgroundColor: colors.surfaceMuted,
-    justifyContent: 'flex-end',
-  },
-  sponsored: { position: 'absolute', top: 10, left: 10 },
-  body: { padding: spacing.md, gap: 3 },
-  title: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 21, lineHeight: 25, color: colors.white },
-  subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.85)' },
-  send: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: spacing.sm,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.white,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  sendText: { fontSize: 12, fontWeight: '700', color: colors.ink },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    card: {
+      width: 200,
+      height: 290,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceMuted,
+      justifyContent: 'flex-end',
+    },
+    sponsored: { position: 'absolute', top: 10, left: 10 },
+    body: { padding: spacing.md, gap: 3 },
+    title: {
+      fontFamily: 'PlayfairDisplay_700Bold',
+      fontSize: 21,
+      lineHeight: 25,
+      color: colors.white,
+    },
+    subtitle: { fontSize: 13, color: 'rgba(255,255,255,0.85)' },
+    send: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginTop: spacing.sm,
+      alignSelf: 'flex-start',
+      backgroundColor: colors.white,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    sendText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  }),
+);

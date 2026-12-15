@@ -11,7 +11,7 @@ import { fitsAudience } from '@/services/ai/intent';
 import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
 import type { Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
 
-import { fitToBudget, hardItemCap, slotCap } from './budget';
+import { fitToBudget, hardItemCap, keepWithinBudget, slotCap } from './budget';
 import { ProductSourceError, type ProductProvider } from './types';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
@@ -45,9 +45,20 @@ export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiec
     const caps = [piece.maxPrice, slotCap(piece.slot, buySlots, ctx.request), hard].filter(
       (v): v is number => typeof v === 'number' && v > 0,
     );
-    return { ...piece, maxPrice: caps.length ? Math.floor(Math.min(...caps)) : null };
+    return {
+      ...piece,
+      maxPrice: caps.length ? Math.floor(Math.min(...caps)) : null,
+    };
   });
-  own.forEach((p) => pieces.push({ slot: p.slot, type: p.type, query: '', maxPrice: null, ownItemId: p.id }));
+  own.forEach((p) =>
+    pieces.push({
+      slot: p.slot,
+      type: p.type,
+      query: '',
+      maxPrice: null,
+      ownItemId: p.id,
+    }),
+  );
   return pieces;
 }
 
@@ -62,7 +73,10 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
 export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Promise<Outfit[]> {
   const { request, provider, locale } = ctx;
   const ownById = new Map((ctx.ownItems ?? []).map((p) => [p.id, p]));
-  const normalized = plans.map((plan) => ({ plan, pieces: normalizePieces(plan, ctx) }));
+  const normalized = plans.map((plan) => ({
+    plan,
+    pieces: normalizePieces(plan, ctx),
+  }));
 
   // gleiche Suchen nur einmal ausführen (spart Guthaben)
   const searchKey = (p: PlanPiece) => `${request.gender}|${p.slot}|${p.type}|${p.query}|${p.maxPrice ?? ''}`;
@@ -154,5 +168,5 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       budget: fitted.budget,
     });
   }
-  return outfits.slice(0, 3);
+  return keepWithinBudget(outfits).slice(0, 3);
 }

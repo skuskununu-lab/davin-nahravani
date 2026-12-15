@@ -18,7 +18,7 @@ import { COLORS } from '@/data/catalog';
 import { GARMENTS, garmentsFor } from '@/data/garments';
 import type { FabricId, Fit, GarmentType, Locale, OccasionId, WardrobeItem } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
 
 const FITS: Fit[] = ['slim', 'regular', 'relaxed', 'oversized'];
@@ -42,7 +42,10 @@ async function detect(base64: string): Promise<Detection | null> {
       body: JSON.stringify({ imageBase64: base64 }),
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { available?: boolean; detection?: Detection };
+    const data = (await res.json()) as {
+      available?: boolean;
+      detection?: Detection;
+    };
     return data.detection ?? null;
   } catch {
     return null;
@@ -50,6 +53,7 @@ async function detect(base64: string): Promise<Detection | null> {
 }
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.section}>
       <T variant="label">{label}</T>
@@ -59,11 +63,17 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 }
 
 export default function WardrobeAddScreen() {
+  const styles = useStyles();
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const { addWardrobeItem, request, aiMode } = useApp();
 
-  const [photo, setPhoto] = useState<{ uri: string; dataUri: string; base64: string } | null>(null);
+  const [photo, setPhoto] = useState<{
+    uri: string;
+    dataUri: string;
+    base64: string;
+  } | null>(null);
   const [type, setType] = useState<GarmentType | null>(null);
   const [color, setColor] = useState<string>('black');
   const [fit, setFit] = useState<Fit>('regular');
@@ -83,7 +93,10 @@ export default function WardrobeAddScreen() {
     setError(null);
     try {
       // klein genug für den Speicher auf dem Handy und für die KI
-      const small = await shrinkImage(asset.uri, 720, 0.6, { width: asset.width, height: asset.height });
+      const small = await shrinkImage(asset.uri, 720, 0.6, {
+        width: asset.width,
+        height: asset.height,
+      });
       const dataUri = `data:image/jpeg;base64,${small.base64}`;
       setPhoto({ uri: dataUri, dataUri, base64: small.base64 });
       setDetected(false);
@@ -120,7 +133,12 @@ export default function WardrobeAddScreen() {
           return;
         }
       }
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, allowsEditing: true, aspect: [4, 5] };
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ['images'],
+        quality: 1,
+        allowsEditing: true,
+        aspect: [4, 5],
+      };
       const result =
         from === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       if (result.canceled || !result.assets[0]) return;
@@ -145,7 +163,10 @@ export default function WardrobeAddScreen() {
     const fallbackName = (l: Locale) => `${info.name[l].split(' / ')[0]} (${c.name[l]})`;
     const item: WardrobeItem = {
       id: `own-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
-      name: { de: name.trim() || fallbackName('de'), en: name.trim() || fallbackName('en') },
+      name: {
+        de: name.trim() || fallbackName('de'),
+        en: name.trim() || fallbackName('en'),
+      },
       brand: '',
       slot: info.slot,
       type,
@@ -237,7 +258,8 @@ export default function WardrobeAddScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ selected: color === c.id }}
                   accessibilityLabel={c.name[locale]}
-                  style={[styles.swatchRing, color === c.id && styles.swatchRingActive]}>
+                  style={[styles.swatchRing, color === c.id && styles.swatchRingActive]}
+                >
                   <View style={[styles.swatch, { backgroundColor: c.hex }]} />
                 </Pressable>
               ))}
@@ -306,48 +328,71 @@ export default function WardrobeAddScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingBottom: spacing.xxl },
-  inner: { padding: spacing.lg, gap: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  photoBox: {
-    width: '62%',
-    aspectRatio: 4 / 5,
-    alignSelf: 'center',
-    borderRadius: radius.lg,
-    backgroundColor: colors.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  photoOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(22,21,26,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-  },
-  photoButtons: { flexDirection: 'row', gap: spacing.sm },
-  detected: { textAlign: 'center', color: colors.success },
-  section: { gap: spacing.md },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  swatchRing: { padding: 3, borderRadius: 22, borderWidth: 2, borderColor: 'transparent' },
-  swatchRingActive: { borderColor: colors.ink },
-  swatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
-  input: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: colors.ink,
-  },
-  noteInput: { minHeight: 72, textAlignVertical: 'top' },
-  error: { backgroundColor: colors.accentSoft, borderRadius: radius.md, padding: spacing.md },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingBottom: spacing.xxl },
+    inner: {
+      padding: spacing.lg,
+      gap: spacing.lg,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
+    photoBox: {
+      width: '62%',
+      aspectRatio: 4 / 5,
+      alignSelf: 'center',
+      borderRadius: radius.lg,
+      backgroundColor: colors.surfaceMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    photoOverlay: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: 'rgba(22,21,26,0.45)',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+    },
+    photoButtons: { flexDirection: 'row', gap: spacing.sm },
+    detected: { textAlign: 'center', color: colors.success },
+    section: { gap: spacing.md },
+    swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    swatchRing: {
+      padding: 3,
+      borderRadius: 22,
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    swatchRingActive: { borderColor: colors.ink },
+    swatch: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    input: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.line,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: colors.ink,
+    },
+    noteInput: { minHeight: 72, textAlignVertical: 'top' },
+    error: {
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.md,
+      padding: spacing.md,
+    },
+  }),
+);

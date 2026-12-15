@@ -21,9 +21,11 @@ import {
   signInWithGoogle,
 } from '@/services/auth';
 import { useApp } from '@/state/AppState';
-import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
 export default function LoginScreen() {
+  const styles = useStyles();
+  const colors = useColors();
   const { t } = useTranslation();
   const { signIn } = useApp();
   const [appleAvailable, setAppleAvailable] = useState(false);
@@ -112,31 +114,43 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  container: {
-    flex: 1,
-    padding: spacing.xl,
-    justifyContent: 'space-between',
-    width: '100%',
-    maxWidth: MAX_CONTENT_WIDTH,
-    alignSelf: 'center',
-  },
-  hero: { flex: 1, justifyContent: 'center', gap: spacing.md },
-  mosaic: { flexDirection: 'row', gap: spacing.sm, height: 360, maxHeight: '62%' },
-  mosaicCol: { flex: 1, gap: spacing.sm },
-  tile: { borderRadius: radius.lg, backgroundColor: colors.surfaceMuted },
-  tileTall: { flex: 1.15 },
-  brand: { alignItems: 'center', gap: spacing.sm, marginTop: -spacing.xl },
-  tagline: { textAlign: 'center', maxWidth: 300, fontSize: 16, lineHeight: 23 },
-  buttons: { gap: spacing.md, paddingBottom: spacing.md },
-  appleButton: { height: 52, width: '100%' },
-  message: {
-    textAlign: 'center',
-    color: colors.inkSoft,
-    backgroundColor: colors.accentSoft,
-    padding: spacing.md,
-    borderRadius: 12,
-  },
-  legal: { textAlign: 'center' },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    container: {
+      flex: 1,
+      padding: spacing.xl,
+      justifyContent: 'space-between',
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
+    hero: { flex: 1, justifyContent: 'center', gap: spacing.md },
+    mosaic: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      height: 360,
+      maxHeight: '62%',
+    },
+    mosaicCol: { flex: 1, gap: spacing.sm },
+    tile: { borderRadius: radius.lg, backgroundColor: colors.surfaceMuted },
+    tileTall: { flex: 1.15 },
+    brand: { alignItems: 'center', gap: spacing.sm, marginTop: -spacing.xl },
+    tagline: {
+      textAlign: 'center',
+      maxWidth: 300,
+      fontSize: 16,
+      lineHeight: 23,
+    },
+    buttons: { gap: spacing.md, paddingBottom: spacing.md },
+    appleButton: { height: 52, width: '100%' },
+    message: {
+      textAlign: 'center',
+      color: colors.inkSoft,
+      backgroundColor: colors.accentSoft,
+      padding: spacing.md,
+      borderRadius: 12,
+    },
+    legal: { textAlign: 'center' },
+  }),
+);

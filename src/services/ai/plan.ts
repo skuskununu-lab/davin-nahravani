@@ -49,18 +49,27 @@ const FABRIC_WORD: Record<string, Record<Locale, string>> = {
 /** Suchtext für ein Demo-Teil, z. B. "Herren Camel Kaschmir Pullover". */
 export function queryFor(p: Product, audience: Audience, lang: Locale = 'de'): string {
   const color = COLORS[Object.keys(COLORS).find((id) => COLORS[id].hex === p.colorHex) ?? '']?.name[lang] ?? p.colorName[lang];
-  const fabric = p.fabrics[0] ? FABRIC_WORD[p.fabrics[0]]?.[lang] ?? '' : '';
-  return [AUDIENCE_WORD[audience][lang], color, fabric, GARMENTS[p.type].name[lang].split(' / ')[0]]
-    .filter(Boolean)
-    .join(' ');
+  const fabric = p.fabrics[0] ? (FABRIC_WORD[p.fabrics[0]]?.[lang] ?? '') : '';
+  return [AUDIENCE_WORD[audience][lang], color, fabric, GARMENTS[p.type].name[lang].split(' / ')[0]].filter(Boolean).join(' ');
 }
 
 /** Plan ohne echte KI: die Demo-Logik stellt Outfits zusammen, daraus werden Suchaufträge. */
 export function demoPlan(
   req: OutfitRequest,
-  opts: { locale: Locale; taste?: TasteProfile; seed?: number; ownItems?: Product[]; queryLanguage?: Locale },
+  opts: {
+    locale: Locale;
+    taste?: TasteProfile;
+    seed?: number;
+    ownItems?: Product[];
+    queryLanguage?: Locale;
+  },
 ): OutfitPlan[] {
-  const outfits = generateOutfits(req, { locale: opts.locale, taste: opts.taste, seed: opts.seed, ownItems: opts.ownItems });
+  const outfits = generateOutfits(req, {
+    locale: opts.locale,
+    taste: opts.taste,
+    seed: opts.seed,
+    ownItems: opts.ownItems,
+  });
   return outfits.map((o) => {
     const buySlots = o.items.filter((p) => p.source !== 'own').map((p) => p.slot);
     return {
@@ -68,7 +77,13 @@ export function demoPlan(
       description: '',
       pieces: o.items.map((p) =>
         p.source === 'own'
-          ? { slot: p.slot, type: p.type, query: '', maxPrice: null, ownItemId: p.id }
+          ? {
+              slot: p.slot,
+              type: p.type,
+              query: '',
+              maxPrice: null,
+              ownItemId: p.id,
+            }
           : {
               slot: p.slot,
               type: p.type,

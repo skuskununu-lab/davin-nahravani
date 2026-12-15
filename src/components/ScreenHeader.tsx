@@ -4,11 +4,13 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { colors, spacing } from '@/theme';
+import { makeStyles, spacing, useColors } from '@/theme';
 
 import { T } from './ui';
 
 export function ScreenHeader({ title, right }: { title: string; right?: React.ReactNode }) {
+  const styles = useStyles();
+  const colors = useColors();
   const { t } = useTranslation();
   return (
     <View style={styles.header}>
@@ -16,7 +18,8 @@ export function ScreenHeader({ title, right }: { title: string; right?: React.Re
         onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         hitSlop={10}
         style={styles.back}
-        accessibilityLabel={t('common.back')}>
+        accessibilityLabel={t('common.back')}
+      >
         <Ionicons name="chevron-back" size={24} color={colors.ink} />
       </Pressable>
       <T variant="heading" style={styles.title} numberOfLines={1}>
@@ -27,15 +30,22 @@ export function ScreenHeader({ title, right }: { title: string; right?: React.Re
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    gap: spacing.sm,
-  },
-  back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, textAlign: 'center' },
-  right: { width: 40, alignItems: 'flex-end' },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      gap: spacing.sm,
+    },
+    back: {
+      width: 40,
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    title: { flex: 1, textAlign: 'center' },
+    right: { width: 40, alignItems: 'flex-end' },
+  }),
+);

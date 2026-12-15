@@ -79,7 +79,9 @@ export function hasClaudeCredentials(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 }
 
-const GARMENT_LIST = GARMENT_TYPES.map((t) => `${t} (${GARMENTS[t].slot}${GARMENTS[t].audiences.length === 1 ? ', women only' : ''})`).join(', ');
+const GARMENT_LIST = GARMENT_TYPES.map(
+  (t) => `${t} (${GARMENTS[t].slot}${GARMENTS[t].audiences.length === 1 ? ', women only' : ''})`,
+).join(', ');
 
 function buildSystemPrompt(locale: Locale, providerId: ProductProvider['id']): string {
   const lang = locale === 'de' ? 'German (simple, warm, casual "du")' : 'English';
@@ -149,7 +151,10 @@ function buildUserText(body: StylistRequestBody, request: OutfitRequest): string
   const split =
     request.maxBudget && !body.askFirst
       ? `Suggested split of the ${request.maxBudget} € outfit budget: ${JSON.stringify(
-          budgetSplit(neededSlots(request).filter((s) => !(body.ownItems ?? []).some((o) => o.slot === s)), request.maxBudget),
+          budgetSplit(
+            neededSlots(request).filter((s) => !(body.ownItems ?? []).some((o) => o.slot === s)),
+            request.maxBudget,
+          ),
         )}`
       : '';
   const age = ageProfile(request.age);
@@ -185,12 +190,21 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
     if (!img?.base64) return;
     const mediaType = (IMAGE_TYPES.includes(img.mimeType as ImageType) ? img.mimeType : 'image/jpeg') as ImageType;
     content.push({ type: 'text', text: `Reference photo ${i + 1}:` });
-    content.push({ type: 'image', source: { type: 'base64', media_type: mediaType, data: img.base64 } });
+    content.push({
+      type: 'image',
+      source: { type: 'base64', media_type: mediaType, data: img.base64 },
+    });
   });
   (body.ownItems ?? []).slice(0, 3).forEach((p, i) => {
     if (!p.imageBase64) return;
-    content.push({ type: 'text', text: `Photo of own piece ${i + 1} (${p.id}):` });
-    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.imageBase64 } });
+    content.push({
+      type: 'text',
+      text: `Photo of own piece ${i + 1} (${p.id}):`,
+    });
+    content.push({
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/jpeg', data: p.imageBase64 },
+    });
   });
   content.push({ type: 'text', text: buildUserText(body, baseRequest) });
 
@@ -200,7 +214,10 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
     system: buildSystemPrompt(locale, provider.id),
-    output_config: { effort: 'medium', format: betaZodOutputFormat(StylistPlan) },
+    output_config: {
+      effort: 'medium',
+      format: betaZodOutputFormat(StylistPlan),
+    },
     messages: [{ role: 'user', content }],
   });
 
@@ -245,13 +262,25 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
 
   const suggestions = out.suggestions.filter((s) => s.trim()).slice(0, 4);
   if (body.askFirst) {
-    return { mode: 'claude', products: provider.id, reply: out.reply, request, outfits: [], suggestions };
+    return {
+      mode: 'claude',
+      products: provider.id,
+      reply: out.reply,
+      request,
+      outfits: [],
+      suggestions,
+    };
   }
 
   const plans: OutfitPlan[] = out.outfits.map((o) => ({
     title: o.title,
     description: o.description,
-    pieces: o.pieces.map((p) => ({ slot: GARMENTS[p.type].slot, type: p.type, query: p.query, maxPrice: p.maxPrice })),
+    pieces: o.pieces.map((p) => ({
+      slot: GARMENTS[p.type].slot,
+      type: p.type,
+      query: p.query,
+      maxPrice: p.maxPrice,
+    })),
   }));
   const outfits = await fulfillPlans(plans, {
     request,

@@ -31,9 +31,19 @@ export async function shrinkImage(
     else ctx.resize({ height: maxSide });
   }
   const image = await ctx.renderAsync();
-  const result = await image.saveAsync({ base64: true, compress, format: SaveFormat.JPEG });
+  const result = await image.saveAsync({
+    base64: true,
+    compress,
+    format: SaveFormat.JPEG,
+  });
   if (!result.base64) throw new Error('could not encode image');
-  return { uri: result.uri, base64: result.base64, mimeType: 'image/jpeg', width: result.width, height: result.height };
+  return {
+    uri: result.uri,
+    base64: result.base64,
+    mimeType: 'image/jpeg',
+    width: result.width,
+    height: result.height,
+  };
 }
 
 /** "data:image/jpeg;base64,AAAA" → "AAAA" */

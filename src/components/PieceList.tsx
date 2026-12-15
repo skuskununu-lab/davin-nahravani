@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { ClothingSize, Locale, Product } from '@/services/types';
-import { colors, radius, spacing } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { sortHeadToToe } from './pieces';
 import { ProductImage } from './ProductImage';
@@ -22,6 +22,7 @@ interface Props {
 }
 
 export function PieceList({ items, size, onSwap }: Props) {
+  const styles = useStyles();
   return (
     <View style={styles.list}>
       {sortHeadToToe(items).map((p, i) => (
@@ -31,7 +32,19 @@ export function PieceList({ items, size, onSwap }: Props) {
   );
 }
 
-function PieceRow({ product, number, size, onSwap }: { product: Product; number: number; size?: ClothingSize | null; onSwap?: () => void }) {
+function PieceRow({
+  product,
+  number,
+  size,
+  onSwap,
+}: {
+  product: Product;
+  number: number;
+  size?: ClothingSize | null;
+  onSwap?: () => void;
+}) {
+  const styles = useStyles();
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const own = product.source === 'own';
@@ -50,7 +63,8 @@ function PieceRow({ product, number, size, onSwap }: { product: Product; number:
       disabled={own}
       accessibilityRole={own ? undefined : 'link'}
       accessibilityLabel={`${number}. ${product.name[locale]}`}
-      style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}>
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}
+    >
       <View style={styles.thumbWrap}>
         <ProductImage product={product} artSize={48} style={styles.thumb} fit={live ? 'contain' : 'cover'} />
         <View style={styles.number}>
@@ -95,7 +109,8 @@ function PieceRow({ product, number, size, onSwap }: { product: Product; number:
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel={`${t('results.swap')}: ${product.name[locale]}`}
-                style={({ pressed }) => [styles.swapBtn, pressed && { opacity: 0.7 }]}>
+                style={({ pressed }) => [styles.swapBtn, pressed && { opacity: 0.7 }]}
+              >
                 <Ionicons name="shuffle" size={15} color={colors.ink} />
                 <T style={styles.swapText}>{t('results.swap')}</T>
               </Pressable>
@@ -107,57 +122,69 @@ function PieceRow({ product, number, size, onSwap }: { product: Product; number:
   );
 }
 
-const styles = StyleSheet.create({
-  list: { gap: spacing.sm },
-  row: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-  },
-  thumbWrap: { width: 92, height: 112 },
-  thumb: { width: 92, height: 112, borderRadius: radius.md },
-  number: {
-    position: 'absolute',
-    top: -6,
-    left: -6,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.white,
-  },
-  numberText: { color: colors.white, fontSize: 12, fontWeight: '800' },
-  info: { flex: 1, gap: 2 },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2 },
-  price: { fontSize: 17, fontWeight: '800', color: colors.ink },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
-  shopBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.accent,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  shopText: { color: colors.white, fontSize: 13, fontWeight: '700' },
-  swapBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  swapText: { fontSize: 13, fontWeight: '700', color: colors.ink },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    list: { gap: spacing.sm },
+    row: {
+      flexDirection: 'row',
+      gap: spacing.md,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    thumbWrap: { width: 92, height: 112 },
+    thumb: { width: 92, height: 112, borderRadius: radius.md },
+    number: {
+      position: 'absolute',
+      top: -6,
+      left: -6,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: colors.ink,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: colors.surface,
+    },
+    numberText: { color: colors.onInk, fontSize: 12, fontWeight: '800' },
+    info: { flex: 1, gap: 2 },
+    brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    bottomRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginTop: 2,
+    },
+    price: { fontSize: 17, fontWeight: '800', color: colors.ink },
+    actions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+    },
+    shopBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: colors.accent,
+      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+    },
+    shopText: { color: colors.white, fontSize: 13, fontWeight: '700' },
+    swapBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    swapText: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  }),
+);

@@ -21,7 +21,12 @@ function Shoe({ type, fill, detail, x, y }: { type: GarmentType; fill: string; d
     <G transform={`translate(${x} ${y})`}>
       {type === 'sneakers' && (
         <>
-          <Path d="M4 28 Q4 12 16 10 L26 10 Q33 18 45 20 Q58 22 60 30 L60 33 L4 33 Z" fill={fill} stroke={detail} strokeWidth={1.2} />
+          <Path
+            d="M4 28 Q4 12 16 10 L26 10 Q33 18 45 20 Q58 22 60 30 L60 33 L4 33 Z"
+            fill={fill}
+            stroke={detail}
+            strokeWidth={1.2}
+          />
           <Rect x={3} y={31} width={58} height={6} rx={3} fill={sole} stroke={detail} strokeWidth={1} />
           <Line x1={24} y1={14} x2={30} y2={20} stroke={detail} strokeWidth={1.2} />
           <Line x1={30} y1={14} x2={36} y2={21} stroke={detail} strokeWidth={1.2} />
@@ -62,7 +67,13 @@ export function GarmentArt({ type, color, size = 96 }: Props) {
     case 'tshirt':
       body = (
         <>
-          <Path d="M30 16 L42 12 Q50 19 58 12 L70 16 L88 31 L78 42 L70 36 L70 88 L30 88 L30 36 L22 42 L12 31 Z" fill={fill} stroke={detail} strokeWidth={sw} strokeLinejoin="round" />
+          <Path
+            d="M30 16 L42 12 Q50 19 58 12 L70 16 L88 31 L78 42 L70 36 L70 88 L30 88 L30 36 L22 42 L12 31 Z"
+            fill={fill}
+            stroke={detail}
+            strokeWidth={sw}
+            strokeLinejoin="round"
+          />
           <Path d="M42 12 Q50 22 58 12" stroke={detail} strokeWidth={sw} fill="none" />
         </>
       );
@@ -70,7 +81,13 @@ export function GarmentArt({ type, color, size = 96 }: Props) {
     case 'shirt':
       body = (
         <>
-          <Path d="M32 15 L44 11 L50 18 L56 11 L68 15 L82 29 L90 78 L80 80 L72 40 L72 89 L28 89 L28 40 L20 80 L10 78 L18 29 Z" fill={fill} stroke={detail} strokeWidth={sw} strokeLinejoin="round" />
+          <Path
+            d="M32 15 L44 11 L50 18 L56 11 L68 15 L82 29 L90 78 L80 80 L72 40 L72 89 L28 89 L28 40 L20 80 L10 78 L18 29 Z"
+            fill={fill}
+            stroke={detail}
+            strokeWidth={sw}
+            strokeLinejoin="round"
+          />
           <Path d="M44 11 L50 24 L42 22 Z M56 11 L50 24 L58 22 Z" fill={shade(fill, -0.06)} stroke={detail} strokeWidth={1} />
           <Line x1={50} y1={24} x2={50} y2={89} stroke={detail} strokeWidth={1} />
           {[34, 46, 58, 70, 82].map((y) => (
@@ -86,7 +103,13 @@ export function GarmentArt({ type, color, size = 96 }: Props) {
           {type === 'hoodie' && (
             <Path d="M36 18 Q36 2 50 2 Q64 2 64 18 Z" fill={shade(fill, -0.08)} stroke={detail} strokeWidth={sw} />
           )}
-          <Path d="M30 15 Q50 23 70 15 L84 27 L91 79 L80 81 L72 41 L72 88 L28 88 L28 41 L20 81 L9 79 L16 27 Z" fill={fill} stroke={detail} strokeWidth={sw} strokeLinejoin="round" />
+          <Path
+            d="M30 15 Q50 23 70 15 L84 27 L91 79 L80 81 L72 41 L72 88 L28 88 L28 41 L20 81 L9 79 L16 27 Z"
+            fill={fill}
+            stroke={detail}
+            strokeWidth={sw}
+            strokeLinejoin="round"
+          />
           <Path d="M40 16 Q50 24 60 16" stroke={detail} strokeWidth={sw} fill="none" />
           <Line x1={28} y1={83} x2={72} y2={83} stroke={detail} strokeWidth={1} />
           <Line x1={10} y1={75} x2={20} y2={77} stroke={detail} strokeWidth={1} />
@@ -143,7 +166,13 @@ export function GarmentArt({ type, color, size = 96 }: Props) {
     case 'jeans':
       body = (
         <>
-          <Path d="M31 8 L69 8 L74 94 L56 94 L50 32 L44 94 L26 94 Z" fill={fill} stroke={detail} strokeWidth={sw} strokeLinejoin="round" />
+          <Path
+            d="M31 8 L69 8 L74 94 L56 94 L50 32 L44 94 L26 94 Z"
+            fill={fill}
+            stroke={detail}
+            strokeWidth={sw}
+            strokeLinejoin="round"
+          />
           <Line x1={31} y1={14} x2={69} y2={14} stroke={detail} strokeWidth={1} />
           <Line x1={50} y1={14} x2={50} y2={32} stroke={detail} strokeWidth={1} />
           {type === 'jeans' ? (
@@ -165,7 +194,13 @@ export function GarmentArt({ type, color, size = 96 }: Props) {
     case 'shorts':
       body = (
         <>
-          <Path d="M28 22 L72 22 L77 66 L55 68 L50 42 L45 68 L23 66 Z" fill={fill} stroke={detail} strokeWidth={sw} strokeLinejoin="round" />
+          <Path
+            d="M28 22 L72 22 L77 66 L55 68 L50 42 L45 68 L23 66 Z"
+            fill={fill}
+            stroke={detail}
+            strokeWidth={sw}
+            strokeLinejoin="round"
+          />
           <Line x1={28} y1={28} x2={72} y2={28} stroke={detail} strokeWidth={1} />
         </>
       );
@@ -215,7 +250,12 @@ export function GarmentArt({ type, color, size = 96 }: Props) {
       body = (
         <>
           <Path d="M32 58 L36 30 Q50 24 64 30 L68 58 Z" fill={fill} stroke={detail} strokeWidth={sw} />
-          <Path d="M14 68 Q20 56 32 56 L68 56 Q80 56 86 68 Q50 76 14 68 Z" fill={shade(fill, -0.08)} stroke={detail} strokeWidth={sw} />
+          <Path
+            d="M14 68 Q20 56 32 56 L68 56 Q80 56 86 68 Q50 76 14 68 Z"
+            fill={shade(fill, -0.08)}
+            stroke={detail}
+            strokeWidth={sw}
+          />
           <Line x1={34} y1={50} x2={66} y2={50} stroke={detail} strokeWidth={1} />
         </>
       );

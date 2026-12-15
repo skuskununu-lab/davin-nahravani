@@ -35,38 +35,13 @@ export type GarmentType =
   | 'bag'
   | 'scarf';
 
-export type StyleId =
-  | 'oldmoney'
-  | 'minimal'
-  | 'streetwear'
-  | 'smartcasual'
-  | 'sporty'
-  | 'classic'
-  | 'boho'
-  | 'avantgarde';
+export type StyleId = 'oldmoney' | 'minimal' | 'streetwear' | 'smartcasual' | 'sporty' | 'classic' | 'boho' | 'avantgarde';
 
-export type OccasionId =
-  | 'everyday'
-  | 'office'
-  | 'date'
-  | 'party'
-  | 'wedding'
-  | 'sport'
-  | 'travel'
-  | 'interview';
+export type OccasionId = 'everyday' | 'office' | 'date' | 'party' | 'wedding' | 'sport' | 'travel' | 'interview';
 
 export type PriceTier = 'budget' | 'mid' | 'premium' | 'luxury';
 
-export type FabricId =
-  | 'cotton'
-  | 'linen'
-  | 'wool'
-  | 'cashmere'
-  | 'silk'
-  | 'denim'
-  | 'leather'
-  | 'technical'
-  | 'suede';
+export type FabricId = 'cotton' | 'linen' | 'wool' | 'cashmere' | 'silk' | 'denim' | 'leather' | 'technical' | 'suede';
 
 /** Woher ein Teil kommt. */
 export type ProductSource = 'demo' | 'channel3' | 'affiliate' | 'own';

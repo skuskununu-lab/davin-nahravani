@@ -12,7 +12,10 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (!imageBase64) return Response.json({ error: 'missing image' }, { status: 400 });
   try {
-    return Response.json({ available: true, detection: await detectGarment(imageBase64) });
+    return Response.json({
+      available: true,
+      detection: await detectGarment(imageBase64),
+    });
   } catch (error) {
     console.warn('[wardrobe-detect] failed', error);
     return Response.json({ available: true, error: 'failed' });

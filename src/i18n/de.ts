@@ -121,6 +121,11 @@ const de = {
     },
   },
   results: {
+    cutting: 'Teile werden freigestellt …',
+    budgetMissTitle: 'Ein ganzes Outfit für {{max}} gibt es leider nicht',
+    budgetMissText: 'Das günstigste ganze Outfit, das ich finden konnte, kostet {{cheapest}}. Die Vorschläge unten liegen deshalb über deinem Budget.',
+    budgetMissNone: 'Ich habe in diesem Budget kein ganzes Outfit gefunden.',
+    budgetMissRetry: 'Mit {{n}} neu suchen',
     overview: 'So sieht dein Outfit aus',
     piecesTitle: 'Die Teile',
     piecesHint: 'Die Nummern zeigen, welches Teil welches ist.',

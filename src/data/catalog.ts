@@ -8,17 +8,7 @@
  *
  * Später ersetzen echte Quellen diesen Katalog (siehe services/products).
  */
-import type {
-  FabricId,
-  GarmentType,
-  Gender,
-  Localized,
-  OccasionId,
-  PriceTier,
-  Product,
-  Slot,
-  StyleId,
-} from '@/services/types';
+import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
 import { photoColors, photoFor } from './photos';
 
@@ -35,13 +25,25 @@ export const COLORS: Record<string, ColorDef> = {
   camel: { id: 'camel', hex: '#C29B6C', name: { de: 'Camel', en: 'Camel' } },
   navy: { id: 'navy', hex: '#24324D', name: { de: 'Marine', en: 'Navy' } },
   grey: { id: 'grey', hex: '#9A9893', name: { de: 'Grau', en: 'Grey' } },
-  charcoal: { id: 'charcoal', hex: '#3C3C40', name: { de: 'Anthrazit', en: 'Charcoal' } },
+  charcoal: {
+    id: 'charcoal',
+    hex: '#3C3C40',
+    name: { de: 'Anthrazit', en: 'Charcoal' },
+  },
   olive: { id: 'olive', hex: '#5F6B46', name: { de: 'Oliv', en: 'Olive' } },
   brown: { id: 'brown', hex: '#6E4B36', name: { de: 'Braun', en: 'Brown' } },
-  burgundy: { id: 'burgundy', hex: '#6E2233', name: { de: 'Bordeaux', en: 'Burgundy' } },
+  burgundy: {
+    id: 'burgundy',
+    hex: '#6E2233',
+    name: { de: 'Bordeaux', en: 'Burgundy' },
+  },
   sage: { id: 'sage', hex: '#A9B79C', name: { de: 'Salbei', en: 'Sage' } },
   sky: { id: 'sky', hex: '#A8C4E0', name: { de: 'Hellblau', en: 'Sky blue' } },
-  denim: { id: 'denim', hex: '#4C6C92', name: { de: 'Denim-Blau', en: 'Denim blue' } },
+  denim: {
+    id: 'denim',
+    hex: '#4C6C92',
+    name: { de: 'Denim-Blau', en: 'Denim blue' },
+  },
   coral: { id: 'coral', hex: '#E2603F', name: { de: 'Koralle', en: 'Coral' } },
   rose: { id: 'rose', hex: '#E7B7BA', name: { de: 'Rosé', en: 'Rose' } },
   khaki: { id: 'khaki', hex: '#BFB08A', name: { de: 'Khaki', en: 'Khaki' } },
@@ -479,7 +481,11 @@ function shoppingSearchUrl(query: string): string {
   return `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(query)}`;
 }
 
-const GENDER_WORD: Record<Gender, string> = { women: 'women', men: 'men', unisex: '' };
+const GENDER_WORD: Record<Gender, string> = {
+  women: 'women',
+  men: 'men',
+  unisex: '',
+};
 
 function buildCatalog(): Product[] {
   const products: Product[] = [];
@@ -493,8 +499,7 @@ function buildCatalog(): Product[] {
         const colorIds = [0, 1].map((k) => palette[(tierIndex * 2 + k + ti) % palette.length]);
         Array.from(new Set(colorIds)).forEach((colorId, ci) => {
           const color = COLORS[colorId];
-          const fabrics =
-            (tier === 'luxury' || tier === 'premium') && t.luxuryFabrics ? t.luxuryFabrics : t.fabrics;
+          const fabrics = (tier === 'luxury' || tier === 'premium') && t.luxuryFabrics ? t.luxuryFabrics : t.fabrics;
           const brandList = BRANDS[tier];
           const brand = brandList[(ti + ci) % brandList.length];
           const price = roundPrice(t.basePrice * TIER_FACTOR[tier] * (1 + ((ti + ci) % 3) * 0.08));

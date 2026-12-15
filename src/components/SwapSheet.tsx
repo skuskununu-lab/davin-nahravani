@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { Product } from '@/services/types';
-import { colors, spacing } from '@/theme';
+import { makeStyles, spacing } from '@/theme';
 
 import { ProductRow } from './ProductRow';
 import { Button, T } from './ui';
@@ -19,6 +19,7 @@ interface Props {
 }
 
 export function SwapSheet({ visible, current, alternatives, onPick, onClose }: Props) {
+  const styles = useStyles();
   const { t } = useTranslation();
   return (
     <Modal
@@ -26,7 +27,8 @@ export function SwapSheet({ visible, current, alternatives, onPick, onClose }: P
       animationType="slide"
       presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : undefined}
       transparent={false}
-      onRequestClose={onClose}>
+      onRequestClose={onClose}
+    >
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
@@ -55,13 +57,15 @@ export function SwapSheet({ visible, current, alternatives, onPick, onClose }: P
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.lg,
-  },
-  list: { padding: spacing.lg, paddingTop: 0, gap: spacing.sm },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      padding: spacing.lg,
+    },
+    list: { padding: spacing.lg, paddingTop: 0, gap: spacing.sm },
+  }),
+);

@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { colors, radius, spacing } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { T, tap } from './ui';
 
@@ -47,6 +47,8 @@ export function Stepper({
   inputWidth = 56,
   allowNegative,
 }: Props) {
+  const styles = useStyles();
+  const colors = useColors();
   // Während des Tippens zeigen wir den getippten Text, sonst den Wert
   const [text, setText] = useState('');
   const [editing, setEditing] = useState(false);
@@ -99,24 +101,36 @@ export function Stepper({
   );
 }
 
-const styles = StyleSheet.create({
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.pill,
-    padding: 4,
-    alignSelf: 'flex-start',
-  },
-  stepBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  valueBox: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md },
-  input: { fontSize: 20, fontWeight: '600', color: colors.ink, textAlign: 'right', padding: 0 },
-  unit: { fontSize: 16, color: colors.muted, marginLeft: 3 },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    stepper: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceMuted,
+      borderRadius: radius.pill,
+      padding: 4,
+      alignSelf: 'flex-start',
+    },
+    stepBtn: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    valueBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: spacing.md,
+    },
+    input: {
+      fontSize: 20,
+      fontWeight: '600',
+      color: colors.ink,
+      textAlign: 'right',
+      padding: 0,
+    },
+    unit: { fontSize: 16, color: colors.muted, marginLeft: 3 },
+  }),
+);

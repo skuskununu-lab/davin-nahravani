@@ -94,13 +94,15 @@ export function tierForPrice(price: number, slot: Product['slot']): PriceTier {
 }
 
 function hostName(domain: string, url: string): string {
-  const raw = domain || (() => {
-    try {
-      return new URL(url).hostname;
-    } catch {
-      return '';
-    }
-  })();
+  const raw =
+    domain ||
+    (() => {
+      try {
+        return new URL(url).hostname;
+      } catch {
+        return '';
+      }
+    })();
   return raw.replace(/^www\./, '');
 }
 
@@ -119,9 +121,7 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
   const imageUrl = main?.cleaned_url || main?.url || undefined;
   if (!imageUrl) return null;
 
-  const mainColor = [...(p.colors ?? [])]
-    .filter((c) => c?.hex)
-    .sort((a, b) => (b.percentage ?? 0) - (a.percentage ?? 0))[0]?.hex;
+  const mainColor = [...(p.colors ?? [])].filter((c) => c?.hex).sort((a, b) => (b.percentage ?? 0) - (a.percentage ?? 0))[0]?.hex;
   const colorId = mainColor ? nearestColorId(mainColor) : 'grey';
   const color = COLORS[colorId];
 
@@ -166,7 +166,10 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
     try {
       res = await doFetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-api-key': config.apiKey },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': config.apiKey,
+        },
         body: JSON.stringify(body),
       });
     } catch (error) {
@@ -185,7 +188,10 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
   return {
     id: 'channel3',
     async search(query: ProductQuery) {
-      const filters: Record<string, unknown> = { availability: ['InStock'], conditions: ['new'] };
+      const filters: Record<string, unknown> = {
+        availability: ['InStock'],
+        conditions: ['new'],
+      };
       // Kleidung streng nach Damen/Herren filtern; Mützen/Taschen gibt es oft als Unisex
       if (query.slot !== 'accessory' && query.slot !== 'head') {
         filters.gender = query.gender === 'men' ? 'male' : 'female';

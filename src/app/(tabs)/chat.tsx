@@ -20,12 +20,14 @@ import { MiniLook } from '@/components/MiniLook';
 import { Chip, T, tap } from '@/components/ui';
 import type { ChatMessage, ReferenceImage } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
 
 const MAX_PHOTOS = 3;
 
 function OutfitPreview({ message }: { message: ChatMessage }) {
+  const styles = useStyles();
+  const colors = useColors();
   const { t } = useTranslation();
   const { findOutfit } = useApp();
   const outfits = (message.outfitIds ?? []).map(findOutfit).filter((o) => !!o);
@@ -34,7 +36,8 @@ function OutfitPreview({ message }: { message: ChatMessage }) {
     <Pressable
       onPress={() => router.push('/results')}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.preview, pressed && { opacity: 0.85 }]}>
+      style={({ pressed }) => [styles.preview, pressed && { opacity: 0.85 }]}
+    >
       <View style={styles.previewRow}>
         {outfits.map((o) => (
           <MiniLook key={o.id} items={o.items} width={78} height={128} max={3} />
@@ -49,6 +52,8 @@ function OutfitPreview({ message }: { message: ChatMessage }) {
 }
 
 function Bubble({ message, showOutfits }: { message: ChatMessage; showOutfits: boolean }) {
+  const styles = useStyles();
+  const colors = useColors();
   const mine = message.role === 'user';
   return (
     <View style={[styles.bubbleWrap, mine ? styles.right : styles.left]}>
@@ -61,7 +66,7 @@ function Bubble({ message, showOutfits }: { message: ChatMessage; showOutfits: b
       )}
       {!!message.text && (
         <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-          <T style={[styles.bubbleText, mine && { color: colors.white }]} selectable>
+          <T style={[styles.bubbleText, mine && { color: colors.onInk }]} selectable>
             {message.text}
           </T>
         </View>
@@ -72,6 +77,8 @@ function Bubble({ message, showOutfits }: { message: ChatMessage; showOutfits: b
 }
 
 export default function ChatScreen() {
+  const styles = useStyles();
+  const colors = useColors();
   const { t } = useTranslation();
   const { messages, sendChat, busy, chatRefs, removeChatRef, newChat, wardrobe, chatOwnIds, removeChatOwnItem } = useApp();
   const [text, setText] = useState('');
@@ -104,8 +111,15 @@ export default function ChatScreen() {
       // Fotos verkleinern: schneller, günstiger, und HEIC wird zu JPEG
       const picked = await Promise.all(
         result.assets.slice(0, slotsLeft).map(async (a) => {
-          const small = await shrinkImage(a.uri, 1024, 0.7, { width: a.width, height: a.height });
-          return { uri: small.uri, base64: small.base64, mimeType: small.mimeType } satisfies ReferenceImage;
+          const small = await shrinkImage(a.uri, 1024, 0.7, {
+            width: a.width,
+            height: a.height,
+          });
+          return {
+            uri: small.uri,
+            base64: small.base64,
+            mimeType: small.mimeType,
+          } satisfies ReferenceImage;
         }),
       );
       setPhotos((prev) => [...prev, ...picked].slice(0, MAX_PHOTOS));
@@ -152,7 +166,8 @@ export default function ChatScreen() {
           disabled={busy}
           hitSlop={10}
           style={styles.newChat}
-          accessibilityRole="button">
+          accessibilityRole="button"
+        >
           <Ionicons name="create-outline" size={18} color={colors.ink} />
           <T style={styles.newChatText}>{t('chat.newChat')}</T>
         </Pressable>
@@ -164,7 +179,8 @@ export default function ChatScreen() {
           style={styles.flex}
           contentContainerStyle={styles.messages}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive">
+          keyboardDismissMode="interactive"
+        >
           {messages.length === 1 && (
             <T variant="small" style={styles.formHint}>
               {t('chat.formHint')}
@@ -198,8 +214,9 @@ export default function ChatScreen() {
                     style={styles.photoRemove}
                     onPress={() => removeChatOwnItem(item.id)}
                     hitSlop={8}
-                    accessibilityLabel={t('wardrobe.remove')}>
-                    <Ionicons name="close" size={11} color={colors.white} />
+                    accessibilityLabel={t('wardrobe.remove')}
+                  >
+                    <Ionicons name="close" size={11} color={colors.onInk} />
                   </Pressable>
                 </View>
               ))}
@@ -218,8 +235,9 @@ export default function ChatScreen() {
                     style={styles.photoRemove}
                     onPress={() => removeChatRef(r.uri)}
                     hitSlop={8}
-                    accessibilityLabel={t('wardrobe.remove')}>
-                    <Ionicons name="close" size={11} color={colors.white} />
+                    accessibilityLabel={t('wardrobe.remove')}
+                  >
+                    <Ionicons name="close" size={11} color={colors.onInk} />
                   </Pressable>
                 </View>
               ))}
@@ -230,7 +248,8 @@ export default function ChatScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.suggestions}
-            keyboardShouldPersistTaps="handled">
+            keyboardShouldPersistTaps="handled"
+          >
             {quickChips.map((label) => (
               <Chip key={label} label={label} onPress={() => send(label)} />
             ))}
@@ -245,8 +264,9 @@ export default function ChatScreen() {
                     style={styles.photoRemove}
                     onPress={() => setPhotos((prev) => prev.filter((x) => x.uri !== p.uri))}
                     hitSlop={8}
-                    accessibilityLabel={t('wardrobe.remove')}>
-                    <Ionicons name="close" size={12} color={colors.white} />
+                    accessibilityLabel={t('wardrobe.remove')}
+                  >
+                    <Ionicons name="close" size={12} color={colors.onInk} />
                   </Pressable>
                 </View>
               ))}
@@ -268,7 +288,8 @@ export default function ChatScreen() {
               disabled={slotsLeft <= 0 || preparing}
               style={[styles.iconBtn, (slotsLeft <= 0 || preparing) && { opacity: 0.4 }]}
               accessibilityRole="button"
-              accessibilityLabel={t('chat.addPhoto')}>
+              accessibilityLabel={t('chat.addPhoto')}
+            >
               <Ionicons name="image-outline" size={22} color={colors.ink} />
             </Pressable>
             <TextInput
@@ -288,7 +309,8 @@ export default function ChatScreen() {
               disabled={!canSend}
               style={[styles.sendBtn, !canSend && { opacity: 0.4 }]}
               accessibilityRole="button"
-              accessibilityLabel={t('chat.send')}>
+              accessibilityLabel={t('chat.send')}
+            >
               <Ionicons name="arrow-up" size={20} color={colors.white} />
             </Pressable>
           </View>
@@ -298,135 +320,166 @@ export default function ChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.line,
-  },
-  headerTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  avatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  newChat: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-  },
-  newChatText: { fontSize: 13, fontWeight: '600', color: colors.ink },
-  messages: {
-    padding: spacing.lg,
-    gap: spacing.md,
-    width: '100%',
-    maxWidth: MAX_CONTENT_WIDTH,
-    alignSelf: 'center',
-  },
-  formHint: { textAlign: 'center', marginBottom: spacing.xs },
-  bubbleWrap: { maxWidth: '86%', gap: 6 },
-  left: { alignSelf: 'flex-start' },
-  right: { alignSelf: 'flex-end', alignItems: 'flex-end' },
-  bubble: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
-  bubbleMine: { backgroundColor: colors.ink, borderBottomRightRadius: 6 },
-  bubbleTheirs: {
-    backgroundColor: colors.surface,
-    borderBottomLeftRadius: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-  },
-  bubbleText: { fontSize: 15, lineHeight: 21, color: colors.ink },
-  bubbleImages: { flexDirection: 'row', gap: 6 },
-  bubbleImage: { width: 84, height: 108, borderRadius: 12, backgroundColor: colors.surfaceMuted },
-  thinking: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  preview: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-  },
-  previewRow: { flexDirection: 'row', gap: spacing.sm },
-  previewCta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  previewCtaText: { color: colors.accent, fontWeight: '700', fontSize: 14 },
-  composer: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-    gap: spacing.sm,
-    backgroundColor: colors.background,
-  },
-  contextRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    flexWrap: 'wrap',
-  },
-  contextLabel: { flexShrink: 1 },
-  contextThumb: { width: 34, height: 42, borderRadius: 6, backgroundColor: colors.surfaceMuted },
-  suggestions: { paddingHorizontal: spacing.lg, gap: spacing.sm },
-  photoRow: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, alignItems: 'center' },
-  photo: { width: 54, height: 68, borderRadius: 10, backgroundColor: colors.surfaceMuted },
-  photoRemove: {
-    position: 'absolute',
-    top: -6,
-    right: -6,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, paddingHorizontal: spacing.md },
-  iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  input: {
-    flex: 1,
-    minHeight: 42,
-    maxHeight: 120,
-    backgroundColor: colors.surface,
-    borderRadius: 21,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingHorizontal: spacing.lg,
-    paddingTop: 11,
-    paddingBottom: 11,
-    fontSize: 15,
-    color: colors.ink,
-  },
-  sendBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    flex: { flex: 1 },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.line,
+    },
+    headerTitle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    avatar: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    newChat: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: colors.surface,
+    },
+    newChatText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+    messages: {
+      padding: spacing.lg,
+      gap: spacing.md,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
+    formHint: { textAlign: 'center', marginBottom: spacing.xs },
+    bubbleWrap: { maxWidth: '86%', gap: 6 },
+    left: { alignSelf: 'flex-start' },
+    right: { alignSelf: 'flex-end', alignItems: 'flex-end' },
+    bubble: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18 },
+    bubbleMine: { backgroundColor: colors.ink, borderBottomRightRadius: 6 },
+    bubbleTheirs: {
+      backgroundColor: colors.surface,
+      borderBottomLeftRadius: 6,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    bubbleText: { fontSize: 15, lineHeight: 21, color: colors.ink },
+    bubbleImages: { flexDirection: 'row', gap: 6 },
+    bubbleImage: {
+      width: 84,
+      height: 108,
+      borderRadius: 12,
+      backgroundColor: colors.surfaceMuted,
+    },
+    thinking: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    preview: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      padding: spacing.md,
+      gap: spacing.sm,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    previewRow: { flexDirection: 'row', gap: spacing.sm },
+    previewCta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    previewCtaText: { color: colors.accent, fontWeight: '700', fontSize: 14 },
+    composer: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.line,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.sm,
+      gap: spacing.sm,
+      backgroundColor: colors.background,
+    },
+    contextRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      flexWrap: 'wrap',
+    },
+    contextLabel: { flexShrink: 1 },
+    contextThumb: {
+      width: 34,
+      height: 42,
+      borderRadius: 6,
+      backgroundColor: colors.surfaceMuted,
+    },
+    suggestions: { paddingHorizontal: spacing.lg, gap: spacing.sm },
+    photoRow: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      alignItems: 'center',
+    },
+    photo: {
+      width: 54,
+      height: 68,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceMuted,
+    },
+    photoRemove: {
+      position: 'absolute',
+      top: -6,
+      right: -6,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: colors.ink,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    inputRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+    },
+    iconBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    input: {
+      flex: 1,
+      minHeight: 42,
+      maxHeight: 120,
+      backgroundColor: colors.surface,
+      borderRadius: 21,
+      borderWidth: 1,
+      borderColor: colors.line,
+      paddingHorizontal: spacing.lg,
+      paddingTop: 11,
+      paddingBottom: 11,
+      fontSize: 15,
+      color: colors.ink,
+    },
+    sendBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  }),
+);

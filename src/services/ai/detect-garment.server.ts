@@ -37,7 +37,14 @@ export async function detectGarment(imageBase64: string): Promise<GarmentDetecti
       {
         role: 'user',
         content: [
-          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imageBase64 } },
+          {
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: 'image/jpeg',
+              data: imageBase64,
+            },
+          },
           {
             type: 'text',
             text: 'This is a photo of one clothing item the user owns. Identify the main item: garment type, closest colour from the list, likely fabrics, fit and the occasions it suits. If unsure, pick the closest option.',

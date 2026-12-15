@@ -14,11 +14,13 @@ import { Button, T, tap } from '@/components/ui';
 import { GARMENTS } from '@/data/garments';
 import type { Locale, WardrobeItem } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
 const MAX_SELECT = 3;
 
 export default function WardrobeScreen() {
+  const styles = useStyles();
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const { wardrobe, removeWardrobeItem, startWardrobeChat, busy } = useApp();
@@ -92,7 +94,8 @@ export default function WardrobeScreen() {
                         onPress={() => toggle(item.id)}
                         accessibilityRole="button"
                         accessibilityState={{ selected: isSelected }}
-                        accessibilityLabel={item.name[locale]}>
+                        accessibilityLabel={item.name[locale]}
+                      >
                         <ProductImage product={item} artSize={60} style={[styles.photo, { height: tileWidth * 1.2 }]} />
                         <View style={styles.tileInfo}>
                           <T variant="heading" style={styles.tileName} numberOfLines={1}>
@@ -104,7 +107,7 @@ export default function WardrobeScreen() {
                         </View>
                         {isSelected && (
                           <View style={styles.check}>
-                            <Ionicons name="checkmark" size={16} color={colors.white} />
+                            <Ionicons name="checkmark" size={16} color={colors.onInk} />
                           </View>
                         )}
                       </Pressable>
@@ -113,7 +116,8 @@ export default function WardrobeScreen() {
                         hitSlop={8}
                         style={styles.trash}
                         accessibilityRole="button"
-                        accessibilityLabel={`${t('wardrobe.remove')}: ${item.name[locale]}`}>
+                        accessibilityLabel={`${t('wardrobe.remove')}: ${item.name[locale]}`}
+                      >
                         <Ionicons name="trash-outline" size={16} color={colors.ink} />
                       </Pressable>
                     </View>
@@ -142,54 +146,67 @@ export default function WardrobeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingBottom: 120 },
-  inner: { padding: spacing.lg, gap: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  empty: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  tile: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  tileSelected: { borderColor: colors.ink },
-  photo: { width: '100%' },
-  tileInfo: { padding: spacing.sm, gap: 2 },
-  tileName: { fontSize: 14 },
-  check: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  trash: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bottomBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    padding: spacing.lg,
-    backgroundColor: 'rgba(246,243,238,0.96)',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
-  },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingBottom: 120 },
+    inner: {
+      padding: spacing.lg,
+      gap: spacing.lg,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
+    headerRow: { flexDirection: 'row', alignItems: 'flex-end' },
+    empty: {
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingVertical: spacing.xxl,
+      paddingHorizontal: spacing.lg,
+    },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+    tile: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      overflow: 'hidden',
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    tileSelected: { borderColor: colors.ink },
+    photo: { width: '100%' },
+    tileInfo: { padding: spacing.sm, gap: 2 },
+    tileName: { fontSize: 14 },
+    check: {
+      position: 'absolute',
+      top: 8,
+      left: 8,
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: colors.ink,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    trash: {
+      position: 'absolute',
+      top: 8,
+      right: 8,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: 'rgba(255,255,255,0.9)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    bottomBar: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      padding: spacing.lg,
+      backgroundColor: 'rgba(246,243,238,0.96)',
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.line,
+    },
+  }),
+);

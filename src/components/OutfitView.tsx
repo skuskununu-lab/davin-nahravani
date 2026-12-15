@@ -12,7 +12,7 @@ import { alternativesFor } from '@/services/ai/engine';
 import { outfitTotal } from '@/services/products/budget';
 import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { colors, MAX_CONTENT_WIDTH, radius, spacing } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
 import { MOOD_PHOTOS } from '@/data/photos';
 
@@ -31,6 +31,8 @@ interface Props {
 }
 
 export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
+  const styles = useStyles();
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const { saveOutfit, isSaved, swapItem, taste } = useApp();
@@ -38,10 +40,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
 
-  const alternatives = useMemo(
-    () => (swapTarget ? alternativesFor(swapTarget, outfit, taste) : []),
-    [swapTarget, outfit, taste],
-  );
+  const alternatives = useMemo(() => (swapTarget ? alternativesFor(swapTarget, outfit, taste) : []), [swapTarget, outfit, taste]);
 
   const total = outfitTotal(outfit.items);
   const saved = isSaved(outfit.id);
@@ -82,7 +81,9 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
               />
               <T style={[styles.budgetText, !budget.ok && { color: colors.accent }]}>
                 {budget.ok ? t('results.budgetOk') : t('results.budgetOver')} ·{' '}
-                {t('results.budgetOf', { max: formatPrice(budget.max, locale) })}
+                {t('results.budgetOf', {
+                  max: formatPrice(budget.max, locale),
+                })}
               </T>
             </View>
           )}
@@ -94,7 +95,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         <Button
           title={saved ? t('results.saved') : t('results.save')}
           variant={saved ? 'secondary' : 'primary'}
-          icon={<Ionicons name={saved ? 'heart' : 'heart-outline'} size={18} color={saved ? colors.accent : colors.white} />}
+          icon={<Ionicons name={saved ? 'heart' : 'heart-outline'} size={18} color={saved ? colors.accent : colors.onInk} />}
           onPress={() => saveOutfit(outfit)}
           style={{ flex: 1 }}
           small
@@ -117,7 +118,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           }}
           accessibilityRole="button"
           accessibilityLabel={t('results.share')}
-          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.8 }]}>
+          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.8 }]}
+        >
           <Ionicons name="share-outline" size={20} color={colors.ink} />
         </Pressable>
       </View>
@@ -177,42 +179,49 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: spacing.lg },
-  sectionHead: { gap: 2, marginTop: spacing.sm },
-  header: { gap: spacing.sm },
-  summary: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-  },
-  total: { fontSize: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  actions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
-  iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  disclaimer: { textAlign: 'center', paddingHorizontal: spacing.lg },
-  budget: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.successSoft,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  budgetOver: { backgroundColor: colors.accentSoft },
-  budgetText: { fontSize: 12, fontWeight: '700', color: colors.success },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    container: { gap: spacing.lg },
+    sectionHead: { gap: 2, marginTop: spacing.sm },
+    header: { gap: spacing.sm },
+    summary: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    total: {
+      fontSize: 26,
+      fontWeight: '800',
+      color: colors.ink,
+      letterSpacing: -0.5,
+    },
+    actions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+    iconBtn: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    disclaimer: { textAlign: 'center', paddingHorizontal: spacing.lg },
+    budget: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      backgroundColor: colors.successSoft,
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    budgetOver: { backgroundColor: colors.accentSoft },
+    budgetText: { fontSize: 12, fontWeight: '700', color: colors.success },
+  }),
+);

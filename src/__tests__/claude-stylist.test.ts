@@ -63,9 +63,31 @@ it('plant Outfits, sucht echte Teile dazu und nutzt claude-opus-5-5 mit Fallback
   mockParse.mockResolvedValue(
     planned(
       [
-        { title: 'Büro klassisch', pieces: [piece('shirt', 'Damen Bluse weiß Seide'), piece('trousers', 'Damen Stoffhose schwarz'), piece('loafers', 'Damen Loafer braun Leder')] },
-        { title: 'Büro warm', pieces: [piece('sweater', 'Damen Pullover camel Kaschmir'), piece('trousers', 'Damen Stoffhose grau'), piece('boots', 'Damen Stiefeletten schwarz')] },
-        { title: 'Büro modern', pieces: [piece('blazer', 'Damen Blazer marine'), piece('tshirt', 'Damen T-Shirt weiß'), piece('jeans', 'Damen Jeans'), piece('sneakers', 'Damen Sneaker weiß')] },
+        {
+          title: 'Büro klassisch',
+          pieces: [
+            piece('shirt', 'Damen Bluse weiß Seide'),
+            piece('trousers', 'Damen Stoffhose schwarz'),
+            piece('loafers', 'Damen Loafer braun Leder'),
+          ],
+        },
+        {
+          title: 'Büro warm',
+          pieces: [
+            piece('sweater', 'Damen Pullover camel Kaschmir'),
+            piece('trousers', 'Damen Stoffhose grau'),
+            piece('boots', 'Damen Stiefeletten schwarz'),
+          ],
+        },
+        {
+          title: 'Büro modern',
+          pieces: [
+            piece('blazer', 'Damen Blazer marine'),
+            piece('tshirt', 'Damen T-Shirt weiß'),
+            piece('jeans', 'Damen Jeans'),
+            piece('sneakers', 'Damen Sneaker weiß'),
+          ],
+        },
       ],
       { occasion: 'office', styles: ['classic'] },
     ),
@@ -101,17 +123,45 @@ it('Herren im Chat schlägt Damen im Formular – keine Absätze, kein Rock, Bud
   mockParse.mockResolvedValue(
     planned(
       [
-        { title: 'A', pieces: [piece('coat', 'Mantel camel', 4000), piece('sweater', 'Pullover', 2000), piece('trousers', 'Hose', 1500), piece('heels', 'Pumps schwarz', 900)] },
-        { title: 'B', pieces: [piece('shirt', 'Hemd weiß'), piece('skirt', 'Rock'), piece('trousers', 'Hose grau'), piece('loafers', 'Loafer')] },
-        { title: 'C', pieces: [piece('tshirt', 'T-Shirt'), piece('jeans', 'Jeans'), piece('sneakers', 'Sneaker')] },
+        {
+          title: 'A',
+          pieces: [
+            piece('coat', 'Mantel camel', 4000),
+            piece('sweater', 'Pullover', 2000),
+            piece('trousers', 'Hose', 1500),
+            piece('heels', 'Pumps schwarz', 900),
+          ],
+        },
+        {
+          title: 'B',
+          pieces: [
+            piece('shirt', 'Hemd weiß'),
+            piece('skirt', 'Rock'),
+            piece('trousers', 'Hose grau'),
+            piece('loafers', 'Loafer'),
+          ],
+        },
+        {
+          title: 'C',
+          pieces: [piece('tshirt', 'T-Shirt'), piece('jeans', 'Jeans'), piece('sneakers', 'Sneaker')],
+        },
       ],
       { gender: 'women', priceLevel: 'luxury' },
     ),
   );
-  const form: OutfitRequest = { ...defaultRequest(), gender: 'women', budget: 'luxury', temperature: 8 };
+  const form: OutfitRequest = {
+    ...defaultRequest(),
+    gender: 'women',
+    budget: 'luxury',
+    temperature: 8,
+  };
 
   const res = await claudeStylist(
-    { locale: 'de', request: form, message: 'Ich will ein Herren-Outfit für 300 €' },
+    {
+      locale: 'de',
+      request: form,
+      message: 'Ich will ein Herren-Outfit für 300 €',
+    },
     demoProvider,
   );
 
@@ -129,10 +179,19 @@ it('Herren im Chat schlägt Damen im Formular – keine Absätze, kein Rock, Bud
 
 it('Budget pro Teil aus dem Chat gilt für jedes Teil', async () => {
   mockParse.mockResolvedValue(
-    planned([{ title: 'A', pieces: [piece('sweater', 'Pullover', 900), piece('jeans', 'Jeans', 900), piece('sneakers', 'Sneaker', 900)] }]),
+    planned([
+      {
+        title: 'A',
+        pieces: [piece('sweater', 'Pullover', 900), piece('jeans', 'Jeans', 900), piece('sneakers', 'Sneaker', 900)],
+      },
+    ]),
   );
   const res = await claudeStylist(
-    { locale: 'de', request: defaultRequest(), message: 'max 80 Euro pro Teil' },
+    {
+      locale: 'de',
+      request: defaultRequest(),
+      message: 'max 80 Euro pro Teil',
+    },
     demoProvider,
   );
   expect(res.request.maxItemPrice).toBe(80);
@@ -140,7 +199,14 @@ it('Budget pro Teil aus dem Chat gilt für jedes Teil', async () => {
 });
 
 it('schickt Referenzfotos und Fotos eigener Teile als Bilder mit', async () => {
-  mockParse.mockResolvedValue(planned([{ title: 'X', pieces: [piece('sweater', 'Pullover'), piece('sneakers', 'Sneaker')] }]));
+  mockParse.mockResolvedValue(
+    planned([
+      {
+        title: 'X',
+        pieces: [piece('sweater', 'Pullover'), piece('sneakers', 'Sneaker')],
+      },
+    ]),
+  );
   const own: Product = {
     id: 'own-jeans',
     name: { de: 'Meine Jeans', en: 'My jeans' },
@@ -172,8 +238,14 @@ it('schickt Referenzfotos und Fotos eigener Teile als Bilder mit', async () => {
     demoProvider,
   );
   const content = mockParse.mock.calls[0][0].messages[0].content;
-  expect(content).toContainEqual({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } });
-  expect(content).toContainEqual({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'BBBB' } });
+  expect(content).toContainEqual({
+    type: 'image',
+    source: { type: 'base64', media_type: 'image/png', data: 'AAAA' },
+  });
+  expect(content).toContainEqual({
+    type: 'image',
+    source: { type: 'base64', media_type: 'image/jpeg', data: 'BBBB' },
+  });
   expect(content.at(-1).text).toContain('own-jeans');
   // das eigene Teil ist im Outfit, und es wurde keine zweite Hose gesucht
   expect(res.outfits[0].items.filter((p) => p.slot === 'bottom').map((p) => p.id)).toEqual(['own-jeans']);

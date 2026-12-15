@@ -89,7 +89,12 @@ interface AppState {
 const Ctx = createContext<AppState | null>(null);
 
 function welcomeMessage(): ChatMessage {
-  return { id: 'welcome', role: 'assistant', text: i18n.t('chat.welcome'), createdAt: Date.now() };
+  return {
+    id: 'welcome',
+    role: 'assistant',
+    text: i18n.t('chat.welcome'),
+    createdAt: Date.now(),
+  };
 }
 
 function assistantMessage(result: StylistResponseBody): ChatMessage {
@@ -128,9 +133,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Immer die aktuellen Werte in async-Funktionen benutzen
   const lastRequest = useRef<OutfitRequest | null>(null);
-  const latest = useRef({ request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds });
+  const latest = useRef({
+    request,
+    chatRequest,
+    messages,
+    taste,
+    locale,
+    wardrobe,
+    chatRefs,
+    chatOwnIds,
+  });
   useEffect(() => {
-    latest.current = { request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds };
+    latest.current = {
+      request,
+      chatRequest,
+      messages,
+      taste,
+      locale,
+      wardrobe,
+      chatRefs,
+      chatOwnIds,
+    };
   }, [request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds]);
 
   // ---- Start: gespeicherte Daten laden ----
@@ -222,7 +245,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const history = msgs.filter((m) => m.id !== 'welcome').map((m) => ({ role: m.role, text: m.text }));
       const images = (opts.images ?? [])
         .filter((i) => i.base64)
-        .map((i) => ({ base64: i.base64!, mimeType: i.mimeType ?? 'image/jpeg' }));
+        .map((i) => ({
+          base64: i.base64!,
+          mimeType: i.mimeType ?? 'image/jpeg',
+        }));
       const ownIds = opts.ownIds ?? opts.request.ownItemIds ?? [];
       const ownItems = wr.filter((w) => ownIds.includes(w.id));
       const result = await askStylist({
@@ -278,7 +304,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (override?: Partial<OutfitRequest>) => {
       setBusy(true);
       try {
-        const req = normalizeRequest({ ...latest.current.request, ...override });
+        const req = normalizeRequest({
+          ...latest.current.request,
+          ...override,
+        });
         const result = await runStylist({ request: req });
         return result.outfits.length > 0;
       } catch {
@@ -292,7 +321,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const chatTurn = useCallback(
-    async (opts: { text: string; images?: ReferenceImage[]; request?: OutfitRequest; askFirst?: boolean; shownImages?: string[] }) => {
+    async (opts: {
+      text: string;
+      images?: ReferenceImage[];
+      request?: OutfitRequest;
+      askFirst?: boolean;
+      shownImages?: string[];
+    }) => {
       const userMsg: ChatMessage = {
         id: newId('msg'),
         role: 'user',
@@ -317,7 +352,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch {
         setMessages((prev) => [
           ...prev,
-          { id: newId('msg'), role: 'assistant', text: i18n.t('common.error'), createdAt: Date.now() },
+          {
+            id: newId('msg'),
+            role: 'assistant',
+            text: i18n.t('common.error'),
+            createdAt: Date.now(),
+          },
         ]);
       } finally {
         setBusy(false);
@@ -334,7 +374,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setChatRefs(refs);
         latest.current.chatRefs = refs;
       }
-      await chatTurn({ text, images: refs, shownImages: newImages?.map((i) => i.uri) });
+      await chatTurn({
+        text,
+        images: refs,
+        shownImages: newImages?.map((i) => i.uri),
+      });
     },
     [chatTurn],
   );
@@ -361,7 +405,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         inspirationId: insp.id,
       };
       await chatTurn({
-        text: i18n.t('chat.inspirationMessage', { title: insp.title[loc], subtitle: insp.subtitle[loc] }),
+        text: i18n.t('chat.inspirationMessage', {
+          title: insp.title[loc],
+          subtitle: insp.subtitle[loc],
+        }),
         request: next,
       });
     },
@@ -378,10 +425,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setChatOwnIds(items.map((i) => i.id));
       latest.current.chatOwnIds = items.map((i) => i.id);
       latest.current.messages = [welcomeMessage()];
-      const base = normalizeRequest({ ...latest.current.request, ownItemIds: items.map((i) => i.id) });
+      const base = normalizeRequest({
+        ...latest.current.request,
+        ownItemIds: items.map((i) => i.id),
+      });
       setChatRequest(base);
       await chatTurn({
-        text: i18n.t('chat.wardrobeMessage', { names: items.map((i) => i.name[loc]).join(', ') }),
+        text: i18n.t('chat.wardrobeMessage', {
+          names: items.map((i) => i.name[loc]).join(', '),
+        }),
         request: base,
         askFirst: true,
         shownImages: items.map((i) => i.imageUrl),
@@ -397,7 +449,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const saveOutfit = useCallback((outfit: Outfit) => {
     setSaved((prev) => (prev.some((o) => o.id === outfit.id) ? prev : [outfit, ...prev]));
-    setTaste((t) => learnFromSave(t, outfit.items.filter((p) => p.source !== 'own')));
+    setTaste((t) =>
+      learnFromSave(
+        t,
+        outfit.items.filter((p) => p.source !== 'own'),
+      ),
+    );
   }, []);
 
   const removeSaved = useCallback((outfitId: string) => {
@@ -417,7 +474,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         : o.options;
       const total = items.filter((p) => p.source !== 'own').reduce((s, p) => s + p.price, 0);
-      const budget = o.request.maxBudget ? { max: o.request.maxBudget, total, ok: total <= o.request.maxBudget } : o.budget;
+      const budget = o.request.maxBudget
+        ? {
+            max: o.request.maxBudget,
+            total,
+            ok: total <= o.request.maxBudget,
+          }
+        : o.budget;
       return { ...o, items, options, budget };
     };
     setOutfits((prev) => prev.map(replace));
@@ -443,7 +506,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const removeWardrobeItem = useCallback((id: string) => {
     setWardrobe((prev) => prev.filter((w) => w.id !== id));
-    setRequest((r) => ({ ...r, ownItemIds: (r.ownItemIds ?? []).filter((x) => x !== id) }));
+    setRequest((r) => ({
+      ...r,
+      ownItemIds: (r.ownItemIds ?? []).filter((x) => x !== id),
+    }));
     setChatOwnIds((prev) => prev.filter((x) => x !== id));
   }, []);
 

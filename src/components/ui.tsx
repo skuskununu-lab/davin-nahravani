@@ -15,7 +15,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors, fonts, radius, spacing } from '@/theme';
+import { fonts, makeStyles, radius, spacing, useColors, type Palette } from '@/theme';
 
 export function tap() {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
@@ -24,24 +24,45 @@ export function tap() {
 type Variant = 'hero' | 'display' | 'title' | 'heading' | 'body' | 'small' | 'label';
 
 export function T({ variant = 'body', style, ...rest }: TextProps & { variant?: Variant }) {
+  const textStyles = useTextStyles();
   return <Text style={[textStyles[variant], style]} {...rest} />;
 }
 
-const textStyles = StyleSheet.create<Record<Variant, TextStyle>>({
-  hero: { fontFamily: fonts.serifBold, fontSize: 38, lineHeight: 44, color: colors.ink, letterSpacing: -0.6 },
-  display: { fontFamily: fonts.serifBold, fontSize: 32, lineHeight: 38, color: colors.ink, letterSpacing: -0.5 },
-  title: { fontFamily: fonts.serif, fontSize: 25, lineHeight: 31, color: colors.ink, letterSpacing: -0.2 },
-  heading: { fontSize: 17, fontWeight: '600', color: colors.ink },
-  body: { fontSize: 15, lineHeight: 21, color: colors.inkSoft },
-  small: { fontSize: 13, lineHeight: 18, color: colors.muted },
-  label: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 1.1,
-    textTransform: 'uppercase',
-    color: colors.muted,
-  },
-});
+const useTextStyles = makeStyles((colors) =>
+  StyleSheet.create<Record<Variant, TextStyle>>({
+    hero: {
+      fontFamily: fonts.serifBold,
+      fontSize: 38,
+      lineHeight: 44,
+      color: colors.ink,
+      letterSpacing: -0.6,
+    },
+    display: {
+      fontFamily: fonts.serifBold,
+      fontSize: 32,
+      lineHeight: 38,
+      color: colors.ink,
+      letterSpacing: -0.5,
+    },
+    title: {
+      fontFamily: fonts.serif,
+      fontSize: 25,
+      lineHeight: 31,
+      color: colors.ink,
+      letterSpacing: -0.2,
+    },
+    heading: { fontSize: 17, fontWeight: '600', color: colors.ink },
+    body: { fontSize: 15, lineHeight: 21, color: colors.inkSoft },
+    small: { fontSize: 13, lineHeight: 18, color: colors.muted },
+    label: {
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 1.1,
+      textTransform: 'uppercase',
+      color: colors.muted,
+    },
+  }),
+);
 
 interface ButtonProps extends Omit<PressableProps, 'style'> {
   title: string;
@@ -53,7 +74,9 @@ interface ButtonProps extends Omit<PressableProps, 'style'> {
 }
 
 export function Button({ title, variant = 'primary', loading, icon, style, small, disabled, onPress, ...rest }: ButtonProps) {
-  const v = buttonVariants[variant];
+  const styles = useStyles();
+  const colors = useColors();
+  const v = buttonVariants(colors)[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -70,19 +93,20 @@ export function Button({ title, variant = 'primary', loading, icon, style, small
         pressed && { opacity: 0.8, transform: [{ scale: 0.99 }] },
         style,
       ]}
-      {...rest}>
+      {...rest}
+    >
       {loading ? <ActivityIndicator color={v.fg} /> : icon}
       <Text style={[styles.buttonText, small && styles.buttonTextSmall, { color: v.fg }]}>{title}</Text>
     </Pressable>
   );
 }
 
-const buttonVariants = {
-  primary: { bg: colors.ink, fg: colors.white, border: colors.ink },
+const buttonVariants = (colors: Palette) => ({
+  primary: { bg: colors.ink, fg: colors.onInk, border: colors.ink },
   accent: { bg: colors.accent, fg: colors.white, border: colors.accent },
   secondary: { bg: colors.surface, fg: colors.ink, border: colors.line },
   ghost: { bg: 'transparent', fg: colors.ink, border: 'transparent' },
-};
+});
 
 interface ChipProps {
   label: string;
@@ -92,6 +116,7 @@ interface ChipProps {
 }
 
 export function Chip({ label, selected, onPress, leading }: ChipProps) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -100,7 +125,8 @@ export function Chip({ label, selected, onPress, leading }: ChipProps) {
         tap();
         onPress?.();
       }}
-      style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && { opacity: 0.75 }]}>
+      style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && { opacity: 0.75 }]}
+    >
       {leading}
       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
     </Pressable>
@@ -108,14 +134,18 @@ export function Chip({ label, selected, onPress, leading }: ChipProps) {
 }
 
 export function ChipRow({ children }: { children: React.ReactNode }) {
+  const styles = useStyles();
   return <View style={styles.chipRow}>{children}</View>;
 }
 
 export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles();
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
 export function Badge({ label, tone = 'muted' }: { label: string; tone?: 'muted' | 'gold' | 'accent' }) {
+  const styles = useStyles();
+  const colors = useColors();
   const bg = tone === 'gold' ? colors.goldSoft : tone === 'accent' ? colors.accentSoft : colors.surfaceMuted;
   const fg = tone === 'gold' ? colors.gold : tone === 'accent' ? colors.accent : colors.muted;
   return (
@@ -137,42 +167,49 @@ export function formatPrice(value: number, locale: 'de' | 'en', currency = 'EUR'
   }
 }
 
-const styles = StyleSheet.create({
-  button: {
-    minHeight: 52,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: spacing.sm,
-    borderWidth: 1,
-  },
-  buttonSmall: { minHeight: 38, paddingHorizontal: spacing.lg },
-  buttonText: { fontSize: 16, fontWeight: '600' },
-  buttonTextSmall: { fontSize: 14 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  chipSelected: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipText: { fontSize: 14, color: colors.inkSoft, fontWeight: '500' },
-  chipTextSelected: { color: colors.white },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
-  },
-  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start' },
-  badgeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    button: {
+      minHeight: 52,
+      borderRadius: radius.pill,
+      paddingHorizontal: spacing.xl,
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexDirection: 'row',
+      gap: spacing.sm,
+      borderWidth: 1,
+    },
+    buttonSmall: { minHeight: 38, paddingHorizontal: spacing.lg },
+    buttonText: { fontSize: 16, fontWeight: '600' },
+    buttonTextSmall: { fontSize: 14 },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 14,
+      paddingVertical: 9,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    chipSelected: { backgroundColor: colors.ink, borderColor: colors.ink },
+    chipText: { fontSize: 14, color: colors.inkSoft, fontWeight: '500' },
+    chipTextSelected: { color: colors.onInk },
+    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    badge: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: radius.pill,
+      alignSelf: 'flex-start',
+    },
+    badgeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
+  }),
+);

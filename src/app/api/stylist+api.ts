@@ -26,10 +26,18 @@ function claudeErrorNotice(error: unknown, locale: 'de' | 'en'): string {
     return notice(locale, 'Der KI-Schlüssel ist ungültig – Demo-KI springt ein.', 'The AI key is invalid – using the demo AI.');
   }
   if (error instanceof Anthropic.RateLimitError) {
-    return notice(locale, 'Die KI ist gerade ausgelastet – Demo-KI springt ein.', 'The AI is busy right now – using the demo AI.');
+    return notice(
+      locale,
+      'Die KI ist gerade ausgelastet – Demo-KI springt ein.',
+      'The AI is busy right now – using the demo AI.',
+    );
   }
   if (error instanceof Anthropic.APIError) {
-    return notice(locale, `KI-Fehler (${error.status}) – Demo-KI springt ein.`, `AI error (${error.status}) – using the demo AI.`);
+    return notice(
+      locale,
+      `KI-Fehler (${error.status}) – Demo-KI springt ein.`,
+      `AI error (${error.status}) – using the demo AI.`,
+    );
   }
   return notice(locale, 'Die KI hat nicht geantwortet – Demo-KI springt ein.', 'The AI did not answer – using the demo AI.');
 }
@@ -41,7 +49,10 @@ async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null
     return await demoStylistWithProvider(body, live);
   } catch (error) {
     console.warn('[stylist] product source failed, using demo products:', error);
-    return { ...demoStylist(body), notice: productSourceNotice(error, body.locale === 'en' ? 'en' : 'de') };
+    return {
+      ...demoStylist(body),
+      notice: productSourceNotice(error, body.locale === 'en' ? 'en' : 'de'),
+    };
   }
 }
 
@@ -70,13 +81,19 @@ export async function POST(request: Request): Promise<Response> {
       if (live && error instanceof ProductSourceError) {
         console.warn('[stylist] product source failed, Claude with demo products:', error);
         const result = await claudeStylist(body, demoProvider);
-        return Response.json({ ...result, notice: productSourceNotice(error, locale) } satisfies StylistResponseBody);
+        return Response.json({
+          ...result,
+          notice: productSourceNotice(error, locale),
+        } satisfies StylistResponseBody);
       }
       throw error;
     }
   } catch (error) {
     console.warn('[stylist] Claude failed, falling back to demo:', error);
     const result = await demoAnswer(body, live);
-    return Response.json({ ...result, notice: result.notice ?? claudeErrorNotice(error, locale) } satisfies StylistResponseBody);
+    return Response.json({
+      ...result,
+      notice: result.notice ?? claudeErrorNotice(error, locale),
+    } satisfies StylistResponseBody);
   }
 }

@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { Product } from '@/services/types';
-import { colors } from '@/theme';
+import { makeStyles } from '@/theme';
 
 import { GarmentArt } from './GarmentArt';
 
@@ -21,6 +21,7 @@ interface Props {
 }
 
 export function ProductImage({ product, artSize, style, fit }: Props) {
+  const styles = useStyles();
   const [failed, setFailed] = useState(false);
   const hasPhoto = !!product.imageUrl && !failed;
   return (
@@ -46,7 +47,14 @@ export function hasPhotos(items: Product[]): boolean {
   return items.some((p) => !!p.imageUrl);
 }
 
-const styles = StyleSheet.create({
-  box: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surfaceMuted },
-  photoBox: { backgroundColor: colors.white },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    box: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceMuted,
+    },
+    photoBox: { backgroundColor: colors.white },
+  }),
+);

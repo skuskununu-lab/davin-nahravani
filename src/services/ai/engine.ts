@@ -9,7 +9,7 @@
 import { ageProfile } from '@/data/age';
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
-import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, outfitTotal, slotCap } from '@/services/products/budget';
+import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, keepWithinBudget, outfitTotal, slotCap } from '@/services/products/budget';
 import { normalizeRequest } from '@/services/types';
 import type {
   GarmentType,
@@ -119,7 +119,8 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
     if (age.avoid.includes(p.type)) s -= 4;
     else if (age.rarely.includes(p.type)) s -= 1.5;
     // Jogginghose & Co. (nur sportlich/Streetwear) passen ab 50 kaum
-    if (age.formalityShift >= 0.5 && p.slot === 'bottom' && p.styles.every((st) => st === 'sporty' || st === 'streetwear')) s -= 3;
+    if (age.formalityShift >= 0.5 && p.slot === 'bottom' && p.styles.every((st) => st === 'sporty' || st === 'streetwear'))
+      s -= 3;
   }
 
   const cap = slotCap(p.slot, slots ?? neededSlots(req), req);
@@ -166,10 +167,7 @@ export function neededSlots(req: OutfitRequest): Slot[] {
   const formality = targetFormality(req);
   const slots: Slot[] = [];
   const wantsHeadwear =
-    (t !== null && t < 6) ||
-    (t !== null && t > 24) ||
-    req.styles.includes('streetwear') ||
-    req.occasion === 'sport';
+    (t !== null && t < 6) || (t !== null && t > 24) || req.styles.includes('streetwear') || req.occasion === 'sport';
   if (wantsHeadwear && formality < 4) slots.push('head');
   const needsOuter = (t !== null && t < 17) || req.rain || (t === null && formality >= 4);
   if (needsOuter) slots.push('outer');
@@ -201,13 +199,7 @@ export function candidatesFor(
 ): Product[] {
   const cap = hardItemCap(req);
   return catalog
-    .filter(
-      (p) =>
-        p.slot === slot &&
-        fitsAudience(p, req.gender) &&
-        allowedForWeather(p, req) &&
-        (!cap || p.price <= cap),
-    )
+    .filter((p) => p.slot === slot && fitsAudience(p, req.gender) && allowedForWeather(p, req) && (!cap || p.price <= cap))
     .map((p) => ({ p, s: scoreProduct(p, req, taste, slots) }))
     .sort((a, b) => b.s - a.s)
     .map((x) => x.p);
@@ -245,9 +237,7 @@ const STYLE_TITLES: Record<StyleId, Record<Locale, string>> = {
 
 function dominantStyle(items: Product[], req: OutfitRequest): StyleId {
   const counts = new Map<StyleId, number>();
-  items.forEach((p) =>
-    p.styles.forEach((s) => counts.set(s, (counts.get(s) ?? 0) + (req.styles.includes(s) ? 3 : 1))),
-  );
+  items.forEach((p) => p.styles.forEach((s) => counts.set(s, (counts.get(s) ?? 0) + (req.styles.includes(s) ? 3 : 1))));
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'minimal';
 }
 
@@ -382,16 +372,11 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
       budget: fitted.budget,
     });
   }
-  return outfits;
+  return keepWithinBudget(outfits);
 }
 
 /** Alternativen für ein einzelnes Teil ("Teil tauschen"). */
-export function alternativesFor(
-  product: Product,
-  outfit: Outfit,
-  taste?: TasteProfile,
-  limit = 8,
-): Product[] {
+export function alternativesFor(product: Product, outfit: Outfit, taste?: TasteProfile, limit = 8): Product[] {
   const others = outfit.items.filter((p) => p.id !== product.id);
   const req = normalizeRequest(outfit.request);
   // Beim Tauschen darf das Gesamtbudget nicht gesprengt werden
@@ -400,7 +385,10 @@ export function alternativesFor(
   const pool = fromOptions?.length ? fromOptions : candidatesFor(product.slot, req, taste);
   return pool
     .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= room)
-    .map((p, rank) => ({ p, s: -rank * 0.3 + others.reduce((sum, o) => sum + pairScore(p, o), 0) }))
+    .map((p, rank) => ({
+      p,
+      s: -rank * 0.3 + others.reduce((sum, o) => sum + pairScore(p, o), 0),
+    }))
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
     .map((x) => x.p);
@@ -410,7 +398,12 @@ export function alternativesFor(
 // Chat ohne echte KI: einfache Schlüsselwörter verstehen
 // ---------------------------------------------------------------------------
 
-const KEYWORDS: { re: RegExp; apply: (r: OutfitRequest) => void; de: string; en: string }[] = [
+const KEYWORDS: {
+  re: RegExp;
+  apply: (r: OutfitRequest) => void;
+  de: string;
+  en: string;
+}[] = [
   {
     re: /wärmer|warm|kalt|winter|friere|warmer|cold/i,
     apply: (r) => (r.temperature = Math.min(r.temperature ?? 12, 12) - 7),
@@ -439,19 +432,84 @@ const KEYWORDS: { re: RegExp; apply: (r: OutfitRequest) => void; de: string; en:
     de: 'hochwertiger',
     en: 'more premium',
   },
-  { re: /sportlich|sporty|gym|training/i, apply: (r) => (r.styles = ['sporty']), de: 'sportlicher', en: 'sportier' },
-  { re: /elegant|schick|schicker|fein|classy/i, apply: (r) => (r.styles = ['classic', 'oldmoney']), de: 'eleganter', en: 'more elegant' },
-  { re: /street|lässig|locker|casual/i, apply: (r) => (r.styles = ['streetwear', 'smartcasual']), de: 'lässiger', en: 'more casual' },
-  { re: /minimal|schlicht|clean/i, apply: (r) => (r.styles = ['minimal']), de: 'schlichter', en: 'more minimal' },
-  { re: /old money|quiet luxury/i, apply: (r) => (r.styles = ['oldmoney']), de: 'Old Money', en: 'old money' },
-  { re: /alltag|everyday|jeden tag|daily/i, apply: (r) => (r.occasion = 'everyday'), de: 'für den Alltag', en: 'for everyday' },
-  { re: /büro|arbeit|office|meeting/i, apply: (r) => (r.occasion = 'office'), de: 'fürs Büro', en: 'for the office' },
-  { re: /date|verabredung/i, apply: (r) => (r.occasion = 'date'), de: 'fürs Date', en: 'for a date' },
-  { re: /hochzeit|wedding/i, apply: (r) => (r.occasion = 'wedding'), de: 'für eine Hochzeit', en: 'for a wedding' },
-  { re: /party|feiern|club/i, apply: (r) => (r.occasion = 'party'), de: 'für die Party', en: 'for a party' },
-  { re: /vorstellungsgespräch|bewerbung|interview/i, apply: (r) => (r.occasion = 'interview'), de: 'fürs Vorstellungsgespräch', en: 'for an interview' },
-  { re: /reise|urlaub|travel|flug/i, apply: (r) => (r.occasion = 'travel'), de: 'für die Reise', en: 'for travel' },
-  { re: /regen|rain/i, apply: (r) => (r.rain = true), de: 'regenfest', en: 'rain-ready' },
+  {
+    re: /sportlich|sporty|gym|training/i,
+    apply: (r) => (r.styles = ['sporty']),
+    de: 'sportlicher',
+    en: 'sportier',
+  },
+  {
+    re: /elegant|schick|schicker|fein|classy/i,
+    apply: (r) => (r.styles = ['classic', 'oldmoney']),
+    de: 'eleganter',
+    en: 'more elegant',
+  },
+  {
+    re: /street|lässig|locker|casual/i,
+    apply: (r) => (r.styles = ['streetwear', 'smartcasual']),
+    de: 'lässiger',
+    en: 'more casual',
+  },
+  {
+    re: /minimal|schlicht|clean/i,
+    apply: (r) => (r.styles = ['minimal']),
+    de: 'schlichter',
+    en: 'more minimal',
+  },
+  {
+    re: /old money|quiet luxury/i,
+    apply: (r) => (r.styles = ['oldmoney']),
+    de: 'Old Money',
+    en: 'old money',
+  },
+  {
+    re: /alltag|everyday|jeden tag|daily/i,
+    apply: (r) => (r.occasion = 'everyday'),
+    de: 'für den Alltag',
+    en: 'for everyday',
+  },
+  {
+    re: /büro|arbeit|office|meeting/i,
+    apply: (r) => (r.occasion = 'office'),
+    de: 'fürs Büro',
+    en: 'for the office',
+  },
+  {
+    re: /date|verabredung/i,
+    apply: (r) => (r.occasion = 'date'),
+    de: 'fürs Date',
+    en: 'for a date',
+  },
+  {
+    re: /hochzeit|wedding/i,
+    apply: (r) => (r.occasion = 'wedding'),
+    de: 'für eine Hochzeit',
+    en: 'for a wedding',
+  },
+  {
+    re: /party|feiern|club/i,
+    apply: (r) => (r.occasion = 'party'),
+    de: 'für die Party',
+    en: 'for a party',
+  },
+  {
+    re: /vorstellungsgespräch|bewerbung|interview/i,
+    apply: (r) => (r.occasion = 'interview'),
+    de: 'fürs Vorstellungsgespräch',
+    en: 'for an interview',
+  },
+  {
+    re: /reise|urlaub|travel|flug/i,
+    apply: (r) => (r.occasion = 'travel'),
+    de: 'für die Reise',
+    en: 'for travel',
+  },
+  {
+    re: /regen|rain/i,
+    apply: (r) => (r.rain = true),
+    de: 'regenfest',
+    en: 'rain-ready',
+  },
 ];
 
 export interface DemoChatResult {
@@ -461,7 +519,12 @@ export interface DemoChatResult {
 
 /** Liest Wünsche aus einer Chat-Nachricht und passt die Anfrage an. */
 export function applyChatMessage(base: OutfitRequest, message: string, locale: Locale): DemoChatResult {
-  const req: OutfitRequest = { ...base, styles: [...base.styles], fabrics: [...base.fabrics], colors: [...(base.colors ?? [])] };
+  const req: OutfitRequest = {
+    ...base,
+    styles: [...base.styles],
+    fabrics: [...base.fabrics],
+    colors: [...(base.colors ?? [])],
+  };
   const understood: string[] = [];
   const budget = parseBudget(message);
   KEYWORDS.forEach((k) => {
@@ -490,7 +553,15 @@ export function applyChatMessage(base: OutfitRequest, message: string, locale: L
   const audience = detectAudience(message);
   if (audience) {
     req.gender = audience;
-    understood.push(locale === 'de' ? (audience === 'men' ? 'Herren-Outfit' : 'Damen-Outfit') : audience === 'men' ? "men's outfit" : "women's outfit");
+    understood.push(
+      locale === 'de'
+        ? audience === 'men'
+          ? 'Herren-Outfit'
+          : 'Damen-Outfit'
+        : audience === 'men'
+          ? "men's outfit"
+          : "women's outfit",
+    );
   }
   if (budget?.kind === 'clear') {
     req.maxBudget = null;

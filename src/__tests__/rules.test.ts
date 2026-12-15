@@ -25,7 +25,9 @@ describe('parseBudget', () => {
   });
 
   it('versteht "Budget egal"', () => {
-    expect(parseBudget('Preis ist egal, Hauptsache schön')).toEqual({ kind: 'clear' });
+    expect(parseBudget('Preis ist egal, Hauptsache schön')).toEqual({
+      kind: 'clear',
+    });
   });
 
   it('verwechselt Temperaturen und kleine Zahlen nicht mit Geld', () => {
@@ -71,10 +73,20 @@ describe('fitsAudience', () => {
 });
 
 describe('Chat schlägt Formular (Demo-KI)', () => {
-  const form: OutfitRequest = { ...defaultRequest(), gender: 'women', budget: 'luxury', temperature: 6 };
+  const form: OutfitRequest = {
+    ...defaultRequest(),
+    gender: 'women',
+    budget: 'luxury',
+    temperature: 6,
+  };
 
   it('Herren + 300 € im Chat: nur Herren-Teile, nie über 300 €', () => {
-    const res = demoStylist({ locale: 'de', request: form, message: 'Ich will ein Herren-Outfit für 300 €', seed: 7 });
+    const res = demoStylist({
+      locale: 'de',
+      request: form,
+      message: 'Ich will ein Herren-Outfit für 300 €',
+      seed: 7,
+    });
     expect(res.request.gender).toBe('men');
     expect(res.request.maxBudget).toBe(300);
     expect(res.request.budget).toBeNull(); // "Luxus" aus dem Formular zählt nicht mehr
@@ -105,7 +117,15 @@ describe('Chat schlägt Formular (Demo-KI)', () => {
 
   it('Herren-Outfits enthalten nie Pumps oder Röcke', () => {
     for (let seed = 1; seed < 30; seed++) {
-      generateOutfits({ ...defaultRequest(), gender: 'men', occasion: 'wedding', temperature: 22 }, { seed })
+      generateOutfits(
+        {
+          ...defaultRequest(),
+          gender: 'men',
+          occasion: 'wedding',
+          temperature: 22,
+        },
+        { seed },
+      )
         .flatMap((o) => o.items)
         .forEach((p) => {
           expect(p.type).not.toBe('heels');
@@ -135,7 +155,12 @@ describe('eigene Teile', () => {
   });
 
   it('Demo-KI fragt erst nach, wenn askFirst gesetzt ist', () => {
-    const res = demoStylist({ locale: 'de', request: defaultRequest(), askFirst: true, ownItems: [own] });
+    const res = demoStylist({
+      locale: 'de',
+      request: defaultRequest(),
+      askFirst: true,
+      ownItems: [own],
+    });
     expect(res.outfits).toEqual([]);
     expect(res.reply).toContain('Mein Mantel');
     expect(res.suggestions?.length).toBeGreaterThan(1);
@@ -143,11 +168,21 @@ describe('eigene Teile', () => {
 });
 
 describe('fitToBudget', () => {
-  const p = (id: string, slot: Product['slot'], price: number): Product => ({ ...CATALOG[0], id, slot, price, source: 'demo' });
+  const p = (id: string, slot: Product['slot'], price: number): Product => ({
+    ...CATALOG[0],
+    id,
+    slot,
+    price,
+    source: 'demo',
+  });
 
   it('tauscht das teuerste Teil gegen ein günstigeres', () => {
     const items = [p('coat', 'outer', 400), p('top', 'top', 50), p('pants', 'bottom', 60), p('shoes', 'shoes', 90)];
-    const res = fitToBudget(items, { outer: [p('coat2', 'outer', 150), p('coat3', 'outer', 90)] }, { maxBudget: 350, maxItemPrice: null });
+    const res = fitToBudget(
+      items,
+      { outer: [p('coat2', 'outer', 150), p('coat3', 'outer', 90)] },
+      { maxBudget: 350, maxItemPrice: null },
+    );
     expect(res.budget).toEqual({ max: 350, total: 350, ok: true });
     expect(res.items.map((i) => i.id)).toContain('coat2');
   });
@@ -161,7 +196,10 @@ describe('fitToBudget', () => {
 });
 
 it('normalizeRequest macht alte Anfragen (mit Unisex) gültig', () => {
-  const r = normalizeRequest({ gender: 'unisex' as never, styles: ['minimal'] });
+  const r = normalizeRequest({
+    gender: 'unisex' as never,
+    styles: ['minimal'],
+  });
   expect(r.gender).toBe('women');
   expect(r.maxBudget).toBeNull();
   expect(r.ownItemIds).toEqual([]);

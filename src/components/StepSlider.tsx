@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
-import { colors, radius } from '@/theme';
+import { makeStyles, radius } from '@/theme';
 
 import { T, tap } from './ui';
 
@@ -16,6 +16,8 @@ interface Props {
   onChange(value: number | null): void;
   format(value: number | null): string;
   accessibilityLabel: string;
+  /** Während des Schiebens: Seite darf nicht scrollen (Eltern setzen scrollEnabled). */
+  onSlidingChange?(sliding: boolean): void;
 }
 
 const THUMB = 28;
@@ -38,7 +40,8 @@ export function nearestStop(stops: (number | null)[], value: number | null): num
   return best;
 }
 
-export function StepSlider({ stops, value, onChange, format, accessibilityLabel }: Props) {
+export function StepSlider({ stops, value, onChange, format, accessibilityLabel, onSlidingChange }: Props) {
+  const styles = useStyles();
   const [width, setWidth] = useState(0);
   const index = nearestStop(stops, value);
   const indexRef = useRef(index);
@@ -67,6 +70,7 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel 
     onMoveShouldSetResponder: () => true,
     onResponderTerminationRequest: () => false,
     onResponderGrant: (e: GestureResponderEvent) => {
+      onSlidingChange?.(true);
       startX.current = e.nativeEvent.locationX;
       startPageX.current = e.nativeEvent.pageX;
       setIndex(indexAt(startX.current));
@@ -74,6 +78,8 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel 
     onResponderMove: (e: GestureResponderEvent) => {
       setIndex(indexAt(startX.current + e.nativeEvent.pageX - startPageX.current));
     },
+    onResponderRelease: () => onSlidingChange?.(false),
+    onResponderTerminate: () => onSlidingChange?.(false),
   };
 
   const thumbX = xFor(index);
@@ -91,7 +97,8 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel 
       accessibilityValue={{ text: label }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => setIndex(indexRef.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
-      {...touch}>
+      {...touch}
+    >
       <View pointerEvents="none" style={[styles.bubble, { left: bubbleLeft, width: bubbleWidth }]}>
         <T style={styles.bubbleText} numberOfLines={1}>
           {label}
@@ -101,12 +108,7 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel 
         <View style={styles.track} />
         <View style={[styles.fill, { width: Math.max(0, thumbX - (THUMB / 2 - 3)) }]} />
         {width > 0 &&
-          stops.map((_, i) => (
-            <View
-              key={i}
-              style={[styles.tick, { left: xFor(i) - 2 }, i <= index ? styles.tickOn : null]}
-            />
-          ))}
+          stops.map((_, i) => <View key={i} style={[styles.tick, { left: xFor(i) - 2 }, i <= index ? styles.tickOn : null]} />)}
         {width > 0 && <View style={[styles.thumb, { left: thumbX - THUMB / 2 }]} />}
       </View>
       <View pointerEvents="none" style={styles.ends}>
@@ -117,29 +119,52 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel 
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { paddingTop: 26, paddingBottom: 2, userSelect: 'none' } as object,
-  bubble: { position: 'absolute', top: 0, alignItems: 'center' },
-  bubbleText: { fontSize: 12, fontWeight: '700', color: colors.accent },
-  trackArea: { height: THUMB, justifyContent: 'center' },
-  track: { height: 6, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, marginHorizontal: THUMB / 2 - 3 },
-  fill: { position: 'absolute', left: THUMB / 2 - 3, height: 6, borderRadius: radius.pill, backgroundColor: colors.accent },
-  tick: { position: 'absolute', width: 4, height: 4, borderRadius: 2, backgroundColor: colors.line },
-  tickOn: { backgroundColor: 'rgba(255,255,255,0.7)' },
-  thumb: {
-    position: 'absolute',
-    width: THUMB,
-    height: THUMB,
-    borderRadius: THUMB / 2,
-    backgroundColor: colors.white,
-    borderWidth: 3,
-    borderColor: colors.accent,
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-  ends: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
-  endText: { fontSize: 11, color: colors.muted },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    wrap: { paddingTop: 26, paddingBottom: 2, userSelect: 'none' } as object,
+    bubble: { position: 'absolute', top: 0, alignItems: 'center' },
+    bubbleText: { fontSize: 12, fontWeight: '700', color: colors.accent },
+    trackArea: { height: THUMB, justifyContent: 'center' },
+    track: {
+      height: 6,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surfaceMuted,
+      marginHorizontal: THUMB / 2 - 3,
+    },
+    fill: {
+      position: 'absolute',
+      left: THUMB / 2 - 3,
+      height: 6,
+      borderRadius: radius.pill,
+      backgroundColor: colors.accent,
+    },
+    tick: {
+      position: 'absolute',
+      width: 4,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: colors.line,
+    },
+    tickOn: { backgroundColor: 'rgba(255,255,255,0.7)' },
+    thumb: {
+      position: 'absolute',
+      width: THUMB,
+      height: THUMB,
+      borderRadius: THUMB / 2,
+      backgroundColor: colors.white,
+      borderWidth: 3,
+      borderColor: colors.accent,
+      shadowColor: '#000',
+      shadowOpacity: 0.15,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 3,
+    },
+    ends: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginTop: 4,
+    },
+    endText: { fontSize: 11, color: colors.muted },
+  }),
+);

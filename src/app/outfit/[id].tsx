@@ -9,9 +9,10 @@ import { OutfitView } from '@/components/OutfitView';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { T } from '@/components/ui';
 import { useApp } from '@/state/AppState';
-import { colors, MAX_CONTENT_WIDTH, spacing } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, spacing } from '@/theme';
 
 export default function OutfitScreen() {
+  const styles = useStyles();
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { findOutfit } = useApp();
@@ -35,9 +36,16 @@ export default function OutfitScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingBottom: spacing.xxl * 2 },
-  inner: { paddingHorizontal: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingBottom: spacing.xxl * 2 },
+    inner: {
+      paddingHorizontal: spacing.lg,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
+    empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  }),
+);

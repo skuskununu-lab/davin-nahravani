@@ -1,16 +1,13 @@
 import { CATALOG, COLORS } from '@/data/catalog';
 import { demoStylist } from '@/services/ai/demo-stylist';
-import {
-  alternativesFor,
-  applyChatMessage,
-  generateOutfits,
-  neededSlots,
-  scoreProduct,
-} from '@/services/ai/engine';
+import { alternativesFor, applyChatMessage, generateOutfits, neededSlots, scoreProduct } from '@/services/ai/engine';
 import { learnFromSave, learnFromSwap, topPreferences } from '@/services/taste';
 import { defaultRequest, emptyTaste, type OutfitRequest } from '@/services/types';
 
-const req = (patch: Partial<OutfitRequest> = {}): OutfitRequest => ({ ...defaultRequest(), ...patch });
+const req = (patch: Partial<OutfitRequest> = {}): OutfitRequest => ({
+  ...defaultRequest(),
+  ...patch,
+});
 
 describe('Katalog', () => {
   it('hat eindeutige IDs und gültige Links', () => {
@@ -41,7 +38,12 @@ describe('Outfits bauen (Demo-KI)', () => {
       expect(new Set(slots).size).toBe(slots.length); // jeder Slot nur einmal
       expect(o.title.length).toBeGreaterThan(3);
     });
-    const signatures = outfits.map((o) => o.items.map((p) => p.id).sort().join(','));
+    const signatures = outfits.map((o) =>
+      o.items
+        .map((p) => p.id)
+        .sort()
+        .join(','),
+    );
     expect(new Set(signatures).size).toBe(3);
   });
 
@@ -108,7 +110,11 @@ describe('Outfits bauen (Demo-KI)', () => {
 
 describe('Chat ohne KI', () => {
   it('versteht einfache Wünsche', () => {
-    const { request, understood } = applyChatMessage(req({ temperature: 15, budget: 'mid' }), 'Bitte wärmer und günstiger, gern in Camel', 'de');
+    const { request, understood } = applyChatMessage(
+      req({ temperature: 15, budget: 'mid' }),
+      'Bitte wärmer und günstiger, gern in Camel',
+      'de',
+    );
     expect(request.temperature).toBeLessThan(15);
     expect(request.budget).toBe('budget');
     expect(request.colors).toContain('camel');
@@ -123,7 +129,12 @@ describe('Chat ohne KI', () => {
   });
 
   it('demoStylist antwortet mit 3 Outfits', () => {
-    const res = demoStylist({ locale: 'de', request: req(), message: 'sportlicher bitte', seed: 9 });
+    const res = demoStylist({
+      locale: 'de',
+      request: req(),
+      message: 'sportlicher bitte',
+      seed: 9,
+    });
     expect(res.mode).toBe('demo');
     expect(res.outfits).toHaveLength(3);
     expect(res.request.styles).toContain('sporty');
@@ -131,7 +142,11 @@ describe('Chat ohne KI', () => {
   });
 
   it('weist auf fehlende Bilderkennung hin', () => {
-    const res = demoStylist({ locale: 'en', request: req(), images: [{ base64: 'x', mimeType: 'image/jpeg' }] });
+    const res = demoStylist({
+      locale: 'en',
+      request: req(),
+      images: [{ base64: 'x', mimeType: 'image/jpeg' }],
+    });
     expect(res.reply).toMatch(/photos/);
   });
 });

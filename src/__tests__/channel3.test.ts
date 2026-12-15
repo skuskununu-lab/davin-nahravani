@@ -16,7 +16,11 @@ function c3(id: string, patch: Partial<C3Product> = {}, price = 89.95): C3Produc
     brands: [{ id: 'b1', name: 'Echte Marke' }],
     images: [
       { url: `https://img.example/${id}-2.jpg`, is_main_image: false },
-      { url: `https://img.example/${id}.jpg`, cleaned_url: `https://img.example/${id}-clean.jpg`, is_main_image: true },
+      {
+        url: `https://img.example/${id}.jpg`,
+        cleaned_url: `https://img.example/${id}-clean.jpg`,
+        is_main_image: true,
+      },
     ],
     gender: 'male',
     materials: ['100% Merinowolle'],
@@ -34,14 +38,23 @@ function c3(id: string, patch: Partial<C3Product> = {}, price = 89.95): C3Produc
 }
 
 function fakeFetch(products: C3Product[], status = 200) {
-  return jest.fn(async () =>
-    new Response(JSON.stringify({ products }), { status, headers: { 'Content-Type': 'application/json' } }),
+  return jest.fn(
+    async () =>
+      new Response(JSON.stringify({ products }), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      }),
   ) as unknown as jest.MockedFunction<typeof fetch>;
 }
 
 describe('toProduct', () => {
   it('nimmt das Hauptfoto, den direkten Shop-Link und erkennt Stoff + Farbe', () => {
-    const p = toProduct(c3('x1'), { gender: 'men', slot: 'top', type: 'sweater', styles: ['minimal'] })!;
+    const p = toProduct(c3('x1'), {
+      gender: 'men',
+      slot: 'top',
+      type: 'sweater',
+      styles: ['minimal'],
+    })!;
     expect(p).toMatchObject({
       id: 'c3-x1',
       brand: 'Echte Marke',
@@ -64,9 +77,35 @@ describe('toProduct', () => {
     const q = { gender: 'men' as const, slot: 'top' as const };
     expect(toProduct(c3('a', { images: [] }), q)).toBeNull();
     expect(
-      toProduct(c3('b', { offers: [{ url: 'u', domain: 'd', price: { price: 10, currency: 'EUR' }, availability: 'OutOfStock' }] }), q),
+      toProduct(
+        c3('b', {
+          offers: [
+            {
+              url: 'u',
+              domain: 'd',
+              price: { price: 10, currency: 'EUR' },
+              availability: 'OutOfStock',
+            },
+          ],
+        }),
+        q,
+      ),
     ).toBeNull();
-    expect(toProduct(c3('c', { offers: [{ url: 'u', domain: 'd', price: { price: 10, currency: 'USD' }, availability: 'InStock' }] }), q)).toBeNull();
+    expect(
+      toProduct(
+        c3('c', {
+          offers: [
+            {
+              url: 'u',
+              domain: 'd',
+              price: { price: 10, currency: 'USD' },
+              availability: 'InStock',
+            },
+          ],
+        }),
+        q,
+      ),
+    ).toBeNull();
   });
 });
 
@@ -74,7 +113,13 @@ describe('channel3Provider', () => {
   it('schickt Damen/Herren, Höchstpreis und Land/Währung mit', async () => {
     const fetchImpl = fakeFetch([c3('x1'), c3('x2', {}, 500)]);
     const provider = channel3Provider({ apiKey: 'test-key', fetchImpl });
-    const found = await provider.search({ gender: 'men', slot: 'top', type: 'sweater', text: 'Herren Pullover', maxPrice: 120 });
+    const found = await provider.search({
+      gender: 'men',
+      slot: 'top',
+      type: 'sweater',
+      text: 'Herren Pullover',
+      maxPrice: 120,
+    });
 
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://api.trychannel3.com/v1/search');
@@ -82,7 +127,11 @@ describe('channel3Provider', () => {
     const body = JSON.parse(init.body as string);
     expect(body).toMatchObject({
       query: 'Herren Pullover',
-      filters: { gender: 'male', price: { max_price: 120 }, availability: ['InStock'] },
+      filters: {
+        gender: 'male',
+        price: { max_price: 120 },
+        availability: ['InStock'],
+      },
       config: { country: 'DE', currency: 'EUR', language: 'de' },
     });
     // das 500-€-Teil fliegt raus, auch wenn die Quelle es liefert
@@ -99,10 +148,16 @@ describe('channel3Provider', () => {
 
   it('meldet leeres Guthaben und falschen Schlüssel verständlich', async () => {
     await expect(
-      channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([], 402) }).search({ gender: 'men', slot: 'top' }),
+      channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([], 402) }).search({
+        gender: 'men',
+        slot: 'top',
+      }),
     ).rejects.toMatchObject({ reason: 'credits' });
     await expect(
-      channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([], 401) }).search({ gender: 'men', slot: 'top' }),
+      channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([], 401) }).search({
+        gender: 'men',
+        slot: 'top',
+      }),
     ).rejects.toBeInstanceOf(ProductSourceError);
   });
 });
@@ -115,10 +170,14 @@ describe('fulfillPlans', () => {
       const n = (s: string) => `${q.slot}-${q.type}-${s}`;
       const mk = (id: string, gender: 'men' | 'women' | 'unisex', price: number, title = 'Teil') =>
         toProduct(
-          c3(n(id), {
-            title,
-            gender: gender === 'men' ? 'male' : gender === 'women' ? 'female' : 'unisex',
-          }, price),
+          c3(
+            n(id),
+            {
+              title,
+              gender: gender === 'men' ? 'male' : gender === 'women' ? 'female' : 'unisex',
+            },
+            price,
+          ),
           q,
         )!;
       return [
@@ -133,9 +192,19 @@ describe('fulfillPlans', () => {
   };
 
   it('hält Herren, Höchstpreise und Gesamtbudget ein und merkt sich Alternativen', async () => {
-    const request = { ...defaultRequest(), gender: 'men' as const, maxBudget: 260, temperature: 10 };
+    const request = {
+      ...defaultRequest(),
+      gender: 'men' as const,
+      maxBudget: 260,
+      temperature: 10,
+    };
     const plans = demoPlan(request, { locale: 'de', seed: 2 });
-    const outfits = await fulfillPlans(plans, { request, provider: messyProvider, locale: 'de', generatedBy: 'demo' });
+    const outfits = await fulfillPlans(plans, {
+      request,
+      provider: messyProvider,
+      locale: 'de',
+      generatedBy: 'demo',
+    });
     expect(outfits.length).toBeGreaterThan(0);
     outfits.forEach((o) => {
       o.items.forEach((p) => {
@@ -159,7 +228,12 @@ describe('fulfillPlans', () => {
     };
     const request = defaultRequest();
     await expect(
-      fulfillPlans(demoPlan(request, { locale: 'de', seed: 1 }), { request, provider: broke, locale: 'de', generatedBy: 'demo' }),
+      fulfillPlans(demoPlan(request, { locale: 'de', seed: 1 }), {
+        request,
+        provider: broke,
+        locale: 'de',
+        generatedBy: 'demo',
+      }),
     ).rejects.toMatchObject({ reason: 'credits' });
   });
 });

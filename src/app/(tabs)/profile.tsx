@@ -9,9 +9,11 @@ import { Badge, Button, Card, Chip, ChipRow, T } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
 import { topPreferences } from '@/services/taste';
 import { useApp } from '@/state/AppState';
-import { colors, MAX_CONTENT_WIDTH, spacing } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, spacing, useColors } from '@/theme';
 
 export default function ProfileScreen() {
+  const styles = useStyles();
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const { user, taste, resetTaste, locale, setLocale, signOut, wardrobe } = useApp();
   const prefs = topPreferences(taste, 4);
@@ -31,7 +33,11 @@ export default function ProfileScreen() {
             <View style={{ flex: 1 }}>
               <T variant="heading">{user?.name}</T>
               {!!user?.email && <T variant="small">{user.email}</T>}
-              <T variant="small">{t('profile.signedInWith', { provider: t(`profile.provider_${user?.provider ?? 'demo'}`) })}</T>
+              <T variant="small">
+                {t('profile.signedInWith', {
+                  provider: t(`profile.provider_${user?.provider ?? 'demo'}`),
+                })}
+              </T>
             </View>
           </Card>
 
@@ -98,24 +104,38 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  scroll: { paddingBottom: spacing.xxl },
-  inner: { padding: spacing.lg, gap: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
-  userCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.goldSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { fontSize: 22, fontWeight: '600', color: colors.gold },
-  section: { gap: spacing.md },
-  prefBlock: { gap: spacing.sm },
-  swatches: { flexDirection: 'row', gap: spacing.lg, flexWrap: 'wrap' },
-  swatchItem: { alignItems: 'center', gap: 4 },
-  swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: colors.line },
-  soonHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingBottom: spacing.xxl },
+    inner: {
+      padding: spacing.lg,
+      gap: spacing.lg,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
+    userCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    avatar: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      backgroundColor: colors.goldSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarText: { fontSize: 22, fontWeight: '600', color: colors.gold },
+    section: { gap: spacing.md },
+    prefBlock: { gap: spacing.sm },
+    swatches: { flexDirection: 'row', gap: spacing.lg, flexWrap: 'wrap' },
+    swatchItem: { alignItems: 'center', gap: 4 },
+    swatch: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    soonHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  }),
+);
