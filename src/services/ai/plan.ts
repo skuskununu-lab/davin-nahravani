@@ -10,7 +10,10 @@ import { GARMENTS } from '@/data/garments';
 import { slotCap } from '@/services/products/budget';
 import type { Audience, GarmentType, Locale, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 
-import { generateOutfits } from './engine';
+import { OCCASION_STYLES, trendPieces } from '@/data/trends';
+
+import { STYLE_TITLES, generateOutfits, neededSlots, seededRandom } from './engine';
+import { avoidedTypes } from './intent';
 
 export interface PlanPiece {
   slot: Slot;
@@ -92,5 +95,65 @@ export function demoPlan(
             },
       ),
     };
+  });
+}
+
+/**
+ * Plan für die Live-Suche ohne Bezahl-KI: Für jedes Outfit wird ein Stil gewählt
+ * (gewählte Stile oder passend zum Anlass) und pro Bereich ein typisches Teil aus
+ * dem Stilwissen (data/trends.ts) – mit Wetter, No-Gos und Lieblingsteilen.
+ * Die Produktsuche findet dann jedes Mal andere, echte Produkte dazu.
+ */
+export function trendPlan(
+  req: OutfitRequest,
+  opts: { locale: Locale; seed?: number; ownItems?: Product[]; count?: number },
+): OutfitPlan[] {
+  const rand = seededRandom(opts.seed ?? Date.now());
+  const own = opts.ownItems ?? [];
+  const ownSlots = own.map((p) => p.slot);
+  const slots = neededSlots(req).filter((s) => !ownSlots.includes(s));
+  const styles = req.styles.length ? req.styles : OCCASION_STYLES[req.occasion ?? 'none'];
+  const start = Math.floor(rand() * styles.length);
+  const avoid = [...avoidedTypes(req.preferences?.notes ?? ''), ...(req.preferences?.avoidTypes ?? [])];
+  const like = req.preferences?.likeTypes ?? [];
+  const t = req.temperature;
+  const weatherOk = (type: GarmentType) => {
+    if (type === 'beanie' || type === 'scarf') return t !== null && t < 8;
+    if (type === 'shorts') return t !== null && t >= 22;
+    if (type === 'coat') return t === null || t < 17;
+    if (type === 'cap' || type === 'bucket') return t === null || t >= 8;
+    return true;
+  };
+  const used = new Set<string>();
+  const fabric = req.fabrics[0] ? FABRIC_WORD[req.fabrics[0]]?.de : '';
+  const color = req.colors?.[0] ? COLORS[req.colors[0]]?.name.de : '';
+
+  return Array.from({ length: opts.count ?? 3 }, (_, i) => {
+    const style = styles[(start + i) % styles.length];
+    const pieces: PlanPiece[] = own.map((p) => ({ slot: p.slot, type: p.type, query: '', maxPrice: null, ownItemId: p.id }));
+    slots.forEach((slot) => {
+      // erst der Stil selbst, dann zur Not ein neutraler Stil
+      const options = [style, 'minimal' as const, 'smartcasual' as const]
+        .map((st) =>
+          trendPieces(st, req.gender, slot).filter(
+            (x) => GARMENTS[x.type].audiences.includes(req.gender) && weatherOk(x.type) && !avoid.includes(x.type),
+          ),
+        )
+        .find((list) => list.length);
+      if (!options) return;
+      const liked = options.filter((x) => like.includes(x.type));
+      const fresh = (list: typeof options) => list.filter((x) => !used.has(x.text));
+      const pool = (liked.length && rand() < 0.75 ? fresh(liked) : []).concat(fresh(options));
+      const pick = (pool.length ? pool : options)[Math.floor(rand() * (pool.length || options.length))];
+      used.add(pick.text);
+      const extra = [slot === 'top' ? color : '', slot !== 'shoes' && slot !== 'head' ? fabric : ''].filter(Boolean);
+      pieces.push({
+        slot,
+        type: pick.type,
+        query: [AUDIENCE_WORD[req.gender].de, pick.text, ...extra].join(' '),
+        maxPrice: slotCap(slot, slots, req),
+      });
+    });
+    return { title: `${STYLE_TITLES[style][opts.locale]} Look`, description: '', pieces };
   });
 }

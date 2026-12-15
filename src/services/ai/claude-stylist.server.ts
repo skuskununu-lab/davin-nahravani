@@ -104,6 +104,7 @@ Strict rules – never break them:
 3. Women-only garment types (heels, skirt) never appear in a men's outfit.
 4. If the user has own pieces, they are part of every outfit – do not plan another piece for their body area; plan the rest around them (colour, fit, occasion).
 5. If the user sends reference photos, say in one short sentence what you take from them (colours, silhouette, vibe) and use that.
+6. If the form lists onlyThesePieces (body areas: head, outer, top, bottom, shoes, accessory), plan exactly those areas and nothing else – the user does not need the others.
 
 When asked to ask first: return no outfits; instead ask 2-4 short questions in "reply" (occasion, weather, budget, vibe – skip what you already know, mention what you see on the photo of their piece) and give tap-to-answer suggestions.
 
@@ -147,6 +148,8 @@ function buildUserText(body: StylistRequestBody, request: OutfitRequest): string
     rain: request.rain,
     fabrics: request.fabrics,
     colors: request.colors ?? [],
+    // Nur diese Bereiche planen (leer = selbst passend zu Wetter und Anlass wählen)
+    onlyThesePieces: request.slots?.length ? request.slots : 'decide yourself',
   };
   const split =
     request.maxBudget && !body.askFirst

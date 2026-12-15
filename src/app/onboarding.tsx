@@ -1,6 +1,6 @@
 /**
- * Stil-Quiz beim ersten Start: in 4 kurzen Schritten lernt die App dich kennen
- * (für wen, Alter/Größe, Lieblingsstile + Farben, optional Referenzfotos).
+ * Stil-Quiz beim ersten Start: in 5 kurzen Schritten lernt die App dich kennen
+ * (für wen, Alter/Größe, Lieblingsstile + Farben, Lieblingsschuhe/No-Gos/Marken, optional Referenzfotos).
  * Alles lässt sich später auf der Startseite und in den Einstellungen ändern.
  */
 import { Ionicons } from '@expo/vector-icons';
@@ -14,16 +14,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RefPhotos } from '@/components/RefPhotos';
 import { StepSlider } from '@/components/StepSlider';
+import { TastePicker } from '@/components/TastePicker';
 import { Button, Chip, ChipRow, T, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
 import { COLORS } from '@/data/catalog';
 import { AGE_STOPS, PREF_COLORS, SIZE_STOPS, STYLES } from '@/data/options';
 import { MOOD_PHOTOS } from '@/data/photos';
-import type { Audience, ClothingSize, ReferenceImage, StyleId } from '@/services/types';
+import type { Audience, ClothingSize, Preferences, ReferenceImage, StyleId } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
-const STEPS = 4;
+const STEPS = 5;
 
 export default function OnboardingScreen() {
   const styles = useStyles();
@@ -37,12 +38,13 @@ export default function OnboardingScreen() {
   const [size, setSize] = useState<ClothingSize | null>(request.size ?? null);
   const [styleIds, setStyleIds] = useState<StyleId[]>(request.styles);
   const [likeColors, setLikeColors] = useState<string[]>([]);
+  const [picks, setPicks] = useState<Pick<Preferences, 'likeTypes' | 'avoidTypes' | 'likeBrands'>>({});
   const [refs, setRefs] = useState<ReferenceImage[]>([]);
   const [sliding, setSliding] = useState(false);
 
   const finish = () => {
     tap();
-    completeOnboarding({ gender, age, size, styles: styleIds }, { likeColors }, refs);
+    completeOnboarding({ gender, age, size, styles: styleIds }, { likeColors, ...picks }, refs);
   };
   const next = () => (step < STEPS - 1 ? setStep(step + 1) : finish());
 
@@ -170,6 +172,12 @@ export default function OnboardingScreen() {
           )}
 
           {step === 3 && (
+            <View style={styles.block}>
+              <TastePicker gender={gender} value={picks} onChange={setPicks} />
+            </View>
+          )}
+
+          {step === 4 && (
             <View style={styles.block}>
               <RefPhotos
                 photos={refs}

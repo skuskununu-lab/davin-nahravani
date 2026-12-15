@@ -22,11 +22,13 @@ describe('Produkt-Links', () => {
     // alle Kandidaten (auch die, die noch kein ausgelegtes Foto haben)
     const links = new Map<string, string>();
     Object.values(REAL_PRODUCTS).forEach((tiers) =>
-      Object.values(tiers).forEach((m) =>
-        [m, { ...m, ...m.women }, { ...m, ...m.men }]
-          .filter((v) => PRODUCT_URLS[`${v.brand}|${v.model}`])
-          .forEach((v) => links.set(`${v.brand} ${v.model}`, productLink(v.brand, v.model))),
-      ),
+      Object.values(tiers)
+        .flat()
+        .forEach((m) =>
+          [m, { ...m, ...m.women }, { ...m, ...m.men }]
+            .filter((v) => PRODUCT_URLS[`${v.brand}|${v.model}`])
+            .forEach((v) => links.set(`${v.brand} ${v.model}`, productLink(v.brand, v.model))),
+        ),
     );
     const list = [...links].sort().map(([name, url]) => ({ name, url }));
     const file = path.join(__dirname, '..', '..', 'docs', 'link-check', 'links.json');

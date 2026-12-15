@@ -164,7 +164,9 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
     const id = colorIdFromHex(p.colorHex);
     if (id && prefs.likeColors.includes(id)) s += 1.5;
     if (id && prefs.avoidColors.includes(id)) s -= 5;
-    if (avoidedTypes(prefs.notes).includes(p.type)) s -= 9;
+    if (avoidedTypes(prefs.notes).includes(p.type) || prefs.avoidTypes?.includes(p.type)) s -= 9;
+    if (prefs.likeTypes?.includes(p.type)) s += 2.5;
+    if (prefs.likeBrands?.includes(p.brand)) s += 3;
   }
 
   // Demo: Teile mit sauberem Produktfoto (freistellbar) deutlich bevorzugen → saubere Übersicht ohne Foto-Kärtchen
@@ -176,6 +178,8 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
 
 /** Welche Teile braucht das Outfit? */
 export function neededSlots(req: OutfitRequest): Slot[] {
+  // Selbst ausgewählte Teile gehen vor ("Welche Teile brauchst du?")
+  if (req.slots?.length) return SLOT_ORDER.filter((s) => req.slots!.includes(s));
   const t = req.temperature;
   const formality = targetFormality(req);
   const slots: Slot[] = [];
@@ -215,7 +219,7 @@ export function candidatesFor(
     (p) => p.slot === slot && fitsAudience(p, req.gender) && allowedForWeather(p, req) && (!cap || p.price <= cap),
   );
   // Was jemand ausdrücklich nicht will (z. B. "keine Röcke"), fliegt raus – solange es Alternativen gibt.
-  const avoided = avoidedTypes(req.preferences?.notes ?? '');
+  const avoided = [...avoidedTypes(req.preferences?.notes ?? ''), ...(req.preferences?.avoidTypes ?? [])];
   const wanted = fitting.filter((p) => !avoided.includes(p.type));
   return (wanted.length ? wanted : fitting)
     .map((p) => ({ p, s: scoreProduct(p, req, taste, slots) }))
@@ -242,7 +246,7 @@ export function sortItems(items: Product[]): Product[] {
   return [...items].sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
 }
 
-const STYLE_TITLES: Record<StyleId, Record<Locale, string>> = {
+export const STYLE_TITLES: Record<StyleId, Record<Locale, string>> = {
   oldmoney: { de: 'Old Money', en: 'Old money' },
   minimal: { de: 'Clean & Minimal', en: 'Clean & minimal' },
   streetwear: { de: 'Streetwear', en: 'Streetwear' },
@@ -336,7 +340,7 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
     // Kein Hoodie zur Hochzeit: Teile, die vom Anlass zu weit weg sind, fliegen raus
     // (solange genug andere übrig bleiben).
     const fitting = all.filter((p) => Math.abs(p.formality - formality) <= 2);
-    pools.set(slot, (fitting.length >= 3 ? fitting : all).slice(0, 24));
+    pools.set(slot, (fitting.length >= 3 ? fitting : all).slice(0, 40));
   });
   const poolRecord = Object.fromEntries(pools) as Partial<Record<Slot, Product[]>>;
 
@@ -402,7 +406,7 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
 }
 
 /** Alternativen für ein einzelnes Teil ("Teil tauschen"). */
-export function alternativesFor(product: Product, outfit: Outfit, taste?: TasteProfile, limit = 8): Product[] {
+export function alternativesFor(product: Product, outfit: Outfit, taste?: TasteProfile, limit = 40): Product[] {
   const others = outfit.items.filter((p) => p.id !== product.id);
   const req = normalizeRequest(outfit.request);
   // Beim Tauschen darf das Gesamtbudget nicht gesprengt werden
@@ -418,6 +422,16 @@ export function alternativesFor(product: Product, outfit: Outfit, taste?: TasteP
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
     .map((x) => x.p);
+}
+
+/** Spar-Tipp: dasselbe Teil (gleiche Art) deutlich günstiger, passend zum Rest des Outfits. */
+export function cheaperTwin(product: Product, outfit: Outfit, taste?: TasteProfile): Product | null {
+  if (product.source === 'own') return null;
+  return (
+    alternativesFor(product, outfit, taste).find(
+      (p) => p.type === product.type && p.price <= product.price * 0.7 && product.price - p.price >= 20,
+    ) ?? null
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -7,7 +7,8 @@ import type { Locale, Product } from '@/services/types';
 import { makeStyles, radius, spacing } from '@/theme';
 
 import { ProductImage } from './ProductImage';
-import { Badge, T, formatPrice } from './ui';
+import { PriceTag } from './PriceTag';
+import { Badge, T } from './ui';
 
 export async function openShop(url: string) {
   if (Platform.OS === 'web') {
@@ -58,9 +59,7 @@ export function ProductRow({ product, onSwap, onPress, selected }: Props) {
         </T>
         {!own && (
           <View style={styles.priceRow}>
-            <T variant="heading" style={styles.price}>
-              {formatPrice(product.price, locale, product.currency)}
-            </T>
+            <PriceTag product={product} size={15} />
             {!!product.shop && (
               <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {t('results.atShop', { shop: product.shop })}
@@ -118,7 +117,6 @@ const useStyles = makeStyles((colors) =>
       gap: 6,
       marginTop: 2,
     },
-    price: { fontSize: 15 },
     actions: { gap: 6 },
     action: {
       paddingHorizontal: 12,

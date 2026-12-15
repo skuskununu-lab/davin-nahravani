@@ -34,7 +34,7 @@ import { INSPIRATIONS } from '@/data/inspiration';
 import { MOOD_PHOTOS } from '@/data/photos';
 import { generateOutfits } from '@/services/ai/engine';
 import { outfitTotal } from '@/services/products/budget';
-import type { Audience, FabricId, OccasionId } from '@/services/types';
+import type { Audience, FabricId, OccasionId, Slot } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
@@ -71,6 +71,7 @@ const QUICK: {
 
 const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
 const FABRICS: FabricId[] = ['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical'];
+const PIECE_SLOTS: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
 
 function toggle<T>(list: T[], value: T, max = 99): T[] {
   if (list.includes(value)) return list.filter((v) => v !== value);
@@ -169,6 +170,7 @@ export default function HomeScreen() {
         maxItemPrice: null,
         fabrics: [],
         ownItemIds: [],
+        slots: [],
       },
       { seed, count: 1, locale, taste },
     )[0];
@@ -384,6 +386,20 @@ export default function HomeScreen() {
                   />
                 ))}
               </ChipRow>
+            </Section>
+
+            <Section label={t('home.pieces')} icon="shirt-outline">
+              <ChipRow>
+                {PIECE_SLOTS.map((s) => (
+                  <Chip
+                    key={s}
+                    label={t(`pieceChoice.${s}`)}
+                    selected={(request.slots ?? []).includes(s)}
+                    onPress={() => updateRequest({ slots: toggle(request.slots ?? [], s) })}
+                  />
+                ))}
+              </ChipRow>
+              <T variant="small">{t('home.piecesHint')}</T>
             </Section>
 
             <Section label={t('home.budget')} icon="wallet-outline">

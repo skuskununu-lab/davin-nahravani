@@ -13,21 +13,36 @@ import { makeStyles, radius, spacing, useColors } from '@/theme';
 import { sortHeadToToe } from './pieces';
 import { ProductImage } from './ProductImage';
 import { openShop } from './ProductRow';
-import { Badge, T, formatPrice, tap } from './ui';
+import { PriceTag } from './PriceTag';
+import { Badge, T, tap } from './ui';
 
 interface Props {
   items: Product[];
   size?: ClothingSize | null;
   onSwap?: (p: Product) => void;
+  /** Spar-Tipp je Teil (gleiche Art, deutlich günstiger) und was beim Antippen passiert */
+  saving?: (p: Product) => Product | null;
+  onSave?: (from: Product, to: Product) => void;
 }
 
-export function PieceList({ items, size, onSwap }: Props) {
+export function PieceList({ items, size, onSwap, saving, onSave }: Props) {
   const styles = useStyles();
   return (
     <View style={styles.list}>
-      {sortHeadToToe(items).map((p, i) => (
-        <PieceRow key={p.id} product={p} number={i + 1} size={size} onSwap={onSwap ? () => onSwap(p) : undefined} />
-      ))}
+      {sortHeadToToe(items).map((p, i) => {
+        const twin = saving?.(p) ?? null;
+        return (
+          <PieceRow
+            key={p.id}
+            product={p}
+            number={i + 1}
+            size={size}
+            onSwap={onSwap ? () => onSwap(p) : undefined}
+            twin={twin}
+            onTwin={twin && onSave ? () => onSave(p, twin) : undefined}
+          />
+        );
+      })}
     </View>
   );
 }
@@ -37,11 +52,15 @@ function PieceRow({
   number,
   size,
   onSwap,
+  twin,
+  onTwin,
 }: {
   product: Product;
   number: number;
   size?: ClothingSize | null;
   onSwap?: () => void;
+  twin?: Product | null;
+  onTwin?: () => void;
 }) {
   const styles = useStyles();
   const colors = useColors();
@@ -86,7 +105,7 @@ function PieceRow({
         </T>
         {!own && (
           <View style={styles.bottomRow}>
-            <T style={styles.price}>{formatPrice(product.price, locale, product.currency)}</T>
+            <PriceTag product={product} />
             {!!product.shop && (
               <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {t('results.atShop', { shop: product.shop })}
@@ -117,6 +136,29 @@ function PieceRow({
             )}
           </View>
         )}
+        {twin && onTwin && (
+          <Pressable
+            onPress={() => {
+              tap();
+              onTwin();
+            }}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={t('results.savingLabel', {
+              name: `${twin.brand} ${twin.name[locale]}`,
+              n: Math.round(product.price - twin.price),
+            })}
+            style={({ pressed }) => [styles.saving, pressed && { opacity: 0.7 }]}
+          >
+            <Ionicons name="pricetag-outline" size={14} color={colors.success} />
+            <T variant="small" style={styles.savingText} numberOfLines={2}>
+              {t('results.saving', {
+                name: `${twin.brand} ${twin.name[locale]}`,
+                n: Math.round(product.price - twin.price),
+              })}
+            </T>
+          </Pressable>
+        )}
       </View>
     </Pressable>
   );
@@ -125,6 +167,17 @@ function PieceRow({
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     list: { gap: spacing.sm },
+    saving: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginTop: spacing.xs,
+      paddingVertical: 6,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radius.md,
+      backgroundColor: colors.surfaceMuted,
+    },
+    savingText: { flex: 1, color: colors.ink, fontWeight: '600' },
     row: {
       flexDirection: 'row',
       gap: spacing.md,
@@ -158,7 +211,6 @@ const useStyles = makeStyles((colors) =>
       gap: spacing.sm,
       marginTop: 2,
     },
-    price: { fontSize: 17, fontWeight: '800', color: colors.ink },
     actions: {
       flexDirection: 'row',
       alignItems: 'center',

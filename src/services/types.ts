@@ -64,6 +64,10 @@ export interface Product {
   styles: StyleId[];
   occasions: OccasionId[];
   price: number;
+  /** alter Preis, wenn der Shop das Teil gerade reduziert hat (durchgestrichen) */
+  originalPrice?: number;
+  /** wann der Preis im Shop geprüft wurde (JJJJ-MM-TT) */
+  priceCheckedAt?: string;
   /** ISO-Währung, z. B. "EUR" */
   currency: string;
   tier: PriceTier;
@@ -107,6 +111,8 @@ export interface OutfitRequest {
   inspirationId?: string;
   /** Eigene Teile aus dem Schrank, die in jedes Outfit sollen */
   ownItemIds?: string[];
+  /** Welche Teile die Person braucht (leer = passend zu Wetter und Anlass) */
+  slots?: Slot[];
   /** Eigene Vorlieben aus den Einstellungen (gelten immer) */
   preferences?: Preferences | null;
 }
@@ -118,10 +124,16 @@ export interface Preferences {
   /** Farb-IDs aus dem Katalog */
   likeColors: string[];
   avoidColors: string[];
+  /** Teile, die jemand gern trägt (z. B. Sneaker, Loafer) */
+  likeTypes?: GarmentType[];
+  /** Teile, die jemand nie tragen will (z. B. Pumps, Röcke) */
+  avoidTypes?: GarmentType[];
+  /** Lieblingsmarken */
+  likeBrands?: string[];
 }
 
 export function emptyPreferences(): Preferences {
-  return { notes: '', likeColors: [], avoidColors: [] };
+  return { notes: '', likeColors: [], avoidColors: [], likeTypes: [], avoidTypes: [], likeBrands: [] };
 }
 
 /** Ergebnis der Budget-Prüfung eines Outfits. */
@@ -231,13 +243,24 @@ export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): 
   merged.styles = merged.styles ?? [];
   merged.fabrics = merged.fabrics ?? [];
   merged.ownItemIds = merged.ownItemIds ?? [];
+  const allSlots: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
+  merged.slots = Array.isArray(merged.slots) ? allSlots.filter((s) => merged.slots!.includes(s)) : [];
   const p = merged.preferences;
   merged.preferences =
-    p && (p.notes?.trim() || p.likeColors?.length || p.avoidColors?.length)
+    p &&
+    (p.notes?.trim() ||
+      p.likeColors?.length ||
+      p.avoidColors?.length ||
+      p.likeTypes?.length ||
+      p.avoidTypes?.length ||
+      p.likeBrands?.length)
       ? {
           notes: String(p.notes ?? '').slice(0, 600),
           likeColors: Array.isArray(p.likeColors) ? p.likeColors.slice(0, 12) : [],
           avoidColors: Array.isArray(p.avoidColors) ? p.avoidColors.slice(0, 12) : [],
+          likeTypes: Array.isArray(p.likeTypes) ? p.likeTypes.slice(0, 20) : [],
+          avoidTypes: Array.isArray(p.avoidTypes) ? p.avoidTypes.slice(0, 20) : [],
+          likeBrands: Array.isArray(p.likeBrands) ? p.likeBrands.map(String).slice(0, 20) : [],
         }
       : null;
   return merged;

@@ -140,6 +140,9 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
     styles: query.styles ?? [],
     occasions: [],
     price: offer.price.price,
+    // Angebot: der Shop zeigt den alten Preis durchgestrichen
+    originalPrice:
+      offer.price.compare_at_price && offer.price.compare_at_price > offer.price.price ? offer.price.compare_at_price : undefined,
     currency: offer.price.currency,
     tier: tierForPrice(offer.price.price, query.slot),
     shop: hostName(offer.domain, offer.url),

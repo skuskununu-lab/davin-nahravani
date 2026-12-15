@@ -8,7 +8,7 @@ import { ProductSourceError, type ProductProvider } from '@/services/products/ty
 import { normalizeRequest, type Locale, type Outfit, type OutfitRequest, type Product } from '@/services/types';
 
 import { applyChatMessage, generateOutfits } from './engine';
-import { demoPlan } from './plan';
+import { demoPlan, trendPlan } from './plan';
 import type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
 
 /** Eigene Teile aus der Anfrage in Produkte umwandeln (ohne Foto-Daten). */
@@ -144,18 +144,19 @@ export async function demoStylistWithProvider(body: StylistRequestBody, provider
       suggestions,
     };
   }
-  const plans = demoPlan(request, {
-    locale,
-    taste: body.taste,
-    seed: body.seed,
-    ownItems: own,
-  });
+  // Echte Produktsuche: Teile aus dem Stilwissen (immer andere, aktuelle Produkte).
+  // Nur Demo-Katalog: aus dem Katalog planen.
+  const live = provider.id !== 'demo';
+  const plans = live
+    ? trendPlan(request, { locale, seed: body.seed, ownItems: own })
+    : demoPlan(request, { locale, taste: body.taste, seed: body.seed, ownItems: own });
   const outfits = await fulfillPlans(plans, {
     request,
     provider,
     ownItems: own,
     locale,
     generatedBy: 'demo',
+    usePlanText: live,
   });
   return {
     mode: 'demo',

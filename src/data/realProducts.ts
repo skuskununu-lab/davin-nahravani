@@ -1,6 +1,6 @@
 /**
  * Echte Produkte (echte Marke + echter Modellname) für den Demo-Katalog.
- * Pro Kleidungsart und Preisklasse ein bekanntes Modell, das es seit Jahren gibt.
+ * Pro Kleidungsart und Preisklasse ein oder mehrere bekannte Modelle, die es seit Jahren gibt.
  * Preise sind ungefähre Listenpreise in Euro – im Shop kann es anders sein.
  * Der Link führt direkt auf die Produktseite (src/data/productUrls.ts),
  * am liebsten in einem deutschen Shop (Marke selbst, Zalando, Mytheresa, Mr Porter).
@@ -21,7 +21,8 @@ export interface RealModel {
   men?: Variant;
 }
 
-type Table = Record<string, Partial<Record<PriceTier, RealModel>>>;
+/** pro Preisklasse ein Modell oder mehrere (z. B. viele Sneaker) */
+type Table = Record<string, Partial<Record<PriceTier, RealModel | RealModel[]>>>;
 
 /** Schlüssel = englischer Name der Vorlage im Katalog */
 export const REAL_PRODUCTS: Table = {
@@ -197,31 +198,71 @@ export const REAL_PRODUCTS: Table = {
     luxury: { brand: 'Max Mara', model: 'Carnet Silk Midi Skirt', price: 590, site: 'maxmara.com' },
   },
   Sneakers: {
-    budget: { brand: 'Vans', model: 'Old Skool', price: 80, site: 'vans.de' },
-    mid: { brand: 'adidas', model: 'Stan Smith', price: 110, site: 'adidas.de' },
-    premium: { brand: 'Veja', model: 'Campo Sneaker', price: 150, site: 'veja-store.com' },
+    budget: [
+      { brand: 'Vans', model: 'Old Skool', price: 80, site: 'vans.de' },
+      { brand: 'Puma', model: 'Suede Classic', price: 85, site: 'zalando.de' },
+      { brand: 'Converse', model: 'Chuck Taylor All Star Hi', price: 85, site: 'zalando.de' },
+      { brand: 'Reebok', model: 'Club C 85', price: 90, site: 'zalando.de' },
+    ],
+    mid: [
+      { brand: 'adidas', model: 'Stan Smith', price: 110, site: 'adidas.de' },
+      { brand: 'Nike', model: "Air Force 1 '07", price: 120, site: 'zalando.de' },
+      { brand: 'adidas Originals', model: 'Samba OG', price: 120, site: 'zalando.de' },
+      { brand: 'adidas Originals', model: 'Gazelle', price: 110, site: 'zalando.de' },
+      { brand: 'New Balance', model: '530', price: 110, site: 'zalando.de' },
+      { brand: 'New Balance', model: '550', price: 130, site: 'zalando.de' },
+      { brand: 'Onitsuka Tiger', model: 'Mexico 66', price: 120, site: 'zalando.de' },
+      { brand: 'ASICS SportStyle', model: 'GEL-1130', price: 120, site: 'zalando.de' },
+    ],
+    premium: [
+      { brand: 'Veja', model: 'Campo Sneaker', price: 150, site: 'veja-store.com' },
+      { brand: 'Axel Arigato', model: 'Clean 90', price: 250, site: 'mrporter.com' },
+    ],
     luxury: { brand: 'Common Projects', model: 'Original Achilles Low', price: 430, site: 'commonprojects.com' },
   },
   'Ankle boots': {
-    budget: { brand: 'Blundstone', model: '500 Chelsea Boot', price: 190, site: 'blundstone.de' },
-    mid: { brand: 'Dr. Martens', model: '2976 Smooth Leather Chelsea Boots', price: 190, site: 'drmartens.com' },
+    budget: [
+      { brand: 'Blundstone', model: '500 Chelsea Boot', price: 190, site: 'blundstone.de' },
+      { brand: 'Clarks Originals', model: 'Desert Boot', price: 150, site: 'zalando.de' },
+      { brand: 'UGG', model: 'Classic Mini II', price: 190, site: 'zalando.de' },
+    ],
+    mid: [
+      { brand: 'Dr. Martens', model: '2976 Smooth Leather Chelsea Boots', price: 190, site: 'drmartens.com' },
+      { brand: 'Dr. Martens', model: '1460 Smooth Leather Boots', price: 200, site: 'zalando.de' },
+      { brand: 'Timberland', model: 'Premium 6 Inch Boot', price: 220, site: 'zalando.de' },
+    ],
     premium: { brand: 'R.M. Williams', model: 'Comfort Craftsman Boot', price: 560, site: 'rmwilliams.com' },
     luxury: { brand: 'Loro Piana', model: 'Open Walk Ankle Boots', price: 1350, site: 'loropiana.com' },
   },
   Loafers: {
-    budget: { brand: 'Dr. Martens', model: 'Adrian Tassel Loafers', price: 170, site: 'drmartens.com' },
-    mid: {
-      brand: 'G.H. Bass',
-      model: 'Weejuns Larson Penny Loafer',
-      price: 180,
-      site: 'ghbass-eu.com',
-      women: { model: 'Weejuns Whitney Penny Loafer' },
-    },
+    budget: [
+      { brand: 'Dr. Martens', model: 'Adrian Tassel Loafers', price: 170, site: 'drmartens.com' },
+      { brand: 'Clarks Originals', model: 'Wallabee', price: 170, site: 'zalando.de' },
+    ],
+    mid: [
+      {
+        brand: 'G.H. Bass',
+        model: 'Weejuns Larson Penny Loafer',
+        price: 180,
+        site: 'ghbass-eu.com',
+        women: { model: 'Weejuns Whitney Penny Loafer' },
+      },
+      {
+        brand: 'Sebago',
+        model: 'Dan Suede Penny Loafers',
+        price: 180,
+        site: 'mrporter.com',
+        women: { model: 'Classic Dan Wide', price: 150, site: 'zalando.de' },
+      },
+    ],
     premium: { brand: 'J.M. Weston', model: '180 Moccasin Loafer', price: 690, site: 'jmweston.com' },
     luxury: { brand: 'Loro Piana', model: 'Summer Walk Loafers', price: 890, site: 'loropiana.com' },
   },
   Heels: {
-    budget: { brand: 'Mango', model: 'Pointed Toe Leather Heeled Shoes', price: 50, site: 'mango.com' },
+    budget: [
+      { brand: 'Mango', model: 'Pointed Toe Leather Heeled Shoes', price: 50, site: 'mango.com' },
+      { brand: 'Anna Field', model: 'Leather Pumps', price: 50, site: 'zalando.de' },
+    ],
     mid: { brand: 'COS', model: 'Leather Slingback Pumps', price: 135, site: 'cos.com' },
     premium: { brand: 'Jimmy Choo', model: 'Romy 85 Pumps', price: 650, site: 'jimmychoo.com' },
     luxury: { brand: 'Manolo Blahnik', model: 'BB 105 Pumps', price: 725, site: 'manoloblahnik.com' },

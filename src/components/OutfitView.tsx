@@ -8,7 +8,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { alternativesFor } from '@/services/ai/engine';
+import { alternativesFor, cheaperTwin } from '@/services/ai/engine';
 import { outfitTotal } from '@/services/products/budget';
 import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
@@ -155,7 +155,13 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         </T>
         <T variant="small">{t('results.piecesHint')}</T>
       </View>
-      <PieceList items={outfit.items} size={outfit.request?.size} onSwap={setSwapTarget} />
+      <PieceList
+        items={outfit.items}
+        size={outfit.request?.size}
+        onSwap={setSwapTarget}
+        saving={(p) => cheaperTwin(p, outfit, taste)}
+        onSave={(from, to) => swapItem(outfit.id, from, to)}
+      />
 
       {onRefine && (
         <Button

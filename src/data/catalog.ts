@@ -10,6 +10,7 @@
  */
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
+import { LIVE_PRICES } from './livePrices';
 import { PACKSHOTS } from './packshots';
 import { packshotKey, photoColors, photoFor } from './photos';
 import { PRODUCT_URLS } from './productUrls';
@@ -451,51 +452,57 @@ function buildCatalog(): Product[] {
       t.tiers.forEach((tier, tierIndex) => {
         // Pro Preisklasse zwei Farben, rotierend, damit es Abwechslung gibt.
         const colorIds = [0, 1].map((k) => palette[(tierIndex * 2 + k + ti) % palette.length]);
-        const real = REAL_PRODUCTS[t.name.en]?.[tier];
-        if (!real) return;
-        const v: Partial<NonNullable<RealModel['women']>> =
-          (gender === 'women' ? real.women : gender === 'men' ? real.men : undefined) ?? {};
-        const model = v.model ?? real.model;
-        const brand = v.brand ?? real.brand;
-        const url = productLink(brand, model);
-        // Shopname aus dem echten Link, damit „bei …“ immer zum Ziel von „Zum Shop“ passt.
-        const site = PRODUCT_URLS[`${brand}|${model}`]
-          ? new URL(url).hostname.replace(/^(www|en|us)\./, '')
-          : (v.site ?? real.site);
-        // Nur Artikel mit geprüftem Link UND flach ausgelegtem Shop-Foto – in den Farben der Fotos.
-        // (Solange es noch keine Shop-Fotos gibt: Beispielfotos.)
-        const product = packshotKey(brand, model);
-        const shots = Object.entries(PACKSHOTS).filter(
-          ([, s]) => s.product === product && (!s.gender || s.gender === gender) && COLORS[s.color],
-        );
-        if (HAS_PACKSHOTS && shots.length === 0) return;
-        const colors = HAS_PACKSHOTS ? shots.map(([, s]) => s.color) : colorIds;
-        Array.from(new Set(colors)).forEach((colorId) => {
-          const shot = shots.find(([, s]) => s.color === colorId);
-          const color = COLORS[colorId];
-          const fabrics = (tier === 'luxury' || tier === 'premium') && t.luxuryFabrics ? t.luxuryFabrics : t.fabrics;
-          products.push({
-            id: `${t.type}-${ti}-${gender}-${tier}-${colorId}`,
-            name: { de: model, en: model },
-            brand,
-            slot: t.slot,
-            type: t.type,
-            gender,
-            colorName: color.name,
-            colorHex: color.hex,
-            fabrics,
-            warmth: t.warmth,
-            formality: t.formality,
-            styles: t.styles,
-            occasions: t.occasions,
-            price: v.price ?? real.price,
-            currency: 'EUR',
-            tier,
-            shop: site,
-            url,
-            imageUrl: photoFor(t.name.en, gender, colorId),
-            packshot: shot?.[0],
-            source: 'demo',
+        // Eine Preisklasse kann mehrere Modelle haben (z. B. viele Sneaker)
+        const reals = [REAL_PRODUCTS[t.name.en]?.[tier] ?? []].flat();
+        reals.forEach((real, mi) => {
+          const v: Partial<NonNullable<RealModel['women']>> =
+            (gender === 'women' ? real.women : gender === 'men' ? real.men : undefined) ?? {};
+          const model = v.model ?? real.model;
+          const brand = v.brand ?? real.brand;
+          const url = productLink(brand, model);
+          // Shopname aus dem echten Link, damit „bei …“ immer zum Ziel von „Zum Shop“ passt.
+          const site = PRODUCT_URLS[`${brand}|${model}`]
+            ? new URL(url).hostname.replace(/^(www|en|us)\./, '')
+            : (v.site ?? real.site);
+          // Nur Artikel mit geprüftem Link UND flach ausgelegtem Shop-Foto – in den Farben der Fotos.
+          // (Solange es noch keine Shop-Fotos gibt: Beispielfotos.)
+          const product = packshotKey(brand, model);
+          const shots = Object.entries(PACKSHOTS).filter(
+            ([, s]) => s.product === product && (!s.gender || s.gender === gender) && COLORS[s.color],
+          );
+          if (HAS_PACKSHOTS && shots.length === 0) return;
+          const colors = HAS_PACKSHOTS ? shots.map(([, s]) => s.color) : colorIds;
+          // Echter Preis aus dem Shop (bei Angeboten der Angebotspreis), sonst ungefährer Listenpreis
+          const live = LIVE_PRICES[`${brand} ${model}|${url}`];
+          Array.from(new Set(colors)).forEach((colorId) => {
+            const shot = shots.find(([, s]) => s.color === colorId);
+            const color = COLORS[colorId];
+            const fabrics = (tier === 'luxury' || tier === 'premium') && t.luxuryFabrics ? t.luxuryFabrics : t.fabrics;
+            products.push({
+              id: `${t.type}-${ti}-${gender}-${tier}-${colorId}${mi ? `-${mi}` : ''}`,
+              name: { de: model, en: model },
+              brand,
+              slot: t.slot,
+              type: t.type,
+              gender,
+              colorName: color.name,
+              colorHex: color.hex,
+              fabrics,
+              warmth: t.warmth,
+              formality: t.formality,
+              styles: t.styles,
+              occasions: t.occasions,
+              price: live?.price ?? v.price ?? real.price,
+              originalPrice: live?.was,
+              priceCheckedAt: live?.checked,
+              currency: 'EUR',
+              tier,
+              shop: site,
+              url,
+              imageUrl: photoFor(t.name.en, gender, colorId),
+              packshot: shot?.[0],
+              source: 'demo',
+            });
           });
         });
       });

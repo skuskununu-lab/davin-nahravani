@@ -15,7 +15,7 @@ import { fitToBudget, hardItemCap, keepWithinBudget, slotCap } from './budget';
 import { ProductSourceError, type ProductProvider } from './types';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
-const OPTIONS_PER_SLOT = 8;
+const OPTIONS_PER_SLOT = 12;
 
 export interface FulfillContext {
   request: OutfitRequest;
@@ -117,6 +117,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     results.set(key, found);
   });
 
+  // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
+  const required = REQUIRED.filter((s) => !request.slots?.length || request.slots.includes(s));
   const usedIds = new Set<string>();
   const outfits: Outfit[] = [];
   for (const { plan, pieces } of normalized) {
@@ -132,7 +134,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const found = (results.get(searchKey(piece)) ?? []).filter((p) => !items.some((i) => i.id === p.id));
       const pick = found.find((p) => !usedIds.has(p.id)) ?? found[0];
       if (!pick) {
-        if (REQUIRED.includes(piece.slot)) missingRequired = true;
+        if (required.includes(piece.slot)) missingRequired = true;
         continue;
       }
       items.push(pick);
@@ -148,7 +150,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const fitted = fitToBudget(items, pools, request);
     const finalItems = sortItems(fitted.items);
     const slots = new Set(finalItems.map((p) => p.slot));
-    if (!REQUIRED.every((s) => slots.has(s))) continue;
+    if (!required.every((s) => slots.has(s))) continue;
     finalItems.forEach((p) => usedIds.add(p.id));
     // Alternativen ohne die gewählten Teile
     (Object.keys(pools) as Slot[]).forEach((slot) => {
