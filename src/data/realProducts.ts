@@ -2,8 +2,8 @@
  * Echte Produkte (echte Marke + echter Modellname) für den Demo-Katalog.
  * Pro Kleidungsart und Preisklasse ein bekanntes Modell, das es seit Jahren gibt.
  * Preise sind ungefähre Listenpreise in Euro – im Shop kann es anders sein.
- * Der Link ist eine Suche nach genau diesem Modell auf der Seite der Marke,
- * nach Marke + Artikelname (siehe productLink in catalog.ts).
+ * Der Link führt direkt auf die Produktseite (src/data/productUrls.ts),
+ * am liebsten in einem deutschen Shop (Marke selbst, Zalando, Mytheresa, Mr Porter).
  */
 import type { PriceTier } from '@/services/types';
 
@@ -26,16 +26,16 @@ type Table = Record<string, Partial<Record<PriceTier, RealModel>>>;
 /** Schlüssel = englischer Name der Vorlage im Katalog */
 export const REAL_PRODUCTS: Table = {
   'Baseball cap': {
-    budget: { brand: 'Nike', model: 'Heritage86 Cap', price: 22, site: 'nike.com' },
+    budget: { brand: 'Nike', model: 'Club Unstructured Cap', price: 22, site: 'nike.com' },
     mid: { brand: 'Polo Ralph Lauren', model: 'Cotton Chino Baseball Cap', price: 69, site: 'ralphlauren.de' },
-    premium: { brand: 'Acne Studios', model: 'Face Logo Cap', price: 130, site: 'acnestudios.com' },
+    premium: { brand: 'Acne Studios', model: 'Face Cotton Baseball Cap', price: 130, site: 'acnestudios.com' },
     luxury: { brand: 'Loro Piana', model: 'Cashmere Baseball Cap', price: 590, site: 'loropiana.com' },
   },
   'Knit beanie': {
-    budget: { brand: 'Uniqlo', model: 'HEATTECH Knitted Beanie', price: 15, site: 'uniqlo.com' },
+    budget: { brand: 'Uniqlo', model: 'HEATTECH Ribbed Beanie', price: 15, site: 'uniqlo.com' },
     mid: { brand: 'Carhartt WIP', model: 'Acrylic Watch Hat', price: 25, site: 'carhartt-wip.com' },
-    premium: { brand: 'Acne Studios', model: 'Face Logo Beanie', price: 130, site: 'acnestudios.com' },
-    luxury: { brand: 'Loro Piana', model: 'Cashmere Beanie', price: 650, site: 'loropiana.com' },
+    premium: { brand: 'Acne Studios', model: 'Face Wool Beanie', price: 130, site: 'acnestudios.com' },
+    luxury: { brand: 'Loro Piana', model: 'Cable-Knit Cashmere Beanie', price: 650, site: 'loropiana.com' },
   },
   'Bucket hat': {
     budget: { brand: 'Uniqlo', model: 'UV Protection Bucket Hat', price: 20, site: 'uniqlo.com' },
@@ -57,25 +57,25 @@ export const REAL_PRODUCTS: Table = {
   Blouse: {
     budget: { brand: 'Uniqlo', model: 'Rayon Blouse', price: 30, site: 'uniqlo.com' },
     mid: { brand: 'COS', model: 'Relaxed Silk Shirt', price: 115, site: 'cos.com' },
-    premium: { brand: 'Equipment', model: 'Slim Signature Silk Shirt', price: 290, site: 'equipmentfr.com' },
+    premium: { brand: 'Vince', model: 'Silk Shirt', price: 290, site: 'mytheresa.com' },
     luxury: { brand: 'Max Mara', model: 'Silk Crêpe de Chine Shirt', price: 550, site: 'maxmara.com' },
   },
   'Knit sweater': {
     budget: { brand: 'Uniqlo', model: 'Extra Fine Merino Crew Neck Sweater', price: 40, site: 'uniqlo.com' },
     mid: { brand: 'COS', model: 'Merino Wool Crew-Neck Jumper', price: 79, site: 'cos.com' },
-    premium: { brand: 'Polo Ralph Lauren', model: 'Cable-Knit Cashmere Sweater', price: 399, site: 'ralphlauren.de' },
-    luxury: { brand: 'Loro Piana', model: 'Baby Cashmere Crewneck Sweater', price: 1350, site: 'loropiana.com' },
+    premium: { brand: 'Polo Ralph Lauren', model: 'Cable-Knit Wool-Cashmere Sweater', price: 399, site: 'ralphlauren.de' },
+    luxury: { brand: 'Loro Piana', model: 'Ribbed-Knit Cashmere Sweater', price: 1350, site: 'loropiana.com' },
   },
   Hoodie: {
     budget: { brand: 'Uniqlo', model: 'Sweat Pullover Hoodie', price: 35, site: 'uniqlo.com' },
     mid: { brand: 'Champion', model: 'Reverse Weave Hoodie', price: 90, site: 'championstore.com' },
-    premium: { brand: 'Acne Studios', model: 'Ferris Face Hoodie', price: 280, site: 'acnestudios.com' },
-    luxury: { brand: 'Brunello Cucinelli', model: 'Cotton Hooded Sweatshirt', price: 890, site: 'brunellocucinelli.com' },
+    premium: { brand: 'Acne Studios', model: 'Logo Cotton-Blend Hoodie', price: 280, site: 'acnestudios.com' },
+    luxury: { brand: 'Brunello Cucinelli', model: 'Cotton-Blend Hoodie', price: 890, site: 'brunellocucinelli.com' },
   },
   Blazer: {
     budget: { brand: 'Uniqlo', model: 'AirSense Jacket', price: 80, site: 'uniqlo.com' },
     mid: { brand: 'Massimo Dutti', model: 'Wool Blend Suit Blazer', price: 199, site: 'massimodutti.com' },
-    premium: { brand: 'Polo Ralph Lauren', model: 'Wool Twill Blazer', price: 599, site: 'ralphlauren.de' },
+    premium: { brand: 'Polo Ralph Lauren', model: 'Single Breasted Sportcoat', price: 599, site: 'ralphlauren.de' },
     luxury: { brand: 'Brunello Cucinelli', model: 'Wool Blazer', price: 3200, site: 'brunellocucinelli.com' },
   },
   'Light jacket': {
@@ -105,17 +105,17 @@ export const REAL_PRODUCTS: Table = {
       women: { model: 'Balfern Leather Biker Jacket' },
     },
     premium: { brand: 'Schott NYC', model: 'Perfecto 618 Leather Jacket', price: 750, site: 'schottnyc.com' },
-    luxury: { brand: 'Saint Laurent', model: 'Classic Motorcycle Jacket', price: 5500, site: 'ysl.com' },
+    luxury: { brand: 'Saint Laurent', model: 'Leather Biker Jacket', price: 5500, site: 'ysl.com' },
   },
   'Wool coat': {
-    budget: { brand: 'Uniqlo', model: 'Wool Blend Chester Coat', price: 130, site: 'uniqlo.com' },
+    budget: { brand: 'Uniqlo', model: 'Wool Blend Chesterfield Coat', price: 130, site: 'uniqlo.com' },
     mid: { brand: 'Massimo Dutti', model: 'Wool Blend Coat', price: 229, site: 'massimodutti.com' },
     premium: {
-      brand: 'Max Mara',
-      model: 'Weekend Wool Coat',
+      brand: "'S Max Mara",
+      model: 'Messi Wool Coat',
       price: 690,
       site: 'maxmara.com',
-      men: { brand: 'BOSS', model: 'Wool-Cashmere Coat', price: 599, site: 'hugoboss.com' },
+      men: { brand: 'BOSS', model: 'Coxtan Wool Coat', price: 599, site: 'hugoboss.com' },
     },
     luxury: {
       brand: 'Max Mara',
@@ -134,17 +134,17 @@ export const REAL_PRODUCTS: Table = {
   'Tailored trousers': {
     budget: { brand: 'Uniqlo', model: 'Smart Ankle Pants', price: 40, site: 'uniqlo.com' },
     mid: { brand: 'COS', model: 'Tailored Wool Trousers', price: 99, site: 'cos.com' },
-    premium: { brand: 'Polo Ralph Lauren', model: 'Wool Twill Trousers', price: 299, site: 'ralphlauren.de' },
+    premium: { brand: 'Polo Ralph Lauren', model: 'Wool-Blend Straight-Leg Pant', price: 299, site: 'ralphlauren.de' },
     luxury: { brand: 'Brunello Cucinelli', model: 'Wool Trousers', price: 990, site: 'brunellocucinelli.com' },
   },
   'Linen trousers': {
     budget: { brand: 'Uniqlo', model: 'Linen Blend Easy Pants', price: 35, site: 'uniqlo.com' },
     mid: { brand: 'Massimo Dutti', model: 'Linen Trousers', price: 80, site: 'massimodutti.com' },
     premium: { brand: 'Polo Ralph Lauren', model: 'Linen Suit Trouser', price: 229, site: 'ralphlauren.de' },
-    luxury: { brand: 'Loro Piana', model: 'Linen Trousers', price: 900, site: 'loropiana.com' },
+    luxury: { brand: 'Loro Piana', model: 'City Linen Pants', price: 900, site: 'loropiana.com' },
   },
   Sweatpants: {
-    budget: { brand: 'Uniqlo', model: 'Sweatpants', price: 30, site: 'uniqlo.com' },
+    budget: { brand: 'Uniqlo', model: 'Wide Fit Sweatpants', price: 30, site: 'uniqlo.com' },
     mid: { brand: 'Champion', model: 'Reverse Weave Joggers', price: 70, site: 'championstore.com' },
     premium: { brand: 'Reigning Champ', model: 'Midweight Terry Sweatpant', price: 150, site: 'reigningchamp.com' },
     luxury: { brand: 'Loro Piana', model: 'Cashmere Sweatpants', price: 1500, site: 'loropiana.com' },
@@ -158,8 +158,8 @@ export const REAL_PRODUCTS: Table = {
       site: 'levi.com',
       women: { model: 'Ribcage Straight Ankle Jeans', price: 120 },
     },
-    premium: { brand: 'Acne Studios', model: '1996 Loose Fit Jeans', price: 300, site: 'acnestudios.com' },
-    luxury: { brand: 'Brunello Cucinelli', model: 'Denim Trousers', price: 790, site: 'brunellocucinelli.com' },
+    premium: { brand: 'Acne Studios', model: '1996 Regular Fit Jeans', price: 300, site: 'acnestudios.com' },
+    luxury: { brand: 'Brunello Cucinelli', model: 'Straight Leg Jeans', price: 790, site: 'brunellocucinelli.com' },
   },
   Shorts: {
     budget: { brand: 'Uniqlo', model: 'Chino Shorts', price: 30, site: 'uniqlo.com' },
@@ -176,7 +176,7 @@ export const REAL_PRODUCTS: Table = {
     budget: { brand: 'Uniqlo', model: 'Satin Narrow Skirt', price: 40, site: 'uniqlo.com' },
     mid: { brand: 'COS', model: 'Satin Midi Skirt', price: 79, site: 'cos.com' },
     premium: { brand: 'Ganni', model: 'Satin Midi Skirt', price: 195, site: 'ganni.com' },
-    luxury: { brand: 'Max Mara', model: 'Silk Midi Skirt', price: 590, site: 'maxmara.com' },
+    luxury: { brand: 'Max Mara', model: 'Carnet Silk Midi Skirt', price: 590, site: 'maxmara.com' },
   },
   Sneakers: {
     budget: { brand: 'Vans', model: 'Old Skool', price: 80, site: 'vans.de' },
@@ -215,9 +215,9 @@ export const REAL_PRODUCTS: Table = {
     luxury: { brand: 'Loro Piana', model: 'Extra Pocket L19 Bag', price: 3500, site: 'loropiana.com' },
   },
   Scarf: {
-    budget: { brand: 'Uniqlo', model: 'HEATTECH Knitted Scarf', price: 20, site: 'uniqlo.com' },
-    mid: { brand: 'Johnstons of Elgin', model: 'Cashmere Scarf', price: 230, site: 'johnstonsofelgin.com' },
+    budget: { brand: 'Uniqlo', model: 'HEATTECH Scarf', price: 20, site: 'uniqlo.com' },
+    mid: { brand: 'Johnstons of Elgin', model: 'Ribbed Cashmere Scarf', price: 230, site: 'johnstonsofelgin.com' },
     premium: { brand: 'Acne Studios', model: 'Canada Scarf', price: 190, site: 'acnestudios.com' },
-    luxury: { brand: 'Loro Piana', model: 'Grande Unita Cashmere Scarf', price: 1100, site: 'loropiana.com' },
+    luxury: { brand: 'Loro Piana', model: 'Baby Cashmere Scarf', price: 1100, site: 'loropiana.com' },
   },
 };

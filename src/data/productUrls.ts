@@ -5,12 +5,7 @@
  * Prüfen: node scripts/catalog/check-links.mjs
  */
 export const PRODUCT_URLS: Record<string, string> = {
-  'Acne Studios|1996 Loose Fit Jeans': 'https://www.libertylondon.com/us/1996-vintage-black-jeans-000777432.html',
   'Acne Studios|Canada Scarf': 'https://www.acnestudios.com/scarves/canada',
-  'Acne Studios|Face Logo Beanie':
-    'https://www.highsnobiety.com/en-gb/shop/product/acne-studios-face-logo-beanie-oatmeal-melange',
-  'Acne Studios|Face Logo Cap': 'https://libertylondon.com/uk/face-logo-patch-cap-000815462.html',
-  'Acne Studios|Ferris Face Hoodie': 'https://www.endclothing.com/gb/acne-studios-ferris-face-hoody-2hk173-d98.html',
   'adidas|Stan Smith': 'https://www.adidas.de/stan-smith-schuh/M20325.html',
   'AllSaints|Balfern Leather Biker Jacket': 'https://allsaints.com/eu/linking-lines/balfern-leather-biker-jacket/WL115E-5.html',
   'AllSaints|Cargo Leather Biker Jacket':
@@ -20,17 +15,10 @@ export const PRODUCT_URLS: Record<string, string> = {
   'Barbour|Beadnell Wax Jacket': 'https://www.barbour.com/gb/beadnell-waxed-jacket-LWX0667NY91.html',
   'Barbour|Bedale Wax Jacket': 'https://www.barbour.com/row/bedale%C2%AE-waxed-jacket-MWX0018BE51.html',
   'Blundstone|500 Chelsea Boot': 'https://www.blundstone.com/stout-brown-premium-leather-v-cut-boots-mens-style-500',
-  'BOSS|Wool-Cashmere Coat': 'https://www.hugoboss.com/us/wool-cashmere-coat-in-a-slim-fit/604553529980.html',
-  'Brunello Cucinelli|Cotton Hooded Sweatshirt':
-    'https://shop.brunellocucinelli.com/en-ch/sweatshirt-with-hood-242M0T359069G.html',
   'Brunello Cucinelli|Cotton Jersey T-Shirt':
     'https://www.mytheresa.com/de/en/men/brunello-cucinelli-cotton-jersey-t-shirt-white-p01187247',
-  'Brunello Cucinelli|Denim Trousers':
-    'https://shop.brunellocucinelli.com/en-gb/men/ready-to-wear/denim/dyed-denim-trousers-242M277PD3210C7193.html',
   'Brunello Cucinelli|Wool Blazer':
     'https://www.mytheresa.com/de/en/women/brunello-cucinelli-double-breasted-wool-blend-blazer-brown-p01186805',
-  'Brunello Cucinelli|Wool Trousers':
-    'https://www.mrporter.com/en-us/mens/product/brunello-cucinelli/clothing/suit-trousers/straight-leg-pleated-virgin-wool-suit-trousers/46376663163000299',
   'Burberry|Kensington Heritage Trench Coat': 'https://uk.burberry.com/long-kensington-heritage-trench-coat-p80583351',
   'Carhartt WIP|Acrylic Watch Hat': 'https://us.carhartt-wip.com/en-us/products/acrylic-watch-hat-black-2134',
   'Champion|Reverse Weave Hoodie':
@@ -55,14 +43,11 @@ export const PRODUCT_URLS: Record<string, string> = {
   'Dr. Martens|2976 Smooth Leather Chelsea Boots':
     'https://www.drmartens.com/us/en/2976-smooth-leather-chelsea-boots-black/p/11853001',
   'Dr. Martens|Adrian Tassel Loafers': 'https://www.drmartens.com/us/en/adrian-smooth-leather-tassel-loafers-black/p/14573001',
-  'Equipment|Slim Signature Silk Shirt': 'https://bloomingdales.com/shop/product/equipment-slim-signature-silk-shirt?ID=516198',
   'G.H. Bass|Weejuns Larson Penny Loafer': 'https://www.abercrombie.com/shop/us/p/gh-bass-larson-weejuns-penny-loafer-63112977',
   'Ganni|Satin Midi Skirt': 'https://www.mytheresa.com/gb/en/women/ganni-smocked-satin-midi-skirt-green-p00749652',
   'J.M. Weston|180 Moccasin Loafer':
     'https://www.mrporter.com/en-de/mens/product/jm-weston/shoes/loafers/180-moccasin-leather-loafers/29012654081993866',
   'Jimmy Choo|Romy 85 Pumps': 'https://us.jimmychoo.com/en/women/shoes/romy-85/taupe-suede-pumps-ROMY85KDU020035.html',
-  'Johnstons of Elgin|Cashmere Scarf':
-    'https://www.net-a-porter.com/en-us/shop/product/johnstons-of-elgin/cashmere-scarf/46376663162952946',
   "Levi's|501 Original High Rise Shorts":
     'https://levi.com/US/en_US/clothing/women/shorts/501-original-high-rise-shorts/p/563270250',
   "Levi's|501 Original Jeans": 'https://www.levi.com/US/en_US/clothing/men/jeans/straight/501-original-mens-jeans/p/005013605',
@@ -72,19 +57,9 @@ export const PRODUCT_URLS: Record<string, string> = {
   "Levi's|Ribcage Straight Ankle Jeans": 'https://www.levi.com/FR/en/clothing/women/ribcage-straight-ankle-jeans/p/726930130',
   "Levi's|The Trucker Jacket": 'https://www.levi.com/US/en_US/clothing/men/outerwear/jean-jackets/trucker-jacket/p/723340321',
   'Longchamp|Le Pliage Original M Tote': 'https://www.longchamp.com/us/en/products/tote-bag-m-L2605089001.html',
-  'Loro Piana|Baby Cashmere Crewneck Sweater': 'https://us.loropiana.com/en/man/knitwear/classic-crewneck-FAN1201_A001.html',
   'Loro Piana|Cashmere Baseball Cap': 'https://www.mytheresa.com/us/en/men/loro-piana-cashmere-baseball-cap-black-p00670434',
-  'Loro Piana|Cashmere Beanie': 'https://de.loropiana.com/en/loro-beanie-FAN3416_106O_S.html',
   'Loro Piana|Cashmere Overcoat': 'https://www.harryrosen.com/en/product/loro-piana-cashmere-overcoat-20026775',
   'Loro Piana|Cashmere Sweatpants': 'https://www.mytheresa.com/en-us/loro-piana-cashmere-sweatpants-2591253.html',
-  'Loro Piana|Extra Pocket L19 Bag':
-    'https://us.loropiana.com/en/woman/leather-goods/extra-pocket/extra-pocket-l19-FAQ8721_B5UR.html',
-  'Loro Piana|Grande Unita Cashmere Scarf':
-    'https://uk.loropiana.com/en/man/accessories/scarves/grande-unita-scarf-FAO5467_8000.html',
-  'Loro Piana|Linen Trousers':
-    'https://www.mrporter.com/en-us/mens/product/loro-piana/clothing/casual-trousers/tapered-linen-trousers/1647597329312761',
-  'Loro Piana|Open Walk Ankle Boots': 'https://us.loropiana.com/en/shoes/man/white-sole/open-walk-ankle-boot-FAB4368_W000.html',
-  'Loro Piana|Summer Walk Loafers': 'https://us.loropiana.com/en/shoes/man/white-sole/summer-walk-loafer-FAE8124_8000.html',
   'Loro Piana|Traveller Jacket':
     'https://www.mrporter.com/en-gb/mens/product/loro-piana/clothing/lightweight-waterproof-jackets/traveller-shell-jacket/46376663162903840',
   'Mango|Pointed Toe Leather Heeled Shoes': 'https://www.johnlewis.com/mango-pointed-toe-leather-heeled-shoes-black/p115061317',
@@ -96,48 +71,75 @@ export const PRODUCT_URLS: Record<string, string> = {
   'Max Mara|101801 Icon Coat': 'https://bg.maxmara.com/p-1018015106001-madame-camel',
   'Max Mara|Silk Crêpe de Chine Shirt':
     'https://www.mytheresa.com/de/en/women/max-mara-silk-crepe-de-chine-shirt-white-p01182372',
-  'Max Mara|Silk Midi Skirt': 'https://www.harrods.com/en-gb/p/max-mara-silk-midi-skirt-000000000007804985',
-  'Max Mara|Weekend Wool Coat':
-    'https://www.harrods.com/en-gb/p/weekend-max-mara-wool-blend-double-breasted-coat-000000000007919286',
-  'Nike|Heritage86 Cap': 'https://www.nike.com/my/t/sportswear-heritage-86-adjustable-cap-7g0hKX',
-  'Polo Ralph Lauren|Cable-Knit Cashmere Sweater':
-    'https://www.ralphlauren.com/men-clothing-sweaters/the-iconic-cable-knit-cashmere-sweater/625238.html',
-  'Polo Ralph Lauren|Cotton Chino Baseball Cap': 'https://www.ralphlauren.fr/en/cotton-chino-baseball-cap-495983.html',
-  'Polo Ralph Lauren|Linen Suit Trouser': 'https://www.ralphlauren.com/men-clothing-pants/linen-suit-trouser/566363.html',
-  'Polo Ralph Lauren|Slim Fit Oxford Shirt':
-    'https://www.ralphlauren.com/hidden-men-button-down-shirts/slim-fit-oxford-shirt/506992.html',
-  'Polo Ralph Lauren|Stretch Chino Shorts':
-    'https://www.ralphlauren.com/men-clothing-shorts/6-inch-polo-prepster-stretch-chino-short/379399.html',
-  'Polo Ralph Lauren|Wool Twill Blazer': 'https://www.ralphlauren.co.uk/en/polo-wool-twill-blazer-319250.html',
-  'Polo Ralph Lauren|Wool Twill Trousers': 'https://www.ralphlauren.eu/at/en/slim-fit-wool-twill-trouser-265359v1.html',
   'Polène|Numéro Un': 'https://euro.polene-paris.com/products/numero-un-trio-sable',
-  'R.M. Williams|Comfort Craftsman Boot': 'https://www.rmwilliams.com.au/comfort-craftsman/B543Y_41FFCP01.html?lang=en_AU',
   'Reigning Champ|Midweight Terry Sweatpant': 'https://reigningchamp.com/products/midweight-terry-slim-sweatpant-petrol',
-  'Saint Laurent|Classic Motorcycle Jacket':
-    'https://endclothing.com/eu/saint-laurent-classic-motorcycle-leather-jacket-484284y5ya2-1000.html',
   'Schott NYC|Perfecto 618 Leather Jacket':
     'https://www.schottnyc.com/products/618-classic-perfecto-steerhide-leather-motorcycle-jacket',
   'Sunspel|Classic Crew Neck T-Shirt': 'https://www.sunspel.com/products/short-sleeve-crew-neck-t-shirt-navy',
   'Sunspel|Oxford Button-Down Shirt': 'https://us.sunspel.com/products/mens-button-down-oxford-shirt-in-white-msht2107-whaa',
-  'Uniqlo|AirSense Jacket': 'https://www.uniqlo.com/au/en/special-feature/airsense/men',
-  'Uniqlo|Chino Shorts': 'https://www.uniqlo.com/uk/en/men/bottoms/shorts',
   'Uniqlo|Extra Fine Merino Crew Neck Sweater':
     'https://www.uniqlo.com/de/en/contents/feature/masterpiece/product/merino-crew-neck-sweater/',
-  'Uniqlo|HEATTECH Knitted Beanie': 'https://www.uniqlo.com/uk/en/men/heattech/accessories',
-  'Uniqlo|HEATTECH Knitted Scarf': 'https://www.uniqlo.com/nl/en/women/heattech/accessories',
   'Uniqlo|Linen Blend Easy Pants': 'https://www.uniqlo.com/nl/en/contents/feature/masterpiece/product/linen-blend-easy-pants/',
-  'Uniqlo|Oxford Slim Fit Shirt': 'https://www.uniqlo.com/ca/en/contents/feature/masterpiece/product/oxford-shirt',
   'Uniqlo|Pocketable UV Protection Parka':
     'https://www.uniqlo.com/nl/en/contents/feature/masterpiece/product/pocketable-uv-protection-parka/',
-  'Uniqlo|Rayon Blouse': 'https://www.uniqlo.com/sg/en/contents/feature/masterpiece/product/rayon-blouse',
-  'Uniqlo|Regular Fit Jeans': 'https://www.uniqlo.com/us/en/products/E467042-000',
-  'Uniqlo|Satin Narrow Skirt': 'https://www.uniqlo.com/us/en/products/E446398-000/00',
-  'Uniqlo|Smart Ankle Pants': 'https://www.uniqlo.com/de/en/contents/feature/masterpiece/product/smart-ankle-pants',
-  'Uniqlo|Sweat Pullover Hoodie': 'https://www.uniqlo.com/ca/en/contents/feature/masterpiece/product/sweat-pullover-hoodie',
-  'Uniqlo|Sweatpants': 'https://www.uniqlo.com/sg/en/women/bottoms/sweatpants',
-  'Uniqlo|Trench Coat': 'https://www.uniqlo.com/nl/en/women/outerwear/coats/trench',
-  'Uniqlo|U Crew Neck T-Shirt': 'https://www.uniqlo.com/es/en/contents/feature/masterpiece/product/u-crew-neck-t-shirt',
-  'Uniqlo|Wool Blend Chester Coat': 'https://www.uniqlo.com/uk/en/men/outerwear/coats',
   'Vans|Old Skool': 'https://www.vans.com/de-de/p/old-skool-schuhe-VN000D6WBMA',
   'Veja|Campo Sneaker': 'https://www.veja-store.com/en_us/p/campo-leather-white-california-CP0503121.html',
+  'Acne Studios|1996 Regular Fit Jeans': 'https://www.acnestudios.com/de/en/acne-studios-1996-vintage-black-ss25/B00400-900.html',
+  'Acne Studios|Face Wool Beanie': 'https://www.mytheresa.com/de/en/women/acne-studios-face-wool-beanie-brown-p00830241',
+  'Acne Studios|Face Cotton Baseball Cap':
+    'https://www.mytheresa.com/de/en/men/acne-studios-face-cotton-baseball-cap-black-p00711534',
+  'Acne Studios|Logo Cotton-Blend Hoodie':
+    'https://www.mytheresa.com/de/en/men/acne-studios-logo-cotton-blend-hoodie-black-p00830989',
+  'BOSS|Coxtan Wool Coat': 'https://www.zalando.de/boss-black-coxtan-mantel-black-bb122g011-802.html',
+  'Brunello Cucinelli|Cotton-Blend Hoodie':
+    'https://www.mytheresa.com/de/en/men/brunello-cucinelli-cotton-blend-hoodie-grey-p00681097',
+  'Brunello Cucinelli|Straight Leg Jeans':
+    'https://www.mytheresa.com/de/en/men/brunello-cucinelli-straight-leg-jeans-blue-p00681108',
+  'Brunello Cucinelli|Wool Trousers':
+    'https://www.mrporter.com/en-de/mens/product/brunello-cucinelli/clothing/suit-trousers/straight-leg-pleated-virgin-wool-suit-trousers/46376663163000299',
+  'Vince|Silk Shirt': 'https://www.mytheresa.com/de/en/women/vince-silk-shirt-silver-p00889311',
+  'Johnstons of Elgin|Ribbed Cashmere Scarf':
+    'https://www.mrporter.com/en-de/mens/product/johnstons-of-elgin/accessories/cashmere-scarves/ribbed-cashmere-scarf/1647597344485152',
+  'Loro Piana|Ribbed-Knit Cashmere Sweater':
+    'https://www.mytheresa.com/de/en/men/loro-piana-ribbed-knit-cashmere-sweater-beige-p00823583',
+  'Loro Piana|Cable-Knit Cashmere Beanie':
+    'https://www.mytheresa.com/de/en/women/loro-piana-cable-knit-cashmere-beanie-brown-p00744712',
+  'Loro Piana|Extra Pocket L19 Bag':
+    'https://www.mytheresa.com/de/en/women/loro-piana-extra-pocket-l19-leather-crossbody-bag-white-p00709983',
+  'Loro Piana|Baby Cashmere Scarf': 'https://www.mytheresa.com/de/en/men/loro-piana-baby-cashmere-scarf-blue-p00585794',
+  'Loro Piana|City Linen Pants': 'https://www.mytheresa.com/de/en/men/loro-piana-city-linen-pants-brown-p00522560',
+  'Loro Piana|Open Walk Ankle Boots':
+    'https://www.mytheresa.com/de/en/men/loro-piana-open-walk-suede-ankle-boots-beige-p00522549',
+  'Loro Piana|Summer Walk Loafers': 'https://www.mytheresa.com/de/en/men/loro-piana-summer-walk-suede-loafers-beige-p00522546',
+  'Max Mara|Carnet Silk Midi Skirt': 'https://www.mytheresa.com/de/en/women/max-mara-carnet-silk-midi-skirt-black-p01012366',
+  "'S Max Mara|Messi Wool Coat": 'https://www.mytheresa.com/de/en/women/s-max-mara-messi-belted-virgin-wool-coat-black-p00479221',
+  'Nike|Club Unstructured Cap': 'https://www.nike.com/de/t/club-unstrukturierte-cap-TKTwSV',
+  'Polo Ralph Lauren|Cable-Knit Wool-Cashmere Sweater':
+    'https://www.zalando.de/polo-ralph-lauren-long-sleeve-strickpullover-fawn-grey-heather-po222q0al-c12.html',
+  'Polo Ralph Lauren|Cotton Chino Baseball Cap':
+    'https://www.zalando.de/polo-ralph-lauren-cotton-chino-ball-cap-cap-parchment-cream-cr25-po252p011-a11.html',
+  'Polo Ralph Lauren|Linen Suit Trouser':
+    'https://www.zalando.de/polo-ralph-lauren-linen-suit-trouser-stoffhose-navy-po222a050-k11.html',
+  'Polo Ralph Lauren|Slim Fit Oxford Shirt': 'https://www.zalando.de/polo-ralph-lauren-oxford-slim-fit-hemd-po222d0gb-a11.html',
+  'Polo Ralph Lauren|Stretch Chino Shorts': 'https://www.zalando.de/polo-ralph-lauren-shorts-night-navy-po222f0c4-k11.html',
+  'Polo Ralph Lauren|Single Breasted Sportcoat':
+    'https://www.zalando.de/polo-ralph-lauren-single-breasted-sportcoat-sakko-aviator-navy-po222a04i-k11.html',
+  'Polo Ralph Lauren|Wool-Blend Straight-Leg Pant':
+    'https://www.zalando.de/polo-ralph-lauren-straight-pants-stoffhose-camel-po221a091-b11.html',
+  'R.M. Williams|Comfort Craftsman Boot': 'https://www.careofcarl.com/en/rmwilliams-comfort-craftsman-g-boot-walnut-brown',
+  'Saint Laurent|Leather Biker Jacket': 'https://www.mytheresa.com/de/en/men/saint-laurent-lamb-leather-jacket-black-p00441629',
+  'Uniqlo|AirSense Jacket': 'https://www.uniqlo.com/de/de/products/E477704-000/00',
+  'Uniqlo|Chino Shorts': 'https://www.uniqlo.com/de/de/products/E460616-000/00',
+  'Uniqlo|HEATTECH Ribbed Beanie': 'https://www.uniqlo.com/de/de/products/E486191-000/00',
+  'Uniqlo|HEATTECH Scarf': 'https://www.uniqlo.com/de/de/products/E459730-000/00',
+  'Uniqlo|Oxford Slim Fit Shirt': 'https://www.uniqlo.com/de/de/products/E456630-000/00',
+  'Uniqlo|Rayon Blouse': 'https://www.uniqlo.com/de/de/products/E479071-000/00',
+  'Uniqlo|Smart Ankle Pants': 'https://www.uniqlo.com/de/de/products/E461594-000/00',
+  'Uniqlo|Sweat Pullover Hoodie': 'https://www.uniqlo.com/de/de/products/E444967-000/00',
+  'Uniqlo|Wide Fit Sweatpants': 'https://www.uniqlo.com/de/de/products/E473715-000/00',
+  'Uniqlo|Trench Coat': 'https://www.uniqlo.com/de/de/products/E487420-000/00',
+  'Uniqlo|U Crew Neck T-Shirt': 'https://www.uniqlo.com/de/de/products/E422992-000/01',
+  'Uniqlo|Wool Blend Chesterfield Coat': 'https://www.uniqlo.com/de/de/products/E471723-000/00',
+  'Uniqlo|Regular Fit Jeans': 'https://www.uniqlo.com/de/de/products/E467042-000/00',
+  'Uniqlo|Satin Narrow Skirt': 'https://www.uniqlo.com/de/de/products/E446398-000/00',
 };
