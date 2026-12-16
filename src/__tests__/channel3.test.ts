@@ -5,7 +5,7 @@
 import { resetSubrequests, takeSubrequest } from '@/services/subrequests.server';
 import { demoPlan } from '@/services/ai/plan';
 import { outfitTotal } from '@/services/products/budget';
-import { channel3Provider, toProduct, type C3Product } from '@/services/products/channel3.server';
+import { channel3Provider, isKidsItem, toProduct, type C3Product } from '@/services/products/channel3.server';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 import { defaultRequest, type Slot } from '@/services/types';
@@ -188,6 +188,41 @@ describe('Fotos und Angebotspreis', () => {
     const untagged = c3('a', { images: [{ url: 'https://img.example/a.jpg', is_main_image: true }] });
     const sorted = channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([untagged, flatShot]) });
     expect((await sorted.search({ gender: 'men', slot: 'top', text: 'Pullover' })).map((p) => p.id)).toEqual(['c3-f', 'c3-a']);
+  });
+});
+
+describe('Lauf r: Kinderartikel und Schuh-Fotos', () => {
+  it('erkennt Kinderartikel an Beschreibung oder Marke, auch wenn der Titel nichts sagt (Regel 6h)', () => {
+    expect(isKidsItem(c3('k1', { title: 'Cargobukser I Felt - Varsity', description: 'Weiche Cargohose für Kinder' }))).toBe(
+      true,
+    );
+    expect(isKidsItem(c3('k2', { title: 'Gemusterte Fleecejacke', brands: [{ name: 'Mini Boden' }] }))).toBe(true);
+    expect(isKidsItem(c3('k3', { title: 'Herren Jeans', description: 'Für einen jungen, lässigen Look' }))).toBe(false);
+    expect(isKidsItem(c3('k4', { title: 'Boyfriend Jeans' }))).toBe(false);
+  });
+
+  it('Schuhe: bis zu 10 Fotos zur Prüfung, das Paar-Foto von vorne zuerst', () => {
+    const images = Array.from({ length: 12 }, (_, n) => ({
+      url: `https://img.example/s${n}.jpg`,
+      alt_text: `Sneaker side ${n}`,
+    }));
+    images[11] = { url: 'https://img.example/front.jpg', alt_text: 'Sneaker pair front view' };
+    const shoe = toProduct(c3('s1', { images }), { gender: 'men', slot: 'shoes', type: 'sneakers' })!;
+    expect(shoe.gallery).toHaveLength(10);
+    expect(shoe.gallery?.[0]).toBe('https://img.example/front.jpg');
+    const top = toProduct(c3('t1', { images }), { gender: 'men', slot: 'top', type: 'tshirt' })!;
+    expect(top.gallery).toHaveLength(4);
+  });
+
+  it('Kinderartikel kommen gar nicht erst in die Treffer', async () => {
+    const fetchImpl = fakeFetch([c3('a1'), c3('a2', { description: 'Kids fleece jacket' })]);
+    const found = await channel3Provider({ apiKey: 'k', fetchImpl }).search({
+      gender: 'men',
+      slot: 'outer',
+      type: 'jacket',
+      text: 'Herren Fleecejacke',
+    });
+    expect(found.map((p) => p.id)).toEqual(['c3-a1']);
   });
 });
 

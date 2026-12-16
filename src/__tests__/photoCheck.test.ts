@@ -109,6 +109,29 @@ it('Schuhe nur von vorne: ein Foto von oben oder von der Seite passt nicht (Rege
   expect(found?.get('c')).toBe('https://img/c2');
 });
 
+it('keine Kinderartikel und nie Damen/Herren gemischt: die KI erkennt es am Foto (Regel 6h, Lauf r)', async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes('generativelanguage')
+      ? gemini([
+          { product: 0, photo: 0, view: 'front', toeToHeel: false, shoeBoxes: [], audience: 'kids' },
+          { product: 1, photo: 0, view: 'front', toeToHeel: false, shoeBoxes: [], audience: 'women' },
+          { product: 2, photo: 0, view: 'front', toeToHeel: false, shoeBoxes: [], audience: 'unisex' },
+          { product: 3, photo: 0, view: 'front', toeToHeel: false, shoeBoxes: [], audience: 'men' },
+        ])
+      : image(),
+  );
+  const men = (id: string) => ({ ...product(id, ['https://img/' + id]), gender: 'men' as const });
+  const found = await pickPhotos([men('kid'), men('damen'), men('uni'), men('herren')]);
+  expect(found?.get('kid')).toBeNull();
+  expect(found?.get('damen')).toBeNull();
+  expect(found?.get('uni')).toBe('https://img/uni');
+  expect(found?.get('herren')).toBe('https://img/herren');
+  const body = JSON.parse(
+    (fetchMock.mock.calls.find(([u]) => String(u).includes('generativelanguage')) as [string, RequestInit])[1].body as string,
+  );
+  expect(JSON.stringify(body)).toContain('sold as men');
+});
+
 it('Tageslimit eines Modells aufgebraucht: das nächste Gratis-Modell prüft, das volle wird übersprungen', async () => {
   fetchMock.mockImplementation(async (url: string) =>
     url.includes('gemini-3.8-flash:') ? new Response('quota', { status: 429 }) : gemini([{ product: 0, photo: 0 }]),

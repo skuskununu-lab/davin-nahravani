@@ -27,6 +27,8 @@ const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 4
 export const photoCheckDiag: { error: string | null; model?: string; raw?: unknown } = { error: null };
 const TIMEOUT_MS = 30_000;
 const PHOTOS_PER_PRODUCT = 3;
+/** Schuhe: alle Fotos der Galerie (das Paar von vorne ist oft weit hinten) */
+const SHOE_PHOTOS = 10;
 
 export const PHOTO_PROMPT = `You check shop photos for an outfit board where every piece is shown on its own, laid out like a flat lay.
 For each product you get a few photos. Pick the ONE photo that best shows only the product itself:
@@ -44,6 +46,7 @@ Shoes – how to tell the view:
 - side = you see one long side of the shoe from toe to heel. angled = between front and side (three-quarter), you see the toe and one side.
 Also answer "toeToHeel": true if the whole length of a shoe from toe to heel is visible in the chosen photo (top, side and angled views), else false.
 Also answer "shoeBoxes": for shoes, the bounding box of EACH single shoe visible in the chosen photo as [ymin, xmin, ymax, xmax], normalized to 0-1000; for all other products an empty list.
+Also answer "audience": who the product is made for, judged from the photo (cut, proportions, size of the piece) and the title: "kids" for children's or baby clothes and shoes, "women" for women's wear, "men" for men's wear, "unisex" if adults of both genders would wear it or you are not sure.
 Answer only with JSON.`;
 
 /**
@@ -82,14 +85,14 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
     // Schuhe: alle Fotos ansehen – das Paar-Foto ist oft nicht das erste
     photos: (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []).slice(
       0,
-      p.slot === 'shoes' ? 6 : PHOTOS_PER_PRODUCT,
+      p.slot === 'shoes' ? SHOE_PHOTOS : PHOTOS_PER_PRODUCT,
     ),
   }));
   type Part = { text: string } | { file_data: { mime_type: string; file_uri: string } };
   const parts: Part[] = [];
   loaded.forEach(({ product, photos }, i) => {
     if (!photos.length) return;
-    parts.push({ text: `Product ${i} – ${product.type} (${product.slot}): ${product.name.de}` });
+    parts.push({ text: `Product ${i} – ${product.type} (${product.slot}), sold as ${product.gender}: ${product.name.de}` });
     photos.forEach((url, j) => {
       parts.push({ text: `Product ${i}, photo ${j}:` });
       parts.push({ file_data: { mime_type: 'image/webp', file_uri: url } });
@@ -122,8 +125,9 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
                     view: { type: 'string', enum: ['front', 'top', 'side', 'back', 'angled', 'other'] },
                     toeToHeel: { type: 'boolean' },
                     shoeBoxes: { type: 'array', items: { type: 'array', items: { type: 'integer' } } },
+                    audience: { type: 'string', enum: ['men', 'women', 'kids', 'unisex'] },
                   },
-                  required: ['product', 'photo', 'view', 'toeToHeel', 'shoeBoxes'],
+                  required: ['product', 'photo', 'view', 'toeToHeel', 'shoeBoxes', 'audience'],
                 },
               },
             },
@@ -158,7 +162,14 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
     if (text === null) throw lastError ?? new Error('no photo-check model available');
     const raw = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
     const parsed = JSON.parse(raw) as {
-      results?: { product?: number; photo?: number; view?: string; toeToHeel?: boolean; shoeBoxes?: number[][] }[];
+      results?: {
+        product?: number;
+        photo?: number;
+        view?: string;
+        toeToHeel?: boolean;
+        shoeBoxes?: number[][];
+        audience?: string;
+      }[];
     };
     photoCheckDiag.raw = parsed.results;
     const out = new Map<string, string | null>();
@@ -169,7 +180,11 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
       // Schuhe nur von vorne (Regeln 6j/6k): sagt die KI selbst „von oben“ oder „von der Seite“, passt das Foto nicht
       const wrongView =
         entry.product.slot === 'shoes' && (r.view !== 'front' || r.toeToHeel !== false || !frontPair(r.shoeBoxes));
-      out.set(entry.product.id, wrongView ? null : (photo ?? null));
+      // keine Kinderartikel (Regel 6h) und nie Damen/Herren mischen: die KI sieht es am Schnitt, auch wenn der Titel schweigt
+      const g = entry.product.gender;
+      const wrongAudience =
+        r.audience === 'kids' || (g === 'men' && r.audience === 'women') || (g === 'women' && r.audience === 'men');
+      out.set(entry.product.id, wrongView || wrongAudience ? null : (photo ?? null));
     });
     // Teile ganz ohne Foto → „passt nicht“
     loaded.forEach(({ product, photos }) => {
