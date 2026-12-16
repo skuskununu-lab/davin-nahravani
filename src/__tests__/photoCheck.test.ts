@@ -187,16 +187,17 @@ it('niedrige Foto-Auflösung (4× billiger) und jedes Teil nur einmal prüfen (K
 
 it('Tageslimit eines Modells aufgebraucht: das nächste Gratis-Modell prüft, das volle wird übersprungen', async () => {
   fetchMock.mockImplementation(async (url: string) =>
-    url.includes('gemini-3.8-flash:') ? new Response('quota', { status: 429 }) : gemini([{ product: 0, photo: 0 }]),
+    url.includes('gemini-3-flash-preview:') ? new Response('quota', { status: 429 }) : gemini([{ product: 0, photo: 0 }]),
   );
+  // Kleidung: zuerst das günstigere Modell (Kosten), ist es voll, das nächste
   const first = await pickPhotos([product('a', ['https://img/a1'])]);
   expect(first?.get('a')).toBe('https://img/a1');
   const models = fetchMock.mock.calls.map(([u]) => String(u).match(/models\/([^:]+):/)?.[1]);
-  expect(models).toEqual(['gemini-3.8-flash', 'gemini-3.6-flash']);
+  expect(models).toEqual(['gemini-3-flash-preview', 'gemini-3.8-flash']);
   fetchMock.mockClear();
   resetSubrequests();
   await pickPhotos([product('b', ['https://img/b1'])]);
-  expect(fetchMock.mock.calls.map(([u]) => String(u).match(/models\/([^:]+):/)?.[1])).toEqual(['gemini-3.6-flash']);
+  expect(fetchMock.mock.calls.map(([u]) => String(u).match(/models\/([^:]+):/)?.[1])).toEqual(['gemini-3.8-flash']);
 });
 
 it('3/4-Paar (ein Schuh halb vor dem anderen) nur als markierte Notlösung; das Foto am meisten von vorne zuerst', () => {
@@ -208,6 +209,11 @@ it('3/4-Paar (ein Schuh halb vor dem anderen) nur als markierte Notlösung; das 
     [300, 150, 600, 708],
   ];
   expect(shoeTier({ ...base, shoeBoxes: THREE_QUARTER })).toBe('fallback');
+  // Drehung: bis 30° von vorne/leicht schräg, bis 50° Notlösung, mehr ist fast die Seite (Chelsea-Boot aus Lauf v)
+  expect(shoeTier({ ...base, turn: 40, shoeBoxes: THREE_QUARTER })).toBe('fallback');
+  expect(shoeTier({ ...base, turn: 60, shoeBoxes: THREE_QUARTER })).toBeNull();
+  expect(shoeTier({ ...base, view: 'front', toeToHeel: false, turn: 40, shoeBoxes: FRONT })).toBeNull();
+  expect(shoeTier({ ...base, view: 'front', toeToHeel: false, turn: 10, shoeBoxes: FRONT })).toBe('ok');
   expect(shoeTier({ ...base, view: 'front', toeToHeel: false, shoeBoxes: FRONT })).toBe('ok');
   // nie von oben, nie Seite, nie ein Schuh fast ganz versteckt
   expect(shoeTier({ ...base, fromAbove: true, shoeBoxes: THREE_QUARTER })).toBeNull();

@@ -20,6 +20,8 @@ const MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
 ];
+/** günstiger (0,50 $ statt 0,75 $ je 1 Mio. Bausteine), reicht für „Model ja/nein, ganz zu sehen“ */
+const CLOTHES_MODEL = 'gemini-3-flash-preview';
 // Modelle mit aufgebrauchtem Limit (429) oder ohne Zugang (404) eine Weile überspringen
 const pausedUntil = new Map<string, number>();
 const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 403: 60 * 60_000 };
@@ -60,6 +62,7 @@ Shoes – how to tell the view:
 - angled = three-quarter front: between front and side, the toes point towards the camera at an angle, you see the toe and one side.
 Also answer "toeToHeel": true if the whole length of a shoe from toe to heel is visible in the chosen photo (top, side and angled views), else false.
 Also answer "fromAbove": true if the camera clearly looks down on the shoes (you see into the opening, the insole or the whole top of the shoe), else false. And "toesToCamera": true if the toe caps point at the camera or at it at an angle (front or three-quarter front), false for side, back or top views.
+Also answer "turn": for shoes, how many degrees the shoes are turned away from a straight front view, 0 = toe caps point straight at the camera, 45 = three-quarter, 90 = pure side profile; 0 for all other products.
 Also answer "shoeBoxes": for shoes, the bounding box of EACH single shoe visible in the chosen photo as [ymin, xmin, ymax, xmax], normalized to 0-1000; for all other products an empty list.
 Also answer "audience": who the product is made for, judged from the photo (cut, proportions, size of the piece) and the title: "kids" for children's or baby clothes and shoes, "women" for women's wear, "men" for men's wear, "unisex" if adults of both genders would wear it or you are not sure.
 Answer only with JSON.`;
@@ -120,6 +123,10 @@ export function angledFallbackPair(boxes: number[][] | undefined): boolean {
   return Math.abs(a.cy - b.cy) < 0.8 * Math.max(a.h, b.h);
 }
 
+/** Drehung weg von „genau von vorne“: bis hier gilt es als von vorne / leicht schräg, bis TURN_FALLBACK als Notlösung */
+const TURN_OK = 30;
+const TURN_FALLBACK = 50;
+
 /** Schuh-Foto erlaubt? Paar von vorne oder leicht schräg von vorne, nie von oben, nie von der Seite (Regeln 6b/6e/6j/6k) */
 export function shoeViewOk(r: {
   view?: string;
@@ -127,8 +134,11 @@ export function shoeViewOk(r: {
   fromAbove?: boolean;
   toesToCamera?: boolean;
   shoeBoxes?: number[][];
+  turn?: number;
 }): boolean {
   if (r.fromAbove === true || r.toesToCamera === false) return false;
+  // deutlich gedreht (Davin 22:05: so ein 3/4-Foto ist „zu weit von der Seite“) → höchstens Notlösung
+  if (typeof r.turn === 'number' && r.turn > TURN_OK) return false;
   if (r.view === 'front') return r.toeToHeel === false && frontPair(r.shoeBoxes);
   if (r.view === 'angled') return r.fromAbove === false && r.toesToCamera === true && anglePair(r.shoeBoxes);
   return false;
@@ -137,6 +147,8 @@ export function shoeViewOk(r: {
 /** Wie gut passt das Schuh-Foto? 'ok' = von vorne / leicht schräg, 'fallback' = nur Notlösung (3/4), null = nie */
 export function shoeTier(r: Parameters<typeof shoeViewOk>[0]): 'ok' | 'fallback' | null {
   if (shoeViewOk(r)) return 'ok';
+  // mehr als ca. 50° gedreht ist schon fast die Seite (Regel 6j: nie von der Seite), auch nicht als Notlösung
+  if (typeof r.turn === 'number' && r.turn > TURN_FALLBACK) return null;
   if (r.view === 'angled' && r.fromAbove === false && r.toesToCamera === true && angledFallbackPair(r.shoeBoxes))
     return 'fallback';
   return null;
@@ -218,8 +230,19 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
                     audience: { type: 'string', enum: ['men', 'women', 'kids', 'unisex'] },
                     fromAbove: { type: 'boolean' },
                     toesToCamera: { type: 'boolean' },
+                    turn: { type: 'integer' },
                   },
-                  required: ['product', 'photo', 'view', 'toeToHeel', 'shoeBoxes', 'audience', 'fromAbove', 'toesToCamera'],
+                  required: [
+                    'product',
+                    'photo',
+                    'view',
+                    'toeToHeel',
+                    'shoeBoxes',
+                    'audience',
+                    'fromAbove',
+                    'toesToCamera',
+                    'turn',
+                  ],
                 },
               },
             },
@@ -242,7 +265,9 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
     const now = Date.now();
     // die App wartet höchstens 45 s auf die Antwort
     const deadline = now + 40_000;
-    for (const model of MODELS.filter((m, i) => MODELS.indexOf(m) === i && (pausedUntil.get(m) ?? 0) <= now).slice(0, 4)) {
+    // Kleidung (Model ja/nein) schafft auch das günstigere Modell sicher (Lauf u) → zuerst; Schuhe (Blickwinkel) das stärkste
+    const order = products.some((p) => p.slot === 'shoes') ? MODELS : [CLOTHES_MODEL, ...MODELS];
+    for (const model of order.filter((m, i) => order.indexOf(m) === i && (pausedUntil.get(m) ?? 0) <= now).slice(0, 4)) {
       const left = deadline - Date.now();
       if (left < 5_000) break;
       try {
@@ -268,6 +293,7 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
         audience?: string;
         fromAbove?: boolean;
         toesToCamera?: boolean;
+        turn?: number;
       }[];
     };
     photoCheckDiag.raw = parsed.results;

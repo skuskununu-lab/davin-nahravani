@@ -12,8 +12,8 @@ const SEARCH_TIMEOUT_MS = 30_000;
 const PHOTO_TIMEOUT_MS = 45_000;
 /** so viele Teile prüft der Server pro Anfrage (je Teil bis zu 4 Fotos) */
 const PHOTO_BATCH = 8;
-// Schuhe: bis zu 10 Fotos je Schuh → kleine Pakete, sonst antwortet die KI zu langsam (Lauf s: alles in die Zeitgrenze)
-const SHOE_BATCH = 2;
+// Schuhe: 4 Fotos je Schuh in niedriger Auflösung → 4 Schuhe pro Paket gehen schnell genug; weniger Pakete = weniger Prompt-Kosten
+const SHOE_BATCH = 4;
 
 /** Zur Fehlersuche (Live-Test): wie viele Foto-Prüfungen liefen, wie viele scheiterten, längste Dauer */
 export const photoCheckStats = {

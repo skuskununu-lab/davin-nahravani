@@ -53,7 +53,7 @@ const SHOE_OPTIONS = 150;
 // so viele Schuhe werden pro Anfrage vorab auf ein Paar-Foto von vorne geprüft (in Paketen zu 4, gleichzeitig)
 // Kosten (Davin: ca. 5 ct pro Anfrage): seit „schräg von vorne“ erlaubt ist, hat fast jeder Schuh ein passendes Foto,
 // darum reichen weniger vorab geprüfte Schuhe; die übrigen werden beim Tauschen geprüft.
-const SHOE_SWEEP = 16;
+const SHOE_SWEEP = 12;
 /** fehlen danach noch Paare: höchstens so viele weitere Runden mit je so vielen Schuhen */
 const SHOE_MORE_ROUNDS = 1;
 const SHOE_ROUND = 12;
@@ -274,9 +274,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // bis jedes Outfit ein eigenes Paar hat – in Runden, damit nur so viel geprüft wird wie nötig (Kosten)
     if (sweep) {
       const shoeNeed = [...needed.entries()].filter(([k]) => slotOf(k) === 'shoes').reduce((n, [, c]) => n + c, 0);
-      // nur Paare von vorne zählen: die 3/4-Notlösung soll nicht weiteres Suchen nach besseren Fotos verhindern
-      const okShoes = () =>
-        allShoes().filter((p) => typeof verdict.get(p.id) === 'string' && !isAngledFallback(verdict.get(p.id))).length;
+      // auch die 3/4-Notlösung zählt: in Lauf v hatte keiner von ~28 Shops ein Paar genau von vorne,
+      // weiteres Suchen kostete nur Geld (Davin: Preis runter)
+      const okShoes = () => allShoes().filter((p) => typeof verdict.get(p.id) === 'string').length;
       for (let r = 0; r < SHOE_MORE_ROUNDS && okShoes() < shoeNeed; r++) {
         if (!(await checkShoes(SHOE_ROUND))) break;
       }
