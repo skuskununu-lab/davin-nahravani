@@ -22,6 +22,7 @@ For each product you get a few photos. Pick the ONE photo that best shows only t
 - NO person, no body parts, no mannequin, no model wearing it;
 - not folded (folded trousers or sweaters do not count), no back view, no close-up detail, no packaging, no second product;
 - shoes: the photo must show BOTH shoes of the pair (two shoes), never a single shoe;
+- shoes: seen from the side or at an angle (side view / three-quarter view), NEVER from directly above (top-down view looking into the shoe) and never only the soles;
 - the photo must really show the kind of product in brackets: a (shoes) product must be shoes – gloves, socks or anything else is -1.
 If none of the photos fits, answer -1 for that product. Answer only with JSON.`;
 

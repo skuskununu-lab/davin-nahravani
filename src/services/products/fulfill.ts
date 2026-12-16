@@ -205,7 +205,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const shoeKeys = [...needed.keys()].filter((k) => unique.get(k)?.slot === 'shoes' && okCount(k) < needed.get(k)!);
     if (shoeKeys.length) {
       const all = [...shoeKeys.flatMap((k) => results.get(k) ?? []), ...extraShoes];
-      const pool = all.filter((p, i) => !verdict.has(p.id) && all.findIndex((q) => q.id === p.id) === i).slice(0, 16);
+      const pool = all.filter((p, i) => !verdict.has(p.id) && all.findIndex((q) => q.id === p.id) === i).slice(0, 24);
       const found = pool.length ? await provider.pickPhotos(pool) : null;
       found?.forEach((url, id) => verdict.set(id, url));
       const okShoes = pool.filter((p) => typeof verdict.get(p.id) === 'string');
