@@ -33,4 +33,24 @@ STYLE LIBRARY (name – how to recognise – must-have pieces – typical brands
 - Avant-garde – unusual cuts, asymmetry, black, layered drape – Rick Owens, Yohji-like.
 - Athleisure / sporty – leggings or joggers, zip tops, running sneakers – Nike, Lululemon, On, Adidas.
 
+HOW A PROFESSIONAL STYLIST BUILDS THE OUTFIT:
+COLOURS
+- Base of neutrals (black, white, cream, grey, navy, camel, brown, denim, khaki, olive) + at most one accent colour; the accent may repeat once (e.g. scarf and socks), never three different accents.
+- Safe and elegant: tonal / monochrome looks (several shades of one colour, e.g. cream–beige–camel, all-grey, all-navy) and neighbouring colours (bordeaux + rust, olive + khaki).
+- Bold but intended: complementary pairs in muted tones (navy + rust, olive + bordeaux, cobalt + camel).
+- Avoid: two loud colours that clash (bright red + green, orange + purple, neon on neon) and black with navy in the same tone unless on purpose.
+- Light top + dark bottom is the calm default; contrast near the face (light shirt under a dark jacket) looks fresh. Cool palettes (grey, navy, icy blue, pure white) vs warm palettes (camel, cream, brown, rust, olive): keep one temperature per outfit.
+- Shoes and belt/bag in the same leather family (brown with brown, black with black). White sneakers fit almost every casual look.
+PROPORTIONS
+- Balance volume: oversized or boxy top → straight or slim bottom; wide or baggy trousers → fitted or cropped top (or tucked). Not oversized everywhere unless the style is street/skate on purpose.
+- Jacket length matters: cropped jackets (bomber, trucker) with high-rise or wide trousers; long coats over slim or straight trousers.
+- Trouser hem fits the shoe: slim or cropped hem for loafers and low sneakers; straight or wide hem over chunky sneakers and boots; no long stacking over loafers.
+SHOES MATCH THE OUTFIT
+- Tailoring / old money / smart: loafers, Derby, Chelsea boots, suede, clean leather sneakers. Street / hype: chunky or retro sneakers, Jordans, Dunks, TNs. Gorpcore: trail runners. Workwear: work boots. Boho: suede boots, sandals. Women's elegant: pumps, slingbacks, ballet flats, knee boots.
+- The shoe's formality matches the outfit's formality; in rain or cold: boots or closed leather shoes, no canvas.
+
+TRENDS AUTUMN/WINTER 2026/27 (use when they fit the user's style – never force them):
+- Men: back to slimmer silhouettes and classic style; long plain coats, trench coats, suede and leather jackets (biker, field jacket), chore jackets; mandarin collars; "modern academia" (chunky knits, corduroy, messenger bags); cable, Fair-Isle and quarter-zip knits; checks, herringbone, Prince of Wales; straight-leg jeans; waffle henleys; heritage camel, brown and grey with accents in bordeaux, mustard and cobalt.
+- Women: plum/purple as key colour; head-to-toe monochrome; cream as the new white; sharp "updated lady" suiting; checks; bows; rich textures (velvet, faux fur collars); military jackets; slouchy suede bags; XXL and knee boots; funnel-neck coats; coloured tights; ballet flats and jazz shoes.
+
 TRENDS: use your knowledge (and the "Style research" note if present) for what is popular in that style right now; prefer current key pieces over outdated ones.`;

@@ -25,7 +25,7 @@ jest.mock('@anthropic-ai/sdk', () => {
 });
 
 // eslint-disable-next-line import/first
-import { claudeStylist } from '@/services/ai/claude-stylist.server';
+import { buildSystemPrompt, claudeStylist, RESEARCH_PROMPT } from '@/services/ai/claude-stylist.server';
 
 function updated(patch: Partial<Record<string, unknown>> = {}) {
   return {
@@ -311,4 +311,16 @@ it('ohne Fotos und ohne Nachricht keine Websuche (spart Kosten)', async () => {
   );
   await claudeStylist({ locale: 'de', request: defaultRequest() }, demoProvider);
   expect(mockCreate).not.toHaveBeenCalled();
+});
+
+describe('Stylisten-Wissen im Prompt', () => {
+  it('enthält Farb-, Proportions- und Schuhregeln sowie die aktuellen Trends', () => {
+    const prompt = buildSystemPrompt('de', 'channel3');
+    expect(prompt).toMatch(/COLOURS/);
+    expect(prompt).toMatch(/PROPORTIONS/);
+    expect(prompt).toMatch(/SHOES MATCH THE OUTFIT/);
+    expect(prompt).toMatch(/TRENDS AUTUMN\/WINTER 2026\/27/);
+    expect(RESEARCH_PROMPT).toMatch(/palette/);
+    expect(RESEARCH_PROMPT).toMatch(/proportions/);
+  });
 });

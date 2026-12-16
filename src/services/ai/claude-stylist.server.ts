@@ -204,7 +204,9 @@ const IMAGE_TYPES: ImageType[] = ['image/jpeg', 'image/png', 'image/webp', 'imag
 export const RESEARCH_PROMPT = `You are a fashion researcher for a styling app. Look at the reference photos (clothes only – never identify people) and the user's words.
 1. Name the style precisely (scene/subculture/era, e.g. "German rap streetwear", "Russian/Eastern-European street style", "old money", "gorpcore").
 2. Use web search (1-2 searches) to check what is popular in exactly this style right now: key pieces, cuts, colours, materials, typical brands – and what is out.
-3. Answer in English, max 120 words, as a compact brief: style name; must-have pieces (with cut/colour/material); typical brands; avoid. No links, no intro.`;
+3. Read the photos like a stylist: colour palette (name the exact colours and whether tonal, neutral or with one accent), fit and proportions (where the volume sits, cropped/long, tucked or not), the exact shoe type, layering and small details (cuffed hems, socks, jewellery, bag) that make the look.
+4. If several photos differ, keep what they have in common.
+5. Answer in English, max 150 words, as a compact brief: style name; palette; silhouette; must-have pieces (with cut/colour/material); shoes; typical brands; avoid. No links, no intro.`;
 
 /** Style aus Fotos und Nachricht erkennen und im Netz nachsehen, was darin gerade angesagt ist. */
 async function researchStyle(
