@@ -60,6 +60,8 @@ export interface Channel3Config {
   fetchImpl?: typeof fetch;
   /** nur für Tests mit einem Ersatz-Server */
   endpoint?: string;
+  /** Wartezeit vor dem zweiten Versuch bei "zu viele Anfragen" */
+  retryDelayMs?: number;
 }
 
 // Davin hat den Schlüssel auf expo.dev als "Davinapi" angelegt → beide Namen gelten
@@ -202,9 +204,8 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.products;
 
-    let res: Response;
-    try {
-      res = await doFetch(endpoint, {
+    const send = () =>
+      doFetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -212,6 +213,14 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
         },
         body: JSON.stringify(body),
       });
+    let res: Response;
+    try {
+      res = await send();
+      // zu viele Suchen gleichzeitig → kurz warten und einmal neu versuchen
+      if (res.status === 429) {
+        await new Promise((r) => setTimeout(r, config.retryDelayMs ?? 1500));
+        res = await send();
+      }
     } catch (error) {
       throw new ProductSourceError('network', `Channel3 not reachable: ${String(error)}`);
     }

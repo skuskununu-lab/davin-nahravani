@@ -280,6 +280,52 @@ describe('fulfillPlans', () => {
     });
   });
 
+  it('füllt eine leere Suche mit Treffern derselben Kategorie und macht gleiche Titel unterscheidbar', async () => {
+    const piece = (slot: 'top' | 'bottom' | 'shoes', type: 'sweater' | 'trousers' | 'loafers' | 'boots', query: string) => ({
+      slot,
+      type,
+      query,
+      maxPrice: null,
+    });
+    const plans = [
+      {
+        title: 'Old Money Look',
+        description: '',
+        pieces: [piece('top', 'sweater', 'a'), piece('bottom', 'trousers', 'a'), piece('shoes', 'loafers', 'loafer')],
+      },
+      {
+        title: 'Old Money Look',
+        description: '',
+        pieces: [piece('top', 'sweater', 'b'), piece('bottom', 'trousers', 'b'), piece('shoes', 'boots', 'leer')],
+      },
+    ];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(q) {
+        if (q.text === 'leer' || /Herren/.test(q.text ?? '')) return [];
+        return [1, 2, 3].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo', usePlanText: true });
+    expect(outfits).toHaveLength(2);
+    expect(outfits[1].items.some((p) => p.slot === 'shoes')).toBe(true);
+    expect(outfits[0].title).toBe('Old Money Look');
+    expect(outfits[1].title).toMatch(/^Old Money Look · /);
+  });
+
+  it('versucht es bei "zu viele Anfragen" einmal neu', async () => {
+    let calls = 0;
+    const fetchImpl = jest.fn(async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ products: [c3('r1')] }), { status: calls === 1 ? 429 : 200 });
+    }) as unknown as typeof fetch;
+    const provider = channel3Provider({ apiKey: 'k', fetchImpl, retryDelayMs: 1 });
+    const found = await provider.search({ gender: 'men', slot: 'top', text: 'x' });
+    expect(calls).toBe(2);
+    expect(found).toHaveLength(1);
+  });
+
   it('bricht bei leerem Guthaben ab, damit der Server auf Demo umschalten kann', async () => {
     const broke: ProductProvider = {
       id: 'channel3',

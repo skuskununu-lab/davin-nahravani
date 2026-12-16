@@ -120,7 +120,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
 
   // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
   const required = REQUIRED.filter((s) => !request.slots?.length || request.slots.includes(s));
+  const slotPool = (slot: Slot) =>
+    [...unique.entries()].filter(([, p]) => p.slot === slot).flatMap(([key]) => results.get(key) ?? []);
   const usedIds = new Set<string>();
+  const usedTitles = new Set<string>();
   const outfits: Outfit[] = [];
   for (const { plan, pieces } of normalized) {
     const items: Product[] = [];
@@ -132,7 +135,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         if (own) items.push(own);
         continue;
       }
-      const found = (results.get(searchKey(piece)) ?? []).filter((p) => !items.some((i) => i.id === p.id));
+      let found = (results.get(searchKey(piece)) ?? []).filter((p) => !items.some((i) => i.id === p.id));
+      // Suche leer (z. B. kurz überlastet)? Dann Treffer anderer Suchen für denselben Bereich nehmen – kostet nichts extra
+      if (!found.length) found = slotPool(piece.slot).filter((p) => !items.some((i) => i.id === p.id));
       const pick = found.find((p) => !usedIds.has(p.id)) ?? found[0];
       if (!pick) {
         if (required.includes(piece.slot)) missingRequired = true;
@@ -159,9 +164,14 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     });
 
     const fallback = describeOutfit(finalItems, request, locale);
+    let title = ctx.usePlanText ? plan.title?.trim() || fallback.title : fallback.title;
+    // gleicher Stil zweimal? Dann das Schuhmodell dazuschreiben, z. B. "Old Money Look · Loafer"
+    const shoes = finalItems.find((p) => p.slot === 'shoes');
+    if (usedTitles.has(title) && shoes) title = `${title} · ${GARMENTS[shoes.type].name[locale].split(' / ')[0]}`;
+    usedTitles.add(title);
     outfits.push({
       id: newId('outfit'),
-      title: ctx.usePlanText ? plan.title?.trim() || fallback.title : fallback.title,
+      title,
       description: ctx.usePlanText && plan.description?.trim() ? plan.description.trim() : fallback.description,
       items: finalItems,
       createdAt: Date.now(),
