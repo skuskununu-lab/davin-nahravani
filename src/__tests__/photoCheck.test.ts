@@ -76,3 +76,17 @@ it('Schuhe nur von vorne: ein Foto von oben oder von der Seite passt nicht (Rege
   expect(found?.get('b')).toBeNull();
   expect(found?.get('c')).toBe('https://img/c2');
 });
+
+it('Tageslimit eines Modells aufgebraucht: das nächste Gratis-Modell prüft, das volle wird übersprungen', async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes('gemini-3.8-flash:') ? new Response('quota', { status: 429 }) : gemini([{ product: 0, photo: 0 }]),
+  );
+  const first = await pickPhotos([product('a', ['https://img/a1'])]);
+  expect(first?.get('a')).toBe('https://img/a1');
+  const models = fetchMock.mock.calls.map(([u]) => String(u).match(/models\/([^:]+):/)?.[1]);
+  expect(models).toEqual(['gemini-3.8-flash', 'gemini-3.6-flash']);
+  fetchMock.mockClear();
+  resetSubrequests();
+  await pickPhotos([product('b', ['https://img/b1'])]);
+  expect(fetchMock.mock.calls.map(([u]) => String(u).match(/models\/([^:]+):/)?.[1])).toEqual(['gemini-3.6-flash']);
+});

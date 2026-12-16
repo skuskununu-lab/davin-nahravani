@@ -8,12 +8,23 @@ import type { Product } from '@/services/types';
 
 import { generate, thinking } from './gemini-stylist.server';
 
-// Das stärkere Modell erkennt Blickwinkel (Schuhe von vorne / von oben) zuverlässiger; das kleine ist die Reserve
-const MODEL = process.env.GEMINI_PHOTO_MODEL || 'gemini-3.8-flash';
-const BACKUP_MODEL = 'gemini-3.5-flash-lite';
+// Stärkere Modelle erkennen Blickwinkel (Schuhe von vorne / von oben) zuverlässiger → zuerst.
+// Jedes Modell hat im Gratis-Tarif sein eigenes Tageslimit: ist eins aufgebraucht, kommt das nächste dran.
+// Die kleinen „lite“-Modelle zuletzt (sie lehnen im Zweifel ab – dann lieber ohne Schuhe als Schuhe von oben).
+const MODELS = [
+  ...(process.env.GEMINI_PHOTO_MODEL ? [process.env.GEMINI_PHOTO_MODEL] : []),
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+];
+// Modelle mit aufgebrauchtem Limit (429) oder ohne Zugang (404) eine Weile überspringen
+const pausedUntil = new Map<string, number>();
+const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 403: 60 * 60_000 };
 
 /** Letzter Fehler der Foto-Prüfung (nur zur Fehlersuche, kommt in die Server-Antwort) */
-export const photoCheckDiag: { error: string | null } = { error: null };
+export const photoCheckDiag: { error: string | null; model?: string } = { error: null };
 const TIMEOUT_MS = 30_000;
 const PHOTOS_PER_PRODUCT = 3;
 
@@ -70,7 +81,7 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
   }
   photoCheckDiag.error = null;
 
-  const request = (model: string) =>
+  const request = (model: string, timeoutMs: number) =>
     generate(
       model,
       {
@@ -100,14 +111,30 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
           thinkingConfig: thinking(model, 0),
         },
       },
-      TIMEOUT_MS,
+      timeoutMs,
     );
   try {
-    // überlastet o. Ä.? einmal mit dem anderen Modell
-    const text = await request(MODEL).catch((error) => {
-      photoCheckDiag.error = `${photoCheckDiag.error ?? ''} | ${error instanceof Error ? error.message : String(error)}`;
-      return request(BACKUP_MODEL);
-    });
+    // Limit aufgebraucht / überlastet? Nächstes Modell (max. 4 Versuche: der Server hat nur wenige Abrufe pro Anfrage)
+    let text: string | null = null;
+    let lastError: unknown = null;
+    const now = Date.now();
+    // die App wartet höchstens 45 s auf die Antwort
+    const deadline = now + 40_000;
+    for (const model of MODELS.filter((m, i) => MODELS.indexOf(m) === i && (pausedUntil.get(m) ?? 0) <= now).slice(0, 4)) {
+      const left = deadline - Date.now();
+      if (left < 5_000) break;
+      try {
+        text = await request(model, Math.min(TIMEOUT_MS, left));
+        photoCheckDiag.model = model;
+        break;
+      } catch (error) {
+        lastError = error;
+        const status = (error as { status?: number }).status;
+        if (status && PAUSE_MS[status]) pausedUntil.set(model, Date.now() + PAUSE_MS[status]);
+        photoCheckDiag.error = `${photoCheckDiag.error ?? ''} | ${error instanceof Error ? error.message.slice(0, 160) : String(error)}`;
+      }
+    }
+    if (text === null) throw lastError ?? new Error('no photo-check model available');
     const raw = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
     const parsed = JSON.parse(raw) as { results?: { product?: number; photo?: number; view?: string; toeToHeel?: boolean }[] };
     const out = new Map<string, string | null>();
