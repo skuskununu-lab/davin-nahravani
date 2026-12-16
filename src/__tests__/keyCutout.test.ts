@@ -137,3 +137,56 @@ describe('keyOutBackground – Löcher (Davin 16.12. 23:09: weiße Fläche im Ta
     expect(alpha(cut, 100 - 40, 100 - 30)).toBe(255);
   });
 });
+
+describe('Nacht-Session 16./17.12.: Schatten und Kanten', () => {
+  it('entfernt auch einen verrauschten Schatten unter einem dunklen Teil (wie bei echten JPEG-Fotos)', () => {
+    const noise = (x: number, y: number) => ((x * 13 + y * 7) % 9) - 4; // ±4 wie JPEG-Rauschen
+    const img = image(120, 120, (x, y) => {
+      if (x >= 30 && x < 90 && y >= 20 && y < 80) return [70, 40, 35]; // dunkelbraune Jacke
+      // Schatten unter der Jacke: wird nach unten langsam heller (2,5 Stufen pro Pixel)
+      if (x >= 30 && x < 94 && y >= 80 && y < 104) {
+        const v = 236 - Math.round(60 - (y - 80) * 2.5) + noise(x, y);
+        return [v, v, v];
+      }
+      const g = 236 + noise(x, y);
+      return [g, g, g];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut).not.toBeNull();
+    // nur die Jacke (60×60 + 2 px Rand), kein Schattenstreifen darunter
+    expect(cut.height).toBeLessThanOrEqual(62);
+  });
+
+  it('kein heller Saum: die Kanten-Pixel bekommen die Farbe des Teils statt Grau/Weiß', () => {
+    const img = image(100, 100, (x, y) => {
+      const inside = x >= 30 && x < 70 && y >= 20 && y < 80;
+      // weiche Kante wie im Foto: 5 px Mischung aus Schwarz und hellem Grund
+      const d = Math.min(x - 30, 69 - x, y - 20, 79 - y);
+      if (inside && d >= 5) return [15, 15, 15];
+      if (inside) {
+        const t = (d + 1) / 6;
+        const v = Math.round(15 * t + 240 * (1 - t));
+        return [v, v, v];
+      }
+      return [240, 240, 240];
+    });
+    const cut = keyOutBackground(img)!;
+    // jedes sichtbare Pixel ist dunkel (kein heller Rand mehr), durchsichtige Kante statt grauem Saum
+    let brightVisible = 0;
+    for (let i = 0; i < cut.width * cut.height; i++) {
+      const a = cut.data[i * 4 + 3];
+      if (a > 40 && cut.data[i * 4] > 80) brightVisible++;
+    }
+    expect(brightVisible).toBe(0);
+  });
+
+  it('helles Teil, das beim Freistellen angefressen würde (heller Grund mit Verlauf): lieber das normale Foto', () => {
+    const img = image(120, 120, (x, y) => {
+      const g = 246 - Math.round(y * 0.08) + (((x * 7 + y * 3) % 5) - 2);
+      // weiße Shorts, kaum heller als der Grund, mit weicher Kante
+      if (x >= 30 && x < 90 && y >= 20 && y < 90) return [Math.min(255, g + 6), Math.min(255, g + 6), Math.min(255, g + 4)];
+      return [g, g, g];
+    });
+    expect(keyOutBackground(img)).toBeNull();
+  });
+});

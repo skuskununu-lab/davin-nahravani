@@ -24,8 +24,24 @@ const SHADOW_MIN = 0.6;
 const SHADOW_MAX = 0.97;
 const SHADOW_CHROMA = 10;
 const SHADOW_STEP = 3;
+/** Schritt auf dem geglätteten Bild (gründliche Schatten-Suche) */
+const SHADOW_STEP_SOFT = 2;
+/** so viel vom übrigen Teil darf wie Schatten aussehen, damit die gründliche Suche benutzt wird */
+const SHADOW_LOOKALIKE = 0.12;
 /** mehr als 35 % des Teils „Schatten“? Dann ist es kein Schatten, sondern das Teil selbst */
 const SHADOW_MAX_SHARE = 0.35;
+/** Kante ohne echten Farbsprung: unter diesem Unterschied innen/außen */
+const WEAK_STEP = 12;
+/** ganz gleichmäßiger Grund: dort reicht schon ein kleiner, aber sauberer Sprung (Off-White-Hose auf Hellgrau) */
+const WEAK_STEP_TIGHT = 5;
+/** mehr als 45 % der Kante so schwach (bei hellem Teil) → normales Foto statt Freisteller */
+const WEAK_EDGE_MAX = 0.45;
+const WEAK_DIRS: [number, number][] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
 /** so verschieden vom Grund ist ein klar andersfarbiges Teil (Median) */
 const CLEAR_CONTRAST = 45;
 
@@ -177,30 +193,71 @@ function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, b
       Math.abs(b / k - bg[i * 3 + 2]) <= SHADOW_CHROMA
     );
   };
-  const step = (a: number, b: number) =>
-    Math.max(
-      Math.abs(data[a * 4] - data[b * 4]),
-      Math.abs(data[a * 4 + 1] - data[b * 4 + 1]),
-      Math.abs(data[a * 4 + 2] - data[b * 4 + 2]),
-    );
-  const added: number[] = [];
-  const stack: number[] = [];
-  for (let i = 0; i < w * h; i++) if (isBg[i]) stack.push(i);
-  const seen = new Uint8Array(isBg);
-  while (stack.length) {
-    const i = stack.pop()!;
-    const x = i % w;
-    const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
-    for (const n of next) {
-      if (n >= 0 && n < w * h && !seen[n] && step(i, n) <= SHADOW_STEP && shadowish(n)) {
-        seen[n] = 1;
-        added.push(n);
-        stack.push(n);
+  const fill = (px: ArrayLike<number>, maxStep: number): number[] => {
+    const step = (a: number, b: number) =>
+      Math.max(Math.abs(px[a * 4] - px[b * 4]), Math.abs(px[a * 4 + 1] - px[b * 4 + 1]), Math.abs(px[a * 4 + 2] - px[b * 4 + 2]));
+    const added: number[] = [];
+    const stack: number[] = [];
+    for (let i = 0; i < w * h; i++) if (isBg[i]) stack.push(i);
+    const seen = new Uint8Array(isBg);
+    while (stack.length) {
+      const i = stack.pop()!;
+      const x = i % w;
+      const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
+      for (const n of next) {
+        if (n >= 0 && n < w * h && !seen[n] && step(i, n) <= maxStep && shadowish(n)) {
+          seen[n] = 1;
+          added.push(n);
+          stack.push(n);
+        }
       }
     }
+    return added;
+  };
+  const item = countItem(isBg);
+  // wie bisher: Schritt ≤ 3 auf dem echten Bild
+  const added = fill(data, SHADOW_STEP);
+  const careful = added.length <= item * SHADOW_MAX_SHARE ? added : [];
+  // Gründlicher (Schritt auf leicht geglättetem Bild – sonst stoppt JPEG-Rauschen den Schatten gleich am Anfang):
+  // nur, wenn das Teil selbst kaum „schattenartige“ Stellen hat (dunkle oder farbige Teile). Bei weißen/grauen
+  // Teilen sehen beschattete Stellen IM Teil (Ferse eines weißen Schuhs) wie Schatten aus → dort vorsichtig bleiben.
+  const thorough = fill(boxBlur(data, w, h), SHADOW_STEP_SOFT);
+  if (thorough.length <= item * SHADOW_MAX_SHARE) {
+    const removed = new Uint8Array(w * h);
+    thorough.forEach((i) => (removed[i] = 1));
+    careful.forEach((i) => (removed[i] = 1));
+    let rest = 0;
+    let look = 0;
+    for (let i = 0; i < w * h; i += 3) {
+      if (isBg[i] || removed[i]) continue;
+      rest++;
+      if (shadowish(i)) look++;
+    }
+    if (look <= rest * SHADOW_LOOKALIKE) thorough.forEach((i) => (isBg[i] = 1));
   }
-  if (added.length > countItem(isBg) * SHADOW_MAX_SHARE) return;
-  added.forEach((i) => (isBg[i] = 1));
+  careful.forEach((i) => (isBg[i] = 1));
+}
+
+/** 3×3-Mittelwert (nur RGB), in zwei Durchgängen (schnell genug fürs Handy) */
+function boxBlur(data: Uint8Array, w: number, h: number): Float32Array {
+  const tmp = new Float32Array(w * h * 4);
+  const out = new Float32Array(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const n = 1 + (x > 0 ? 1 : 0) + (x < w - 1 ? 1 : 0);
+      for (let c = 0; c < 3; c++)
+        tmp[i + c] = (data[i + c] + (x > 0 ? data[i - 4 + c] : 0) + (x < w - 1 ? data[i + 4 + c] : 0)) / n;
+    }
+  const row = w * 4;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const n = 1 + (y > 0 ? 1 : 0) + (y < h - 1 ? 1 : 0);
+      for (let c = 0; c < 3; c++)
+        out[i + c] = (tmp[i + c] + (y > 0 ? tmp[i - row + c] : 0) + (y < h - 1 ? tmp[i + row + c] : 0)) / n;
+    }
+  return out;
 }
 
 /** Löcher: Grund, der ganz vom Teil umschlossen ist (im Taschen-Henkel, zwischen den Hosenbeinen) */
@@ -312,6 +369,13 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
   }
   dropHoles(w, h, isBg, diff, used);
   dropSpecks(isBg, w, h);
+  // Helles Teil auf hellem Grund, und an der neuen Kante ist meist gar keine echte Kante (nur Grund-Verlauf oder
+  // mitten im Stoff abgeschnitten)? Dann lieber das normale Foto als ein angefressenes Teil oder ein Schattenrand (Regel 6c).
+  if (
+    weakEdgeShare(data, w, h, isBg, used <= TIGHT ? WEAK_STEP_TIGHT : WEAK_STEP) > WEAK_EDGE_MAX &&
+    itemContrast(w * h, isBg, diff) < CLEAR_CONTRAST
+  )
+    return null;
   // Kante 2 Pixel nach innen: dort mischt sich die Teil-Farbe mit dem hellen Grund → sonst heller Saum (Regel 6c)
   for (let round = 0; round < EDGE_PEEL; round++) {
     const edgePx: number[] = [];
@@ -352,6 +416,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
       if (y > maxY) maxY = y;
     }
   }
+  defringe(data, out, w, h, isBg, bgPlane);
   if (maxX < 0 || bgCount < w * h * 0.05) return null;
   if ((maxX - minX + 1) * (maxY - minY + 1) < w * h * 0.02) return null;
 
@@ -368,6 +433,109 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
     cropped.set(out.subarray(from, from + cw * 4), y * cw * 4);
   }
   return { data: cropped, width: cw, height: ch };
+}
+
+/**
+ * Heller/dunkler Saum an der Kante (Regel 6c: keine weißen Ränder): In den 2 äußersten Pixel-Ringen des Teils ist die
+ * Teil-Farbe mit dem Grund gemischt. Für jedes Kanten-Pixel wird die echte Teil-Farbe aus den Pixeln weiter innen
+ * geschätzt und der Grund-Anteil herausgerechnet: die Farbe wird wieder die des Teils, der Grund-Anteil wird durchsichtig.
+ * Nichts vom Teil wird weggeschnitten.
+ */
+function defringe(data: Uint8Array, out: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array): void {
+  const ring = new Uint8Array(w * h); // 1 = äußerster Ring, 2 = zweiter Ring, 0 = innen / Grund
+  const touches = (i: number, test: (n: number) => boolean) => {
+    const x = i % w;
+    const y = (i - x) / w;
+    return (x > 0 && test(i - 1)) || (x < w - 1 && test(i + 1)) || (y > 0 && test(i - w)) || (y < h - 1 && test(i + w));
+  };
+  for (let i = 0; i < w * h; i++) if (!isBg[i] && touches(i, (n) => isBg[n] === 1)) ring[i] = 1;
+  for (let i = 0; i < w * h; i++) if (!isBg[i] && !ring[i] && touches(i, (n) => ring[n] === 1)) ring[i] = 2;
+  const R = 3;
+  for (let i = 0; i < w * h; i++) {
+    if (!ring[i]) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    // Teil-Farbe: Mittel der inneren Pixel in der Nähe
+    let fr = 0;
+    let fg = 0;
+    let fb = 0;
+    let n = 0;
+    for (let dy = -R; dy <= R; dy++)
+      for (let dx = -R; dx <= R; dx++) {
+        const xx = x + dx;
+        const yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const j = yy * w + xx;
+        if (isBg[j] || ring[j]) continue;
+        fr += data[j * 4];
+        fg += data[j * 4 + 1];
+        fb += data[j * 4 + 2];
+        n++;
+      }
+    if (n < 3) continue;
+    fr /= n;
+    fg /= n;
+    fb /= n;
+    const vr = bg[i * 3] - fr;
+    const vg = bg[i * 3 + 1] - fg;
+    const vb = bg[i * 3 + 2] - fb;
+    const len2 = vr * vr + vg * vg + vb * vb;
+    if (len2 < 400) continue; // Teil und Grund fast gleich: kein sichtbarer Saum
+    const cr = data[i * 4];
+    const cg = data[i * 4 + 1];
+    const cb = data[i * 4 + 2];
+    const t = Math.min(1, Math.max(0, ((cr - fr) * vr + (cg - fg) * vg + (cb - fb) * vb) / len2));
+    if (t < 0.05) continue;
+    const a = out[i * 4 + 3];
+    out[i * 4 + 3] = Math.round(a * (1 - t));
+    const mix = (c: number, b: number, f: number) =>
+      t > 0.9 ? f : Math.min(255, Math.max(0, Math.round((c - t * b) / (1 - t))));
+    out[i * 4] = mix(cr, bg[i * 3], fr);
+    out[i * 4 + 1] = mix(cg, bg[i * 3 + 1], fg);
+    out[i * 4 + 2] = mix(cb, bg[i * 3 + 2], fb);
+  }
+}
+
+/** Anteil der Kante, an dem innen und außen fast gleich aussehen (keine echte Kante des Teils) */
+function weakEdgeShare(data: Uint8Array, w: number, h: number, isBg: Uint8Array, weakStep: number): number {
+  let all = 0;
+  let weak = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (isBg[i]) continue;
+    const x = i % w;
+    const y = (i - x) / w;
+    for (const [dx, dy] of WEAK_DIRS) {
+      const ox = x + dx;
+      const oy = y + dy;
+      if (ox < 0 || oy < 0 || ox >= w || oy >= h || !isBg[oy * w + ox]) continue;
+      // 4 px draußen gegen 3 px drinnen vergleichen
+      const ax = x + dx * 4;
+      const ay = y + dy * 4;
+      const bx = x - dx * 3;
+      const by = y - dy * 3;
+      if (ax < 0 || ay < 0 || ax >= w || ay >= h || bx < 0 || by < 0 || bx >= w || by >= h) break;
+      const a = ay * w + ax;
+      const b = by * w + bx;
+      if (!isBg[a] || isBg[b]) break;
+      const step = Math.max(
+        Math.abs(data[a * 4] - data[b * 4]),
+        Math.abs(data[a * 4 + 1] - data[b * 4 + 1]),
+        Math.abs(data[a * 4 + 2] - data[b * 4 + 2]),
+      );
+      all++;
+      if (step < weakStep) weak++;
+      break;
+    }
+  }
+  return all ? weak / all : 0;
+}
+
+/** wie verschieden ist das Teil vom Grund (Median über das Teil) */
+function itemContrast(n: number, isBg: Uint8Array, diff: (i: number) => number): number {
+  const values: number[] = [];
+  for (let i = 0; i < n; i += 7) if (!isBg[i]) values.push(diff(i));
+  values.sort((a, b) => a - b);
+  return values[Math.floor(values.length / 2)] ?? 0;
 }
 
 /** Bilder, die so freigestellt werden (Live-Shopfotos). */
