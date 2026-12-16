@@ -21,7 +21,8 @@ For each product you get a few photos. Pick the ONE photo that best shows only t
 - the whole item, seen from the front, laid flat or as a clean product shot on a plain background;
 - NO person, no body parts, no mannequin, no model wearing it;
 - not folded (folded trousers or sweaters do not count), no back view, no close-up detail, no packaging, no second product;
-- shoes: the photo must show BOTH shoes of the pair (two shoes), never a single shoe.
+- shoes: the photo must show BOTH shoes of the pair (two shoes), never a single shoe;
+- the photo must really show the kind of product in brackets: a (shoes) product must be shoes – gloves, socks or anything else is -1.
 If none of the photos fits, answer -1 for that product. Answer only with JSON.`;
 
 export function hasPhotoCheck(): boolean {

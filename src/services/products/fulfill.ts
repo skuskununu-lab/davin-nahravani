@@ -15,6 +15,9 @@ import { fitToBudget, hardItemCap, keepWithinBudget, slotCap } from './budget';
 import { ProductSourceError, type ProductProvider } from './types';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
+// Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe
+const NOT_SHOES =
+  /handschuh|glove|socke|\bsocks?\b|schnürsenkel|shoelace|einlegesohle|insole|schuhcreme|schuhpflege|shoe ?care|schuhspanner|shoe ?tree|schuhanzieher|shoe ?horn/i;
 // Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
 const OPTIONS_PER_SLOT = 30;
 // Schuhe: mehrere Schuh-Arten zur Auswahl (z. B. Sneaker, Stiefel, Loafer)
@@ -124,7 +127,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       });
       return found
         .map((p) => ({ ...p, slot: piece.slot, type: piece.type }))
-        .filter((p) => fitsAudience(p, request.gender) && (!piece.maxPrice || p.price <= piece.maxPrice));
+        .filter((p) => fitsAudience(p, request.gender) && (!piece.maxPrice || p.price <= piece.maxPrice))
+        .filter((p) => piece.slot !== 'shoes' || !NOT_SHOES.test(`${p.name.de} ${p.name.en}`));
     } catch (error) {
       // Schlüssel falsch / Guthaben leer → ganz abbrechen, sonst nur dieses Teil leer lassen
       if (error instanceof ProductSourceError && (error.reason === 'auth' || error.reason === 'credits')) throw error;

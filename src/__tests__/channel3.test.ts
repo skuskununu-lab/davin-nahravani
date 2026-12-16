@@ -349,6 +349,39 @@ describe('fulfillPlans', () => {
     expect(outfits[1].title).toMatch(/^Old Money Look · /);
   });
 
+  it('nimmt keine Handschuhe oder Socken als Schuhe, auch wenn das Foto ein Paar zeigt', async () => {
+    const plans = [
+      {
+        title: 'Look',
+        description: '',
+        pieces: [
+          { slot: 'top' as const, type: 'sweater' as const, query: 'pulli', maxPrice: null },
+          { slot: 'bottom' as const, type: 'trousers' as const, query: 'hose', maxPrice: null },
+          { slot: 'shoes' as const, type: 'loafers' as const, query: 'wildleder', maxPrice: null },
+        ],
+      },
+    ];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(q) {
+        if (q.slot !== 'shoes') return [1, 2].map((i) => toProduct(c3(`${q.slot}-${i}`, {}, 50), q)!);
+        return [
+          toProduct(c3('gloves', { title: 'Cashmere Lined Suede Gloves' }, 100), q)!,
+          toProduct(c3('socks', { title: 'Herren Socken 3er Pack' }, 15), q)!,
+          toProduct(c3('loafer', { title: 'Suede Penny Loafer' }, 90), q)!,
+        ];
+      },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+    const shoes = outfits[0].items.find((p) => p.slot === 'shoes');
+    expect(shoes?.name.de).toMatch(/Loafer/);
+    expect((outfits[0].options?.shoes ?? []).some((p) => /Gloves|Socken/.test(p.name.de))).toBe(false);
+  });
+
   it('zeigt Schuhe nur mit geprüftem Paar-Foto; sonst Outfit ohne Schuhe, Schuhe bleiben zum Tauschen', async () => {
     const plans = [
       {
