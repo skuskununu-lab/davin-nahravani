@@ -67,6 +67,13 @@ describe('fitsAudience', () => {
     expect(fitsAudience({ ...base, name: { de: 'Herren Dress Shirt', en: '' }, gender: 'men' }, 'men')).toBe(true);
     expect(fitsAudience(base, 'men')).toBe(true);
   });
+  it('nimmt nie Kinderartikel (Regel 6h)', () => {
+    const named = (de: string) => ({ ...base, gender: 'men' as const, name: { de, en: de } });
+    expect(fitsAudience(named('Ua Vibe Webstoff Windbreaker Für Jungen'), 'men')).toBe(false);
+    expect(fitsAudience(named('Kids Hoodie'), 'men')).toBe(false);
+    expect(fitsAudience({ ...named('Mädchen Kleid'), gender: 'women' }, 'women')).toBe(false);
+    expect(fitsAudience(named('Herren Windbreaker'), 'men')).toBe(true);
+  });
   it('eigene Teile passen immer', () => {
     expect(fitsAudience({ ...base, source: 'own', gender: 'women' }, 'men')).toBe(true);
   });

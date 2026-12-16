@@ -74,6 +74,8 @@ const WOMEN_ONLY_TYPES: GarmentType[] = ['heels', 'skirt'];
 const WOMEN_WORDS =
   /\b(damen|women'?s?|woman|ladies|high\s*heels?|heels|pumps|stiletto\w*|slingback\w*|rock|röcke|skirt|kleid|dress(?!\s*(?:shirt|shoes?|pants|trousers|boots?|hemd))|bluse|blouse|bh|bra|bikini|mädchen|girls?)\b/i;
 const MEN_WORDS = /\b(herren|men'?s|männer|for\s+men|jungen|boys?)\b/i;
+/** Kinderartikel passen nie (Regel 6h) */
+const KIDS_WORDS = /\b(kinder|kids?|jungen|mädchen|boys?|girls?|baby|babys|kleinkind|toddler|junior|teens?)\b/i;
 
 /** Passt ein Teil zu einem Damen- bzw. Herren-Outfit? Eigene Teile passen immer. */
 export function fitsAudience(
@@ -87,6 +89,7 @@ export function fitsAudience(
   if (audience === 'men' && WOMEN_ONLY_TYPES.includes(product.type)) return false;
   const title = product.name ? `${product.name.de} ${product.name.en}` : '';
   if (title) {
+    if (KIDS_WORDS.test(title)) return false;
     if (audience === 'men' && WOMEN_WORDS.test(title)) return false;
     if (audience === 'women' && MEN_WORDS.test(title) && !WOMEN_WORDS.test(title)) return false;
   }

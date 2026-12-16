@@ -382,6 +382,36 @@ describe('fulfillPlans', () => {
     expect((outfits[0].options?.shoes ?? []).some((p) => /Gloves|Socken/.test(p.name.de))).toBe(false);
   });
 
+  it('findet Schuhe mit Paar-Foto auch in den weiteren Schuh-Suchen (jedes Outfit braucht Schuhe)', async () => {
+    const plans = [
+      {
+        title: 'Look',
+        description: '',
+        pieces: [
+          { slot: 'top' as const, type: 'sweater' as const, query: 'pulli', maxPrice: null },
+          { slot: 'bottom' as const, type: 'trousers' as const, query: 'hose', maxPrice: null },
+          { slot: 'shoes' as const, type: 'loafers' as const, query: 'einzeln', maxPrice: null },
+        ],
+      },
+    ];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(q) {
+        return [1, 2].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, { title: `Herren ${q.text} ${i}` }, 50), q)!);
+      },
+      // nur die Schuhe aus den weiteren Suchen (nicht „einzeln“) haben ein Paar-Foto
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.slot === 'shoes' && /einzeln/.test(p.id) ? null : (p.imageUrl ?? null)]));
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+    const shoes = outfits[0].items.find((p) => p.slot === 'shoes');
+    expect(shoes).toBeDefined();
+    expect(shoes!.id).not.toMatch(/einzeln/);
+    expect(shoes!.photoOk).toBe(true);
+  });
+
   it('zeigt Schuhe nur mit geprüftem Paar-Foto; sonst Outfit ohne Schuhe, Schuhe bleiben zum Tauschen', async () => {
     const plans = [
       {
@@ -397,7 +427,8 @@ describe('fulfillPlans', () => {
     const provider: ProductProvider = {
       id: 'channel3',
       async search(q) {
-        return [1, 2, 3].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+        // viele Treffer: nicht alle Schuhe werden vorab geprüft
+        return [1, 2, 3, 4, 5, 6, 7, 8].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
       },
       // Kleidung: Foto passt. Schuhe: kein Foto mit beiden Schuhen
       async pickPhotos(products) {

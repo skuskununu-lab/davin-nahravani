@@ -11,27 +11,19 @@ export interface Rgba {
 }
 
 const TOLERANCE = 14;
+/** Hintergrund ganz gleichmäßig (z. B. Channel3-Grau)? Dann sehr knapp freistellen – helle Teile bleiben ganz. */
+const TIGHT = 4;
+const MEDIUM = 8;
+/** kleine Reste neben dem Teil (unter 8 % des größten Stücks) fliegen raus */
+const MIN_PIECE = 0.08;
 
 function median(values: number[]): number {
   const s = [...values].sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)] ?? 0;
 }
 
-export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
-  const { data, width: w, height: h } = img;
-  if (w < 8 || h < 8 || data.length < w * h * 4) return null;
-
-  // Randpixel → Hintergrundfarbe
-  const edge: number[] = [];
-  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
-  for (let y = 1; y < h - 1; y++) edge.push(y * w, y * w + w - 1);
-  const bg = [0, 1, 2].map((c) => median(edge.map((i) => data[i * 4 + c])));
-  const diff = (i: number) =>
-    Math.max(Math.abs(data[i * 4] - bg[0]), Math.abs(data[i * 4 + 1] - bg[1]), Math.abs(data[i * 4 + 2] - bg[2]));
-  const plainEdge = edge.filter((i) => diff(i) <= tol).length / edge.length;
-  if (plainEdge < 0.6) return null;
-
-  // Vom Rand aus füllen
+/** Vom Rand aus alles füllen, was die Hintergrundfarbe hat (bis tol) */
+function floodBackground(w: number, h: number, edge: number[], diff: (i: number) => number, tol: number): Uint8Array {
   const isBg = new Uint8Array(w * h);
   const stack: number[] = [];
   edge.forEach((i) => {
@@ -51,6 +43,68 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
       }
     }
   }
+  return isBg;
+}
+
+const countItem = (isBg: Uint8Array) => isBg.length - isBg.reduce((s, v) => s + v, 0);
+
+/** Kleine abgetrennte Reste (Schatten, Ränder) zum Hintergrund zählen – zwei Schuhe bleiben beide */
+function dropSpecks(isBg: Uint8Array, w: number, h: number): void {
+  const label = new Int32Array(w * h).fill(-1);
+  const sizes: number[] = [];
+  for (let start = 0; start < w * h; start++) {
+    if (isBg[start] || label[start] >= 0) continue;
+    const id = sizes.length;
+    let size = 0;
+    const stack = [start];
+    label[start] = id;
+    while (stack.length) {
+      const i = stack.pop()!;
+      size++;
+      const x = i % w;
+      const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
+      for (const n of next) {
+        if (n >= 0 && n < w * h && !isBg[n] && label[n] < 0) {
+          label[n] = id;
+          stack.push(n);
+        }
+      }
+    }
+    sizes.push(size);
+  }
+  if (sizes.length < 2) return;
+  const biggest = Math.max(...sizes);
+  for (let i = 0; i < w * h; i++) if (label[i] >= 0 && sizes[label[i]] < biggest * MIN_PIECE) isBg[i] = 1;
+}
+
+export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
+  const { data, width: w, height: h } = img;
+  if (w < 8 || h < 8 || data.length < w * h * 4) return null;
+
+  // Randpixel → Hintergrundfarbe
+  const edge: number[] = [];
+  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
+  for (let y = 1; y < h - 1; y++) edge.push(y * w, y * w + w - 1);
+  const bg = [0, 1, 2].map((c) => median(edge.map((i) => data[i * 4 + c])));
+  const diff = (i: number) =>
+    Math.max(Math.abs(data[i * 4] - bg[0]), Math.abs(data[i * 4 + 1] - bg[1]), Math.abs(data[i * 4 + 2] - bg[2]));
+  const plainEdge = edge.filter((i) => diff(i) <= tol).length / edge.length;
+  if (plainEdge < 0.6) return null;
+
+  // Wie gleichmäßig ist der Hintergrund? Ganz gleichmäßig → knapp freistellen (weiße Hose auf Hellgrau bleibt ganz).
+  const uniform = edge.filter((i) => diff(i) <= 2).length / edge.length;
+  const used = uniform >= 0.95 ? TIGHT : uniform >= 0.8 ? MEDIUM : tol;
+  const isBg = floodBackground(w, h, edge, diff, used);
+  if (used === tol) {
+    // Unruhiger Hintergrund: frisst das normale Freistellen sichtbar vom Teil weg (helles Teil auf hellem Grund)?
+    // Dann lieber kein Freisteller (die App zeigt das normale Foto) als ein zerschnittenes Teil.
+    const careful = floodBackground(w, h, edge, diff, 6);
+    const lost = countItem(careful) - countItem(isBg);
+    if (lost > countItem(careful) * 0.05) return null;
+  }
+  dropSpecks(isBg, w, h);
+  // weiche Kante passend zur benutzten Grenze
+  tol = used;
 
   // Alpha setzen, Kante weich, Rahmen des Teils merken
   const out = new Uint8Array(data);

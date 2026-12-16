@@ -17,7 +17,7 @@ import { ProductSourceError, type ProductProvider } from './types';
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
 // Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe
 const NOT_SHOES =
-  /handschuh|glove|socke|\bsocks?\b|schnürsenkel|shoelace|einlegesohle|insole|schuhcreme|schuhpflege|shoe ?care|schuhspanner|shoe ?tree|schuhanzieher|shoe ?horn/i;
+  /handschuh|glove|socke|\bsocks?\b|schnürsenkel|shoelace|einlegesohle|insole|schuhcreme|schuhpflege|shoe ?care|schuhspanner|shoe ?tree|schuhanzieher|shoe ?horn|t-?shirt|\bshirt|hemd|\bhose\b|trousers|\bjacke|jacket|mütze|tasche|\bbag\b/i;
 // Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
 const OPTIONS_PER_SLOT = 30;
 // Schuhe: mehrere Schuh-Arten zur Auswahl (z. B. Sneaker, Stiefel, Loafer)
@@ -198,6 +198,19 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     };
     await round(1);
     await round(2);
+    // Jedes Outfit braucht Schuhe (Regel 6i): fehlen noch Schuhe mit Paar-Foto, weitere Schuhe prüfen
+    const shoeKeys = [...needed.keys()].filter((k) => unique.get(k)?.slot === 'shoes' && okCount(k) < needed.get(k)!);
+    if (shoeKeys.length) {
+      const all = [...shoeKeys.flatMap((k) => results.get(k) ?? []), ...extraShoes];
+      const pool = all.filter((p, i) => !verdict.has(p.id) && all.findIndex((q) => q.id === p.id) === i).slice(0, 16);
+      const found = pool.length ? await provider.pickPhotos(pool) : null;
+      found?.forEach((url, id) => verdict.set(id, url));
+      const okShoes = pool.filter((p) => typeof verdict.get(p.id) === 'string');
+      shoeKeys.forEach((k) => {
+        const list = results.get(k) ?? [];
+        results.set(k, [...list, ...okShoes.filter((p) => !list.some((q) => q.id === p.id))]);
+      });
+    }
     verdict.forEach((url, id) => url && okIds.add(id));
     // Hat die Prüfung gar nichts durchgelassen (z. B. Fotos nicht ladbar), lieber ungeprüft zeigen als gar nichts
     checked = okIds.size > 0;

@@ -35,4 +35,37 @@ describe('keyOutBackground', () => {
     const img = image(60, 60, (x, y) => [(x * 37) % 255, (y * 53) % 255, ((x + y) * 11) % 255]);
     expect(keyOutBackground(img)).toBeNull();
   });
+
+  const opaque = (cut: { data: Uint8Array }) => {
+    let n = 0;
+    for (let i = 3; i < cut.data.length; i += 4) if (cut.data[i] > 0) n++;
+    return n;
+  };
+
+  it('schneidet eine fast weiße Hose auf gleichmäßigem Hellgrau nicht an (Regel 6c)', () => {
+    // Hose (221,215,211) auf (219,217,216) – so wie die Off-White-Chino im Test
+    const img = image(100, 100, (x, y) => (x >= 30 && x < 70 && y >= 10 && y < 90 ? [221, 215, 211] : [219, 217, 216]));
+    const cut = keyOutBackground(img)!;
+    expect(cut).not.toBeNull();
+    expect(opaque(cut)).toBe(40 * 80);
+  });
+
+  it('zeigt bei hellem Teil auf unruhigem Grund lieber das normale Foto als ein zerschnittenes Teil', () => {
+    // Grund mit leichtem Verlauf (nicht gleichmäßig), Teil nur knapp heller als der Grund
+    const img = image(100, 100, (x, y) => {
+      const g = 226 + ((x * 7 + y * 3) % 9);
+      return x >= 30 && x < 70 && y >= 10 && y < 90 ? [g + 12, g + 12, g + 12] : [g, g, g];
+    });
+    expect(keyOutBackground(img)).toBeNull();
+  });
+
+  it('behält beide Schuhe eines Paars und entfernt kleine Reste', () => {
+    const img = image(100, 60, (x, y) => {
+      if (y >= 20 && y < 40 && ((x >= 10 && x < 45) || (x >= 55 && x < 90))) return [90, 60, 40]; // zwei Schuhe
+      if (x >= 2 && x < 4 && y >= 50 && y < 52) return [120, 120, 120]; // kleiner Fleck
+      return [240, 240, 240];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(opaque(cut)).toBe(2 * 35 * 20);
+  });
 });

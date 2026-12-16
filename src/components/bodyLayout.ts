@@ -1,7 +1,7 @@
 /**
  * "Unsichtbarer Körper" für die Outfit-Übersicht (wie bei Kleiderschrank-Apps):
  * Jedes Teil bekommt seine echte Größe in Zentimetern und einen festen Platz am Körper.
- *   Mütze oben · Oberteil an den Schultern · Jacke offen darüber
+ *   Mütze oben · Oberteil an den Schultern · Jacke ganz links daneben
  *   · Hose am Bund (Oberteil liegt ein paar cm darüber) · Schuhe unter den Hosenbeinen
  *   · Tasche/Schal seitlich daneben.
  * Am Ende wird alles zusammen in die Fläche eingepasst – so ist keine Hose riesig
@@ -57,14 +57,11 @@ const Z: Record<Slot, number> = { bottom: 0, shoes: 1, top: 2, outer: 3, accesso
 
 /**
  * @param aspects Seitenverhältnis (Höhe / Breite) der freigestellten Bilder, sobald bekannt
- * @param photos Teile, die nicht freigestellt sind (normales Foto) – eine Jacke als Foto
- *               kann man nicht "offen" darüberlegen, sie liegt dann links daneben
  */
 export function bodyLayout(
   items: Product[],
   board: { width: number; height: number; padding?: number },
   aspects: Record<string, number> = {},
-  photos: Set<string> = new Set(),
 ): PlacedPiece[] {
   // 1) echte Größe in cm (Bild passt in den Kasten des Teils)
   const size = (p: Product) => {
@@ -99,18 +96,17 @@ export function bodyLayout(
     torsoEnd = shoulder + s.h;
     torsoHalf = s.w / 2;
   }
-  const outerAside = !!outer && !!top && photos.has(outer.id);
+  // Jacke immer ganz und neben dem Oberteil, nie in zwei Hälften darüber (Regel 6f)
+  const outerAside = !!outer && !!top;
   if (outer && outerAside) {
     const s = size(outer);
     spots.push({ p: outer, cx: -(torsoHalf + GAP_CM + s.w / 2), y: shoulder, ...s, open: 0 });
   } else if (outer) {
+    // kein Oberteil: die Jacke liegt an seinem Platz (ein langer Mantel verdeckt die Hose nicht)
     const s = size(outer);
-    // Offene Jacke über dem Oberteil: Hälften gehen so weit auf, dass ein Streifen des Oberteils sichtbar ist
-    const open = top ? Math.min(s.w * 0.16, Math.max(6, size(top).w * 0.18)) : 0;
-    spots.push({ p: outer, cx: 0, y: shoulder - 1, ...s, open });
-    // ein langer Mantel verdeckt die Hose nicht: die Hose richtet sich nach dem Oberteil darunter
-    if (!top) torsoEnd = shoulder + Math.min(s.h, 72);
-    torsoHalf = Math.max(torsoHalf, s.w / 2 + open);
+    spots.push({ p: outer, cx: 0, y: shoulder - 1, ...s, open: 0 });
+    torsoEnd = shoulder + Math.min(s.h, 72);
+    torsoHalf = Math.max(torsoHalf, s.w / 2);
   }
   let legsEnd = torsoEnd;
   let legsHalf = 0;

@@ -47,11 +47,9 @@ describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
     expect(by('shoes').h).toBeLessThan(by('top').h / 2);
   });
 
-  it('Jacke als normales Foto liegt neben dem Oberteil statt darüber', () => {
-    const jacket = items.find((p) => p.slot === 'outer')!;
-    const side = bodyLayout(items, board, {}, new Set([jacket.id]));
-    const o = side.find((p) => p.product.slot === 'outer')!;
-    const t = side.find((p) => p.product.slot === 'top')!;
+  it('Jacke liegt immer ganz neben dem Oberteil, nie in Hälften darüber (Regel 6f)', () => {
+    const o = by('outer');
+    const t = by('top');
     expect(o.x + o.w).toBeLessThanOrEqual(t.x + 0.5);
     expect(o.open).toBe(0);
   });

@@ -38,6 +38,9 @@ const dropShadow: ViewStyle = Platform.select({
   },
 }) as ViewStyle;
 
+/** Platz einer Nummer (Kreis ca. 24 px + Abstand) */
+const BADGE = 28;
+
 export function OutfitBoard({
   items,
   width,
@@ -67,8 +70,20 @@ export function OutfitBoard({
     if (ps) known[p.id] = ps.aspect;
   });
   const photos = new Set(sorted.filter((p) => !cutSource(p) || failed[p.id]).map((p) => p.id));
-  const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, known, photos);
+  const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, known);
   const waiting = sorted.some((p) => cutSource(p) === 'server' && !failed[p.id] && !aspects[p.id]);
+  // Nummern-Plätze: liegt eine Nummer auf einer anderen, rutscht sie nach unten (Regel 6g)
+  const badges: { id: string; left: number; top: number }[] = [];
+  sorted.forEach((p) => {
+    const pp = placed.find((x) => x.product.id === p.id);
+    if (!pp) return;
+    const left = Math.max(4, Math.min(width - 28, pp.x - pp.open - 8));
+    let top = Math.max(4, Math.min(height - 28, pp.y - 6));
+    while (badges.some((b) => Math.abs(b.left - left) < BADGE && Math.abs(b.top - top) < BADGE) && top < height - 28) {
+      top = Math.min(height - 28, top + BADGE);
+    }
+    badges.push({ id: p.id, left, top });
+  });
 
   return (
     <Animated.View
@@ -104,20 +119,14 @@ export function OutfitBoard({
       {/* Nummern liegen über allen Teilen, damit keine verdeckt wird. */}
       {numbered &&
         sorted.map((p, i) => {
-          const pp = placed.find((x) => x.product.id === p.id);
-          if (!pp) return null;
+          const badge = badges.find((b) => b.id === p.id);
+          if (!badge) return null;
           return (
             <Animated.View
               key={`n-${p.id}`}
               entering={FadeIn.delay(400 + i * 60)}
               layout={LinearTransition.duration(250)}
-              style={[
-                styles.number,
-                {
-                  left: Math.max(4, Math.min(width - 28, pp.x - pp.open - 8)),
-                  top: Math.max(4, Math.min(height - 28, pp.y - 6)),
-                },
-              ]}
+              style={[styles.number, { left: badge.left, top: badge.top }]}
             >
               <T style={styles.numberText}>{i + 1}</T>
             </Animated.View>
