@@ -4,13 +4,13 @@
  *   Mütze oben · Oberteil · Jacke offen darüber (Oberteil schaut in der Mitte raus)
  *   · Hose darunter (Oberteil liegt knapp über dem Bund) · Schuhe unten · Tasche daneben.
  *
- * Freigestellte Bilder: Channel3-Shopfotos direkt, Demo-Fotos über /api/cutout.
+ * Freigestellte Bilder: Channel3-Shopfotos werden auf dem Gerät freigestellt (keyCutout.ts), Demo-Fotos über /api/cutout.
  * Klappt das Freistellen nicht, liegt das Foto als kleiner Abzug auf der Fläche.
  * Jedes Teil hat eine Nummer – darunter steht die Liste mit denselben Nummern.
  */
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View, type ImageStyle, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, LinearTransition, ZoomIn } from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +19,8 @@ import type { Product } from '@/services/types';
 import { makeStyles, radius, useColors } from '@/theme';
 import { packshotOf } from '@/data/photos';
 import { cutoutUri } from '@/utils/api';
+import { needsKeying } from '@/utils/keyCutout';
+import { keyedImageUri } from '@/utils/keyedImage';
 
 import { bodyLayout } from './bodyLayout';
 import { sortHeadToToe } from './pieces';
@@ -95,7 +97,7 @@ export function OutfitBoard({
             open={photos.has(pp.product.id) ? 0 : pp.open}
             asPhoto={photos.has(pp.product.id)}
             onSize={(aspect) => setAspects((a) => (a[pp.product.id] === aspect ? a : { ...a, [pp.product.id]: aspect }))}
-            onFail={() => setFailed((f) => ({ ...f, [pp.product.id]: true }))}
+            onFail={() => setFailed((f) => (f[pp.product.id] ? f : { ...f, [pp.product.id]: true }))}
           />
         </Animated.View>
       ))}
@@ -151,6 +153,13 @@ function Piece({
   const styles = useStyles();
   const packshot = packshotOf(product);
   const uri = packshot ? null : cutoutUri(product);
+  // Live-Shopfotos liegen auf grauem Grund → auf dem Gerät freistellen
+  const live = !!uri && needsKeying(product.source);
+  const keyed = useKeyed(live ? uri : null);
+  const keyFailed = live && keyed !== null && !keyed.uri;
+  useEffect(() => {
+    if (keyFailed) onFail();
+  }, [keyFailed, onFail]);
 
   // Kein Freisteller möglich → normales Foto als kleiner Abzug
   if ((!packshot && !uri) || asPhoto) {
@@ -161,9 +170,12 @@ function Piece({
     );
   }
 
+  // wird noch freigestellt
+  if (live && !keyed?.uri) return null;
+
   const image = (style: ImageStyle) => (
     <Image
-      source={packshot ? packshot.source : { uri: uri! }}
+      source={packshot ? packshot.source : { uri: live ? keyed!.uri! : uri! }}
       style={style}
       contentFit="contain"
       transition={packshot ? 0 : 250}
@@ -193,6 +205,22 @@ function Piece({
   }
 
   return <View style={[StyleSheet.absoluteFill, dropShadow]}>{image(StyleSheet.absoluteFill as ImageStyle)}</View>;
+}
+
+/** Freigestelltes Live-Foto: null = wird noch gemacht, { uri: null } = klappt nicht. */
+function useKeyed(url: string | null): { uri: string | null } | null {
+  const [result, setResult] = useState<{ url: string; uri: string | null } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let alive = true;
+    keyedImageUri(url).then((uri) => {
+      if (alive) setResult({ url, uri });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [url]);
+  return url && result?.url === url ? result : null;
 }
 
 const useStyles = makeStyles((colors) =>
