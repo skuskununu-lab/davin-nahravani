@@ -39,7 +39,7 @@ const SIZE_CM: Record<GarmentType, [number, number]> = {
 const GAP_CM = 4;
 /** Wie viel vom Oberteil neben der Jacke herausschaut (Anteil seiner Breite) */
 const TOP_PEEK = 0.4;
-/** offene Jacke endet so viele cm unter dem Oberteil */
+/** offene Jacke endet so viele cm unter dem Oberteil (sonst hängt das Oberteil unten heraus, V2) */
 const HEM_CM = 2;
 /** so viel größer darf ein Teil höchstens werden, damit Jacke und Oberteil gleich lang wirken */
 const MATCH_MAX = 1.5;
@@ -119,8 +119,9 @@ export function bodyLayout(
       const f = Math.min(MATCH_MAX, target / s.h);
       s.w *= f;
       s.h *= f;
-    } else if (t.h < s.h - HEM_CM) {
-      const f = Math.min(MATCH_MAX, (s.h - HEM_CM) / t.h);
+    } else if (t.h < s.h) {
+      // zu kurzes Oberteil wächst bis zum Saum der Jacke (Davin 22:55: Pulli bei V3 sonst zu kurz)
+      const f = Math.min(MATCH_MAX, s.h / t.h);
       t.w *= f;
       t.h *= f;
       torsoEnd = shoulder + t.h;
