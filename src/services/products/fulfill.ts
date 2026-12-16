@@ -18,6 +18,15 @@ const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
 // Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe
 const NOT_SHOES =
   /handschuh|glove|socke|\bsocks?\b|schnürsenkel|shoelace|einlegesohle|insole|schuhcreme|schuhpflege|shoe ?care|schuhspanner|shoe ?tree|schuhanzieher|shoe ?horn|t-?shirt|\bshirt|hemd|\bhose\b|trousers|\bjacke|jacket|mütze|tasche|\bbag\b/i;
+// Suchen liefern manchmal Teile einer anderen Art (z. B. eine Hose bei der Jacken-Suche) – die gehören nicht in diesen Bereich
+const WRONG_KIND: Partial<Record<Slot, RegExp>> = {
+  shoes: NOT_SHOES,
+  outer:
+    /\bhosen?\b|trousers|\bpants\b|jeans|shorts|\brock\b|skirt|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|t-?shirt|\bhemd\b|handschuh|glove|socke|\bsocks?\b|mütze|tasche|\bbag\b/i,
+  top: /\bhosen?\b|trousers|\bpants\b|jeans|shorts|\brock\b|skirt|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|\bmantel\b|\bcoat\b|handschuh|glove|socke|\bsocks?\b|tasche|\bbag\b/i,
+  bottom:
+    /\bjacke\b|jacket|\bmantel\b|\bcoat\b|\bblazer\b|t-?shirt|\bshirt\b|\bhemd\b|pullover|sweater|hoodie|strick|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|handschuh|glove|socke|\bsocks?\b|tasche|\bbag\b/i,
+};
 // Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
 const OPTIONS_PER_SLOT = 30;
 // Schuhe: mehrere Schuh-Arten zur Auswahl (z. B. Sneaker, Stiefel, Loafer)
@@ -130,7 +139,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       return found
         .map((p) => ({ ...p, slot: piece.slot, type: piece.type }))
         .filter((p) => fitsAudience(p, request.gender) && (!piece.maxPrice || p.price <= piece.maxPrice))
-        .filter((p) => piece.slot !== 'shoes' || !NOT_SHOES.test(`${p.name.de} ${p.name.en}`));
+        .filter((p) => !WRONG_KIND[piece.slot]?.test(`${p.name.de} ${p.name.en}`));
     } catch (error) {
       // Schlüssel falsch / Guthaben leer → ganz abbrechen, sonst nur dieses Teil leer lassen
       if (error instanceof ProductSourceError && (error.reason === 'auth' || error.reason === 'credits')) throw error;
@@ -215,18 +224,16 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       });
     }
     verdict.forEach((url, id) => url && okIds.add(id));
-    // Hat die Prüfung gar nichts durchgelassen (z. B. Fotos nicht ladbar), lieber ungeprüft zeigen als gar nichts
-    checked = okIds.size > 0;
+    checked = true;
     verdict.forEach((url, id) => chosenPhoto.set(id, url));
   }
-  // Ausgelegt zeigt nie ein Model: erlaubt sind nur Teile, deren Foto die Prüfung durchgelassen hat,
-  // oder – ungeprüft – deren Shop-Foto vom Shop als flach ausgelegt / reines Produktfoto markiert ist.
-  // Schuhe im Outfit: NUR mit geprüftem Paar-Foto (beide Schuhe) – Davins Wahl, 16.12.
-  // In der Tausch-Liste dürfen ungeprüfte Schuhe stehen; sie werden beim Tauschen geprüft.
-  const strictShoes = provider.id === 'channel3';
+  // Ausgelegt zeigt nie ein Model und Schuhe nur von vorne als Paar (Regeln 6d, 6j, 6k):
+  // Im Outfit stehen NUR Teile, deren Foto die KI-Prüfung durchgelassen hat. Ist die Prüfung nicht
+  // erreichbar, gibt es lieber weniger Teile als falsche Fotos (die Shop-Markierung „flach“ ist unzuverlässig).
+  // In der Tausch-Liste dürfen ungeprüfte Teile stehen; sie werden beim Tauschen geprüft.
+  const strict = provider.id === 'channel3';
   if (provider.id === 'channel3') {
-    const allowed = (p: Product, swapList = false) =>
-      okIds.has(p.id) || ((swapList || p.slot !== 'shoes') && !chosenPhoto.has(p.id) && !!p.flatShot);
+    const allowed = (p: Product, swapList = false) => okIds.has(p.id) || (swapList && !chosenPhoto.has(p.id));
     const clean = (list: Product[], swapList = false) => {
       const ok = list
         .filter((p) => okIds.has(p.id))
@@ -237,17 +244,28 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const swapShoes = [...unique.entries()]
       .filter(([, p]) => p.slot === 'shoes')
       .flatMap(([key]) => clean(results.get(key) ?? [], true).filter((p) => !okIds.has(p.id)));
-    results.forEach((list, key) => results.set(key, clean(list)));
+    // Tausch-Liste behält ungeprüfte Teile (sie werden beim Tauschen geprüft); ins Outfit kommen nur geprüfte (s. u.)
+    results.forEach((list, key) => results.set(key, clean(list, true)));
     extraShoes.splice(0, extraShoes.length, ...clean([...extraShoes, ...swapShoes], true));
     // Pflicht-Teil ohne erlaubtes Foto? Einmal mit einfachem Suchtext nachsuchen (nur flache Fotos)
     await runPooled(
       [...unique.entries()]
         // (Schuhe nicht: ein neuer Treffer hätte kein geprüftes Paar-Foto)
-        .filter(([key, piece]) => REQUIRED.includes(piece.slot) && piece.slot !== 'shoes' && !(results.get(key) ?? []).length)
+        .filter(
+          ([key, piece]) =>
+            REQUIRED.includes(piece.slot) && piece.slot !== 'shoes' && !(results.get(key) ?? []).some((p) => okIds.has(p.id)),
+        )
         .map(([key, piece]) => async () => {
           const simple = `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[piece.type].name.de.split(' / ')[0]}`;
           if (simple === piece.query) return;
-          results.set(key, clean(await search(piece, simple)));
+          const found = await search(piece, simple);
+          // neue Treffer brauchen auch die Foto-Prüfung, sonst dürfen sie nicht ins Outfit
+          const verdict = found.length && provider.pickPhotos ? await provider.pickPhotos(found.slice(0, 4)) : null;
+          verdict?.forEach((url, id) => {
+            chosenPhoto.set(id, url);
+            if (url) okIds.add(id);
+          });
+          results.set(key, [...clean(found, true), ...(results.get(key) ?? [])]);
         }),
       PARALLEL_SEARCHES,
     );
@@ -255,9 +273,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
 
   // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
   // Ohne geprüftes Paar-Foto bleibt das Outfit lieber ohne Schuhe (Schuhe dann über „Tauschen“), statt ganz zu fehlen.
-  const required = REQUIRED.filter(
-    (s) => (!request.slots?.length || request.slots.includes(s)) && !(strictShoes && s === 'shoes'),
-  );
+  const required = REQUIRED.filter((s) => (!request.slots?.length || request.slots.includes(s)) && !(strict && s === 'shoes'));
   const slotPool = (slot: Slot) =>
     [...unique.entries()].filter(([, p]) => p.slot === slot).flatMap(([key]) => results.get(key) ?? []);
   const usedIds = new Set<string>();
@@ -275,12 +291,17 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       }
       let found = (results.get(searchKey(piece)) ?? []).filter((p) => !items.some((i) => i.id === p.id));
       // Suche leer (z. B. kurz überlastet)? Dann Treffer anderer Suchen für denselben Bereich nehmen – kostet nichts extra
-      if (!found.length) found = slotPool(piece.slot).filter((p) => !items.some((i) => i.id === p.id));
-      const pick = found.find((p) => !usedIds.has(p.id)) ?? found[0];
+      if (!found.some((p) => !strict || okIds.has(p.id)))
+        found = [...found, ...slotPool(piece.slot)].filter(
+          (p, i, all) => !items.some((x) => x.id === p.id) && all.findIndex((q) => q.id === p.id) === i,
+        );
+      // Live-Teile: ins Outfit nur mit KI-geprüftem Foto
+      const usable = strict ? found.filter((p) => okIds.has(p.id)) : found;
+      const pick = usable.find((p) => !usedIds.has(p.id)) ?? usable[0];
       if (!pick) {
         if (required.includes(piece.slot)) missingRequired = true;
         // keine Schuhe mit Paar-Foto: trotzdem die Schuh-Auswahl zum Tauschen anbieten
-        if (piece.slot === 'shoes' && strictShoes) options.shoes = [...extraShoes];
+        if (piece.slot === 'shoes' && strict) options.shoes = [...extraShoes];
         continue;
       }
       items.push(pick);
@@ -299,7 +320,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     (Object.keys(options) as Slot[]).forEach((slot) => {
       const chosen = items.find((p) => p.slot === slot);
       // beim Budget-Anpassen nur Teile mit geprüftem Foto einwechseln
-      const swaps = (options[slot] ?? []).filter((p) => (!checked && !(strictShoes && slot === 'shoes')) || okIds.has(p.id));
+      const swaps = (options[slot] ?? []).filter((p) => (!checked && !(strict && slot === 'shoes')) || okIds.has(p.id));
       pools[slot] = [...(chosen ? [chosen] : []), ...swaps];
     });
     const fitted = fitToBudget(items, pools, request);

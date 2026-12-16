@@ -67,6 +67,12 @@ async function completeDeferred(body: StylistRequestBody, data: StylistResponseB
     notice = notice ?? productSourceNotice(error, locale);
     products = 'demo';
   }
+  // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – ist die Prüfung gerade weg, bleibt die Liste leer
+  if (!outfits.length && products !== 'demo')
+    notice =
+      locale === 'en'
+        ? 'The photo check is not reachable right now – please try again in a moment.'
+        : 'Die Foto-Prüfung ist gerade nicht erreichbar – bitte gleich nochmal versuchen.';
   const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
   return { ...data, reply, outfits, notice, products, deferred: undefined };
 }

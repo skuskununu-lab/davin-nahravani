@@ -8,14 +8,14 @@ import { outfitTotal } from '@/services/products/budget';
 import { channel3Provider, toProduct, type C3Product } from '@/services/products/channel3.server';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
-import { defaultRequest } from '@/services/types';
+import { defaultRequest, type Slot } from '@/services/types';
 
 beforeEach(() => resetSubrequests());
 
 function c3(id: string, patch: Partial<C3Product> = {}, price = 89.95): C3Product {
   return {
     id,
-    title: `Herren Wollpullover ${id}`,
+    title: `Herren Merino ${id}`,
     brands: [{ id: 'b1', name: 'Echte Marke' }],
     images: [
       { url: `https://img.example/${id}-2.jpg`, is_main_image: false },
@@ -281,6 +281,9 @@ describe('fulfillPlans', () => {
         mk('ok3', 'men', 35),
       ];
     },
+    async pickPhotos(products) {
+      return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+    },
   };
 
   it('hält Herren, Höchstpreise und Gesamtbudget ein und merkt sich Alternativen', async () => {
@@ -462,6 +465,9 @@ describe('fulfillPlans', () => {
         texts.push(q.text ?? '');
         return [1, 2, 3, 4].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
       },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
     };
     const request = { ...defaultRequest(), gender: 'men' as const };
     const outfits = await fulfillPlans([plan('a'), plan('b')], { request, provider, locale: 'de', generatedBy: 'demo' });
@@ -514,7 +520,7 @@ describe('fulfillPlans', () => {
     expect(outfit.options?.top?.length).toBeGreaterThan(0);
   });
 
-  it('zeigt ohne Foto-Prüfung nur Teile mit als flach markiertem Shop-Foto – nie ein Model', async () => {
+  it('nimmt ohne KI-Foto-Prüfung kein Live-Teil ins Outfit – auch nicht mit „flach“-Markierung vom Shop', async () => {
     const plan = {
       title: 'A',
       description: '',
@@ -524,24 +530,58 @@ describe('fulfillPlans', () => {
         { slot: 'shoes' as const, type: 'sneakers' as const, query: 'shoes', maxPrice: null },
       ],
     };
+    const flat = (q: { slot: Slot; text?: string }) =>
+      [1, 2, 3].map((i) =>
+        toProduct(
+          c3(`${q.slot}-${q.text}-${i}`, {
+            images: [{ url: `https://img.example/${i}.jpg`, is_main_image: true, shot_type: 'flat_lay' }],
+          }),
+          q as never,
+        )!,
+      );
+    // Prüfung ist da, aber gerade nicht erreichbar
+    const down: ProductProvider = { id: 'channel3', search: async (q) => flat(q), pickPhotos: async () => null };
+    // gar keine Prüfung
+    const none: ProductProvider = { id: 'channel3', search: async (q) => flat(q) };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    for (const provider of [down, none]) {
+      const outfits = await fulfillPlans([plan], { request, provider, locale: 'de', generatedBy: 'demo' });
+      expect(outfits).toHaveLength(0);
+    }
+  });
+
+  it('nimmt keine Teile der falschen Art (z. B. Hose als Jacke, Pullover als Hose)', async () => {
+    const plan = {
+      title: 'A',
+      description: '',
+      pieces: [
+        { slot: 'outer' as const, type: 'coat' as const, query: 'mantel', maxPrice: null },
+        { slot: 'top' as const, type: 'sweater' as const, query: 'pulli', maxPrice: null },
+        { slot: 'bottom' as const, type: 'trousers' as const, query: 'hose', maxPrice: null },
+        { slot: 'shoes' as const, type: 'loafers' as const, query: 'loafer', maxPrice: null },
+      ],
+    };
+    const titles: Record<string, string[]> = {
+      outer: ['Relaxed Wool Trousers', 'Wollmantel Camel'],
+      top: ['Wide Leg Jeans', 'Merino Pullover Navy'],
+      bottom: ['Strick Pullover Grau', 'Bundfaltenhose Wolle'],
+      shoes: ['Suede Loafer Braun'],
+    };
     const provider: ProductProvider = {
       id: 'channel3',
       async search(q) {
-        // nur das 3. Teil jeder Suche hat ein als flach markiertes Foto, die anderen sind ohne Angabe
-        return [1, 2, 3].map((i) =>
-          toProduct(
-            c3(`${q.slot}-${q.text}-${i}`, {
-              images: [{ url: `https://img.example/${i}.jpg`, is_main_image: true, shot_type: i === 3 ? 'flat_lay' : undefined }],
-            }),
-            q,
-          )!,
-        );
+        return (titles[q.slot] ?? []).map((t, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, { title: t }, 50), q)!);
+      },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
       },
     };
-    const request = { ...defaultRequest(), gender: 'men' as const };
+    const request = { ...defaultRequest(), gender: 'men' as const, temperature: 5 };
     const [outfit] = await fulfillPlans([plan], { request, provider, locale: 'de', generatedBy: 'demo' });
-    outfit.items.forEach((p) => expect(p.flatShot).toBe(true));
-    Object.values(outfit.options ?? {}).forEach((list) => list?.forEach((p) => expect(p.flatShot).toBe(true)));
+    const name = (slot: Slot) => outfit.items.find((p) => p.slot === slot)?.name.de ?? '';
+    expect(name('outer')).toMatch(/Wollmantel/);
+    expect(name('top')).toMatch(/Merino Pullover/);
+    expect(name('bottom')).toMatch(/Bundfaltenhose/);
   });
 
   it('versucht es bei "zu viele Anfragen" einmal neu', async () => {

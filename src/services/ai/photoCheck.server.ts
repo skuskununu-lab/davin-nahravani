@@ -8,8 +8,9 @@ import type { Product } from '@/services/types';
 
 import { generate, thinking } from './gemini-stylist.server';
 
-const MODEL = process.env.GEMINI_PHOTO_MODEL || 'gemini-3.5-flash-lite';
-const BACKUP_MODEL = 'gemini-3.8-flash';
+// Das stärkere Modell erkennt Blickwinkel (Schuhe von vorne / von oben) zuverlässiger; das kleine ist die Reserve
+const MODEL = process.env.GEMINI_PHOTO_MODEL || 'gemini-3.8-flash';
+const BACKUP_MODEL = 'gemini-3.5-flash-lite';
 
 /** Letzter Fehler der Foto-Prüfung (nur zur Fehlersuche, kommt in die Server-Antwort) */
 export const photoCheckDiag: { error: string | null } = { error: null };

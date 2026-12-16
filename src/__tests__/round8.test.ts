@@ -44,6 +44,9 @@ describe('Runde 8', () => {
           price: 30 + i,
         }));
       },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, `${p.id}.jpg`]));
+      },
     };
     const res = await demoStylistWithProvider({ locale: 'de', request: req({ styles: ['oldmoney'] }), seed: 1 }, fake);
     expect(res.outfits.length).toBeGreaterThan(0);

@@ -14,7 +14,7 @@ afterAll(() => {
   process.env = env;
 });
 
-it('Demo-KI mit Live-Suche über die App: 3 Outfits mit Schuh-Auswahl, jede Suche eine eigene Anfrage', async () => {
+async function run(photoCheckUp: boolean) {
   process.env = { ...env, CHANNEL3_API_KEY: 'k' };
   delete process.env.GEMINI_API_KEY;
   delete process.env.ANTHROPIC_API_KEY;
@@ -28,6 +28,12 @@ it('Demo-KI mit Live-Suche über die App: 3 Outfits mit Schuh-Auswahl, jede Such
     if (url === '/api/search') {
       searchCalls += 1;
       return searchRoute(new Request('https://app/api/search', init));
+    }
+    if (url === '/api/photo-check') {
+      // Foto-Prüfung (Gemini): lässt alles durch – oder ist gerade nicht erreichbar
+      if (!photoCheckUp) return new Response('{"results":null}', { status: 503 });
+      const { products } = JSON.parse(String(init?.body)) as { products: { id: string; imageUrl?: string }[] };
+      return new Response(JSON.stringify({ results: Object.fromEntries(products.map((p) => [p.id, p.imageUrl ?? null])) }));
     }
     if (url.startsWith('https://api.trychannel3.com/')) {
       channel3Calls += 1;
@@ -53,15 +59,27 @@ it('Demo-KI mit Live-Suche über die App: 3 Outfits mit Schuh-Auswahl, jede Such
       locale: 'de',
       request: { ...defaultRequest(), gender: 'men', occasion: 'casual' as never, maxBudget: 400 },
     });
-    expect(res.notice).toBeUndefined();
-    expect(res.products).toBe('channel3');
-    expect(res.outfits).toHaveLength(3);
-    expect(res.reply).toMatch(/3 Outfits/);
-    res.outfits.forEach((o) => expect(o.options?.shoes?.length).toBeGreaterThan(10));
-    // jede Server-Anfrage /api/search macht genau eine Suche
-    expect(searchCalls).toBeGreaterThan(10);
-    expect(channel3Calls).toBe(searchCalls);
+    return { res, searchCalls, channel3Calls };
   } finally {
     global.fetch = realFetch;
   }
+}
+
+it('Demo-KI mit Live-Suche über die App: 3 Outfits mit Schuh-Auswahl, jede Suche eine eigene Anfrage', async () => {
+  const { res, searchCalls, channel3Calls } = await run(true);
+  expect(res.notice).toBeUndefined();
+  expect(res.products).toBe('channel3');
+  expect(res.outfits).toHaveLength(3);
+  expect(res.reply).toMatch(/3 Outfits/);
+  res.outfits.forEach((o) => expect(o.options?.shoes?.length).toBeGreaterThan(10));
+  res.outfits.forEach((o) => o.items.forEach((p) => expect(p.photoOk).toBe(true)));
+  // jede Server-Anfrage /api/search macht genau eine Suche
+  expect(searchCalls).toBeGreaterThan(10);
+  expect(channel3Calls).toBe(searchCalls);
+});
+
+it('Foto-Prüfung nicht erreichbar: keine ungeprüften Teile, dafür ein klarer Hinweis', async () => {
+  const { res } = await run(false);
+  expect(res.outfits).toHaveLength(0);
+  expect(res.notice).toMatch(/Foto-Prüfung/);
 });

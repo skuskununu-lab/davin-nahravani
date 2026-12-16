@@ -602,7 +602,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLastNotice(i18n.t('results.noFlatPhoto'));
         return;
       }
-      if (url) newItem = { ...picked, imageUrl: url, photoOk: true };
+      // Prüfung nicht erreichbar: ungeprüfte Teile kommen nicht ins Outfit (kein Model, Schuhe nur von vorne)
+      if (!url) {
+        setLastNotice(i18n.t('results.photoCheckDown'));
+        return;
+      }
+      newItem = { ...picked, imageUrl: url, photoOk: true };
     }
     const replace = (o: Outfit): Outfit => {
       if (o.id !== outfitId) return o;
