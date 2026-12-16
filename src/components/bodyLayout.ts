@@ -1,8 +1,8 @@
 /**
  * "Unsichtbarer Körper" für die Outfit-Übersicht (wie bei Kleiderschrank-Apps):
  * Jedes Teil bekommt seine echte Größe in Zentimetern und einen festen Platz am Körper.
- *   Mütze oben · Oberteil an den Schultern · Jacke ganz links daneben
- *   · Hose am Bund (Oberteil liegt ein paar cm darüber) · Schuhe unter den Hosenbeinen
+ *   Mütze oben · Oberteil an den Schultern · Jacke ganz und richtig herum darüber, etwas nach links versetzt,
+ *   so dass man das Oberteil darunter sieht · Hose ganz zu sehen darunter · Schuhe unter den Hosenbeinen
  *   · Tasche/Schal seitlich daneben.
  * Am Ende wird alles zusammen in die Fläche eingepasst – so ist keine Hose riesig
  * und kein Pullover winzig, und nichts liegt wild übereinander.
@@ -36,9 +36,9 @@ const SIZE_CM: Record<GarmentType, [number, number]> = {
   scarf: [60, 30],
 };
 
-/** Wie viele cm das Oberteil über dem Hosenbund liegt */
-const TUCK_CM = 7;
 const GAP_CM = 4;
+/** Wie viel vom Oberteil neben der Jacke herausschaut (Anteil seiner Breite) */
+const TOP_PEEK = 0.4;
 
 export interface PlacedPiece {
   product: Product;
@@ -96,11 +96,16 @@ export function bodyLayout(
     torsoEnd = shoulder + s.h;
     torsoHalf = s.w / 2;
   }
-  // Jacke immer ganz und neben dem Oberteil, nie in zwei Hälften darüber (Regel 6f)
-  const outerAside = !!outer && !!top;
-  if (outer && outerAside) {
+  // Jacke ganz (nie in Hälften, Regel 6f) und richtig herum ÜBER dem Oberteil, nach links versetzt:
+  // rechts schaut das Oberteil darunter hervor (Davin, 16.12. 22:30: „wie bei der früheren Version“)
+  if (outer && top) {
     const s = size(outer);
-    spots.push({ p: outer, cx: -(torsoHalf + GAP_CM + s.w / 2), y: shoulder, ...s, open: 0 });
+    const t = spots[spots.length - 1];
+    const shift = Math.max(4, (TOP_PEEK * t.w - (t.w - s.w) / 2) / 2);
+    t.cx = shift;
+    spots.push({ p: outer, cx: -shift, y: shoulder, ...s, open: 0 });
+    torsoEnd = Math.max(torsoEnd, shoulder + s.h);
+    torsoHalf = shift + Math.max(t.w, s.w) / 2;
   } else if (outer) {
     // kein Oberteil: die Jacke liegt an seinem Platz (ein langer Mantel verdeckt die Hose nicht)
     const s = size(outer);
@@ -112,7 +117,8 @@ export function bodyLayout(
   let legsHalf = 0;
   if (bottom) {
     const s = size(bottom);
-    const by = Math.max(shoulder, torsoEnd - TUCK_CM);
+    // jedes Teil ganz zu sehen (Davin, 16.12. 22:31): die Hose liegt UNTER Oberteil und Jacke, nicht darunter versteckt
+    const by = torsoEnd + GAP_CM;
     spots.push({ p: bottom, cx: 0, y: by, ...s, open: 0 });
     legsEnd = by + s.h;
     legsHalf = s.w / 2;

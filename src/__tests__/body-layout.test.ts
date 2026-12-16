@@ -32,10 +32,9 @@ describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
     expect(by('shoes').y).toBeGreaterThanOrEqual(by('bottom').y + by('bottom').h);
   });
 
-  it('Oberteil liegt nur ein kleines Stück über dem Hosenbund', () => {
-    const overlap = by('top').y + by('top').h - by('bottom').y;
-    expect(overlap).toBeGreaterThan(0);
-    expect(overlap).toBeLessThan(by('top').h * 0.15);
+  it('Hose ist ganz zu sehen: nichts liegt auf dem Hosenbund (Davin, 16.12. 22:31)', () => {
+    expect(by('bottom').y).toBeGreaterThanOrEqual(by('top').y + by('top').h);
+    expect(by('bottom').y).toBeGreaterThanOrEqual(by('outer').y + by('outer').h);
   });
 
   it('Tasche liegt neben dem Körper, nicht darauf', () => {
@@ -47,10 +46,15 @@ describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
     expect(by('shoes').h).toBeLessThan(by('top').h / 2);
   });
 
-  it('Jacke liegt immer ganz neben dem Oberteil, nie in Hälften darüber (Regel 6f)', () => {
+  it('Jacke liegt ganz und richtig herum über dem Oberteil, das Oberteil schaut rechts hervor (Regeln 6f, Davin 22:30)', () => {
     const o = by('outer');
     const t = by('top');
-    expect(o.x + o.w).toBeLessThanOrEqual(t.x + 0.5);
     expect(o.open).toBe(0);
+    expect(o.z).toBeGreaterThan(t.z);
+    // überlappen sich
+    expect(o.x + o.w).toBeGreaterThan(t.x);
+    // ein gutes Stück vom Oberteil ist zu sehen
+    expect(t.x + t.w - (o.x + o.w)).toBeGreaterThan(t.w * 0.3);
+    expect(Math.abs(o.y - t.y)).toBeLessThan(2);
   });
 });
