@@ -1,0 +1,67 @@
+/**
+ * Test gegen den echten Server (läuft nur, wenn LIVE_URL gesetzt ist), genau wie die App:
+ *   LIVE_URL=https://outfitbuilder.expo.app OUT=/pfad/ergebnis.json npx jest live.e2e
+ * Schreibt die Outfits (Teile, Fotos, Schuh-Auswahl) als JSON nach OUT.
+ * @jest-environment node
+ */
+import { writeFileSync } from 'fs';
+
+import { askStylist } from '@/services/ai';
+import { apiConfig } from '@/services/api';
+import { defaultRequest } from '@/services/types';
+
+const LIVE = process.env.LIVE_URL;
+
+(LIVE ? it : it.skip)(
+  'echter Server: 3 Outfits, Schuhe nur mit Paar-Foto',
+  async () => {
+    apiConfig.base = LIVE!.replace(/\/$/, '');
+    const started = Date.now();
+    const res = await askStylist({
+      locale: 'de',
+      request: { ...defaultRequest(), gender: 'men', styles: ['oldmoney'], maxBudget: 400 },
+      message: process.env.LIVE_MESSAGE ?? 'Old Money Outfit in hellblau',
+    });
+    const summary = {
+      seconds: Math.round((Date.now() - started) / 1000),
+      mode: res.mode,
+      products: res.products,
+      notice: res.notice ?? null,
+      aiError: res.aiError ?? null,
+      reply: res.reply,
+      outfits: res.outfits.map((o) => ({
+        title: o.title,
+        total: o.budget?.total,
+        items: o.items.map((p) => ({
+          slot: p.slot,
+          type: p.type,
+          name: p.name.de,
+          price: p.price,
+          photoOk: !!p.photoOk,
+          imageUrl: p.imageUrl,
+          url: p.url,
+        })),
+        shoeOptions: o.options?.shoes?.length ?? 0,
+        shoeOptionsChecked: o.options?.shoes?.filter((p) => p.photoOk).length ?? 0,
+      })),
+    };
+    if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(summary, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          ...summary,
+          outfits: summary.outfits.map((o) => ({
+            ...o,
+            items: o.items.map((i) => `${i.slot}: ${i.name} ${i.price}€ ok=${i.photoOk}`),
+          })),
+        },
+        null,
+        2,
+      ),
+    );
+    expect(res.products).toBe('channel3');
+    expect(res.notice ?? '').not.toMatch(/Server nicht erreichbar/);
+    expect(res.outfits.length).toBe(3);
+  },
+  240_000,
+);

@@ -515,10 +515,10 @@ describe('Abruf-Grenze (EAS Hosting)', () => {
   it('sucht nicht weiter, wenn das Abruf-Budget für Suchen verbraucht ist – Gemini behält seinen Teil', async () => {
     const fetchImpl = jest.fn(async () => new Response(JSON.stringify({ products: [c3('x')] }))) as unknown as typeof fetch;
     const provider = channel3Provider({ apiKey: 'k', fetchImpl });
-    for (let i = 0; i < 45; i++) {
+    for (let i = 0; i < 12; i++) {
       await provider.search({ gender: 'men', slot: 'top', text: `q${i}` }).catch(() => []);
     }
-    expect((fetchImpl as unknown as jest.Mock).mock.calls.length).toBe(38);
+    expect((fetchImpl as unknown as jest.Mock).mock.calls.length).toBe(6);
     expect(takeSubrequest('ai')).toBe(true);
   });
 });

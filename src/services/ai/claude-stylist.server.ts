@@ -25,7 +25,7 @@ import type { ProductProvider } from '@/services/products/types';
 import { topPreferences } from '@/services/taste';
 import { normalizeRequest, type GarmentType, type Locale, type OutfitRequest } from '@/services/types';
 
-import { budgetNote, ownProducts } from './demo-stylist';
+import { aiReply, ownProducts } from './demo-stylist';
 import { neededSlots } from './engine';
 import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
 import type { OutfitPlan } from './plan';
@@ -369,6 +369,17 @@ export async function finishPlan(
       maxPrice: p.maxPrice,
     })),
   }));
+  if (provider.defer) {
+    return {
+      mode,
+      products: provider.id,
+      reply: out.reply,
+      request,
+      outfits: [],
+      suggestions,
+      deferred: { plans, usePlanText: true, replyBase: out.reply },
+    };
+  }
   const outfits = await fulfillPlans(plans, {
     request,
     provider,
@@ -381,7 +392,7 @@ export async function finishPlan(
   return {
     mode,
     products: provider.id,
-    reply: outfits.length ? out.reply + budgetNote(outfits, request, locale) : budgetNote(outfits, request, locale).trim(),
+    reply: aiReply(out.reply, outfits, request, locale),
     request,
     outfits,
     suggestions,

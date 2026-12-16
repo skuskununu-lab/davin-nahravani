@@ -69,7 +69,7 @@ export function budgetNote(outfits: Outfit[], request: OutfitRequest, locale: Lo
   return '';
 }
 
-function demoReply(body: StylistRequestBody, understood: string[], outfits: Outfit[], request: OutfitRequest): string {
+export function demoReply(body: StylistRequestBody, understood: string[], outfits: Outfit[], request: OutfitRequest): string {
   const locale: Locale = body.locale ?? 'de';
   const n = outfits.length;
   if (!n) return budgetNote(outfits, request, locale).trim();
@@ -91,6 +91,11 @@ function demoReply(body: StylistRequestBody, understood: string[], outfits: Outf
     if (hasImages) reply += ' (Only the real AI can look at photos – the demo AI reads your text.)';
   }
   return reply + budgetNote(outfits, request, locale);
+}
+
+/** Antwort der echten KI + Budget-Hinweis */
+export function aiReply(base: string, outfits: Outfit[], request: OutfitRequest, locale: Locale): string {
+  return outfits.length ? base + budgetNote(outfits, request, locale) : budgetNote(outfits, request, locale).trim();
 }
 
 export function demoStylist(body: StylistRequestBody): StylistResponseBody {
@@ -150,6 +155,16 @@ export async function demoStylistWithProvider(body: StylistRequestBody, provider
   const plans = live
     ? trendPlan(request, { locale, seed: body.seed, ownItems: own })
     : demoPlan(request, { locale, taste: body.taste, seed: body.seed, ownItems: own });
+  if (provider.defer) {
+    return {
+      mode: 'demo',
+      products: provider.id,
+      reply: '',
+      request,
+      outfits: [],
+      deferred: { plans, usePlanText: live, understood },
+    };
+  }
   const outfits = await fulfillPlans(plans, {
     request,
     provider,

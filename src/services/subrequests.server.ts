@@ -1,10 +1,10 @@
 /**
- * EAS Hosting (Cloudflare) erlaubt pro Server-Anfrage nur ca. 50 Abrufe nach draußen
- * („Too many subrequests“). Darum zählen wir mit und teilen auf:
- * die Produktsuche darf bis SEARCH_LIMIT, der Rest bleibt für Gemini (Planen + Foto-Prüfung).
+ * EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen (gemessen 16.12. mit /api/health?probe)
+ * („Too many subrequests“). Darum sucht die App die Teile selbst, je Suche eine eigene Anfrage.
+ * Hier zählen wir trotzdem mit: die Produktsuche darf bis SEARCH_LIMIT, der Rest bleibt für Gemini.
  */
-const TOTAL_LIMIT = 48;
-const SEARCH_LIMIT = 38;
+const TOTAL_LIMIT = 10;
+const SEARCH_LIMIT = 6;
 
 export const subrequests = { used: 0 };
 

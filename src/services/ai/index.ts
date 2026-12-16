@@ -3,7 +3,12 @@
  * Erst wird der Server gefragt (dort können die echte KI und echte Produkte laufen).
  * Ist der Server nicht erreichbar, rechnet die Demo-KI direkt im Handy.
  */
-import { demoStylist } from './demo-stylist';
+import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
+import { api } from '@/services/api';
+import { demoProvider } from '@/services/products';
+import { fulfillPlans } from '@/services/products/fulfill';
+import { remoteProvider } from '@/services/products/remote';
+import { ProductSourceError } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
@@ -16,16 +21,16 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch('/api/stylist', {
+    const res = await fetch(api('/api/stylist'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, deferProducts: true }),
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as StylistResponseBody;
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
-    return data;
+    return data.deferred ? await completeDeferred(body, data) : data;
   } catch (error) {
     console.warn('[stylist] server not reachable, using on-device demo:', error);
     const result = demoStylist(body);
@@ -39,6 +44,31 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Der Server hat nur geplant: die App sucht jetzt die Teile (jede Suche eine eigene Server-Anfrage)
+ * und baut daraus die Outfits – mit denselben strengen Regeln wie vorher auf dem Server.
+ */
+async function completeDeferred(body: StylistRequestBody, data: StylistResponseBody): Promise<StylistResponseBody> {
+  const { plans, usePlanText, replyBase, understood } = data.deferred!;
+  const locale = body.locale ?? 'de';
+  const request = data.request;
+  const ctx = { request, ownItems: ownProducts(body.ownItems), locale, generatedBy: data.mode, usePlanText };
+  let outfits;
+  let notice = data.notice;
+  let products = data.products;
+  try {
+    outfits = await fulfillPlans(plans, { ...ctx, provider: remoteProvider() });
+  } catch (error) {
+    // Schlüssel falsch / Guthaben leer → Demo-Produkte
+    if (!(error instanceof ProductSourceError)) throw error;
+    outfits = await fulfillPlans(plans, { ...ctx, provider: demoProvider, usePlanText: false });
+    notice = notice ?? productSourceNotice(error, locale);
+    products = 'demo';
+  }
+  const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
+  return { ...data, reply, outfits, notice, products, deferred: undefined };
 }
 
 export interface ServerStatus {
@@ -87,7 +117,7 @@ export async function checkPhoto(product: Product): Promise<string | null | unde
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 40_000);
   try {
-    const res = await fetch('/api/photo-check', {
+    const res = await fetch(api('/api/photo-check'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ products: [product] }),

@@ -16,7 +16,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   const products = (body.products ?? [])
     .filter((p) => p?.id && (p.gallery?.length || p.imageUrl))
-    .slice(0, 5)
+    .slice(0, 10)
     .map((p) => ({ ...p, gallery: (p.gallery ?? []).filter((u) => /^https:\/\/cdn\.trychannel3\.com\//.test(u)) }));
   resetSubrequests();
   const found = await pickPhotos(products);

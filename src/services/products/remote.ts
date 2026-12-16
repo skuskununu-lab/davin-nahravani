@@ -1,0 +1,63 @@
+/**
+ * Produktsuche aus der App heraus: jede Suche und jede Foto-Prüfung ist eine eigene Server-Anfrage
+ * (/api/search, /api/photo-check). Grund: EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen,
+ * ein ganzes Outfit braucht aber ca. 20 Suchen.
+ */
+import { api } from '@/services/api';
+import type { Product } from '@/services/types';
+
+import { ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+
+const SEARCH_TIMEOUT_MS = 30_000;
+const PHOTO_TIMEOUT_MS = 45_000;
+/** so viele Teile prüft der Server pro Anfrage (je Teil bis zu 4 Fotos) */
+const PHOTO_BATCH = 8;
+
+async function post<T>(path: string, body: unknown, timeoutMs: number): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(api(path), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function remoteProvider(): ProductProvider {
+  return {
+    id: 'channel3',
+    async search(query: ProductQuery): Promise<Product[]> {
+      let data: { products?: Product[]; error?: { reason?: ProductSourceError['reason']; message?: string } };
+      try {
+        data = await post('/api/search', { query }, SEARCH_TIMEOUT_MS);
+      } catch (error) {
+        throw new ProductSourceError('network', error instanceof Error ? error.message : String(error));
+      }
+      if (data.error || !Array.isArray(data.products)) {
+        throw new ProductSourceError(data.error?.reason ?? 'http', data.error?.message ?? 'bad response');
+      }
+      return data.products;
+    },
+    async pickPhotos(products: Product[]): Promise<Map<string, string | null> | null> {
+      const batches: Product[][] = [];
+      for (let i = 0; i < products.length; i += PHOTO_BATCH) batches.push(products.slice(i, i + PHOTO_BATCH));
+      const answers = await Promise.all(
+        batches.map((batch) =>
+          post<{ results?: Record<string, string | null> | null }>('/api/photo-check', { products: batch }, PHOTO_TIMEOUT_MS)
+            .then((d) => d.results ?? null)
+            .catch(() => null),
+        ),
+      );
+      if (answers.every((a) => !a)) return null;
+      const out = new Map<string, string | null>();
+      answers.forEach((a) => a && Object.entries(a).forEach(([id, url]) => out.set(id, url)));
+      return out;
+    },
+  };
+}

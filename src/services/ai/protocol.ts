@@ -3,6 +3,8 @@
  */
 import type { Fit, Locale, Outfit, OutfitRequest, Product, TasteProfile } from '@/services/types';
 
+import type { OutfitPlan } from './plan';
+
 /** Ein eigenes Teil, wie es an den Server geht (Foto als kleines JPEG in Base64). */
 export type OwnItemPayload = Omit<Product, 'imageUrl'> & {
   fit?: Fit;
@@ -25,6 +27,21 @@ export interface StylistRequestBody {
   askFirst?: boolean;
   taste?: TasteProfile;
   seed?: number;
+  /**
+   * Der Server plant nur, die App sucht die Teile danach selbst (je Teil eine eigene Server-Anfrage).
+   * Grund: EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen.
+   */
+  deferProducts?: boolean;
+}
+
+/** Fertige Pläne, deren Teile die App selbst sucht (siehe deferProducts) */
+export interface DeferredOutfits {
+  plans: OutfitPlan[];
+  usePlanText: boolean;
+  /** Antwort der echten KI (der Budget-Hinweis kommt danach dazu) */
+  replyBase?: string;
+  /** Demo-KI: was sie aus der Nachricht verstanden hat (für ihren Antworttext) */
+  understood?: string[];
 }
 
 export interface StylistResponseBody {
@@ -46,6 +63,8 @@ export interface StylistResponseBody {
   searchErrors?: string[];
   /** nur zur Fehlersuche: warum die Produktsuche ausgefallen ist */
   productError?: string;
-  /** nur zur Fehlersuche: Abrufe nach draußen in dieser Anfrage (EAS-Grenze ca. 50) */
+  /** nur zur Fehlersuche: Abrufe nach draußen in dieser Anfrage (EAS-Grenze: 10) */
   subrequests?: number;
+  /** Pläne ohne Teile – die App sucht die Teile selbst */
+  deferred?: DeferredOutfits;
 }

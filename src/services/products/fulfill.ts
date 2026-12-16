@@ -87,7 +87,7 @@ export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiec
 }
 
 // Mehrere Suchen gleichzeitig: sobald eine fertig ist, startet die nächste (nicht auf die langsamste warten)
-const PARALLEL_SEARCHES = 3;
+const PARALLEL_SEARCHES = 4;
 async function runPooled(tasks: (() => Promise<void>)[], size: number): Promise<void> {
   let next = 0;
   const worker = async () => {

@@ -100,7 +100,9 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'missing request' }, { status: 400 });
   }
   const locale = body.locale === 'en' ? 'en' : 'de';
-  const live = channel3FromEnv();
+  const source = channel3FromEnv();
+  // App sucht die Teile selbst (je Teil eine eigene Anfrage) → hier nur planen
+  const live = source && body.deferProducts ? { ...source, defer: true } : source;
 
   const stylist = hasClaudeCredentials() ? claudeStylist : hasGeminiKey() ? geminiStylist : null;
   if (!stylist) {
