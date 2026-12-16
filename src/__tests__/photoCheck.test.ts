@@ -39,7 +39,9 @@ it('gibt pro Teil das passende Foto zurück oder null, wenn keins passt', async 
   expect(found?.get('a')).toBe('https://img/a2');
   expect(found?.get('b')).toBeNull();
   const body = JSON.parse(fetchMock.mock.calls.find(([u]) => String(u).includes('generativelanguage'))[1].body);
-  expect(body.contents[0].parts.filter((p: { inline_data?: unknown }) => p.inline_data)).toHaveLength(3);
+  // Gemini lädt die Fotos selbst (der Server darf nur wenige Abrufe machen)
+  expect(body.contents[0].parts.filter((p: { file_data?: unknown }) => p.file_data)).toHaveLength(3);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 it('ohne Antwort von Gemini: keine Prüfung (null), damit trotzdem Outfits kommen', async () => {
@@ -47,14 +49,4 @@ it('ohne Antwort von Gemini: keine Prüfung (null), damit trotzdem Outfits komme
     url.includes('generativelanguage') ? new Response('busy', { status: 503 }) : image(),
   );
   expect(await pickPhotos([product('a', ['https://img/a1'])])).toBeNull();
-});
-
-it('kommt der Server nicht an ein Bild, holt Gemini es selbst über die Adresse', async () => {
-  fetchMock.mockImplementation(async (url: string) =>
-    url.includes('generativelanguage') ? gemini([{ product: 0, photo: 0 }]) : new Response('no', { status: 403 }),
-  );
-  const found = await pickPhotos([product('a', ['https://img/a1'])]);
-  expect(found?.get('a')).toBe('https://img/a1');
-  const body = JSON.parse(fetchMock.mock.calls.find(([u]) => String(u).includes('generativelanguage'))[1].body);
-  expect(body.contents[0].parts).toContainEqual({ file_data: { mime_type: 'image/webp', file_uri: 'https://img/a1' } });
 });

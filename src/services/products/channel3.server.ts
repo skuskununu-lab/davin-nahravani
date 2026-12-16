@@ -239,9 +239,9 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
     let res: Response;
     try {
       res = await send();
-      // zu viele Suchen gleichzeitig → kurz warten und einmal neu versuchen
-      if (res.status === 429) {
-        await new Promise((r) => setTimeout(r, config.retryDelayMs ?? 1500));
+      // zu viele Suchen gleichzeitig → kurz warten und neu versuchen (höchstens 2-mal, Wartezeit wächst)
+      for (let attempt = 1; res.status === 429 && attempt <= 2; attempt++) {
+        await new Promise((r) => setTimeout(r, (config.retryDelayMs ?? 1500) * attempt));
         res = await send();
       }
     } catch (error) {

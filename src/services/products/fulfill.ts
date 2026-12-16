@@ -38,6 +38,9 @@ const SHOE_SEARCHES: Record<'men' | 'women', [GarmentType, string][]> = {
 const EXTRA_SHOE_SEARCHES = 4;
 const SHOE_OPTIONS = 150;
 
+/** Fehlgeschlagene Suchen der letzten Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
+export const searchDiag: { errors: string[] } = { errors: [] };
+
 export interface FulfillContext {
   request: OutfitRequest;
   provider: ProductProvider;
@@ -84,7 +87,7 @@ export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiec
 }
 
 // Mehrere Suchen gleichzeitig: sobald eine fertig ist, startet die nächste (nicht auf die langsamste warten)
-const PARALLEL_SEARCHES = 6;
+const PARALLEL_SEARCHES = 4;
 async function runPooled(tasks: (() => Promise<void>)[], size: number): Promise<void> {
   let next = 0;
   const worker = async () => {
@@ -126,6 +129,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       // Schlüssel falsch / Guthaben leer → ganz abbrechen, sonst nur dieses Teil leer lassen
       if (error instanceof ProductSourceError && (error.reason === 'auth' || error.reason === 'credits')) throw error;
       console.warn('[fulfill] search failed', piece.query, error);
+      searchDiag.errors.push(`${text}: ${error instanceof Error ? error.message : String(error)}`);
       return [];
     }
   };

@@ -13,6 +13,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import { claudeStylist, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
+import { searchDiag } from '@/services/products/fulfill';
 import { photoCheckDiag } from '@/services/ai/photoCheck.server';
 import { GeminiError, geminiStylist, hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import { demoStylist, demoStylistWithProvider, productSourceNotice } from '@/services/ai/demo-stylist';
@@ -76,10 +77,14 @@ async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null
 
 // Fehlersuche: Schlüssel-ähnliche Zeichenketten unkenntlich machen
 const mask = (text: string) => text.replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza…').replace(/sk-[0-9A-Za-z_-]{10,}/g, 'sk-…');
-const photoDiag = () => (photoCheckDiag.error ? { photoError: mask(photoCheckDiag.error) } : {});
+const photoDiag = () => ({
+  ...(photoCheckDiag.error ? { photoError: mask(photoCheckDiag.error) } : {}),
+  ...(searchDiag.errors.length ? { searchErrors: searchDiag.errors.slice(0, 10).map(mask) } : {}),
+});
 
 export async function POST(request: Request): Promise<Response> {
   photoCheckDiag.error = null;
+  searchDiag.errors = [];
   let body: StylistRequestBody;
   try {
     body = (await request.json()) as StylistRequestBody;
