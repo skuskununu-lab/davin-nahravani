@@ -40,4 +40,6 @@ export interface StylistResponseBody {
   notice?: string;
   /** nur zur Fehlersuche: warum die echte KI nicht geantwortet hat (wird in der App nicht angezeigt) */
   aiError?: string;
+  /** nur zur Fehlersuche: warum die Foto-Prüfung nicht lief */
+  photoError?: string;
 }

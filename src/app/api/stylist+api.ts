@@ -13,6 +13,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import { claudeStylist, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
+import { photoCheckDiag } from '@/services/ai/photoCheck.server';
 import { GeminiError, geminiStylist, hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import { demoStylist, demoStylistWithProvider, productSourceNotice } from '@/services/ai/demo-stylist';
 import type { StylistRequestBody, StylistResponseBody } from '@/services/ai/protocol';
@@ -73,7 +74,12 @@ async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null
   }
 }
 
+// Fehlersuche: Schlüssel-ähnliche Zeichenketten unkenntlich machen
+const mask = (text: string) => text.replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza…').replace(/sk-[0-9A-Za-z_-]{10,}/g, 'sk-…');
+const photoDiag = () => (photoCheckDiag.error ? { photoError: mask(photoCheckDiag.error) } : {});
+
 export async function POST(request: Request): Promise<Response> {
+  photoCheckDiag.error = null;
   let body: StylistRequestBody;
   try {
     body = (await request.json()) as StylistRequestBody;
@@ -93,7 +99,7 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     try {
-      return Response.json(await stylist(body, live ?? demoProvider));
+      return Response.json({ ...(await stylist(body, live ?? demoProvider)), ...photoDiag() });
     } catch (error) {
       // Produktquelle kaputt (Schlüssel/Guthaben)? Dann Claude mit Demo-Produkten.
       if (live && error instanceof ProductSourceError) {
@@ -112,7 +118,8 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({
       ...result,
       notice: result.notice ?? claudeErrorNotice(error, locale),
-      aiError: (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, 300),
+      aiError: mask(error instanceof Error ? `${error.name}: ${error.message}` : String(error)),
+      ...photoDiag(),
     } satisfies StylistResponseBody);
   }
 }

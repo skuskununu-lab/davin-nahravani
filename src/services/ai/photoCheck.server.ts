@@ -9,6 +9,10 @@ import type { Product } from '@/services/types';
 import { generate, thinking } from './gemini-stylist.server';
 
 const MODEL = process.env.GEMINI_PHOTO_MODEL || 'gemini-3.5-flash-lite';
+const BACKUP_MODEL = 'gemini-3.8-flash';
+
+/** Letzter Fehler der Foto-Prüfung (nur zur Fehlersuche, kommt in die Server-Antwort) */
+export const photoCheckDiag: { error: string | null } = { error: null };
 const TIMEOUT_MS = 30_000;
 const IMAGE_TIMEOUT_MS = 8_000;
 const MAX_IMAGE_BYTES = 1_500_000;
@@ -69,36 +73,45 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
       parts.push({ inline_data: { mime_type: ph.image!.mime, data: ph.image!.data } });
     });
   });
-  if (!parts.length) return null;
+  if (!parts.length) {
+    photoCheckDiag.error = `no photo could be loaded (${loaded.length} products)`;
+    return null;
+  }
+  photoCheckDiag.error = null;
 
-  try {
-    const text = await generate(
-      MODEL,
+  const request = (model: string) =>
+    generate(
+      model,
       {
         systemInstruction: { parts: [{ text: PHOTO_PROMPT }] },
         contents: [{ role: 'user', parts }],
         generationConfig: {
           responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'OBJECT',
+          responseJsonSchema: {
+            type: 'object',
             properties: {
               results: {
-                type: 'ARRAY',
+                type: 'array',
                 items: {
-                  type: 'OBJECT',
-                  properties: { product: { type: 'INTEGER' }, photo: { type: 'INTEGER' } },
+                  type: 'object',
+                  properties: { product: { type: 'integer' }, photo: { type: 'integer' } },
                   required: ['product', 'photo'],
                 },
               },
             },
             required: ['results'],
           },
-          mediaResolution: 'MEDIA_RESOLUTION_MEDIUM',
-          thinkingConfig: thinking(MODEL, 0),
+          thinkingConfig: thinking(model, 0),
         },
       },
       TIMEOUT_MS,
     );
+  try {
+    // überlastet o. Ä.? einmal mit dem anderen Modell
+    const text = await request(MODEL).catch((error) => {
+      photoCheckDiag.error = String(error instanceof Error ? error.message : error);
+      return request(BACKUP_MODEL);
+    });
     const raw = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
     const parsed = JSON.parse(raw) as { results?: { product?: number; photo?: number }[] };
     const out = new Map<string, string | null>();
@@ -115,6 +128,7 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
     return out;
   } catch (error) {
     console.warn('[photo-check] failed, showing photos unchecked', error);
+    photoCheckDiag.error = `${photoCheckDiag.error ?? ''} | ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
     return null;
   }
 }

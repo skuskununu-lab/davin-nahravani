@@ -66,7 +66,8 @@ it('erkennt erst den Style (mit Google-Suche) und plant dann 3 Outfits damit', a
   const body = JSON.parse(planInit.body);
   expect(body.systemInstruction.parts[0].text).toContain('German rap / Deutschrap');
   expect(JSON.stringify(body.contents)).toContain('German rap street style');
-  expect(body.generationConfig.responseFormat.text.mimeType).toBe('application/json');
+  expect(body.generationConfig.responseMimeType).toBe('application/json');
+  expect(body.generationConfig.responseJsonSchema.properties.outfits).toBeTruthy();
 
   expect(res.mode).toBe('gemini');
   expect(res.outfits.length).toBeGreaterThan(0);

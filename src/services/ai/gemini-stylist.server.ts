@@ -61,7 +61,7 @@ export async function generate(model: string, body: Record<string, unknown>, tim
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!res.ok) throw new GeminiError(res.status, `Gemini ${model} HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) throw new GeminiError(res.status, `Gemini ${model} HTTP ${res.status}: ${(await res.text()).slice(0, 600)}`);
   const data = (await res.json()) as {
     candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
   };
@@ -110,7 +110,8 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
     generate(model, {
       ...base,
       generationConfig: {
-        responseFormat: { text: { mimeType: 'application/json', schema: planSchema() } },
+        responseMimeType: 'application/json',
+        responseJsonSchema: planSchema(),
         thinkingConfig: thinking(model, 512),
       },
     });
@@ -146,7 +147,7 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
       reasons.push(`${attempt.model}: wrong format`);
     } catch (error) {
       lastError = error;
-      reasons.push(`${attempt.model}: ${error instanceof Error ? error.message.slice(0, 120) : String(error)}`);
+      reasons.push(`${attempt.model}: ${error instanceof Error ? error.message : String(error)}`);
       // Schlüssel falsch → weitere Versuche bringen nichts
       if (error instanceof GeminiError && (error.status === 401 || error.status === 403)) break;
       // Modell weg / überlastet / Kontingent leer / zu langsam → dieses Modell nicht nochmal
