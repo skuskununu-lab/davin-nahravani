@@ -16,6 +16,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button, Chip, ChipRow, T, tap } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
 import { GARMENTS, garmentsFor } from '@/data/garments';
+import { api } from '@/services/api';
 import type { FabricId, Fit, GarmentType, Locale, OccasionId, WardrobeItem } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -30,13 +31,15 @@ interface Detection {
   fabrics: FabricId[];
   fit: Fit;
   occasions: OccasionId[];
+  seasons?: ('spring' | 'summer' | 'autumn' | 'winter')[];
   nameDe: string;
   nameEn: string;
 }
 
 async function detect(base64: string): Promise<Detection | null> {
   try {
-    const res = await fetch('/api/wardrobe-detect', {
+    // api(): auf dem Handy zeigt das auf den echten Server (ein relativer Pfad ging dort ins Leere)
+    const res = await fetch(api('/api/wardrobe-detect'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ imageBase64: base64 }),
@@ -67,7 +70,7 @@ export default function WardrobeAddScreen() {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { addWardrobeItem, request, aiMode } = useApp();
+  const { addWardrobeItem, request } = useApp();
 
   const [photo, setPhoto] = useState<{
     uri: string;
@@ -84,6 +87,8 @@ export default function WardrobeAddScreen() {
   const [working, setWorking] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [detected, setDetected] = useState(false);
+  /** Jahreszeit aus der Erkennung: nur Sommer → leichter, nur Winter → wärmer (für Outfits passend zum Wetter) */
+  const [warmthShift, setWarmthShift] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const types = garmentsFor(request.gender);
@@ -100,19 +105,23 @@ export default function WardrobeAddScreen() {
       const dataUri = `data:image/jpeg;base64,${small.base64}`;
       setPhoto({ uri: dataUri, dataUri, base64: small.base64 });
       setDetected(false);
-      if (aiMode === 'claude') {
-        setDetecting(true);
-        const d = await detect(small.base64);
-        setDetecting(false);
-        if (d) {
-          setType(GARMENTS[d.type]?.audiences.includes(request.gender) ? d.type : null);
-          if (COLORS[d.color]) setColor(d.color);
-          setFit(d.fit);
-          setOccasions(d.occasions.slice(0, 4));
-          setFabrics(d.fabrics);
-          setName((prev) => prev || (locale === 'de' ? d.nameDe : d.nameEn));
-          setDetected(true);
-        }
+      setWarmthShift(0);
+      // Erkennung mit Claude oder Gemini; ohne KI-Schlüssel antwortet der Server sofort „nicht verfügbar“
+      setDetecting(true);
+      const d = await detect(small.base64);
+      setDetecting(false);
+      if (d) {
+        setType(GARMENTS[d.type]?.audiences.includes(request.gender) ? d.type : null);
+        if (COLORS[d.color]) setColor(d.color);
+        setFit(d.fit);
+        setOccasions(d.occasions.slice(0, 4));
+        setFabrics(d.fabrics);
+        setName((prev) => prev || (locale === 'de' ? d.nameDe : d.nameEn));
+        const seasons = d.seasons ?? [];
+        const summer = seasons.includes('summer');
+        const winter = seasons.includes('winter');
+        setWarmthShift(summer && !winter ? -1 : winter && !summer ? 1 : 0);
+        setDetected(true);
       }
     } catch (e) {
       console.warn('[wardrobe] photo failed', e);
@@ -174,7 +183,7 @@ export default function WardrobeAddScreen() {
       colorName: c.name,
       colorHex: c.hex,
       fabrics,
-      warmth: info.warmth,
+      warmth: Math.min(5, Math.max(1, info.warmth + warmthShift)) as WardrobeItem['warmth'],
       formality: info.formality,
       styles: [],
       occasions,
