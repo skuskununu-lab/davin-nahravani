@@ -40,6 +40,7 @@ describe('Runde 8', () => {
           id: `live-${queries.length}-${i}`,
           type: q.type!,
           source: 'channel3' as const,
+          flatShot: true,
           price: 30 + i,
         }));
       },

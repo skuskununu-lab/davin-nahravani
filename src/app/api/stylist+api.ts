@@ -61,6 +61,9 @@ function claudeErrorNotice(error: unknown, locale: 'de' | 'en'): string {
   return notice(locale, 'Die KI hat nicht geantwortet – Demo-KI springt ein.', 'The AI did not answer – using the demo AI.');
 }
 
+// Fehlersuche: Schlüssel-ähnliche Zeichenketten unkenntlich machen
+const mask = (text: string) => text.replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza…').replace(/sk-[0-9A-Za-z_-]{10,}/g, 'sk-…');
+
 /** Demo-KI, wenn möglich mit echten Produkten; fällt bei Problemen auf Demo-Produkte zurück. */
 async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null): Promise<StylistResponseBody> {
   if (!live) return demoStylist(body);
@@ -71,12 +74,11 @@ async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null
     return {
       ...demoStylist(body),
       notice: productSourceNotice(error, body.locale === 'en' ? 'en' : 'de'),
+      productError: mask(error instanceof Error ? `${error.name}: ${error.message}` : String(error)),
     };
   }
 }
 
-// Fehlersuche: Schlüssel-ähnliche Zeichenketten unkenntlich machen
-const mask = (text: string) => text.replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza…').replace(/sk-[0-9A-Za-z_-]{10,}/g, 'sk-…');
 const photoDiag = () => ({
   ...(photoCheckDiag.error ? { photoError: mask(photoCheckDiag.error) } : {}),
   ...(searchDiag.errors.length ? { searchErrors: searchDiag.errors.slice(0, 10).map(mask) } : {}),

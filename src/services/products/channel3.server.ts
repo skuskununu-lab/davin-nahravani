@@ -205,6 +205,7 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
     url: offer.url,
     source: 'channel3',
     imageUrl,
+    flatShot: ['flat_lay', 'hero'].includes(main?.shot_type ?? ''),
     // Kandidaten für die Foto-Prüfung: keine Model-Fotos, keine Rückansichten
     gallery: rankedImages(p.images)
       .filter((i) => !MODEL_SHOTS.includes(i.shot_type ?? '') && !BACK_VIEW.test(i.alt_text ?? ''))

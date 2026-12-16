@@ -169,6 +169,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   // Foto-Prüfung: für jede Suche so viele Treffer prüfen, wie Outfits sie brauchen (+1 Reserve).
   // Geprüfte Teile mit passendem Foto kommen nach vorne (mit genau diesem Foto), Teile ohne passendes Foto fliegen raus.
   const okIds = new Set<string>();
+  const chosenPhoto = new Map<string, string | null>();
   let checked = false;
   if (provider.pickPhotos) {
     const verdict = new Map<string, string | null>();
@@ -195,17 +196,31 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     verdict.forEach((url, id) => url && okIds.add(id));
     // Hat die Prüfung gar nichts durchgelassen (z. B. Fotos nicht ladbar), lieber ungeprüft zeigen als gar nichts
     checked = okIds.size > 0;
-    if (checked) {
-      const apply = (list: Product[]) => {
-        const ok = list
-          .filter((p) => okIds.has(p.id))
-          .map((p) => ({ ...p, imageUrl: verdict.get(p.id) as string, photoOk: true }));
-        return [...ok, ...list.filter((p) => !verdict.has(p.id))];
-      };
-      results.forEach((list, key) => results.set(key, apply(list)));
-      const shoes = apply(extraShoes);
-      extraShoes.splice(0, extraShoes.length, ...shoes);
-    }
+    verdict.forEach((url, id) => chosenPhoto.set(id, url));
+  }
+  // Ausgelegt zeigt nie ein Model: erlaubt sind nur Teile, deren Foto die Prüfung durchgelassen hat,
+  // oder – ungeprüft – deren Shop-Foto vom Shop als flach ausgelegt / reines Produktfoto markiert ist.
+  if (provider.id === 'channel3') {
+    const allowed = (p: Product) => okIds.has(p.id) || (!chosenPhoto.has(p.id) && !!p.flatShot);
+    const clean = (list: Product[]) => {
+      const ok = list
+        .filter((p) => okIds.has(p.id))
+        .map((p) => ({ ...p, imageUrl: chosenPhoto.get(p.id) as string, photoOk: true }));
+      return [...ok, ...list.filter((p) => !okIds.has(p.id) && allowed(p))];
+    };
+    results.forEach((list, key) => results.set(key, clean(list)));
+    extraShoes.splice(0, extraShoes.length, ...clean(extraShoes));
+    // Pflicht-Teil ohne erlaubtes Foto? Einmal mit einfachem Suchtext nachsuchen (nur flache Fotos)
+    await runPooled(
+      [...unique.entries()]
+        .filter(([key, piece]) => REQUIRED.includes(piece.slot) && !(results.get(key) ?? []).length)
+        .map(([key, piece]) => async () => {
+          const simple = `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[piece.type].name.de.split(' / ')[0]}`;
+          if (simple === piece.query) return;
+          results.set(key, clean(await search(piece, simple)));
+        }),
+      PARALLEL_SEARCHES,
+    );
   }
 
   // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.

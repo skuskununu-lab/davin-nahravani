@@ -82,6 +82,8 @@ export interface Product {
   gallery?: string[];
   /** true = die Foto-Prüfung hat ein passendes Foto (nur das Teil, ausgelegt) gefunden */
   photoOk?: boolean;
+  /** Shop sagt: Hauptfoto ist flach ausgelegt / reines Produktfoto (Ersatz, wenn die Foto-Prüfung nicht läuft) */
+  flatShot?: boolean;
   /** Demo-Teile: freigestelltes Produktfoto, das fest in der App liegt (Schlüssel in data/packshots.ts) */
   packshot?: string;
 }

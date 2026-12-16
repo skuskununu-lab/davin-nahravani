@@ -44,4 +44,6 @@ export interface StylistResponseBody {
   photoError?: string;
   /** nur zur Fehlersuche: Produktsuchen, die nicht geklappt haben */
   searchErrors?: string[];
+  /** nur zur Fehlersuche: warum die Produktsuche ausgefallen ist */
+  productError?: string;
 }

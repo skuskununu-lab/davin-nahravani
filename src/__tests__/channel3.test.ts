@@ -20,6 +20,7 @@ function c3(id: string, patch: Partial<C3Product> = {}, price = 89.95): C3Produc
         url: `https://img.example/${id}.jpg`,
         cleaned_url: `https://img.example/${id}-clean.jpg`,
         is_main_image: true,
+        shot_type: 'hero',
       },
     ],
     gender: 'male',
@@ -181,7 +182,8 @@ describe('Fotos und Angebotspreis', () => {
     const few = channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([model('m1'), c3('a')]) });
     expect((await few.search({ gender: 'men', slot: 'top', text: 'Pullover' })).map((p) => p.id)).toEqual(['c3-a']);
     const flatShot = c3('f', { images: [{ url: 'https://img.example/f.jpg', is_main_image: true, shot_type: 'flat_lay' }] });
-    const sorted = channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([c3('a'), flatShot]) });
+    const untagged = c3('a', { images: [{ url: 'https://img.example/a.jpg', is_main_image: true }] });
+    const sorted = channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([untagged, flatShot]) });
     expect((await sorted.search({ gender: 'men', slot: 'top', text: 'Pullover' })).map((p) => p.id)).toEqual(['c3-f', 'c3-a']);
   });
 });
@@ -409,6 +411,36 @@ describe('fulfillPlans', () => {
     expect(checkedIds.length).toBeLessThan(12); // nicht alle Treffer prüfen, nur so viele wie nötig
     expect(outfit.options?.top?.some((p) => p.id.endsWith('-1'))).toBe(false);
     expect(outfit.options?.top?.length).toBeGreaterThan(0);
+  });
+
+  it('zeigt ohne Foto-Prüfung nur Teile mit als flach markiertem Shop-Foto – nie ein Model', async () => {
+    const plan = {
+      title: 'A',
+      description: '',
+      pieces: [
+        { slot: 'top' as const, type: 'sweater' as const, query: 'top', maxPrice: null },
+        { slot: 'bottom' as const, type: 'trousers' as const, query: 'bottom', maxPrice: null },
+        { slot: 'shoes' as const, type: 'sneakers' as const, query: 'shoes', maxPrice: null },
+      ],
+    };
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(q) {
+        // nur das 3. Teil jeder Suche hat ein als flach markiertes Foto, die anderen sind ohne Angabe
+        return [1, 2, 3].map((i) =>
+          toProduct(
+            c3(`${q.slot}-${q.text}-${i}`, {
+              images: [{ url: `https://img.example/${i}.jpg`, is_main_image: true, shot_type: i === 3 ? 'flat_lay' : undefined }],
+            }),
+            q,
+          )!,
+        );
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const [outfit] = await fulfillPlans([plan], { request, provider, locale: 'de', generatedBy: 'demo' });
+    outfit.items.forEach((p) => expect(p.flatShot).toBe(true));
+    Object.values(outfit.options ?? {}).forEach((list) => list?.forEach((p) => expect(p.flatShot).toBe(true)));
   });
 
   it('versucht es bei "zu viele Anfragen" einmal neu', async () => {
