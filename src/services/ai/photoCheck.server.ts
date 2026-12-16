@@ -19,7 +19,7 @@ const MAX_IMAGE_BYTES = 1_500_000;
 const PHOTOS_PER_PRODUCT = 3;
 
 export const PHOTO_PROMPT = `You check shop photos for an outfit board where every piece is shown on its own, laid out like a flat lay.
-For each product you get up to ${PHOTOS_PER_PRODUCT} photos. Pick the ONE photo that best shows only the product itself:
+For each product you get a few photos. Pick the ONE photo that best shows only the product itself:
 - the whole item, seen from the front, laid flat or as a clean product shot on a plain background;
 - NO person, no body parts, no mannequin, no model wearing it;
 - not folded (folded trousers or sweaters do not count), no back view, no close-up detail, no packaging, no second product;
@@ -59,7 +59,11 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
   if (!hasPhotoCheck() || !products.length) return null;
   const loaded = await Promise.all(
     products.map(async (p) => {
-      const urls = (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []).slice(0, PHOTOS_PER_PRODUCT);
+      // Schuhe: alle Fotos ansehen – das Paar-Foto ist oft nicht das erste
+      const urls = (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []).slice(
+        0,
+        p.slot === 'shoes' ? 4 : PHOTOS_PER_PRODUCT,
+      );
       const images = await Promise.all(urls.map(async (url) => ({ url, image: await loadImage(url) })));
       return { product: p, photos: images.filter((x) => x.image) };
     }),
