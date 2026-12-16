@@ -27,6 +27,7 @@ const gemini = (results: unknown) =>
 it('verlangt nur das Teil, ausgelegt, ohne Model – und Schuhe als Paar', () => {
   expect(PHOTO_PROMPT).toMatch(/NO person/);
   expect(PHOTO_PROMPT).toMatch(/BOTH shoes/);
+  expect(PHOTO_PROMPT).toMatch(/ONLY seen from the front/);
   expect(PHOTO_PROMPT).toMatch(/NEVER from directly above/);
 });
 

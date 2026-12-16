@@ -8,8 +8,8 @@ import { remoteProvider } from '@/services/products/remote';
 import type { Locale, Outfit, OutfitRequest } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 
-// v2: Schuhe nie von oben – ältere gespeicherte Outfits des Tages nicht mehr zeigen
-const key = (day: string, gender: string) => `ob.daily.v2.${day}.${gender}`;
+// v3: Schuhe nur von vorne (Regel 6j) – ältere gespeicherte Outfits des Tages nicht mehr zeigen
+const key = (day: string, gender: string) => `ob.daily.v3.${day}.${gender}`;
 
 export async function liveDailyOutfit(request: OutfitRequest, locale: Locale, day: string): Promise<Outfit | null> {
   const cached = await loadJson<Outfit | null>(key(day, request.gender), null);
