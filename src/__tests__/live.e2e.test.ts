@@ -53,7 +53,12 @@ const LIVE = process.env.LIVE_URL;
         shoeOptionsChecked: o.options?.shoes?.filter((p) => p.photoOk).length ?? 0,
       })),
     };
-    if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(summary, null, 2));
+    if (process.env.OUT) {
+      writeFileSync(process.env.OUT, JSON.stringify(summary, null, 2));
+      // erste Schuhe der Auswahl, fertig als Body für POST /api/photo-check (mit debug)
+      const shoes = res.outfits[0]?.options?.shoes?.slice(0, 4) ?? [];
+      writeFileSync(process.env.OUT.replace(/\.json$/, '-shoes-body.json'), JSON.stringify({ debug: true, products: shoes }));
+    }
     console.log(
       JSON.stringify(
         {

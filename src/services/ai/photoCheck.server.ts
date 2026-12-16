@@ -24,7 +24,7 @@ const pausedUntil = new Map<string, number>();
 const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 403: 60 * 60_000 };
 
 /** Letzter Fehler der Foto-Prüfung (nur zur Fehlersuche, kommt in die Server-Antwort) */
-export const photoCheckDiag: { error: string | null; model?: string } = { error: null };
+export const photoCheckDiag: { error: string | null; model?: string; raw?: unknown } = { error: null };
 const TIMEOUT_MS = 30_000;
 const PHOTOS_PER_PRODUCT = 3;
 
@@ -82,7 +82,7 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
     // Schuhe: alle Fotos ansehen – das Paar-Foto ist oft nicht das erste
     photos: (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []).slice(
       0,
-      p.slot === 'shoes' ? 4 : PHOTOS_PER_PRODUCT,
+      p.slot === 'shoes' ? 6 : PHOTOS_PER_PRODUCT,
     ),
   }));
   type Part = { text: string } | { file_data: { mime_type: string; file_uri: string } };
@@ -160,6 +160,7 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
     const parsed = JSON.parse(raw) as {
       results?: { product?: number; photo?: number; view?: string; toeToHeel?: boolean; shoeBoxes?: number[][] }[];
     };
+    photoCheckDiag.raw = parsed.results;
     const out = new Map<string, string | null>();
     (parsed.results ?? []).forEach((r) => {
       const entry = typeof r.product === 'number' ? loaded[r.product] : undefined;

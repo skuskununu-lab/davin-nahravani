@@ -12,6 +12,7 @@ const SEARCH_TIMEOUT_MS = 30_000;
 const PHOTO_TIMEOUT_MS = 45_000;
 /** so viele Teile prüft der Server pro Anfrage (je Teil bis zu 4 Fotos) */
 const PHOTO_BATCH = 8;
+const SHOE_BATCH = 4;
 
 async function post<T>(path: string, body: unknown, timeoutMs: number): Promise<T> {
   const controller = new AbortController();
@@ -45,8 +46,12 @@ export function remoteProvider(): ProductProvider {
       return data.products;
     },
     async pickPhotos(products: Product[]): Promise<Map<string, string | null> | null> {
+      // Schuhe: mehr Fotos pro Schuh (das Foto von vorne ist oft weiter hinten) → kleinere Pakete, sonst dauert es zu lange
       const batches: Product[][] = [];
-      for (let i = 0; i < products.length; i += PHOTO_BATCH) batches.push(products.slice(i, i + PHOTO_BATCH));
+      const shoes = products.filter((p) => p.slot === 'shoes');
+      const rest = products.filter((p) => p.slot !== 'shoes');
+      for (let i = 0; i < shoes.length; i += SHOE_BATCH) batches.push(shoes.slice(i, i + SHOE_BATCH));
+      for (let i = 0; i < rest.length; i += PHOTO_BATCH) batches.push(rest.slice(i, i + PHOTO_BATCH));
       const answers = await Promise.all(
         batches.map((batch) =>
           post<{ results?: Record<string, string | null> | null }>('/api/photo-check', { products: batch }, PHOTO_TIMEOUT_MS)

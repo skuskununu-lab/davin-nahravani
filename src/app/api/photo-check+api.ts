@@ -8,9 +8,9 @@ import { resetSubrequests } from '@/services/subrequests.server';
 import type { Product } from '@/services/types';
 
 export async function POST(request: Request): Promise<Response> {
-  let body: { products?: Product[] };
+  let body: { products?: Product[]; debug?: boolean };
   try {
-    body = (await request.json()) as { products?: Product[] };
+    body = (await request.json()) as { products?: Product[]; debug?: boolean };
   } catch {
     return Response.json({ error: 'invalid json' }, { status: 400 });
   }
@@ -21,12 +21,15 @@ export async function POST(request: Request): Promise<Response> {
   resetSubrequests();
   photoCheckDiag.error = null;
   photoCheckDiag.model = undefined;
+  photoCheckDiag.raw = undefined;
   const found = await pickPhotos(products);
-  const diag = photoCheckDiag as { error: string | null; model?: string };
+  const diag = photoCheckDiag as { error: string | null; model?: string; raw?: unknown };
   // model/error nur zur Fehlersuche (welches Gemini-Modell geprüft hat, ohne Schlüssel)
   return Response.json({
     results: found ? Object.fromEntries(found) : null,
     model: diag.model ?? null,
+    // debug: was die KI pro Teil gesagt hat (Blickwinkel, Schuh-Kästen) – zur Fehlersuche
+    ...(body.debug ? { raw: diag.raw ?? null } : {}),
     error: diag.error?.replace(/key=[^&\s]+/g, 'key=***').slice(0, 400) ?? null,
   });
 }
