@@ -70,7 +70,7 @@ export function OutfitBoard({
     if (ps) known[p.id] = ps.aspect;
   });
   const photos = new Set(sorted.filter((p) => !cutSource(p) || failed[p.id]).map((p) => p.id));
-  const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, known);
+  const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, known, photos);
   const waiting = sorted.some((p) => cutSource(p) === 'server' && !failed[p.id] && !aspects[p.id]);
   // Nummern-Plätze: liegt eine Nummer auf einer anderen, rutscht sie nach unten (Regel 6g)
   const badges: { id: string; left: number; top: number }[] = [];

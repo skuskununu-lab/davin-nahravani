@@ -1,8 +1,8 @@
 /**
  * "Unsichtbarer Körper" für die Outfit-Übersicht (wie bei Kleiderschrank-Apps):
  * Jedes Teil bekommt seine echte Größe in Zentimetern und einen festen Platz am Körper.
- *   Mütze oben · Oberteil an den Schultern · Jacke ganz und richtig herum darüber, etwas nach links versetzt,
- *   so dass man das Oberteil darunter sieht · Hose ganz zu sehen darunter · Schuhe unter den Hosenbeinen
+ *   Mütze oben · Oberteil an den Schultern · Jacke offen darüber (in der Mitte geteilt, das Oberteil schaut
+ *   heraus; Davin 16.12. 22:47) · Hose ganz zu sehen darunter · Schuhe unter den Hosenbeinen
  *   · Tasche/Schal seitlich daneben.
  * Am Ende wird alles zusammen in die Fläche eingepasst – so ist keine Hose riesig
  * und kein Pullover winzig, und nichts liegt wild übereinander.
@@ -62,11 +62,18 @@ export function bodyLayout(
   items: Product[],
   board: { width: number; height: number; padding?: number },
   aspects: Record<string, number> = {},
+  photos: Set<string> = new Set(),
 ): PlacedPiece[] {
   // 1) echte Größe in cm (Bild passt in den Kasten des Teils)
   const size = (p: Product) => {
     const [maxH, maxW] = SIZE_CM[p.type] ?? [60, 60];
     const aspect = aspects[p.id] ?? maxH / maxW;
+    // Schuhe immer etwa gleich groß (Davin 22:47: „manchmal viel zu klein“): ein Paar ist immer gleich breit,
+    // nur sehr hohe Fotos werden etwas schmaler, damit der Schuh nicht riesig wird
+    if (p.slot === 'shoes') {
+      const w = Math.min(maxW, (maxH * 1.6) / aspect);
+      return { w, h: w * aspect };
+    }
     const w = Math.min(maxW, maxH / aspect);
     return { w, h: w * aspect };
   };
@@ -96,9 +103,17 @@ export function bodyLayout(
     torsoEnd = shoulder + s.h;
     torsoHalf = s.w / 2;
   }
-  // Jacke ganz (nie in Hälften, Regel 6f) und richtig herum ÜBER dem Oberteil, nach links versetzt:
-  // rechts schaut das Oberteil darunter hervor (Davin, 16.12. 22:30: „wie bei der früheren Version“)
-  if (outer && top) {
+  if (outer && top && !photos.has(outer.id)) {
+    // Offene Jacke über dem Oberteil (Davin 16.12. 22:47): in der Mitte geteilt, die Hälften gehen so weit auf,
+    // dass ein Streifen des Oberteils sichtbar ist
+    const s = size(outer);
+    const open = Math.min(s.w * 0.16, Math.max(6, size(top).w * 0.18));
+    spots.push({ p: outer, cx: 0, y: shoulder - 1, ...s, open });
+    torsoEnd = Math.max(torsoEnd, shoulder - 1 + s.h);
+    torsoHalf = Math.max(torsoHalf, s.w / 2 + open);
+  } else if (outer && top) {
+    // Jacke nur als normales Foto (nicht freigestellt): lässt sich nicht teilen → ganz darüber, nach links versetzt,
+    // rechts schaut das Oberteil hervor
     const s = size(outer);
     const t = spots[spots.length - 1];
     const shift = Math.max(4, (TOP_PEEK * t.w - (t.w - s.w) / 2) / 2);

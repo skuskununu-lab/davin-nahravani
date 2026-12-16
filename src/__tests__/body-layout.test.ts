@@ -46,15 +46,32 @@ describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
     expect(by('shoes').h).toBeLessThan(by('top').h / 2);
   });
 
-  it('Jacke liegt ganz und richtig herum über dem Oberteil, das Oberteil schaut rechts hervor (Regeln 6f, Davin 22:30)', () => {
+  it('freigestellte Jacke liegt offen über dem Oberteil: in der Mitte geteilt, das Oberteil schaut heraus (Davin 22:47)', () => {
     const o = by('outer');
     const t = by('top');
-    expect(o.open).toBe(0);
+    expect(o.open).toBeGreaterThan(0);
     expect(o.z).toBeGreaterThan(t.z);
-    // überlappen sich
-    expect(o.x + o.w).toBeGreaterThan(t.x);
-    // ein gutes Stück vom Oberteil ist zu sehen
+    // Mitte der Jacke = Mitte des Oberteils
+    expect(Math.abs(o.x + o.w / 2 - (t.x + t.w / 2))).toBeLessThan(1);
+  });
+
+  it('Jacke nur als normales Foto: ganz, über dem Oberteil, nach links versetzt', () => {
+    const outer = items.find((p) => p.slot === 'outer')!;
+    const placedPhoto = bodyLayout(items, board, {}, new Set([outer.id]));
+    const o = placedPhoto.find((p) => p.product.slot === 'outer')!;
+    const t = placedPhoto.find((p) => p.product.slot === 'top')!;
+    expect(o.open).toBe(0);
     expect(t.x + t.w - (o.x + o.w)).toBeGreaterThan(t.w * 0.3);
-    expect(Math.abs(o.y - t.y)).toBeLessThan(2);
+  });
+
+  it('Schuhe sind immer etwa gleich groß, auch bei quadratischem Foto (Davin 22:47)', () => {
+    const shoes = items.find((p) => p.slot === 'shoes')!;
+    const wide = bodyLayout(items, board, { [shoes.id]: 0.45 }).find((p) => p.product.slot === 'shoes')!;
+    const square = bodyLayout(items, board, { [shoes.id]: 1 }).find((p) => p.product.slot === 'shoes')!;
+    const jeansWide = bodyLayout(items, board, { [shoes.id]: 0.45 }).find((p) => p.product.slot === 'bottom')!;
+    // relativ zur Hose (gleicher Maßstab): das quadratische Paar ist nicht viel schmaler als das breite
+    const rel = (x: { w: number }, j: { w: number }) => x.w / j.w;
+    const jeansSquare = bodyLayout(items, board, { [shoes.id]: 1 }).find((p) => p.product.slot === 'bottom')!;
+    expect(rel(square, jeansSquare)).toBeGreaterThan(0.6 * rel(wide, jeansWide));
   });
 });
