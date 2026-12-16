@@ -5,7 +5,7 @@ import { hasChannel3Key } from '@/services/products/channel3.server';
 import { hasTryOnKey } from '@/services/tryon/tryon.server';
 
 // Zum Nachprüfen, welche Server-Version wirklich online ist (bei jeder Server-Änderung hochzählen)
-const BUILD = '2026-12-16-budget';
+const BUILD = '2026-12-16-budget-2';
 
 export function GET(): Response {
   return Response.json({

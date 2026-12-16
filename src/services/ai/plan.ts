@@ -112,7 +112,7 @@ export function trendPlan(
   const own = opts.ownItems ?? [];
   const ownSlots = own.map((p) => p.slot);
   const slots = neededSlots(req).filter((s) => !ownSlots.includes(s));
-  const styles = req.styles.length ? req.styles : OCCASION_STYLES[req.occasion ?? 'none'];
+  const styles = req.styles.length ? req.styles : (OCCASION_STYLES[req.occasion ?? 'none'] ?? OCCASION_STYLES.none);
   const start = Math.floor(rand() * styles.length);
   const avoid = [...avoidedTypes(req.preferences?.notes ?? ''), ...(req.preferences?.avoidTypes ?? [])];
   const like = req.preferences?.likeTypes ?? [];
