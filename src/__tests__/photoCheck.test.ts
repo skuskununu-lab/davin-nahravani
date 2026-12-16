@@ -118,7 +118,8 @@ it('Schuhe nur von vorne: ein Foto von oben oder von der Seite passt nicht (Rege
   expect(found?.get('d')).toBeNull();
   expect(found?.get('a')).toBeNull();
   expect(found?.get('b')).toBeNull();
-  expect(found?.get('c')).toBe('https://img/c2');
+  // Schuh-Fotos tragen ihre Drehung (Regel 6l: je weiter von vorne, desto besser)
+  expect(found?.get('c')).toBe('https://img/c2#turn');
 });
 
 it('Schuhe leicht schräg von vorne sind erlaubt (Davin, 16.12.), von oben oder von der Seite nie', () => {
@@ -262,4 +263,14 @@ it('markiert die 3/4-Notlösung in der Antwort', async () => {
     { ...product('q', ['https://img/q1', 'https://img/q2']), slot: 'shoes' as const, type: 'sneakers' as const },
   ]);
   expect(found?.get('q')).toBe('https://img/q2#schraeg');
+});
+
+it('je weiter von vorne, desto besser: die Drehung steht am Foto und wird wieder entfernt (Regel 6l)', () => {
+  const { markShoe, turnOf, withoutMark, isAngledFallback } = jest.requireActual('@/services/products/types');
+  expect(markShoe('https://img/x.jpg?a=1', false, 8)).toBe('https://img/x.jpg?a=1#turn-8');
+  expect(turnOf('https://img/x.jpg#turn-8')).toBe(8);
+  expect(turnOf('https://img/x.jpg#schraeg-42')).toBe(42);
+  expect(isAngledFallback('https://img/x.jpg#schraeg-42')).toBe(true);
+  expect(isAngledFallback('https://img/x.jpg#turn-8')).toBe(false);
+  expect(withoutMark('https://img/x.jpg?a=1#schraeg-42')).toBe('https://img/x.jpg?a=1');
 });

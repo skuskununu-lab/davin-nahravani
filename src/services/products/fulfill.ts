@@ -12,7 +12,7 @@ import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
 
 import { fitToBudget, hardItemCap, keepWithinBudget, slotCap } from './budget';
-import { isAngledFallback, ProductSourceError, withoutMark, type ProductProvider } from './types';
+import { isAngledFallback, ProductSourceError, turnOf, withoutMark, type ProductProvider } from './types';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
 // Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe
@@ -196,6 +196,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const chosenPhoto = new Map<string, string | null>();
   /** Schuhe, die nur ein 3/4-Foto haben (Notlösung, s. ANGLED_FALLBACK): kommen nach den Paaren von vorne */
   const angledOnly = new Set<string>();
+  /** Drehung der Schuh-Fotos in Grad: je weiter von vorne, desto besser (Regel 6l) */
+  const turn = new Map<string, number>();
+  const byTurn = (a: Product, b: Product) => (turn.get(a.id) ?? 90) - (turn.get(b.id) ?? 90);
   let checked = false;
   if (provider.pickPhotos) {
     const verdict = new Map<string, string | null>();
@@ -297,6 +300,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     checked = true;
     verdict.forEach((url, id) => {
       if (isAngledFallback(url)) angledOnly.add(id);
+      if (url) turn.set(id, turnOf(url));
       chosenPhoto.set(id, url && withoutMark(url));
     });
   }
@@ -310,7 +314,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const clean = (list: Product[], swapList = false) => {
       const ok = list
         .filter((p) => okIds.has(p.id))
-        .sort((a, b) => Number(angledOnly.has(a.id)) - Number(angledOnly.has(b.id)))
+        .sort((a, b) => Number(angledOnly.has(a.id)) - Number(angledOnly.has(b.id)) || byTurn(a, b))
         .map((p) => ({ ...p, imageUrl: chosenPhoto.get(p.id) as string, photoOk: true }));
       return [...ok, ...list.filter((p) => !okIds.has(p.id) && allowed(p, swapList))];
     };
@@ -337,6 +341,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           const verdict = found.length && provider.pickPhotos ? await provider.pickPhotos(found.slice(0, 4)) : null;
           verdict?.forEach((url, id) => {
             if (isAngledFallback(url)) angledOnly.add(id);
+            if (url) turn.set(id, turnOf(url));
             chosenPhoto.set(id, url && withoutMark(url));
             if (url) okIds.add(id);
           });
@@ -377,9 +382,12 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         .filter((p) => (!strict || okIds.has(p.id)) && !usedIds.has(p.id) && !items.some((i) => i.id === p.id))
         .sort((a, b) => Number(b.type === piece.type) - Number(a.type === piece.type));
       // Schuhe: zuerst ein Paar von vorne (auch aus einer anderen Suche), die 3/4-Notlösung nur wenn keins da ist
-      const front = (p: Product) => !angledOnly.has(p.id);
+      // je weiter von vorne, desto besser (Regel 6l); bei ähnlichem Winkel (±10°) die eigene Suche zuerst
+      const step = (p: Product) => Math.round((turn.get(p.id) ?? 90) / 10) + (angledOnly.has(p.id) ? 10 : 0);
       const pick =
-        (piece.slot === 'shoes' ? (usable.find((p) => front(p) && !usedIds.has(p.id)) ?? fresh.find(front)) : undefined) ??
+        (piece.slot === 'shoes'
+          ? [...usable, ...fresh].filter((p) => !usedIds.has(p.id)).sort((a, b) => step(a) - step(b))[0]
+          : undefined) ??
         usable.find((p) => !usedIds.has(p.id)) ??
         fresh[0] ??
         usable[0];
@@ -425,7 +433,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const rank = (p: Product) => (slot !== 'shoes' ? 0 : !okIds.has(p.id) ? 2 : angledOnly.has(p.id) ? 1 : 0);
       options[slot] = all
         .filter((p, i) => !finalItems.some((f) => f.id === p.id) && all.findIndex((q) => q.id === p.id) === i)
-        .sort((a, b) => rank(a) - rank(b))
+        .sort((a, b) => rank(a) - rank(b) || (slot === 'shoes' && rank(a) < 2 ? byTurn(a, b) : 0))
         .slice(0, slot === 'shoes' ? SHOE_OPTIONS : OPTIONS_PER_SLOT);
     });
 

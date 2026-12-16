@@ -66,6 +66,8 @@ export interface Product {
   price: number;
   /** alter Preis, wenn der Shop das Teil gerade reduziert hat (durchgestrichen) */
   originalPrice?: number;
+  /** in so vielen Shops verglichen; der Link führt zum preiswertesten (Davin, 16.12. 22:18) */
+  shopCount?: number;
   /** wann der Preis im Shop geprüft wurde (JJJJ-MM-TT) */
   priceCheckedAt?: string;
   /** ISO-Währung, z. B. "EUR" */

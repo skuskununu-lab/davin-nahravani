@@ -235,6 +235,7 @@ const de = {
     saving: 'Spar-Tipp: {{name}} – {{n}} € günstiger. Antippen zum Tauschen',
     savingLabel: 'Spar-Tipp: {{name}}, {{n}} Euro günstiger. Tauschen',
     saleLabel: 'Im Angebot: {{price}} statt {{was}}',
+    cheapest: 'Preiswertestes Angebot',
     empty: 'Noch keine Outfits. Füll das Formular aus oder frag den Chat.',
     demoProducts: 'Echte Marken und Modelle, Preise ungefähr. „Zum Shop“ öffnet direkt die Produktseite im Shop.',
     affiliate: 'Wir erhalten ggf. eine Provision, wenn du über diese Links kaufst. Für dich ändert sich der Preis nicht.',

@@ -13,7 +13,7 @@ import { makeStyles, radius, spacing, useColors } from '@/theme';
 import { sortHeadToToe } from './pieces';
 import { ProductImage } from './ProductImage';
 import { openShop } from './ProductRow';
-import { PriceTag } from './PriceTag';
+import { CheapestNote, PriceTag } from './PriceTag';
 import { Badge, T, tap } from './ui';
 
 interface Props {
@@ -113,6 +113,7 @@ function PieceRow({
             )}
           </View>
         )}
+        {!own && <CheapestNote product={product} />}
         {!own && (
           <View style={styles.actions}>
             <View style={styles.shopBtn}>

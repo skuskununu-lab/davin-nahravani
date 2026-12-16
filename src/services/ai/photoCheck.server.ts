@@ -4,7 +4,7 @@
  * flach ausgelegt bzw. als sauberes Produktfoto, von vorne, ganz zu sehen – kein Model, nichts gefaltet.
  * Schuhe: immer beide Schuhe auf dem Foto. Passt kein Foto, fliegt das Teil raus (das nächste kommt dran).
  */
-import { ANGLED_FALLBACK } from '@/services/products/types';
+import { markShoe } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
 import { generate, thinking } from './gemini-stylist.server';
@@ -310,7 +310,8 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
       const wrongAudience =
         r.audience === 'kids' || (g === 'men' && r.audience === 'women') || (g === 'women' && r.audience === 'men');
       // 3/4-Notlösung markieren: die Outfits nehmen sie nur, wenn kein Paar von vorne da ist
-      const url = photo && tier === 'fallback' ? `${photo}${ANGLED_FALLBACK}` : photo;
+      // und jedes Schuh-Foto mit seiner Drehung: je weiter von vorne, desto weiter vorne in der Auswahl (Regel 6l)
+      const url = photo && entry.product.slot === 'shoes' ? markShoe(photo, tier === 'fallback', r.turn) : photo;
       out.set(entry.product.id, wrongView || wrongAudience ? null : (url ?? null));
     });
     // Teile ganz ohne Foto → „passt nicht“

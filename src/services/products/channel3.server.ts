@@ -220,6 +220,8 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
     originalPrice:
       offer.price.compare_at_price && offer.price.compare_at_price > offer.price.price ? offer.price.compare_at_price : undefined,
     currency: offer.price.currency,
+    // Preisvergleich: der Link oben ist schon das günstigste Angebot; so viele Shops führen das Teil
+    shopCount: new Set(sameCurrency.map((o) => hostName(o.domain, o.url))).size,
     tier: tierForPrice(offer.price.price, query.slot),
     shop: hostName(offer.domain, offer.url),
     url: offer.url,

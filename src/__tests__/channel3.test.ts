@@ -764,3 +764,54 @@ it('Schuhe: Paar von vorne zuerst, 3/4-Foto nur als Notlösung (Davin, 16.12. 22
   const swap = (outfits[1].options?.shoes ?? []).filter((p) => p.photoOk).map((p) => p.id);
   expect(swap[0]).toMatch(/schuh-b-2$/);
 });
+
+it('Schuhe: das Paar am meisten von vorne kommt ins Outfit und zuerst in die Tausch-Liste (Regel 6l)', async () => {
+  const plans = [
+    {
+      title: 'a',
+      description: '',
+      pieces: [
+        { slot: 'top' as const, type: 'sweater' as const, query: 'pulli', maxPrice: null },
+        { slot: 'bottom' as const, type: 'trousers' as const, query: 'hose', maxPrice: null },
+        { slot: 'shoes' as const, type: 'loafers' as const, query: 'schuh', maxPrice: null },
+      ],
+    },
+  ];
+  const turns = [28, 5, 20];
+  const provider: ProductProvider = {
+    id: 'channel3',
+    async search(q) {
+      return Array.from({ length: 3 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+    },
+    async pickPhotos(products) {
+      return new Map(
+        products.map((p) => [
+          p.id,
+          p.slot === 'shoes' ? `${p.id}.jpg#turn-${turns[Number(p.id.split('-').pop())]}` : `${p.id}.jpg`,
+        ]),
+      );
+    },
+  };
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  const [outfit] = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+  const shoe = outfit.items.find((p) => p.slot === 'shoes')!;
+  expect(shoe.id).toMatch(/schuh-1$/);
+  expect(shoe.imageUrl).toBe(`${shoe.id}.jpg`);
+  // (auch die Schuhe der 2 weiteren Schuh-Suchen) sortiert nach Drehung: 5°, 20°, 28°
+  const order = (outfit.options?.shoes ?? []).filter((p) => p.photoOk).map((p) => turns[Number(p.id.split('-').pop())]);
+  expect(order.length).toBeGreaterThan(2);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+});
+
+it('Preisvergleich: Link zum günstigsten Shop und Zahl der verglichenen Shops', () => {
+  const raw = c3('x', {}, 80);
+  raw.offers = [
+    { url: 'https://a.de/x', domain: 'a.de', price: { price: 80, currency: 'EUR' }, availability: 'InStock' },
+    { url: 'https://b.de/x', domain: 'b.de', price: { price: 64, currency: 'EUR' }, availability: 'InStock' },
+    { url: 'https://c.de/x', domain: 'c.de', price: { price: 50, currency: 'EUR' }, availability: 'OutOfStock' },
+  ];
+  const p = toProduct(raw, { gender: 'men', slot: 'shoes', type: 'loafers' })!;
+  expect(p.url).toBe('https://b.de/x');
+  expect(p.price).toBe(64);
+  expect(p.shopCount).toBe(2);
+});

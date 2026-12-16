@@ -33,10 +33,19 @@ export function PriceTag({ product, size = 17 }: { product: Product; size?: numb
   );
 }
 
+/** Schuhe: der Link führt zum günstigsten Shop – das steht dabei, wenn mehrere Shops verglichen wurden (Davin, 16.12.) */
+export function CheapestNote({ product }: { product: Product }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  if (product.slot !== 'shoes' || (product.shopCount ?? 0) < 2) return null;
+  return <T style={styles.cheapest}>{t('results.cheapest')}</T>;
+}
+
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
     price: { fontWeight: '800', color: colors.ink },
     was: { fontSize: 13, color: colors.muted, textDecorationLine: 'line-through' },
+    cheapest: { fontSize: 12, fontWeight: '600', color: colors.accent },
   }),
 );

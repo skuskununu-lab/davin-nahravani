@@ -50,5 +50,15 @@ export class ProductSourceError extends Error {
  * Markierung an die Foto-Adresse; die Outfits nehmen solche Schuhe nur, wenn kein Paar von vorne da ist.
  */
 export const ANGLED_FALLBACK = '#schraeg';
-export const isAngledFallback = (url: string | null | undefined): boolean => Boolean(url?.endsWith(ANGLED_FALLBACK));
-export const withoutMark = (url: string): string => (url.endsWith(ANGLED_FALLBACK) ? url.slice(0, -ANGLED_FALLBACK.length) : url);
+/** Davin (16.12. 22:18): „je weiter von vorne, desto besser“ → jedes Schuh-Foto trägt seine Drehung in Grad, z. B. „#turn-10“ */
+const MARK = /#(schraeg|turn)(?:-(\d+))?$/;
+export const markShoe = (url: string, fallback: boolean, turn?: number): string =>
+  `${url}${fallback ? ANGLED_FALLBACK : '#turn'}${typeof turn === 'number' ? `-${Math.max(0, Math.round(turn))}` : ''}`;
+export const isAngledFallback = (url: string | null | undefined): boolean => MARK.exec(url ?? '')?.[1] === 'schraeg';
+/** Drehung weg von „genau von vorne“ in Grad (unbekannt: von vorne 25, Notlösung 45) */
+export const turnOf = (url: string | null | undefined): number => {
+  const m = MARK.exec(url ?? '');
+  if (!m) return 25;
+  return m[2] ? Number(m[2]) : m[1] === 'schraeg' ? 45 : 25;
+};
+export const withoutMark = (url: string): string => url.replace(MARK, '');

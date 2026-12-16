@@ -235,6 +235,7 @@ const en: Translation = {
     saving: 'Saving tip: {{name}} – €{{n}} cheaper. Tap to swap',
     savingLabel: 'Saving tip: {{name}}, {{n}} euros cheaper. Swap',
     saleLabel: 'On sale: {{price}} instead of {{was}}',
+    cheapest: 'Best price',
     empty: 'No outfits yet. Fill in the form or ask the chat.',
     demoProducts: 'Real brands and models, approximate prices. “Shop” opens the product page in the shop directly.',
     affiliate: 'We may earn a commission when you buy through links on this page. The price stays the same for you.',
