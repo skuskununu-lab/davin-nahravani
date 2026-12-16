@@ -2,12 +2,15 @@
  * Channel3-Anbindung (echte Produkte) – mit simulierter Antwort, ohne Internet.
  * @jest-environment node
  */
+import { resetSubrequests, takeSubrequest } from '@/services/subrequests.server';
 import { demoPlan } from '@/services/ai/plan';
 import { outfitTotal } from '@/services/products/budget';
 import { channel3Provider, toProduct, type C3Product } from '@/services/products/channel3.server';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 import { defaultRequest } from '@/services/types';
+
+beforeEach(() => resetSubrequests());
 
 function c3(id: string, patch: Partial<C3Product> = {}, price = 89.95): C3Product {
   return {
@@ -471,5 +474,17 @@ describe('fulfillPlans', () => {
         generatedBy: 'demo',
       }),
     ).rejects.toMatchObject({ reason: 'credits' });
+  });
+});
+
+describe('Abruf-Grenze (EAS Hosting)', () => {
+  it('sucht nicht weiter, wenn das Abruf-Budget für Suchen verbraucht ist – Gemini behält seinen Teil', async () => {
+    const fetchImpl = jest.fn(async () => new Response(JSON.stringify({ products: [c3('x')] }))) as unknown as typeof fetch;
+    const provider = channel3Provider({ apiKey: 'k', fetchImpl });
+    for (let i = 0; i < 45; i++) {
+      await provider.search({ gender: 'men', slot: 'top', text: `q${i}` }).catch(() => []);
+    }
+    expect((fetchImpl as unknown as jest.Mock).mock.calls.length).toBe(38);
+    expect(takeSubrequest('ai')).toBe(true);
   });
 });

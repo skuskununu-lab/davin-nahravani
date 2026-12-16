@@ -46,4 +46,6 @@ export interface StylistResponseBody {
   searchErrors?: string[];
   /** nur zur Fehlersuche: warum die Produktsuche ausgefallen ist */
   productError?: string;
+  /** nur zur Fehlersuche: Abrufe nach draußen in dieser Anfrage (EAS-Grenze ca. 50) */
+  subrequests?: number;
 }

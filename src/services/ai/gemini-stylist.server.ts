@@ -8,6 +8,7 @@
  *  2. 3 Outfits planen, Antwort als festes JSON (gemini-3.8-flash).
  *  3. Echte Teile suchen und streng prüfen (finishPlan).
  */
+import { takeSubrequest } from '@/services/subrequests.server';
 import { z } from 'zod';
 
 import type { ProductProvider } from '@/services/products/types';
@@ -55,6 +56,7 @@ export function thinking(model: string, budget25: number): Record<string, unknow
 }
 
 export async function generate(model: string, body: Record<string, unknown>, timeoutMs = PLAN_TIMEOUT_MS): Promise<string> {
+  if (!takeSubrequest('ai')) throw new GeminiError(503, 'subrequest budget used up');
   const res = await fetch(`${API}/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },

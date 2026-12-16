@@ -2,9 +2,12 @@
  * Foto-Prüfung für „Ausgelegt“ – ohne echte Anfrage, fetch wird simuliert.
  * @jest-environment node
  */
+import { resetSubrequests } from '@/services/subrequests.server';
 import { PHOTO_PROMPT, pickPhotos } from '@/services/ai/photoCheck.server';
 import { CATALOG } from '@/data/catalog';
 import type { Product } from '@/services/types';
+
+beforeEach(() => resetSubrequests());
 
 const fetchMock = jest.fn();
 beforeEach(() => {

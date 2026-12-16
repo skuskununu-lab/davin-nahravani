@@ -13,6 +13,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import { claudeStylist, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
+import { resetSubrequests, subrequests } from '@/services/subrequests.server';
 import { searchDiag } from '@/services/products/fulfill';
 import { photoCheckDiag } from '@/services/ai/photoCheck.server';
 import { GeminiError, geminiStylist, hasGeminiKey } from '@/services/ai/gemini-stylist.server';
@@ -80,6 +81,7 @@ async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null
 }
 
 const photoDiag = () => ({
+  subrequests: subrequests.used,
   ...(photoCheckDiag.error ? { photoError: mask(photoCheckDiag.error) } : {}),
   ...(searchDiag.errors.length ? { searchErrors: searchDiag.errors.slice(0, 10).map(mask) } : {}),
 });
@@ -87,6 +89,7 @@ const photoDiag = () => ({
 export async function POST(request: Request): Promise<Response> {
   photoCheckDiag.error = null;
   searchDiag.errors = [];
+  resetSubrequests();
   let body: StylistRequestBody;
   try {
     body = (await request.json()) as StylistRequestBody;

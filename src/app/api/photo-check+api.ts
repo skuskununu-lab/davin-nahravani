@@ -4,6 +4,7 @@
  * Ohne Gemini-Schlüssel: { results: null } (dann wird ungeprüft getauscht).
  */
 import { pickPhotos } from '@/services/ai/photoCheck.server';
+import { resetSubrequests } from '@/services/subrequests.server';
 import type { Product } from '@/services/types';
 
 export async function POST(request: Request): Promise<Response> {
@@ -17,6 +18,7 @@ export async function POST(request: Request): Promise<Response> {
     .filter((p) => p?.id && (p.gallery?.length || p.imageUrl))
     .slice(0, 5)
     .map((p) => ({ ...p, gallery: (p.gallery ?? []).filter((u) => /^https:\/\/cdn\.trychannel3\.com\//.test(u)) }));
+  resetSubrequests();
   const found = await pickPhotos(products);
   return Response.json({ results: found ? Object.fromEntries(found) : null });
 }

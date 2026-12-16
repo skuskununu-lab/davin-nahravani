@@ -9,6 +9,7 @@
  * Schlüssel: CHANNEL3_API_KEY in der Datei `.env` (siehe README).
  * Kostenlos: 1.000 Suchen pro Monat.
  */
+import { takeSubrequest } from '@/services/subrequests.server';
 import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS, nearestColorId } from '@/data/catalog';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
@@ -228,8 +229,9 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.products;
 
-    const send = () =>
-      doFetch(endpoint, {
+    const send = () => {
+      if (!takeSubrequest('search')) throw new Error('subrequest budget used up');
+      return doFetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -237,11 +239,12 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
         },
         body: JSON.stringify(body),
       });
+    };
     let res: Response;
     try {
       res = await send();
-      // zu viele Suchen gleichzeitig → kurz warten und neu versuchen (höchstens 2-mal, Wartezeit wächst)
-      for (let attempt = 1; res.status === 429 && attempt <= 2; attempt++) {
+      // zu viele Suchen gleichzeitig → kurz warten und einmal neu versuchen (jeder Versuch zählt als Abruf)
+      for (let attempt = 1; res.status === 429 && attempt <= 1; attempt++) {
         await new Promise((r) => setTimeout(r, (config.retryDelayMs ?? 1500) * attempt));
         res = await send();
       }

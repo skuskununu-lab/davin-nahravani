@@ -2,9 +2,12 @@
  * Gemini-Anbindung (kostenlose KI) – ohne echte Anfrage, fetch wird simuliert.
  * @jest-environment node
  */
+import { resetSubrequests } from '@/services/subrequests.server';
 import { geminiStylist, parsePlan } from '@/services/ai/gemini-stylist.server';
 import { demoProvider } from '@/services/products';
 import { defaultRequest } from '@/services/types';
+
+beforeEach(() => resetSubrequests());
 
 const plan = {
   reply: 'Ich sehe Deutschrap-Streetwear.',
