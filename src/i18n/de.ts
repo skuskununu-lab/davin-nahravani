@@ -360,6 +360,7 @@ const de = {
     outer: 'Jacke / Mantel',
     top: 'Oberteil',
     bottom: 'Hose / Rock',
+    bottom_men: 'Hose',
     shoes: 'Schuhe',
     accessory: 'Tasche / Schal',
   },

@@ -360,6 +360,7 @@ const en: Translation = {
     outer: 'Jacket / coat',
     top: 'Top',
     bottom: 'Trousers / skirt',
+    bottom_men: 'Trousers',
     shoes: 'Shoes',
     accessory: 'Bag / scarf',
   },

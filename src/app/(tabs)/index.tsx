@@ -190,9 +190,7 @@ export default function HomeScreen() {
           <View style={styles.topBar}>
             <Logo size={24} />
             <View style={styles.badges}>
-              {aiMode !== 'unknown' && (
-                <Badge label={t(`home.aiMode_${aiMode}`)} tone={isRealAi(aiMode) ? 'accent' : 'muted'} />
-              )}
+              {aiMode !== 'unknown' && <Badge label={t(`home.aiMode_${aiMode}`)} tone={isRealAi(aiMode) ? 'accent' : 'muted'} />}
               <Badge label={t(`home.products_${productMode}`)} tone={productMode === 'channel3' ? 'gold' : 'muted'} />
             </View>
           </View>
@@ -393,7 +391,7 @@ export default function HomeScreen() {
                 {PIECE_SLOTS.map((s) => (
                   <Chip
                     key={s}
-                    label={t(`pieceChoice.${s}`)}
+                    label={t(s === 'bottom' && request.gender === 'men' ? 'pieceChoice.bottom_men' : `pieceChoice.${s}`)}
                     selected={(request.slots ?? []).includes(s)}
                     onPress={() => updateRequest({ slots: toggle(request.slots ?? [], s) })}
                   />
