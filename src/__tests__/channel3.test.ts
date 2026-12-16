@@ -197,6 +197,16 @@ describe('channel3Provider', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('ähnliche Budgets teilen sich eine Suche, das genaue Limit gilt trotzdem', async () => {
+    const fetchImpl = fakeFetch([c3('x1', {}, 95), c3('x2', {}, 110)]);
+    const provider = channel3Provider({ apiKey: 'k', fetchImpl });
+    const a = await provider.search({ gender: 'men', slot: 'top', text: 'a', maxPrice: 100 });
+    const b = await provider.search({ gender: 'men', slot: 'top', text: 'a', maxPrice: 115 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(a.map((p) => p.id)).toEqual(['c3-x1']);
+    expect(b.map((p) => p.id)).toEqual(['c3-x1', 'c3-x2']);
+  });
+
   it('meldet leeres Guthaben und falschen Schlüssel verständlich', async () => {
     await expect(
       channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([], 402) }).search({

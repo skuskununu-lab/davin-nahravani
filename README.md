@@ -91,7 +91,7 @@ Damit die App **echte Teile mit Shop-Fotos und Direkt-Links** zeigt, braucht sie
 
 Auf der Startseite steht dann **„Produkte: echt (Channel3)“**.
 
-- Kostenlos sind **1.000 Suchen pro Monat**. Eine Outfit-Anfrage braucht ca. 12–15 Suchen → reicht für ca. **70 Anfragen im Monat** (Ergebnisse werden 30 Minuten zwischengespeichert).
+- Kostenlos sind **1.000 Suchen pro Monat**. Eine Outfit-Anfrage braucht ca. 12–15 Suchen → reicht für ca. **70 Anfragen im Monat**. Gleiche Suchen werden 24 Stunden wiederverwendet (auch zwischen Nutzern, Budgets in Preisstufen), dadurch werden es spürbar mehr. Danach kostet jede Suche ca. 0,7 Cent.
 - Ist das Guthaben leer oder Channel3 nicht erreichbar, nimmt die App automatisch wieder die Demo-Produkte und sagt das im Chat.
 - Channel3 bekommt einen Teil der Provision, wenn jemand über einen Link kauft. Deshalb steht unter den Outfits ein kurzer **Hinweis auf Provisions-Links** (gesetzlich nötig).
 - **So sucht die App:** Für jedes Outfit wählt sie einen Stil (deine Auswahl oder passend zum Anlass) und sucht dazu **live** passende Teile nach aktuellen Trends (`src/data/trends.ts`), z. B. „Herren Penny Loafer Leder braun“. Es gibt keine feste Produktliste mehr – die Auswahl ist so groß wie das Angebot der Shops. Pro Suche kommen bis zu 30 Treffer (kostet gleich viel) → viele Tausch-Optionen. Fotos: flach liegende Teile ohne Model werden bevorzugt.

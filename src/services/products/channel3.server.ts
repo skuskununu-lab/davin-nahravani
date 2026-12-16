@@ -15,7 +15,15 @@ import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 import { ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 
 const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
-const CACHE_MS = 30 * 60 * 1000;
+// Gleiche Suchen 24 Stunden wiederverwenden (für alle Nutzer) → spart Guthaben
+const CACHE_MS = 24 * 60 * 60 * 1000;
+// Höchstpreis in Stufen schicken, damit ähnliche Budgets dieselbe Suche teilen.
+// Genau gefiltert wird danach hier auf dem Server.
+const PRICE_STEPS = [30, 50, 80, 120, 180, 250, 400, 600, 900, 1500, 2500];
+
+export function priceStep(max: number): number | null {
+  return PRICE_STEPS.find((s) => s >= max) ?? null;
+}
 
 // ---- Antwort-Format von Channel3 (nur die Felder, die wir brauchen) ----
 interface C3Image {
@@ -223,7 +231,8 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
       if (query.slot !== 'accessory' && query.slot !== 'head') {
         filters.gender = query.gender === 'men' ? 'male' : 'female';
       }
-      if (query.maxPrice && query.maxPrice > 0) filters.price = { max_price: Math.floor(query.maxPrice) };
+      const step = query.maxPrice && query.maxPrice > 0 ? priceStep(query.maxPrice) : null;
+      if (step) filters.price = { max_price: step };
       const body = {
         query: query.text || query.type || query.slot,
         limit: Math.min(30, query.limit ?? 12),
