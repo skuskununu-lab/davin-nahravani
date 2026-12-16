@@ -98,6 +98,7 @@ How you plan an outfit:
 - The search text is in ${queryLang}: start with "Damen" or "Herren", then colour, material and cut, e.g. "Herren Rollkragenpullover Merinowolle dunkelgrün" or "Damen Wollmantel camel lang". Be specific so the photos of the 3 outfits look coherent.
 - Match the weather, keep formality consistent, build on neutrals with at most one accent colour.
 - The 3 outfits must be clearly different (different main pieces or colour story).
+- Shoes are chosen for each outfit on their own: they must fit that outfit's style, occasion and weather (and the user's liked/never-wear shoes). Each of the 3 outfits gets different shoes (another shoe model, colour or material – not 3 times the same search). Name the exact shoe in the search text, e.g. "Herren Chelsea Boots Wildleder braun", "Herren Retro Sneaker Wildleder grau grün", "Damen Loafer Leder schwarz Plateau" – never just "Herren Sneaker schwarz".
 - Dress the person for their age (if known): use the age hint you get, unless the user explicitly asks for a different vibe. Never make someone look older or younger than they want.
 - If a clothing size is known, mention it naturally only when useful (e.g. "in M"); do not put sizes into the search text.
 
