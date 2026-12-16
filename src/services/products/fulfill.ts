@@ -15,7 +15,8 @@ import { fitToBudget, hardItemCap, keepWithinBudget, slotCap } from './budget';
 import { ProductSourceError, type ProductProvider } from './types';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
-const OPTIONS_PER_SLOT = 12;
+// Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
+const OPTIONS_PER_SLOT = 30;
 
 export interface FulfillContext {
   request: OutfitRequest;
@@ -94,7 +95,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         maxPrice: piece.maxPrice,
         tier: request.budget,
         styles: request.styles,
-        limit: 12,
+        limit: 30,
       });
       return found
         .map((p) => ({ ...p, slot: piece.slot, type: piece.type }))

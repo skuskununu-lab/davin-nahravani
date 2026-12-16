@@ -94,6 +94,22 @@ Auf der Startseite steht dann **„Produkte: echt (Channel3)“**.
 - Kostenlos sind **1.000 Suchen pro Monat**. Eine Outfit-Anfrage braucht ca. 12–15 Suchen → reicht für ca. **70 Anfragen im Monat** (Ergebnisse werden 30 Minuten zwischengespeichert).
 - Ist das Guthaben leer oder Channel3 nicht erreichbar, nimmt die App automatisch wieder die Demo-Produkte und sagt das im Chat.
 - Channel3 bekommt einen Teil der Provision, wenn jemand über einen Link kauft. Deshalb steht unter den Outfits ein kurzer **Hinweis auf Provisions-Links** (gesetzlich nötig).
+- **So sucht die App:** Für jedes Outfit wählt sie einen Stil (deine Auswahl oder passend zum Anlass) und sucht dazu **live** passende Teile nach aktuellen Trends (`src/data/trends.ts`), z. B. „Herren Penny Loafer Leder braun“. Es gibt keine feste Produktliste mehr – die Auswahl ist so groß wie das Angebot der Shops. Pro Suche kommen bis zu 30 Treffer (kostet gleich viel) → viele Tausch-Optionen. Fotos: flach liegende Teile ohne Model werden bevorzugt.
+
+### Live-Suche auch auf dem iPhone (Server ins Internet stellen)
+
+Die App in Expo Go hat keinen eigenen Server. Damit die Live-Suche auch auf dem Handy läuft, kommt der Server zu **EAS Hosting** (Expo, Start kostenlos):
+
+1. Schlüssel **nicht** in den Chat schreiben. Stattdessen auf <https://expo.dev> → Projekt **outfitbuilder** → **Environment variables** → **Add variable**: Name `CHANNEL3_API_KEY`, Wert = dein Schlüssel, Sichtbarkeit **Sensitive**, Umgebung **production**.
+2. Auf dem Mac im Projektordner:
+   ```bash
+   npm run deploy:server
+   ```
+   Beim ersten Mal fragt EAS nach einer Adresse (z. B. `outfitbuilder`). Am Ende steht die Adresse, z. B. `https://outfitbuilder.expo.app`.
+3. Diese Adresse in `app.json` beim Plugin `expo-router` als `origin` eintragen: `["expo-router", { "origin": "https://outfitbuilder.expo.app" }]`, dann ein neues EAS-Update veröffentlichen.
+4. Schlüssel geändert? Einfach Schritt 2 noch mal (jede Veröffentlichung nimmt die Schlüssel von dem Moment mit).
+
+Das Freistellen von Demo-Fotos (`/api/cutout`) läuft dort nicht – braucht es mit Channel3 auch nicht, die Shop-Fotos sind schon freigestellt.
 
 ---
 

@@ -22,6 +22,8 @@ interface C3Image {
   url?: string | null;
   cleaned_url?: string | null;
   is_main_image?: boolean | null;
+  /** z. B. flat_lay, hero, on_model, lifestyle … */
+  shot_type?: string | null;
 }
 interface C3Offer {
   url: string;
@@ -106,6 +108,29 @@ function hostName(domain: string, url: string): string {
   return raw.replace(/^www\./, '');
 }
 
+// Davin will flach liegende Teile ohne Model: diese Fotoarten zuerst, Fotos mit Model zuletzt
+const SHOT_RANK: Record<string, number> = {
+  flat_lay: 0,
+  hero: 1,
+  angle_view: 2,
+  detail: 4,
+  on_model: 6,
+  lifestyle: 7,
+  in_use: 7,
+};
+const MODEL_SHOTS = ['on_model', 'lifestyle', 'in_use'];
+
+function bestImage(images?: C3Image[] | null): C3Image | undefined {
+  const rank = (i: C3Image) => (SHOT_RANK[i.shot_type ?? ''] ?? 3) - (i.cleaned_url ? 0.5 : 0) - (i.is_main_image ? 0.2 : 0);
+  return (images ?? []).filter((i) => i?.cleaned_url || i?.url).sort((a, b) => rank(a) - rank(b))[0];
+}
+
+/** true, wenn das beste Foto nur ein Model / eine Szene zeigt. */
+export function onlyModelPhotos(p: C3Product): boolean {
+  const best = bestImage(p.images);
+  return !!best && MODEL_SHOTS.includes(best.shot_type ?? '');
+}
+
 /** Wandelt ein Channel3-Produkt in unser Format. Ohne Foto oder ohne kaufbares Angebot → null. */
 export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): Product | null {
   const offers = (p.offers ?? []).filter(
@@ -116,8 +141,7 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
   const offer = (sameCurrency.length ? sameCurrency : offers).sort((a, b) => a.price.price - b.price.price)[0];
   if (offer.price.currency !== currency) return null; // keine Umrechnung im Prototyp
 
-  const images = (p.images ?? []).filter((i) => i?.cleaned_url || i?.url);
-  const main = images.find((i) => i.is_main_image) ?? images[0];
+  const main = bestImage(p.images);
   const imageUrl = main?.cleaned_url || main?.url || undefined;
   if (!imageUrl) return null;
 
@@ -207,7 +231,10 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
         config: { country, currency, language },
       };
       const raw = await rawSearch(body);
-      return raw
+      // Produkte mit flachem Foto zuerst; nur-Model-Fotos bloß, wenn sonst zu wenig da ist
+      const flat = raw.filter((p) => !onlyModelPhotos(p));
+      const picked = flat.length >= 4 ? flat : [...flat, ...raw.filter(onlyModelPhotos)];
+      return picked
         .map((p) => toProduct(p, query, currency))
         .filter((p): p is Product => !!p && (!query.maxPrice || p.price <= query.maxPrice));
     },

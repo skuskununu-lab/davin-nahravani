@@ -109,6 +109,57 @@ describe('toProduct', () => {
   });
 });
 
+describe('Fotos und Angebotspreis', () => {
+  const q = { gender: 'men' as const, slot: 'shoes' as const, type: 'sneakers' as const };
+
+  it('nimmt das flach liegende Foto statt des Fotos mit Model', () => {
+    const p = toProduct(
+      c3('f1', {
+        images: [
+          {
+            url: 'https://img.example/model.jpg',
+            cleaned_url: 'https://img.example/model-c.jpg',
+            is_main_image: true,
+            shot_type: 'on_model',
+          },
+          { url: 'https://img.example/flat.jpg', cleaned_url: 'https://img.example/flat-c.jpg', shot_type: 'flat_lay' },
+        ],
+      }),
+      q,
+    )!;
+    expect(p.imageUrl).toBe('https://img.example/flat-c.jpg');
+  });
+
+  it('zeigt den Angebotspreis und merkt sich den alten Preis', () => {
+    const p = toProduct(
+      c3('s1', {
+        offers: [
+          {
+            url: 'https://shop.example/s1',
+            domain: 'shop.example',
+            price: { price: 600, compare_at_price: 900, currency: 'EUR' },
+            availability: 'InStock',
+          },
+        ],
+      }),
+      q,
+    )!;
+    expect(p.price).toBe(600);
+    expect(p.originalPrice).toBe(900);
+  });
+
+  it('sortiert Produkte, die nur mit Model fotografiert sind, nach hinten', async () => {
+    const model = (id: string) =>
+      c3(id, { images: [{ url: `https://img.example/${id}.jpg`, is_main_image: true, shot_type: 'on_model' }] });
+    const products = [model('m1'), c3('a'), c3('b'), c3('c'), c3('d'), model('m2')];
+    const provider = channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch(products) });
+    const ids = (await provider.search({ gender: 'men', slot: 'top', text: 'Pullover' })).map((p) => p.id);
+    expect(ids).toEqual(['c3-a', 'c3-b', 'c3-c', 'c3-d']);
+    const few = channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([model('m1'), c3('a')]) });
+    expect((await few.search({ gender: 'men', slot: 'top', text: 'Pullover' })).map((p) => p.id)).toEqual(['c3-a', 'c3-m1']);
+  });
+});
+
 describe('channel3Provider', () => {
   it('schickt Damen/Herren, Höchstpreis und Land/Währung mit', async () => {
     const fetchImpl = fakeFetch([c3('x1'), c3('x2', {}, 500)]);
