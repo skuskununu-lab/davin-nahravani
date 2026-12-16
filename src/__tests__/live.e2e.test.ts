@@ -8,7 +8,12 @@ import { writeFileSync } from 'fs';
 
 import { askStylist } from '@/services/ai';
 import { apiConfig } from '@/services/api';
+import { liveDailyOutfit } from '@/services/daily';
 import { defaultRequest } from '@/services/types';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 
 const LIVE = process.env.LIVE_URL;
 
@@ -65,6 +70,24 @@ const LIVE = process.env.LIVE_URL;
     expect(res.products).toBe('channel3');
     expect(res.notice ?? '').not.toMatch(/Server nicht erreichbar/);
     expect(res.outfits.length).toBe(3);
+  },
+  240_000,
+);
+
+(LIVE ? it : it.skip)(
+  'echter Server: Outfit des Tages mit Paar-Schuhen',
+  async () => {
+    apiConfig.base = LIVE!.replace(/\/$/, '');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    global.fetch = require('node-fetch') as typeof fetch;
+    const o = await liveDailyOutfit({ ...defaultRequest(), gender: 'men' }, 'de', new Date().toISOString().slice(0, 10));
+    const summary = o && {
+      title: o.title,
+      items: o.items.map((p) => ({ slot: p.slot, name: p.name.de, price: p.price, photoOk: !!p.photoOk, imageUrl: p.imageUrl })),
+    };
+    if (process.env.OUT) writeFileSync(process.env.OUT.replace(/\.json$/, '-daily.json'), JSON.stringify(summary, null, 2));
+    console.log(JSON.stringify(summary, null, 2));
+    expect(o?.items.some((p) => p.slot === 'shoes' && p.photoOk)).toBe(true);
   },
   240_000,
 );

@@ -52,6 +52,8 @@ export interface FulfillContext {
   generatedBy: 'claude' | 'gemini' | 'demo';
   /** Beschreibung aus dem Plan übernehmen (Claude) oder neu bauen (Demo) */
   usePlanText?: boolean;
+  /** false = keine weiteren Schuh-Suchen für die Tausch-Auswahl (spart Suchen, z. B. Outfit des Tages) */
+  extraShoes?: boolean;
 }
 
 /** Plan aufräumen: ein Teil pro Bereich, eigene Teile erzwingen, Preise begrenzen. */
@@ -155,11 +157,12 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const caps = shoePieces.map((p) => p.maxPrice).filter((v): v is number => typeof v === 'number' && v > 0);
   const prefix = request.gender === 'men' ? 'Herren' : 'Damen';
   const planned = new Set(shoePieces.map((p) => p.query.trim().toLowerCase()));
-  const extraTypes = shoePieces.length
-    ? SHOE_SEARCHES[request.gender]
-        .filter(([, text]) => !planned.has(`${prefix} ${text}`.toLowerCase()))
-        .slice(0, EXTRA_SHOE_SEARCHES)
-    : [];
+  const extraTypes =
+    shoePieces.length && ctx.extraShoes !== false
+      ? SHOE_SEARCHES[request.gender]
+          .filter(([, text]) => !planned.has(`${prefix} ${text}`.toLowerCase()))
+          .slice(0, EXTRA_SHOE_SEARCHES)
+      : [];
   const extraFound: Product[][] = extraTypes.map(() => []);
   const extraSearches = extraTypes.map(([type, text], i) => async () => {
     extraFound[i] = await search(

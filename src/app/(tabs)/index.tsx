@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
@@ -32,9 +32,9 @@ import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/compo
 import { CLOTHING_SIZES } from '@/data/age';
 import { INSPIRATIONS } from '@/data/inspiration';
 import { MOOD_PHOTOS } from '@/data/photos';
-import { generateOutfits } from '@/services/ai/engine';
+import { liveDailyOutfit } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
-import type { Audience, FabricId, OccasionId, Slot } from '@/services/types';
+import type { Audience, FabricId, OccasionId, Outfit, Slot } from '@/services/types';
 import { isRealAi, useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
@@ -128,7 +128,6 @@ export default function HomeScreen() {
     createOutfits,
     sendInspiration,
     showOutfits,
-    taste,
     busy,
     aiMode,
     productMode,
@@ -157,11 +156,14 @@ export default function HomeScreen() {
   // Während ein Regler geschoben wird, darf die Seite nicht scrollen.
   const [sliding, setSliding] = useState(false);
 
-  // Outfit des Tages: jeden Tag ein anderer Look (gleich für den ganzen Tag)
+  // Outfit des Tages: jeden Tag ein anderer Look aus echten Teilen (Live-Suche, Schuhe nur als geprüftes Paar).
+  // Ohne Live-Suche oder ohne Paar-Foto gibt es heute keins (keine alten Beispiel-Fotos mit einzelnem Schuh).
   const today = new Date().toISOString().slice(0, 10);
-  const daily = useMemo(() => {
-    const seed = Number(today.replace(/-/g, '')) + (request.gender === 'men' ? 7 : 0);
-    return generateOutfits(
+  const [daily, setDaily] = useState<Outfit | null>(null);
+  useEffect(() => {
+    if (productMode !== 'channel3') return;
+    let alive = true;
+    liveDailyOutfit(
       {
         ...request,
         occasion: null,
@@ -172,11 +174,15 @@ export default function HomeScreen() {
         ownItemIds: [],
         slots: [],
       },
-      { seed, count: 1, locale, taste },
-    )[0];
+      locale,
+      today,
+    ).then((o) => alive && setDaily(o));
+    return () => {
+      alive = false;
+    };
     // nur Geschlecht, Alter und Tag zählen – sonst ändert sich der Look bei jedem Tippen
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [today, request.gender, request.age, locale]);
+  }, [today, request.gender, request.age, locale, productMode]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
