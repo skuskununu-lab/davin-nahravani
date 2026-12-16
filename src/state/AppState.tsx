@@ -398,7 +398,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setBusy(true);
     try {
       const req = normalizeRequest(lastRequest.current ?? latest.current.request);
-      const result = await runStylist({ request: req });
+      // Neu mischen mit denselben Style-Fotos, sonst kommt ein ganz anderer Style
+      const result = await runStylist({ request: req, images: latest.current.formRefs });
       return result.outfits.length > 0;
     } catch {
       setLastNotice(i18n.t('common.error'));

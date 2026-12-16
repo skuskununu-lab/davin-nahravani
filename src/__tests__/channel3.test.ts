@@ -171,7 +171,7 @@ describe('Fotos und Angebotspreis', () => {
     expect(p.originalPrice).toBe(900);
   });
 
-  it('sortiert Produkte, die nur mit Model fotografiert sind, nach hinten', async () => {
+  it('zeigt nie Produkte, die nur mit Model fotografiert sind; sicher flache Fotos zuerst', async () => {
     const model = (id: string) =>
       c3(id, { images: [{ url: `https://img.example/${id}.jpg`, is_main_image: true, shot_type: 'on_model' }] });
     const products = [model('m1'), c3('a'), c3('b'), c3('c'), c3('d'), model('m2')];
@@ -179,7 +179,10 @@ describe('Fotos und Angebotspreis', () => {
     const ids = (await provider.search({ gender: 'men', slot: 'top', text: 'Pullover' })).map((p) => p.id);
     expect(ids).toEqual(['c3-a', 'c3-b', 'c3-c', 'c3-d']);
     const few = channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([model('m1'), c3('a')]) });
-    expect((await few.search({ gender: 'men', slot: 'top', text: 'Pullover' })).map((p) => p.id)).toEqual(['c3-a', 'c3-m1']);
+    expect((await few.search({ gender: 'men', slot: 'top', text: 'Pullover' })).map((p) => p.id)).toEqual(['c3-a']);
+    const flatShot = c3('f', { images: [{ url: 'https://img.example/f.jpg', is_main_image: true, shot_type: 'flat_lay' }] });
+    const sorted = channel3Provider({ apiKey: 'k', fetchImpl: fakeFetch([c3('a'), flatShot]) });
+    expect((await sorted.search({ gender: 'men', slot: 'top', text: 'Pullover' })).map((p) => p.id)).toEqual(['c3-f', 'c3-a']);
   });
 });
 

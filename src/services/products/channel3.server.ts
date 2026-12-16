@@ -264,9 +264,11 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
         config: { country, currency, language },
       };
       const raw = await rawSearch(body);
-      // Produkte mit flachem Foto zuerst; nur-Model-Fotos bloß, wenn sonst zu wenig da ist
+      // Davin will nur das Teil selbst sehen, nie eine Person: Produkte mit Model-Foto fliegen raus,
+      // sicher flach/frontal fotografierte Teile kommen zuerst
+      const sure = (p: C3Product) => ['flat_lay', 'hero'].includes(bestImage(p.images)?.shot_type ?? '');
       const flat = raw.filter((p) => !onlyModelPhotos(p));
-      const picked = flat.length >= 4 ? flat : [...flat, ...raw.filter(onlyModelPhotos)];
+      const picked = [...flat.filter(sure), ...flat.filter((p) => !sure(p))];
       return picked
         .map((p) => toProduct(p, query, currency))
         .filter((p): p is Product => !!p && (!query.maxPrice || p.price <= query.maxPrice));

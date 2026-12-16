@@ -120,9 +120,11 @@ ${STYLE_GUIDE}`;
 
 export function buildUserText(body: StylistRequestBody, request: OutfitRequest): string {
   const prefs = body.taste ? topPreferences(body.taste) : null;
+  // Mit Style-Fotos zählt nur deren Style – Style-Chips und gelernte Styles würden ihn verwässern
+  const photoStyle = (body.images?.length ?? 0) > 0;
   const tasteText =
     prefs && body.taste!.events > 0
-      ? `Learned taste – likes styles: ${prefs.styles.join(', ') || '–'}; colours: ${
+      ? `Learned taste – likes styles: ${photoStyle ? '(ignored – reference photos set the style)' : prefs.styles.join(', ') || '–'}; colours: ${
           prefs.colors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'
         }; garment types: ${prefs.types.join(', ') || '–'}; price levels: ${prefs.tiers.join(', ') || '–'}; dislikes colours: ${
           prefs.avoidColors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'
@@ -147,7 +149,7 @@ export function buildUserText(body: StylistRequestBody, request: OutfitRequest):
     age: request.age ?? null,
     size: request.size ?? null,
     occasion: request.occasion,
-    styles: request.styles,
+    styles: photoStyle ? 'ignored – use only the style of the reference photos' : request.styles,
     priceLevel: request.budget,
     maxBudget: request.maxBudget,
     maxItemPrice: request.maxItemPrice,
@@ -170,6 +172,9 @@ export function buildUserText(body: StylistRequestBody, request: OutfitRequest):
   const age = ageProfile(request.age);
   return [
     `Current wishes from the form and earlier chat (defaults – the newest message wins): ${JSON.stringify(form)}`,
+    photoStyle
+      ? 'STYLE = the reference photos. Every outfit must clearly be in the same style as the photos (same scene, cuts, colours, vibe). Do not mix in other styles.'
+      : '',
     age ? `Age hint (${request.age} years): ${age.hint}` : '',
     request.preferences
       ? `Personal preferences from the user's settings (always respect them unless the newest message says otherwise): ${JSON.stringify(request.preferences)}`
