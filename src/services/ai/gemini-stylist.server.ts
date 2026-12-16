@@ -4,7 +4,7 @@
  *
  * Gleicher Ablauf wie bei Claude (claude-stylist.server.ts), gleiche Regeln und gleiches Style-Wissen:
  *  1. Mit Fotos oder Nachricht: Style erkennen und mit Google-Suche nachsehen, was darin gerade angesagt ist
- *     (gemini-2.5-flash – dort ist die Google-Suche im Free Tier enthalten).
+ *     (gemini-3.5-flash-lite; ist die Google-Suche im Gratis-Kontingent nicht erlaubt, nur aus Fotos und Worten).
  *  2. 3 Outfits planen, Antwort als festes JSON (gemini-3.8-flash).
  *  3. Echte Teile suchen und streng prüfen (finishPlan).
  */
@@ -25,8 +25,9 @@ import type { StylistRequestBody, StylistResponseBody } from './protocol';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const PLAN_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-const FALLBACK_MODEL = 'gemini-2.5-flash';
-const RESEARCH_MODEL = process.env.GEMINI_RESEARCH_MODEL || 'gemini-2.5-flash';
+// gemini-2.5-flash gibt es für neue Nutzer nicht mehr (HTTP 404) → Google empfiehlt gemini-3.5-flash-lite
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
+const RESEARCH_MODEL = process.env.GEMINI_RESEARCH_MODEL || 'gemini-3.5-flash-lite';
 
 export function hasGeminiKey(): boolean {
   return Boolean(process.env.GEMINI_API_KEY);
@@ -48,8 +49,9 @@ const RESEARCH_TIMEOUT_MS = 20_000;
 const PLAN_TIMEOUT_MS = 45_000;
 
 /** Weniger "Nachdenken" = viel schneller. Gemini 2.5 nimmt ein Budget, Gemini 3 eine Stufe. */
-function thinking(model: string, budget25: number): Record<string, unknown> {
-  return model.startsWith('gemini-2.5') ? { thinkingBudget: budget25 } : { thinkingLevel: 'low' };
+export function thinking(model: string, budget25: number): Record<string, unknown> {
+  if (model.startsWith('gemini-2.5')) return { thinkingBudget: budget25 };
+  return { thinkingLevel: model.includes('lite') ? 'minimal' : 'low' };
 }
 
 export async function generate(model: string, body: Record<string, unknown>, timeoutMs = PLAN_TIMEOUT_MS): Promise<string> {
@@ -128,9 +130,11 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
   const attempts = [
     { model: PLAN_MODEL, run: () => withSchema(PLAN_MODEL) },
     { model: PLAN_MODEL, run: () => jsonOnly(PLAN_MODEL) },
+    { model: FALLBACK_MODEL, run: () => withSchema(FALLBACK_MODEL) },
     { model: FALLBACK_MODEL, run: () => jsonOnly(FALLBACK_MODEL) },
   ];
   let lastError: unknown = null;
+  const reasons: string[] = [];
   let busyModel: string | null = null;
   for (const attempt of attempts) {
     // Modell überlastet / Kontingent leer / zu langsam → gleich zum anderen Modell (eigenes Kontingent)
@@ -139,27 +143,40 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
       const out = parsePlan(await attempt.run());
       if (out) return out;
       lastError = new Error('Gemini answer did not match the plan format');
+      reasons.push(`${attempt.model}: wrong format`);
     } catch (error) {
       lastError = error;
+      reasons.push(`${attempt.model}: ${error instanceof Error ? error.message.slice(0, 120) : String(error)}`);
       // Schlüssel falsch → weitere Versuche bringen nichts
       if (error instanceof GeminiError && (error.status === 401 || error.status === 403)) break;
-      if (!(error instanceof GeminiError) || error.status === 429 || error.status >= 500) busyModel = attempt.model;
+      // Modell weg / überlastet / Kontingent leer / zu langsam → dieses Modell nicht nochmal
+      if (!(error instanceof GeminiError) || [404, 429].includes(error.status) || error.status >= 500) busyModel = attempt.model;
     }
   }
-  throw lastError;
+  // alle Gründe mitgeben (zur Fehlersuche), Status des letzten Fehlers bleibt erhalten
+  if (lastError instanceof GeminiError) throw new GeminiError(lastError.status, reasons.join(' | '));
+  throw new Error(reasons.join(' | '));
 }
 
 async function researchStyle(images: Part[], gender: string, message: string): Promise<string> {
-  return generate(
-    RESEARCH_MODEL,
-    {
-      systemInstruction: { parts: [{ text: RESEARCH_PROMPT }] },
-      contents: [{ role: 'user', parts: [...images, { text: `For: ${gender}. User's words: ${message || '–'}` }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { thinkingConfig: thinking(RESEARCH_MODEL, 0) },
-    },
-    RESEARCH_TIMEOUT_MS,
-  );
+  const ask = (withSearch: boolean) =>
+    generate(
+      RESEARCH_MODEL,
+      {
+        systemInstruction: { parts: [{ text: RESEARCH_PROMPT }] },
+        contents: [{ role: 'user', parts: [...images, { text: `For: ${gender}. User's words: ${message || '–'}` }] }],
+        ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
+        generationConfig: { thinkingConfig: thinking(RESEARCH_MODEL, 0) },
+      },
+      RESEARCH_TIMEOUT_MS,
+    );
+  try {
+    return await ask(true);
+  } catch (error) {
+    // Google-Suche im Gratis-Kontingent nicht erlaubt? Dann den Style nur aus Fotos und Worten lesen.
+    if (error instanceof GeminiError && [400, 403, 429].includes(error.status)) return ask(false);
+    throw error;
+  }
 }
 
 export async function geminiStylist(body: StylistRequestBody, provider: ProductProvider): Promise<StylistResponseBody> {

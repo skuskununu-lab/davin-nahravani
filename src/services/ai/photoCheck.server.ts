@@ -6,9 +6,9 @@
  */
 import type { Product } from '@/services/types';
 
-import { generate } from './gemini-stylist.server';
+import { generate, thinking } from './gemini-stylist.server';
 
-const MODEL = process.env.GEMINI_PHOTO_MODEL || 'gemini-2.5-flash';
+const MODEL = process.env.GEMINI_PHOTO_MODEL || 'gemini-3.5-flash-lite';
 const TIMEOUT_MS = 30_000;
 const IMAGE_TIMEOUT_MS = 8_000;
 const MAX_IMAGE_BYTES = 1_500_000;
@@ -94,7 +94,7 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
             required: ['results'],
           },
           mediaResolution: 'MEDIA_RESOLUTION_MEDIUM',
-          thinkingConfig: { thinkingBudget: 0 },
+          thinkingConfig: thinking(MODEL, 0),
         },
       },
       TIMEOUT_MS,

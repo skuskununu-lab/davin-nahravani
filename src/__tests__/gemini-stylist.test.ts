@@ -55,7 +55,7 @@ it('erkennt erst den Style (mit Google-Suche) und plant dann 3 Outfits damit', a
     demoProvider,
   );
   const [researchUrl, researchInit] = fetchMock.mock.calls[0];
-  expect(researchUrl).toContain('gemini-2.5-flash:generateContent');
+  expect(researchUrl).toContain('gemini-3.5-flash-lite:generateContent');
   expect(researchInit.headers['x-goog-api-key']).toBe('test-key');
   const research = JSON.parse(researchInit.body);
   expect(research.tools).toEqual([{ google_search: {} }]);
@@ -89,19 +89,43 @@ it('nimmt bei leerem Kontingent noch das andere Modell und gibt dann auf, damit 
   fetchMock.mockImplementation(async () => reply('', 429));
   await expect(geminiStylist({ locale: 'de', request: defaultRequest() }, demoProvider)).rejects.toMatchObject({ status: 429 });
   expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(fetchMock.mock.calls[1][0]).toContain('gemini-2.5-flash');
+  expect(fetchMock.mock.calls[1][0]).toContain('gemini-3.5-flash-lite');
 });
 
 it('springt bei überlastetem Modell gleich auf das andere Modell', async () => {
   fetchMock.mockResolvedValueOnce(reply('', 503)).mockResolvedValueOnce(reply(JSON.stringify(plan)));
   const res = await geminiStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men' } }, demoProvider);
   expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(fetchMock.mock.calls[1][0]).toContain('gemini-2.5-flash');
-  expect(JSON.parse(fetchMock.mock.calls[1][1].body).generationConfig.thinkingConfig).toEqual({ thinkingBudget: 512 });
+  expect(fetchMock.mock.calls[1][0]).toContain('gemini-3.5-flash-lite');
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body).generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
   expect(res.outfits.length).toBeGreaterThan(0);
 });
 
 it('liest kaputte Antworten nicht als Plan', () => {
   expect(parsePlan('kein json')).toBeNull();
   expect(parsePlan(JSON.stringify({ reply: 'x' }))).toBeNull();
+});
+
+it('liest den Style ohne Google-Suche, wenn die Suche im Gratis-Kontingent nicht erlaubt ist', async () => {
+  fetchMock
+    .mockResolvedValueOnce(reply('', 400))
+    .mockResolvedValueOnce(reply('German rap street style.'))
+    .mockResolvedValueOnce(reply(JSON.stringify(plan)));
+  const res = await geminiStylist(
+    { locale: 'de', request: { ...defaultRequest(), gender: 'men' }, message: 'Deutschrap Style' },
+    demoProvider,
+  );
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).tools).toEqual([{ google_search: {} }]);
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body).tools).toBeUndefined();
+  expect(JSON.stringify(JSON.parse(fetchMock.mock.calls[2][1].body).contents)).toContain('German rap street style');
+  expect(res.mode).toBe('gemini');
+});
+
+it('springt weiter, wenn ein Modell nicht mehr angeboten wird (404), und nennt alle Gründe', async () => {
+  fetchMock.mockImplementation(async () => reply('', 404));
+  await expect(geminiStylist({ locale: 'de', request: defaultRequest() }, demoProvider)).rejects.toMatchObject({
+    status: 404,
+    message: expect.stringContaining('gemini-3.8-flash'),
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
