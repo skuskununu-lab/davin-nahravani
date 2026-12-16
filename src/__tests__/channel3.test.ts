@@ -362,7 +362,12 @@ describe('fulfillPlans', () => {
     };
     const request = { ...defaultRequest(), gender: 'men' as const };
     const outfits = await fulfillPlans([plan('a'), plan('b')], { request, provider, locale: 'de', generatedBy: 'demo' });
-    expect(texts.filter((t) => t.startsWith('Herren '))).toEqual(['Herren Stiefel', 'Herren Loafer']);
+    expect(texts.filter((t) => t.startsWith('Herren '))).toEqual([
+      'Herren Sneaker',
+      'Herren Chelsea Boots',
+      'Herren Loafer',
+      'Herren Retro Sneaker Wildleder',
+    ]);
     const shoes = outfits[0].options?.shoes ?? [];
     expect(new Set(shoes.map((p) => p.type))).toEqual(new Set(['sneakers', 'boots', 'loafers']));
     expect(shoes.some((p) => p.id.includes('schuh-b'))).toBe(true);

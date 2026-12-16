@@ -18,9 +18,25 @@ const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
 // Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
 const OPTIONS_PER_SLOT = 30;
 // Schuhe: mehrere Schuh-Arten zur Auswahl (z. B. Sneaker, Stiefel, Loafer)
-const SHOE_TYPES: GarmentType[] = ['sneakers', 'boots', 'loafers', 'heels'];
-const EXTRA_SHOE_SEARCHES = 2;
-const SHOE_OPTIONS = 90;
+// Zusätzliche Schuh-Suchen (verschiedene Arten und Modelle), damit beim Tauschen viele verschiedene Schuhe ins Budget passen
+const SHOE_SEARCHES: Record<'men' | 'women', [GarmentType, string][]> = {
+  men: [
+    ['sneakers', 'Sneaker'],
+    ['boots', 'Chelsea Boots'],
+    ['loafers', 'Loafer'],
+    ['sneakers', 'Retro Sneaker Wildleder'],
+    ['boots', 'Schnürstiefel'],
+  ],
+  women: [
+    ['sneakers', 'Sneaker'],
+    ['boots', 'Stiefeletten'],
+    ['loafers', 'Loafer'],
+    ['heels', 'Pumps'],
+    ['sneakers', 'Plateau Sneaker'],
+  ],
+};
+const EXTRA_SHOE_SEARCHES = 4;
+const SHOE_OPTIONS = 150;
 
 export interface FulfillContext {
   request: OutfitRequest;
@@ -124,23 +140,23 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     results.set(key, found);
   });
 
-  // Schuhe: alle Outfits hätten sonst dieselbe eine Schuh-Suche zur Auswahl → 2 weitere Schuh-Arten dazusuchen
-  // (läuft gleichzeitig mit den anderen Suchen)
+  // Schuhe: alle Outfits hätten sonst nur ihre eine Schuh-Suche zur Auswahl → 4 weitere Schuh-Suchen dazu
+  // (verschiedene Arten/Modelle, läuft gleichzeitig mit den anderen Suchen)
   const shoePieces = [...unique.values()].filter((p) => p.slot === 'shoes');
   const extraShoes: Product[] = [];
-  const searched = new Set(shoePieces.map((p) => p.type));
   const caps = shoePieces.map((p) => p.maxPrice).filter((v): v is number => typeof v === 'number' && v > 0);
+  const prefix = request.gender === 'men' ? 'Herren' : 'Damen';
+  const planned = new Set(shoePieces.map((p) => p.query.trim().toLowerCase()));
   const extraTypes = shoePieces.length
-    ? SHOE_TYPES.filter((ty) => !searched.has(ty) && GARMENTS[ty].audiences.includes(request.gender)).slice(
-        0,
-        EXTRA_SHOE_SEARCHES,
-      )
+    ? SHOE_SEARCHES[request.gender]
+        .filter(([, text]) => !planned.has(`${prefix} ${text}`.toLowerCase()))
+        .slice(0, EXTRA_SHOE_SEARCHES)
     : [];
   const extraFound: Product[][] = extraTypes.map(() => []);
-  const extraSearches = extraTypes.map((type, i) => async () => {
+  const extraSearches = extraTypes.map(([type, text], i) => async () => {
     extraFound[i] = await search(
       { slot: 'shoes', type, query: '', maxPrice: caps.length ? Math.max(...caps) : null, ownItemId: null },
-      `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[type].name.de.split(' / ')[0]}`,
+      `${prefix} ${text}`,
     );
   });
   await runPooled([...mainSearches, ...extraSearches], PARALLEL_SEARCHES);

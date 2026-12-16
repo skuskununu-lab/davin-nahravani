@@ -411,7 +411,7 @@ export function alternativesFor(
   outfit: Outfit,
   taste?: TasteProfile,
   // Schuhe kommen aus mehreren Suchen (Sneaker, Stiefel, Loafer …) → mehr zeigen
-  limit = product.slot === 'shoes' ? 90 : 40,
+  limit = product.slot === 'shoes' ? 150 : 40,
 ): Product[] {
   const others = outfit.items.filter((p) => p.id !== product.id);
   const req = normalizeRequest(outfit.request);
