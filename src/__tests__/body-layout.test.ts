@@ -53,6 +53,8 @@ describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
     expect(o.z).toBeGreaterThan(t.z);
     // Mitte der Jacke = Mitte des Oberteils
     expect(Math.abs(o.x + o.w / 2 - (t.x + t.w / 2))).toBeLessThan(1);
+    // Jacke und Oberteil enden unten fast gleich (Davin 22:52)
+    expect(Math.abs(o.y + o.h - (t.y + t.h))).toBeLessThan(t.h * 0.1);
   });
 
   it('Jacke nur als normales Foto: ganz, über dem Oberteil, nach links versetzt', () => {
@@ -62,6 +64,21 @@ describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
     const t = placedPhoto.find((p) => p.product.slot === 'top')!;
     expect(o.open).toBe(0);
     expect(t.x + t.w - (o.x + o.w)).toBeGreaterThan(t.w * 0.3);
+  });
+
+  it('kurze Jacke über langem Polo / lange Jacke über kurzem Pulli: das kürzere Teil wächst mit (Davin 22:52)', () => {
+    const outer = items.find((p) => p.slot === 'outer')!;
+    const top = items.find((p) => p.slot === 'top')!;
+    [
+      { [outer.id]: 0.6, [top.id]: 1.3 },
+      { [outer.id]: 1.3, [top.id]: 0.7 },
+    ].forEach((aspects) => {
+      const placed2 = bodyLayout(items, board, aspects);
+      const o = placed2.find((p) => p.product.slot === 'outer')!;
+      const t = placed2.find((p) => p.product.slot === 'top')!;
+      const diff = Math.abs(o.y + o.h - (t.y + t.h));
+      expect(diff).toBeLessThan(Math.max(o.h, t.h) * 0.25);
+    });
   });
 
   it('Schuhe sind immer etwa gleich groß, auch bei quadratischem Foto (Davin 22:47)', () => {

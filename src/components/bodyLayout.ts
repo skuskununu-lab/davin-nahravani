@@ -39,6 +39,10 @@ const SIZE_CM: Record<GarmentType, [number, number]> = {
 const GAP_CM = 4;
 /** Wie viel vom Oberteil neben der Jacke herausschaut (Anteil seiner Breite) */
 const TOP_PEEK = 0.4;
+/** offene Jacke endet so viele cm unter dem Oberteil */
+const HEM_CM = 2;
+/** so viel größer darf ein Teil höchstens werden, damit Jacke und Oberteil gleich lang wirken */
+const MATCH_MAX = 1.5;
 
 export interface PlacedPiece {
   product: Product;
@@ -107,10 +111,24 @@ export function bodyLayout(
     // Offene Jacke über dem Oberteil (Davin 16.12. 22:47): in der Mitte geteilt, die Hälften gehen so weit auf,
     // dass ein Streifen des Oberteils sichtbar ist
     const s = size(outer);
-    const open = Math.min(s.w * 0.16, Math.max(6, size(top).w * 0.18));
+    const t = spots[spots.length - 1];
+    // Längen passend (Davin 22:52): Jacke endet knapp unter dem Oberteil, nicht viel kürzer oder viel länger.
+    // Das kürzere Teil wird gleichmäßig etwas größer (nicht verzerrt), höchstens um MATCH_MAX.
+    const target = t.h + HEM_CM;
+    if (s.h < target) {
+      const f = Math.min(MATCH_MAX, target / s.h);
+      s.w *= f;
+      s.h *= f;
+    } else if (t.h < s.h - HEM_CM) {
+      const f = Math.min(MATCH_MAX, (s.h - HEM_CM) / t.h);
+      t.w *= f;
+      t.h *= f;
+      torsoEnd = shoulder + t.h;
+    }
+    const open = Math.min(s.w * 0.16, Math.max(6, t.w * 0.18));
     spots.push({ p: outer, cx: 0, y: shoulder - 1, ...s, open });
     torsoEnd = Math.max(torsoEnd, shoulder - 1 + s.h);
-    torsoHalf = Math.max(torsoHalf, s.w / 2 + open);
+    torsoHalf = Math.max(t.w / 2, s.w / 2 + open);
   } else if (outer && top) {
     // Jacke nur als normales Foto (nicht freigestellt): lässt sich nicht teilen → ganz darüber, nach links versetzt,
     // rechts schaut das Oberteil hervor
