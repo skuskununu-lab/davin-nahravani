@@ -141,10 +141,11 @@ export function bodyLayout(
     torsoEnd = Math.max(torsoEnd, shoulder + s.h);
     torsoHalf = shift + Math.max(t.w, s.w) / 2;
   } else if (outer) {
-    // kein Oberteil: die Jacke liegt an seinem Platz (ein langer Mantel verdeckt die Hose nicht)
+    // kein Oberteil: die Jacke liegt an seinem Platz; Hose und Schuhe darunter bleiben ganz zu sehen
+    // (Davin 22:31: jedes Teil ganz sichtbar – vorher lag ein langer Mantel auf dem Hosenbund bzw. auf den Schuhen)
     const s = size(outer);
     spots.push({ p: outer, cx: 0, y: shoulder - 1, ...s, open: 0 });
-    torsoEnd = shoulder + Math.min(s.h, 72);
+    torsoEnd = shoulder - 1 + s.h;
     torsoHalf = Math.max(torsoHalf, s.w / 2);
   }
   let legsEnd = torsoEnd;
@@ -163,9 +164,12 @@ export function bodyLayout(
   }
   // Accessoires rechts neben dem Körper, auf Hüfthöhe, untereinander
   let ay = shoulder + 24;
+  const shoeSpot = spots.find((sp) => sp.p.slot === 'shoes');
   extras.forEach((p) => {
     const s = size(p);
-    const side = Math.max(torsoHalf, legsHalf) + GAP_CM;
+    // reicht das Accessoire bis neben die Schuhe (kurzes Outfit), auch an den Schuhen vorbei legen
+    const besideShoes = shoeSpot && ay + s.h > shoeSpot.y ? shoeSpot.w / 2 : 0;
+    const side = Math.max(torsoHalf, legsHalf, besideShoes) + GAP_CM;
     spots.push({ p, cx: side + s.w / 2, y: ay, ...s, open: 0 });
     ay += s.h + GAP_CM;
   });

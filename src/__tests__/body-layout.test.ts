@@ -1,6 +1,7 @@
 import { bodyLayout } from '@/components/bodyLayout';
 import { CATALOG } from '@/data/catalog';
-import type { Product, Slot } from '@/services/types';
+import { GARMENTS } from '@/data/garments';
+import type { GarmentType, Product, Slot } from '@/services/types';
 
 const pick = (slot: Slot, type?: string): Product => CATALOG.find((p) => p.slot === slot && (!type || p.type === type))!;
 const board = { width: 360, height: 468 };
@@ -90,5 +91,38 @@ describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
     const rel = (x: { w: number }, j: { w: number }) => x.w / j.w;
     const jeansSquare = bodyLayout(items, board, { [shoes.id]: 1 }).find((p) => p.product.slot === 'bottom')!;
     expect(rel(square, jeansSquare)).toBeGreaterThan(0.6 * rel(wide, jeansWide));
+  });
+});
+
+describe('nichts überlappt (Davin 23:45: alle Teile ganz zu sehen)', () => {
+  it('4000 zufällige Outfits: nur die Jacke liegt (gewollt) auf dem Oberteil, sonst berührt sich nichts', () => {
+    const kinds = (slot: Slot) => Object.keys(GARMENTS).filter((t) => GARMENTS[t as GarmentType].slot === slot);
+    let seed = 1;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const problems: string[] = [];
+    for (let k = 0; k < 4000; k++) {
+      const items: Product[] = [];
+      const aspects: Record<string, number> = {};
+      const photos = new Set<string>();
+      (['head', 'top', 'outer', 'bottom', 'shoes', 'accessory', 'accessory'] as Slot[]).forEach((slot, i) => {
+        if (rnd() >= (slot === 'accessory' ? 0.35 : 0.75)) return;
+        const list = kinds(slot);
+        const p = { ...pick(slot), id: `${slot}${i}`, type: list[Math.floor(rnd() * list.length)] as GarmentType };
+        items.push(p);
+        aspects[p.id] = 0.4 + rnd() * 2;
+        if (rnd() < 0.2) photos.add(p.id);
+      });
+      const placed = bodyLayout(items, board, aspects, photos);
+      placed.forEach((a, i) =>
+        placed.slice(i + 1).forEach((b) => {
+          const pair = [a.product.slot, b.product.slot].sort().join('+');
+          if (pair === 'outer+top') return;
+          const ox = Math.min(a.x + a.w + a.open, b.x + b.w + b.open) - Math.max(a.x - a.open, b.x - b.open);
+          const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          if (ox > 1 && oy > 1) problems.push(`${pair}: ${items.map((p) => p.type).join(',')}`);
+        }),
+      );
+    }
+    expect(problems).toEqual([]);
   });
 });
