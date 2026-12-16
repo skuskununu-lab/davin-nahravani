@@ -134,6 +134,9 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
             required: ['results'],
           },
           thinkingConfig: thinking(model, 0),
+          // Schuhe: bis zu 10 Fotos je Schuh. Volle Auflösung kostet 1120 Bausteine je Foto, niedrige 280 –
+          // für „Paar von vorne oder nicht“ reicht die niedrige (4× billiger und schneller)
+          ...(products.every((p) => p.slot === 'shoes') ? { mediaResolution: 'MEDIA_RESOLUTION_LOW' } : {}),
         },
       },
       timeoutMs,

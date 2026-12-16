@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from 'fs';
 import { askStylist } from '@/services/ai';
 import { apiConfig } from '@/services/api';
 import { liveDailyOutfit } from '@/services/daily';
+import { photoCheckStats } from '@/services/products/remote';
 import { defaultRequest } from '@/services/types';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -42,6 +43,7 @@ const GENDER = process.env.LIVE_GENDER === 'women' ? 'women' : 'men';
     const summary = {
       seconds: Math.round((Date.now() - started) / 1000),
       photos: PHOTOS,
+      photoCheck: photoCheckStats,
       gender: GENDER,
       mode: res.mode,
       products: res.products,

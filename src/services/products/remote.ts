@@ -12,7 +12,11 @@ const SEARCH_TIMEOUT_MS = 30_000;
 const PHOTO_TIMEOUT_MS = 45_000;
 /** so viele Teile prüft der Server pro Anfrage (je Teil bis zu 4 Fotos) */
 const PHOTO_BATCH = 8;
-const SHOE_BATCH = 4;
+// Schuhe: bis zu 10 Fotos je Schuh → kleine Pakete, sonst antwortet die KI zu langsam (Lauf s: alles in die Zeitgrenze)
+const SHOE_BATCH = 2;
+
+/** Zur Fehlersuche (Live-Test): wie viele Foto-Prüfungen liefen, wie viele scheiterten, längste Dauer */
+export const photoCheckStats = { calls: 0, failed: 0, slowestMs: 0, models: {} as Record<string, number> };
 
 async function post<T>(path: string, body: unknown, timeoutMs: number): Promise<T> {
   const controller = new AbortController();
@@ -53,11 +57,27 @@ export function remoteProvider(): ProductProvider {
       for (let i = 0; i < shoes.length; i += SHOE_BATCH) batches.push(shoes.slice(i, i + SHOE_BATCH));
       for (let i = 0; i < rest.length; i += PHOTO_BATCH) batches.push(rest.slice(i, i + PHOTO_BATCH));
       const answers = await Promise.all(
-        batches.map((batch) =>
-          post<{ results?: Record<string, string | null> | null }>('/api/photo-check', { products: batch }, PHOTO_TIMEOUT_MS)
-            .then((d) => d.results ?? null)
-            .catch(() => null),
-        ),
+        batches.map((batch) => {
+          const started = Date.now();
+          photoCheckStats.calls++;
+          return post<{ results?: Record<string, string | null> | null; model?: string | null }>(
+            '/api/photo-check',
+            { products: batch },
+            PHOTO_TIMEOUT_MS,
+          )
+            .then((d) => {
+              if (!d.results) photoCheckStats.failed++;
+              if (d.model) photoCheckStats.models[d.model] = (photoCheckStats.models[d.model] ?? 0) + 1;
+              return d.results ?? null;
+            })
+            .catch(() => {
+              photoCheckStats.failed++;
+              return null;
+            })
+            .finally(() => {
+              photoCheckStats.slowestMs = Math.max(photoCheckStats.slowestMs, Date.now() - started);
+            });
+        }),
       );
       if (answers.every((a) => !a)) return null;
       const out = new Map<string, string | null>();

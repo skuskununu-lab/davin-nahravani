@@ -132,6 +132,16 @@ it('keine Kinderartikel und nie Damen/Herren gemischt: die KI erkennt es am Foto
   expect(JSON.stringify(body)).toContain('sold as men');
 });
 
+it('Schuh-Pakete mit niedriger Foto-Auflösung (viele Fotos je Schuh, 4× billiger), Kleidung normal', async () => {
+  fetchMock.mockImplementation(async () => gemini([]));
+  const shoe = { ...product('s', ['https://img/s']), slot: 'shoes' as const, type: 'sneakers' as const };
+  await pickPhotos([shoe]);
+  await pickPhotos([product('t', ['https://img/t'])]);
+  const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+  expect(bodies[0].generationConfig.mediaResolution).toBe('MEDIA_RESOLUTION_LOW');
+  expect(bodies[1].generationConfig.mediaResolution).toBeUndefined();
+});
+
 it('Tageslimit eines Modells aufgebraucht: das nächste Gratis-Modell prüft, das volle wird übersprungen', async () => {
   fetchMock.mockImplementation(async (url: string) =>
     url.includes('gemini-3.8-flash:') ? new Response('quota', { status: 429 }) : gemini([{ product: 0, photo: 0 }]),
