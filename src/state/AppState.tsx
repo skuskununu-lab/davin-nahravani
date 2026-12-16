@@ -16,6 +16,7 @@ import i18n, { deviceLocale } from '@/i18n';
 import { askStylist, checkPhoto, fetchServerStatus, type OwnItemPayload, type StylistResponseBody } from '@/services/ai';
 import { newId } from '@/services/ai/engine';
 import { ownedTypes } from '@/services/ai/intent';
+import { rememberForDaily } from '@/services/daily';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
 import {
@@ -380,6 +381,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (withOwnPhotos.length) {
         setOutfits(withOwnPhotos);
         lastRequest.current = result.request;
+        // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden
+        if (result.products === 'channel3')
+          rememberForDaily(withOwnPhotos, new Date().toISOString().slice(0, 10)).catch(() => {});
       }
       setLastNotice(result.notice ?? null);
       if (result.notice && result.mode === 'demo') setAiMode((m) => (isRealAi(m) ? m : 'offline'));

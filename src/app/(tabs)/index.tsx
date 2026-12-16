@@ -136,6 +136,7 @@ export default function HomeScreen() {
     formRefs,
     addFormRefs,
     removeFormRef,
+    saved,
   } = useApp();
   const [failed, setFailed] = useState(false);
   const ownIds = request.ownItemIds ?? [];
@@ -176,6 +177,7 @@ export default function HomeScreen() {
       },
       locale,
       today,
+      saved,
     ).then((o) => alive && setDaily(o));
     return () => {
       alive = false;
