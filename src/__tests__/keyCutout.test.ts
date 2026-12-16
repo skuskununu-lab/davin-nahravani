@@ -23,8 +23,9 @@ describe('keyOutBackground', () => {
       return [20, 25, 40];
     });
     const cut = keyOutBackground(img)!;
-    expect(cut.width).toBe(44); // 40 + 2×2 Rand
-    expect(cut.height).toBe(64);
+    // Teil 40×60, Kante 2 px nach innen (gegen hellen Saum), plus 2 px Rand
+    expect(cut.width).toBe(40);
+    expect(cut.height).toBe(60);
     const alphaAt = (x: number, y: number) => cut.data[(y * cut.width + x) * 4 + 3];
     expect(alphaAt(0, 0)).toBe(0);
     expect(alphaAt(10, 10)).toBe(255);
@@ -47,7 +48,7 @@ describe('keyOutBackground', () => {
     const img = image(100, 100, (x, y) => (x >= 30 && x < 70 && y >= 10 && y < 90 ? [221, 215, 211] : [219, 217, 216]));
     const cut = keyOutBackground(img)!;
     expect(cut).not.toBeNull();
-    expect(opaque(cut)).toBe(40 * 80);
+    expect(opaque(cut)).toBe(36 * 76); // ganz, nur die 2-px-Kante (Saum) ist weg
   });
 
   it('zeigt bei hellem Teil auf unruhigem Grund lieber das normale Foto als ein zerschnittenes Teil', () => {
@@ -66,6 +67,6 @@ describe('keyOutBackground', () => {
       return [240, 240, 240];
     });
     const cut = keyOutBackground(img)!;
-    expect(opaque(cut)).toBe(2 * 35 * 20);
+    expect(opaque(cut)).toBe(2 * 31 * 16); // beide Schuhe (ohne 2-px-Saum), Fleck weg
   });
 });

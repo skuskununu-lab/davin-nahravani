@@ -16,6 +16,9 @@ const TIGHT = 4;
 const MEDIUM = 8;
 /** kleine Reste neben dem Teil (unter 8 % des größten Stücks) fliegen raus */
 const MIN_PIECE = 0.08;
+/** so viele Pixel vom Rand des Teils weg (heller Saum) und so weich ist die neue Kante */
+const EDGE_PEEL = 2;
+const EDGE_ALPHA = 170;
 
 function median(values: number[]): number {
   const s = [...values].sort((a, b) => a - b);
@@ -103,8 +106,18 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
     if (lost > countItem(careful) * 0.05) return null;
   }
   dropSpecks(isBg, w, h);
-  // weiche Kante passend zur benutzten Grenze
-  tol = used;
+  // Kante 2 Pixel nach innen: dort mischt sich die Teil-Farbe mit dem hellen Grund → sonst heller Saum (Regel 6c)
+  for (let round = 0; round < EDGE_PEEL; round++) {
+    const edgePx: number[] = [];
+    for (let i = 0; i < w * h; i++) {
+      if (isBg[i]) continue;
+      const x = i % w;
+      const y = (i - x) / w;
+      if ((x > 0 && isBg[i - 1]) || (x < w - 1 && isBg[i + 1]) || (y > 0 && isBg[i - w]) || (y < h - 1 && isBg[i + w]))
+        edgePx.push(i);
+    }
+    edgePx.forEach((i) => (isBg[i] = 1));
+  }
 
   // Alpha setzen, Kante weich, Rahmen des Teils merken
   const out = new Uint8Array(data);
@@ -123,7 +136,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
     } else {
       const touchesBg =
         (x > 0 && isBg[i - 1]) || (x < w - 1 && isBg[i + 1]) || (y > 0 && isBg[i - w]) || (y < h - 1 && isBg[i + w]);
-      if (touchesBg) alpha = Math.max(0, Math.min(255, Math.round((255 * (diff(i) - tol)) / tol)));
+      if (touchesBg) alpha = EDGE_ALPHA;
     }
     out[i * 4 + 3] = alpha;
     if (alpha > 0) {
