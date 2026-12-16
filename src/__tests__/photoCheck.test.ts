@@ -3,11 +3,14 @@
  * @jest-environment node
  */
 import { resetSubrequests } from '@/services/subrequests.server';
-import { PHOTO_PROMPT, frontPair, pickPhotos } from '@/services/ai/photoCheck.server';
+import { PHOTO_PROMPT, anglePair, clearPhotoCache, frontPair, pickPhotos, shoeViewOk } from '@/services/ai/photoCheck.server';
 import { CATALOG } from '@/data/catalog';
 import type { Product } from '@/services/types';
 
-beforeEach(() => resetSubrequests());
+beforeEach(() => {
+  resetSubrequests();
+  clearPhotoCache();
+});
 
 const fetchMock = jest.fn();
 beforeEach(() => {
@@ -56,8 +59,9 @@ it('misst nach: nur 2 Schuhe nebeneinander, von vorne (nicht lang wie von oben, 
 it('verlangt nur das Teil, ausgelegt, ohne Model – und Schuhe als Paar', () => {
   expect(PHOTO_PROMPT).toMatch(/NO person/);
   expect(PHOTO_PROMPT).toMatch(/BOTH shoes/);
-  expect(PHOTO_PROMPT).toMatch(/ONLY seen from the front/);
-  expect(PHOTO_PROMPT).toMatch(/NEVER from directly above/);
+  expect(PHOTO_PROMPT).toMatch(/seen from the front, or slightly angled from the front/);
+  expect(PHOTO_PROMPT).toMatch(/NEVER from above/);
+  expect(PHOTO_PROMPT).toMatch(/never a pure side profile/);
 });
 
 it('gibt pro Teil das passende Foto zurück oder null, wenn keins passt', async () => {
@@ -109,6 +113,30 @@ it('Schuhe nur von vorne: ein Foto von oben oder von der Seite passt nicht (Rege
   expect(found?.get('c')).toBe('https://img/c2');
 });
 
+it('Schuhe leicht schräg von vorne sind erlaubt (Davin, 16.12.), von oben oder von der Seite nie', () => {
+  // zwei Schuhe schräg nebeneinander, etwas breiter als hoch
+  const ANGLED = [
+    [400, 60, 700, 470],
+    [380, 430, 690, 900],
+  ];
+  expect(anglePair(ANGLED)).toBe(true);
+  expect(shoeViewOk({ view: 'angled', toeToHeel: true, fromAbove: false, toesToCamera: true, shoeBoxes: ANGLED })).toBe(true);
+  expect(shoeViewOk({ view: 'angled', toeToHeel: true, fromAbove: true, toesToCamera: true, shoeBoxes: ANGLED })).toBe(false);
+  expect(shoeViewOk({ view: 'side', toeToHeel: true, fromAbove: false, toesToCamera: false, shoeBoxes: ANGLED })).toBe(false);
+  expect(shoeViewOk({ view: 'top', toeToHeel: true, fromAbove: true, toesToCamera: false, shoeBoxes: TOP })).toBe(false);
+  expect(shoeViewOk({ view: 'angled', toeToHeel: true, fromAbove: false, toesToCamera: true, shoeBoxes: [ANGLED[0]] })).toBe(
+    false,
+  ); // ein Schuh
+  // ein Schuh fast ganz hinter dem anderen versteckt → nicht beide gut sichtbar
+  expect(
+    anglePair([
+      [300, 100, 800, 800],
+      [400, 650, 520, 760],
+    ]),
+  ).toBe(false);
+  expect(shoeViewOk({ view: 'front', toeToHeel: false, fromAbove: false, toesToCamera: true, shoeBoxes: FRONT })).toBe(true);
+});
+
 it('keine Kinderartikel und nie Damen/Herren gemischt: die KI erkennt es am Foto (Regel 6h, Lauf r)', async () => {
   fetchMock.mockImplementation(async (url: string) =>
     url.includes('generativelanguage')
@@ -132,14 +160,21 @@ it('keine Kinderartikel und nie Damen/Herren gemischt: die KI erkennt es am Foto
   expect(JSON.stringify(body)).toContain('sold as men');
 });
 
-it('Schuh-Pakete mit niedriger Foto-Auflösung (viele Fotos je Schuh, 4× billiger), Kleidung normal', async () => {
+it('niedrige Foto-Auflösung (4× billiger) und jedes Teil nur einmal prüfen (Kosten ca. 5 ct pro Anfrage)', async () => {
   fetchMock.mockImplementation(async () => gemini([]));
   const shoe = { ...product('s', ['https://img/s']), slot: 'shoes' as const, type: 'sneakers' as const };
   await pickPhotos([shoe]);
   await pickPhotos([product('t', ['https://img/t'])]);
   const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
   expect(bodies[0].generationConfig.mediaResolution).toBe('MEDIA_RESOLUTION_LOW');
-  expect(bodies[1].generationConfig.mediaResolution).toBeUndefined();
+  expect(bodies[1].generationConfig.mediaResolution).toBe('MEDIA_RESOLUTION_LOW');
+  // zweites Mal dieselben Teile: Ergebnis aus dem Speicher, keine neue KI-Anfrage
+  fetchMock.mockImplementation(async () => gemini([{ product: 0, photo: 0, view: 'front', toeToHeel: false, shoeBoxes: [] }]));
+  const first = await pickPhotos([product('u', ['https://img/u'])]);
+  const calls = fetchMock.mock.calls.length;
+  const again = await pickPhotos([product('u', ['https://img/u'])]);
+  expect(fetchMock.mock.calls.length).toBe(calls);
+  expect(again?.get('u')).toBe(first?.get('u'));
 });
 
 it('Tageslimit eines Modells aufgebraucht: das nächste Gratis-Modell prüft, das volle wird übersprungen', async () => {

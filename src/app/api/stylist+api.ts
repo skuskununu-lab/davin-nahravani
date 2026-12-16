@@ -16,7 +16,7 @@ import { claudeStylist, hasClaudeCredentials } from '@/services/ai/claude-stylis
 import { resetSubrequests, subrequests } from '@/services/subrequests.server';
 import { searchDiag } from '@/services/products/fulfill';
 import { photoCheckDiag } from '@/services/ai/photoCheck.server';
-import { GeminiError, geminiStylist, hasGeminiKey } from '@/services/ai/gemini-stylist.server';
+import { aiUsage, GeminiError, geminiStylist, hasGeminiKey, resetAiUsage } from '@/services/ai/gemini-stylist.server';
 import { demoStylist, demoStylistWithProvider, productSourceNotice } from '@/services/ai/demo-stylist';
 import type { StylistRequestBody, StylistResponseBody } from '@/services/ai/protocol';
 import { demoProvider } from '@/services/products';
@@ -82,11 +82,13 @@ async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null
 
 const photoDiag = () => ({
   subrequests: subrequests.used,
+  usage: { tokens: aiUsage.tokens, searches: aiUsage.searches },
   ...(photoCheckDiag.error ? { photoError: mask(photoCheckDiag.error) } : {}),
   ...(searchDiag.errors.length ? { searchErrors: searchDiag.errors.slice(0, 10).map(mask) } : {}),
 });
 
 export async function POST(request: Request): Promise<Response> {
+  resetAiUsage();
   photoCheckDiag.error = null;
   searchDiag.errors = [];
   resetSubrequests();

@@ -12,6 +12,11 @@ export type OwnItemPayload = Omit<Product, 'imageUrl'> & {
   imageBase64?: string;
 };
 
+export interface AiUsage {
+  tokens: Record<string, { in: number; out: number }>;
+  searches: number;
+}
+
 export interface StylistRequestBody {
   locale: Locale;
   request: OutfitRequest;
@@ -65,6 +70,8 @@ export interface StylistResponseBody {
   productError?: string;
   /** nur zur Fehlersuche: Abrufe nach draußen in dieser Anfrage (EAS-Grenze: 10) */
   subrequests?: number;
+  /** nur zur Kostenmessung: KI-Bausteine pro Modell und Google-Suchen dieser Anfrage */
+  usage?: AiUsage;
   /** Pläne ohne Teile – die App sucht die Teile selbst */
   deferred?: DeferredOutfits;
 }

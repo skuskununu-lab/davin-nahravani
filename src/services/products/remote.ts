@@ -16,7 +16,16 @@ const PHOTO_BATCH = 8;
 const SHOE_BATCH = 2;
 
 /** Zur Fehlersuche (Live-Test): wie viele Foto-Prüfungen liefen, wie viele scheiterten, längste Dauer */
-export const photoCheckStats = { calls: 0, failed: 0, slowestMs: 0, models: {} as Record<string, number> };
+export const photoCheckStats = {
+  calls: 0,
+  failed: 0,
+  slowestMs: 0,
+  models: {} as Record<string, number>,
+  /** KI-Bausteine der Foto-Prüfungen (zur Kostenmessung) */
+  tokens: {} as Record<string, { in: number; out: number }>,
+  /** Produktsuchen (Channel3) dieser Anfragen */
+  searches: 0,
+};
 
 async function post<T>(path: string, body: unknown, timeoutMs: number): Promise<T> {
   const controller = new AbortController();
@@ -39,6 +48,7 @@ export function remoteProvider(): ProductProvider {
     id: 'channel3',
     async search(query: ProductQuery): Promise<Product[]> {
       let data: { products?: Product[]; error?: { reason?: ProductSourceError['reason']; message?: string } };
+      photoCheckStats.searches++;
       try {
         data = await post('/api/search', { query }, SEARCH_TIMEOUT_MS);
       } catch (error) {
@@ -60,14 +70,19 @@ export function remoteProvider(): ProductProvider {
         batches.map((batch) => {
           const started = Date.now();
           photoCheckStats.calls++;
-          return post<{ results?: Record<string, string | null> | null; model?: string | null }>(
-            '/api/photo-check',
-            { products: batch },
-            PHOTO_TIMEOUT_MS,
-          )
+          return post<{
+            results?: Record<string, string | null> | null;
+            model?: string | null;
+            usage?: { tokens?: Record<string, { in: number; out: number }> };
+          }>('/api/photo-check', { products: batch }, PHOTO_TIMEOUT_MS)
             .then((d) => {
               if (!d.results) photoCheckStats.failed++;
               if (d.model) photoCheckStats.models[d.model] = (photoCheckStats.models[d.model] ?? 0) + 1;
+              Object.entries(d.usage?.tokens ?? {}).forEach(([m, t]) => {
+                const sum = (photoCheckStats.tokens[m] ??= { in: 0, out: 0 });
+                sum.in += t.in;
+                sum.out += t.out;
+              });
               return d.results ?? null;
             })
             .catch(() => {

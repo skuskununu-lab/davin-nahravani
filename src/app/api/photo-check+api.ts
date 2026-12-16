@@ -3,6 +3,7 @@
  * gibt das Foto zurück, das nur das Teil zeigt (ausgelegt, kein Model, Schuhe als Paar), oder null.
  * Ohne Gemini-Schlüssel: { results: null } (dann wird ungeprüft getauscht).
  */
+import { aiUsage, resetAiUsage } from '@/services/ai/gemini-stylist.server';
 import { photoCheckDiag, pickPhotos } from '@/services/ai/photoCheck.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import type { Product } from '@/services/types';
@@ -19,6 +20,7 @@ export async function POST(request: Request): Promise<Response> {
     .slice(0, 10)
     .map((p) => ({ ...p, gallery: (p.gallery ?? []).filter((u) => /^https:\/\/cdn\.trychannel3\.com\//.test(u)) }));
   resetSubrequests();
+  resetAiUsage();
   photoCheckDiag.error = null;
   photoCheckDiag.model = undefined;
   photoCheckDiag.raw = undefined;
@@ -28,6 +30,7 @@ export async function POST(request: Request): Promise<Response> {
   return Response.json({
     results: found ? Object.fromEntries(found) : null,
     model: diag.model ?? null,
+    usage: { tokens: aiUsage.tokens, searches: aiUsage.searches },
     // debug: was die KI pro Teil gesagt hat (Blickwinkel, Schuh-Kästen) – zur Fehlersuche
     ...(body.debug ? { raw: diag.raw ?? null } : {}),
     error: diag.error?.replace(/key=[^&\s]+/g, 'key=***').slice(0, 400) ?? null,

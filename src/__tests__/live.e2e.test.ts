@@ -19,6 +19,26 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 const LIVE = process.env.LIVE_URL;
+
+// US-$ pro 1 Mio. Bausteine (Gemini, bezahlter Tarif, Stand 16.12.2026; 3.8-flash ab 1.1.2027 doppelt)
+const PRICE: Record<string, { in: number; out: number }> = {
+  'gemini-3.8-flash': { in: 0.75, out: 3.75 },
+  'gemini-3.6-flash': { in: 0.75, out: 3.75 },
+  'gemini-3-flash-preview': { in: 0.5, out: 3 },
+  'gemini-3.5-flash-lite': { in: 0.25, out: 1.5 },
+  'gemini-3.1-flash-lite': { in: 0.25, out: 1.5 },
+};
+/** Kosten in US-Cent aus den gemessenen Bausteinen */
+function cents(...all: (Record<string, { in: number; out: number }> | undefined)[]): number {
+  let usd = 0;
+  all.forEach((tokens) =>
+    Object.entries(tokens ?? {}).forEach(([model, t]) => {
+      const p = PRICE[model] ?? { in: 0.75, out: 3.75 };
+      usd += (t.in * p.in + t.out * p.out) / 1e6;
+    }),
+  );
+  return Math.round(usd * 1000) / 10;
+}
 const PHOTOS = (process.env.LIVE_PHOTOS ?? '').split(',').filter(Boolean).slice(0, 3);
 const GENDER = process.env.LIVE_GENDER === 'women' ? 'women' : 'men';
 
@@ -44,6 +64,14 @@ const GENDER = process.env.LIVE_GENDER === 'women' ? 'women' : 'men';
       seconds: Math.round((Date.now() - started) / 1000),
       photos: PHOTOS,
       photoCheck: photoCheckStats,
+      // gemessen: Planen (+ Stil-Recherche) und Foto-Prüfungen; Google-Suchen sind bis 5.000/Monat gratis
+      cost: {
+        planCents: cents(res.usage?.tokens),
+        photoCheckCents: cents(photoCheckStats.tokens),
+        totalCents: cents(res.usage?.tokens, photoCheckStats.tokens),
+        googleSearches: res.usage?.searches ?? 0,
+        channel3Searches: photoCheckStats.searches,
+      },
       gender: GENDER,
       mode: res.mode,
       products: res.products,

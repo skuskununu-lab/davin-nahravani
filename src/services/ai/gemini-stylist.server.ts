@@ -55,6 +55,16 @@ export function thinking(model: string, budget25: number): Record<string, unknow
   return { thinkingLevel: model.includes('lite') ? 'minimal' : 'low' };
 }
 
+/**
+ * Verbrauch messen statt schätzen (Davin: ~200 Anfragen für 10 $ → ca. 5 ct pro Anfrage).
+ * Zählt die Bausteine (Tokens) pro Modell in dieser Server-Anfrage; die Antwort gibt sie mit zurück.
+ */
+export const aiUsage: { tokens: Record<string, { in: number; out: number }>; searches: number } = { tokens: {}, searches: 0 };
+export function resetAiUsage(): void {
+  aiUsage.tokens = {};
+  aiUsage.searches = 0;
+}
+
 export async function generate(model: string, body: Record<string, unknown>, timeoutMs = PLAN_TIMEOUT_MS): Promise<string> {
   if (!takeSubrequest('ai')) throw new GeminiError(503, 'subrequest budget used up');
   const res = await fetch(`${API}/${model}:generateContent`, {
@@ -65,8 +75,20 @@ export async function generate(model: string, body: Record<string, unknown>, tim
   });
   if (!res.ok) throw new GeminiError(res.status, `Gemini ${model} HTTP ${res.status}: ${(await res.text()).slice(0, 600)}`);
   const data = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+    candidates?: {
+      content?: { parts?: { text?: string; thought?: boolean }[] };
+      finishReason?: string;
+      groundingMetadata?: { webSearchQueries?: string[] };
+    }[];
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   };
+  const u = data.usageMetadata;
+  if (u) {
+    const t = (aiUsage.tokens[model] ??= { in: 0, out: 0 });
+    t.in += u.promptTokenCount ?? 0;
+    t.out += (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0);
+  }
+  aiUsage.searches += data.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length ?? 0;
   const parts = data.candidates?.[0]?.content?.parts ?? [];
   return parts
     .filter((p) => !p.thought && typeof p.text === 'string')

@@ -51,7 +51,9 @@ const SHOE_SEARCHES: Record<'men' | 'women', [GarmentType, string][]> = {
 const EXTRA_SHOE_SEARCHES = 4;
 const SHOE_OPTIONS = 150;
 // so viele Schuhe werden pro Anfrage vorab auf ein Paar-Foto von vorne geprüft (in Paketen zu 4, gleichzeitig)
-const SHOE_SWEEP = 80;
+// Kosten (Davin: ca. 5 ct pro Anfrage): seit „schräg von vorne“ erlaubt ist, hat fast jeder Schuh ein passendes Foto,
+// darum reichen weniger vorab geprüfte Schuhe; die übrigen werden beim Tauschen geprüft.
+const SHOE_SWEEP = 24;
 
 /** Fehlgeschlagene Suchen der letzten Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
 export const searchDiag: { errors: string[] } = { errors: [] };

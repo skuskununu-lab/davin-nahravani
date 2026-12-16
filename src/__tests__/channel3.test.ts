@@ -201,14 +201,14 @@ describe('Lauf r: Kinderartikel und Schuh-Fotos', () => {
     expect(isKidsItem(c3('k4', { title: 'Boyfriend Jeans' }))).toBe(false);
   });
 
-  it('Schuhe: bis zu 10 Fotos zur Prüfung, das Paar-Foto von vorne zuerst', () => {
+  it('Schuhe: bis zu 6 Fotos zur Prüfung, das Paar-Foto von vorne zuerst', () => {
     const images = Array.from({ length: 12 }, (_, n) => ({
       url: `https://img.example/s${n}.jpg`,
       alt_text: `Sneaker side ${n}`,
     }));
     images[11] = { url: 'https://img.example/front.jpg', alt_text: 'Sneaker pair front view' };
     const shoe = toProduct(c3('s1', { images }), { gender: 'men', slot: 'shoes', type: 'sneakers' })!;
-    expect(shoe.gallery).toHaveLength(10);
+    expect(shoe.gallery).toHaveLength(6);
     expect(shoe.gallery?.[0]).toBe('https://img.example/front.jpg');
     const top = toProduct(c3('t1', { images }), { gender: 'men', slot: 'top', type: 'tshirt' })!;
     expect(top.gallery).toHaveLength(4);
@@ -690,9 +690,11 @@ it('prüft vorab alle Schuhe der Schuh-Suchen: beim Tauschen stehen viele Schuhe
   expect(outfits).toHaveLength(3);
   outfits.forEach((o) => {
     const shoes = o.options?.shoes ?? [];
-    // 3 + 4 Schuh-Suchen à 10 Treffer, davon jeder dritte mit Frontal-Foto → über 15 geprüfte zur Wahl
-    expect(shoes.filter((p) => p.photoOk).length).toBeGreaterThan(15);
-    expect(shoes.every((p) => p.photoOk)).toBe(true);
+    // 24 Schuhe vorab geprüft (Kosten), davon jeder dritte passend → mind. 7 sofort zur Wahl, geprüfte zuerst;
+    // die übrigen stehen ungeprüft dahinter und werden beim Tauschen geprüft
+    const ok = shoes.filter((p) => p.photoOk).length;
+    expect(ok).toBeGreaterThanOrEqual(7);
+    expect(shoes.slice(0, ok).every((p) => p.photoOk)).toBe(true);
   });
 });
 
