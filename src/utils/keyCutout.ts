@@ -19,11 +19,15 @@ const MIN_PIECE = 0.08;
 /** so viele Pixel vom Rand des Teils weg (heller Saum) und so weich ist die neue Kante */
 const EDGE_PEEL = 2;
 const EDGE_ALPHA = 170;
-
-function median(values: number[]): number {
-  const s = [...values].sort((a, b) => a - b);
-  return s[Math.floor(s.length / 2)] ?? 0;
-}
+/** Schatten: höchstens so viel dunkler als der Grund, gleiche Farbe, ganz weicher Übergang */
+const SHADOW_MIN = 0.6;
+const SHADOW_MAX = 0.97;
+const SHADOW_CHROMA = 10;
+const SHADOW_STEP = 3;
+/** mehr als 35 % des Teils „Schatten“? Dann ist es kein Schatten, sondern das Teil selbst */
+const SHADOW_MAX_SHARE = 0.35;
+/** so verschieden vom Grund ist ein klar andersfarbiges Teil (Median) */
+const CLEAR_CONTRAST = 45;
 
 /** Vom Rand aus alles füllen, was die Hintergrundfarbe hat (bis tol) */
 function floodBackground(w: number, h: number, edge: number[], diff: (i: number) => number, tol: number): Uint8Array {
@@ -80,6 +84,125 @@ function dropSpecks(isBg: Uint8Array, w: number, h: number): void {
   for (let i = 0; i < w * h; i++) if (label[i] >= 0 && sizes[label[i]] < biggest * MIN_PIECE) isBg[i] = 1;
 }
 
+/** Lineares Gleichungssystem lösen (Gauß, klein: 6×6) */
+function solve(A: number[][], b: number[]): number[] | null {
+  const n = b.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    if (Math.abs(M[piv][c]) < 1e-9) return null;
+    [M[c], M[piv]] = [M[piv], M[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((row, i) => row[n] / row[i]);
+}
+
+const terms = (x: number, y: number) => [1, x, y, x * x, y * y, x * y];
+
+/**
+ * Hintergrund als glatte Fläche: viele Shops fotografieren auf einem Farbverlauf (z. B. oben heller, unten dunkler).
+ * Aus den Randpixeln wird pro Farbkanal ein sanfter Verlauf berechnet (Teile, die den Rand berühren, zählen nicht mit).
+ * Ergebnis: erwartete Hintergrundfarbe an jeder Stelle + wie gut der Rand dazu passt.
+ */
+function fitBackground(data: Uint8Array, w: number, h: number, edge: number[]) {
+  const pos = edge.map((i) => {
+    const x = i % w;
+    return terms(x / w, (i - x) / w / h);
+  });
+  const value = (i: number, c: number) => data[i * 4 + c];
+  let keep = edge.map(() => true);
+  let coef: number[][] = [];
+  const predict = (t: number[], c: number) => t.reduce((s, v, k) => s + v * coef[c][k], 0);
+  const residual = (j: number) => Math.max(...[0, 1, 2].map((c) => Math.abs(predict(pos[j], c) - value(edge[j], c))));
+  for (let round = 0; round < 3; round++) {
+    const next: number[][] = [];
+    for (let c = 0; c < 3; c++) {
+      const A = Array.from({ length: 6 }, () => new Array(6).fill(0));
+      const b = new Array(6).fill(0);
+      edge.forEach((i, j) => {
+        if (!keep[j]) return;
+        const t = pos[j];
+        for (let r = 0; r < 6; r++) {
+          b[r] += t[r] * value(i, c);
+          for (let k = 0; k < 6; k++) A[r][k] += t[r] * t[k];
+        }
+      });
+      const sol = solve(A, b);
+      if (!sol) return null;
+      next.push(sol);
+    }
+    coef = next;
+    const res = edge.map((_, j) => residual(j));
+    const kept = res.filter((_, j) => keep[j]).sort((a, b) => a - b);
+    const limit = Math.max(3, (kept[Math.floor(kept.length * 0.8)] ?? 0) * 2.5);
+    keep = res.map((r) => r <= limit);
+  }
+  const residuals = edge.map((_, j) => residual(j));
+  /** erwarteter Hintergrund für jedes Pixel (r, g, b hintereinander) */
+  const plane = new Float32Array(w * h * 3);
+  for (let y = 0; y < h; y++) {
+    const fy = y / h;
+    for (let x = 0; x < w; x++) {
+      const fx = x / w;
+      const i = (y * w + x) * 3;
+      for (let c = 0; c < 3; c++) {
+        const k = coef[c];
+        plane[i + c] = k[0] + k[1] * fx + k[2] * fy + k[3] * fx * fx + k[4] * fy * fy + k[5] * fx * fy;
+      }
+    }
+  }
+  return { residuals, plane };
+}
+
+/**
+ * Weiche Schatten neben dem Teil (grau, etwas dunkler als der Grund, ganz sanfter Übergang) zum Hintergrund zählen.
+ * Kanten eines Kleidungsstücks sind nie so sanft – dort hört das Füllen auf.
+ * Würde dabei viel vom Teil verschwinden (z. B. weiße Hose auf Hellgrau), bleibt alles wie vorher (Regel 6c).
+ */
+function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array): void {
+  const shadowish = (i: number) => {
+    const r = data[i * 4];
+    const g = data[i * 4 + 1];
+    const b = data[i * 4 + 2];
+    const k = (r + g + b + 1) / (bg[i * 3] + bg[i * 3 + 1] + bg[i * 3 + 2] + 1);
+    if (k < SHADOW_MIN || k > SHADOW_MAX) return false;
+    return (
+      Math.abs(r / k - bg[i * 3]) <= SHADOW_CHROMA &&
+      Math.abs(g / k - bg[i * 3 + 1]) <= SHADOW_CHROMA &&
+      Math.abs(b / k - bg[i * 3 + 2]) <= SHADOW_CHROMA
+    );
+  };
+  const step = (a: number, b: number) =>
+    Math.max(
+      Math.abs(data[a * 4] - data[b * 4]),
+      Math.abs(data[a * 4 + 1] - data[b * 4 + 1]),
+      Math.abs(data[a * 4 + 2] - data[b * 4 + 2]),
+    );
+  const added: number[] = [];
+  const stack: number[] = [];
+  for (let i = 0; i < w * h; i++) if (isBg[i]) stack.push(i);
+  const seen = new Uint8Array(isBg);
+  while (stack.length) {
+    const i = stack.pop()!;
+    const x = i % w;
+    const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
+    for (const n of next) {
+      if (n >= 0 && n < w * h && !seen[n] && step(i, n) <= SHADOW_STEP && shadowish(n)) {
+        seen[n] = 1;
+        added.push(n);
+        stack.push(n);
+      }
+    }
+  }
+  if (added.length > countItem(isBg) * SHADOW_MAX_SHARE) return;
+  added.forEach((i) => (isBg[i] = 1));
+}
+
 export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
   const { data, width: w, height: h } = img;
   if (w < 8 || h < 8 || data.length < w * h * 4) return null;
@@ -88,22 +211,39 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
   const edge: number[] = [];
   for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
   for (let y = 1; y < h - 1; y++) edge.push(y * w, y * w + w - 1);
-  const bg = [0, 1, 2].map((c) => median(edge.map((i) => data[i * 4 + c])));
+  // Hintergrund = sanfter Verlauf (einfarbig ist der Sonderfall davon)
+  const fit = fitBackground(data, w, h, edge);
+  if (!fit) return null;
+  const bgPlane = fit.plane;
   const diff = (i: number) =>
-    Math.max(Math.abs(data[i * 4] - bg[0]), Math.abs(data[i * 4 + 1] - bg[1]), Math.abs(data[i * 4 + 2] - bg[2]));
-  const plainEdge = edge.filter((i) => diff(i) <= tol).length / edge.length;
+    Math.max(
+      Math.abs(data[i * 4] - bgPlane[i * 3]),
+      Math.abs(data[i * 4 + 1] - bgPlane[i * 3 + 1]),
+      Math.abs(data[i * 4 + 2] - bgPlane[i * 3 + 2]),
+    );
+  const plainEdge = fit.residuals.filter((r) => r <= tol).length / edge.length;
   if (plainEdge < 0.6) return null;
 
   // Wie gleichmäßig ist der Hintergrund? Ganz gleichmäßig → knapp freistellen (weiße Hose auf Hellgrau bleibt ganz).
-  const uniform = edge.filter((i) => diff(i) <= 2).length / edge.length;
-  const used = uniform >= 0.95 ? TIGHT : uniform >= 0.8 ? MEDIUM : tol;
+  const uniform = fit.residuals.filter((r) => r <= 2).length / edge.length;
+  // leicht verrauschter Verlauf: Toleranz nach dem Rauschen am Rand (statt gleich der groben Toleranz)
+  const noise = [...fit.residuals].sort((a, b) => a - b)[Math.floor(edge.length * 0.9)] ?? tol;
+  const used = uniform >= 0.95 ? TIGHT : uniform >= 0.8 ? MEDIUM : Math.min(tol, Math.max(MEDIUM, Math.ceil(noise * 2.5)));
   const isBg = floodBackground(w, h, edge, diff, used);
-  if (used === tol) {
+  dropShadows(data, w, h, isBg, bgPlane);
+  if (used > MEDIUM) {
     // Unruhiger Hintergrund: frisst das normale Freistellen sichtbar vom Teil weg (helles Teil auf hellem Grund)?
     // Dann lieber kein Freisteller (die App zeigt das normale Foto) als ein zerschnittenes Teil.
+    // (Schatten zählen bei beiden Varianten nicht zum Teil)
     const careful = floodBackground(w, h, edge, diff, 6);
+    dropShadows(data, w, h, careful, bgPlane);
+    // Deutlich andersfarbiges Teil (z. B. brauner Mantel auf hellem Verlauf)? Dann geht nichts vom Teil verloren.
+    const itemDiffs: number[] = [];
+    for (let i = 0; i < w * h; i += 7) if (!careful[i]) itemDiffs.push(diff(i));
+    itemDiffs.sort((a, b) => a - b);
+    const contrast = itemDiffs[Math.floor(itemDiffs.length / 2)] ?? 0;
     const lost = countItem(careful) - countItem(isBg);
-    if (lost > countItem(careful) * 0.05) return null;
+    if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return null;
   }
   dropSpecks(isBg, w, h);
   // Kante 2 Pixel nach innen: dort mischt sich die Teil-Farbe mit dem hellen Grund → sonst heller Saum (Regel 6c)

@@ -69,4 +69,42 @@ describe('keyOutBackground', () => {
     const cut = keyOutBackground(img)!;
     expect(opaque(cut)).toBe(2 * 31 * 16); // beide Schuhe (ohne 2-px-Saum), Fleck weg
   });
+  it('stellt auch auf einem Farbverlauf frei (oben hell, unten dunkler), ohne vom Teil etwas abzuschneiden', () => {
+    const img = image(100, 100, (x, y) => {
+      if (x >= 30 && x < 70 && y >= 20 && y < 80) return [110, 80, 50]; // brauner Mantel
+      const g = 245 - Math.round(y * 0.4) - Math.round(Math.abs(x - 50) * 0.2);
+      return [g, g, g + 4];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut).not.toBeNull();
+    expect(cut.width).toBe(40);
+    expect(cut.height).toBe(60);
+    expect(opaque(cut)).toBe(36 * 56);
+  });
+
+  it('entfernt einen weichen Schatten neben dem Teil', () => {
+    const img = image(100, 100, (x, y) => {
+      if (x >= 30 && x < 70 && y >= 20 && y < 80) return [20, 25, 40]; // dunkles Sakko
+      // Schatten rechts unten: wird zum Rand hin sanft heller (2 Stufen pro Pixel)
+      const d = Math.max(x - 69, y - 79);
+      if (x >= 34 && y >= 24 && x < 82 && y < 92 && d > 0) {
+        const v = 240 - Math.max(0, 21 - d * 2);
+        return [v, v, v];
+      }
+      // Fotogrund mit leichtem Rauschen (wie echte Shopfotos)
+      const g = 240 - ((x * 7 + y * 3) % 5);
+      return [g, g, g];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut.width).toBe(40);
+    expect(cut.height).toBe(60);
+  });
+
+  it('lässt eine weiße Hose auf hellgrauem Grund ganz (kein „Schatten“)', () => {
+    const img = image(100, 100, (x, y) => (x >= 35 && x < 65 && y >= 10 && y < 90 ? [250, 250, 250] : [236, 236, 236]));
+    const cut = keyOutBackground(img)!;
+    expect(cut.width).toBe(30);
+    expect(cut.height).toBe(80);
+    expect(opaque(cut)).toBe(26 * 76);
+  });
 });

@@ -660,3 +660,30 @@ it('prüft vorab alle Schuhe der Schuh-Suchen: beim Tauschen stehen viele Schuhe
     expect(shoes.every((p) => p.photoOk)).toBe(true);
   });
 });
+
+it('gibt jedem der 3 Outfits ein anderes Teil, auch wenn fast alle Fotos ein Model zeigen', async () => {
+  // alle 3 Outfits wollen dasselbe Teil (gleiche Suche) – nur jedes 4. Foto ist flach ausgelegt
+  const plans = ['a', 'b', 'c'].map((q) => ({
+    title: q,
+    description: '',
+    pieces: [
+      { slot: 'top' as const, type: 'sweater' as const, query: 'pulli', maxPrice: null },
+      { slot: 'bottom' as const, type: 'trousers' as const, query: `hose-${q}`, maxPrice: null },
+      { slot: 'shoes' as const, type: 'sneakers' as const, query: `schuh-${q}`, maxPrice: null },
+    ],
+  }));
+  const provider: ProductProvider = {
+    id: 'channel3',
+    async search(q) {
+      return Array.from({ length: 16 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+    },
+    async pickPhotos(products) {
+      return new Map(products.map((p) => [p.id, Number(p.id.split('-').pop()) % 4 === 0 ? `${p.id}.jpg` : null]));
+    },
+  };
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+  expect(outfits).toHaveLength(3);
+  const tops = outfits.map((o) => o.items.find((p) => p.slot === 'top')?.id);
+  expect(new Set(tops).size).toBe(3);
+});
