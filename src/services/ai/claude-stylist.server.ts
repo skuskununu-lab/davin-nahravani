@@ -30,6 +30,7 @@ import { neededSlots } from './engine';
 import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
 import type { OutfitPlan } from './plan';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
+import { cachedResearch, researchKey, type StyleResearch } from './research';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -271,13 +272,20 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   content.push({ type: 'text', text: buildUserText(body, baseRequest) });
 
   // Schritt 1: Style aus Fotos / Nachricht verstehen und kurz recherchieren, was darin angesagt ist
+  let research: StyleResearch | null = null;
   if (body.images?.length || body.message?.trim()) {
-    const brief = await researchStyle(content, baseRequest.gender, body.message?.trim() ?? '').catch((error) => {
-      console.warn('[stylist] style research failed', error);
-      return '';
-    });
+    const message = body.message?.trim() ?? '';
+    // gleiche Fotos/Worte wie eben: Recherche vom Handy nehmen (spart Zeit und Geld)
+    const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, 3) ?? []);
+    research = await cachedResearch(body.research, key, () =>
+      researchStyle(content, baseRequest.gender, message).catch((error) => {
+        console.warn('[stylist] style research failed', error);
+        return '';
+      }),
+    );
     // vor die Wünsche stellen, damit die Wünsche als Letztes kommen
-    if (brief) content.splice(-1, 0, { type: 'text', text: `Style research for these photos/wishes (use it):\n${brief}` });
+    if (research)
+      content.splice(-1, 0, { type: 'text', text: `Style research for these photos/wishes (use it):\n${research.text}` });
   }
 
   // Schritt 2: Outfits planen (feste Antwort-Form)
@@ -297,7 +305,8 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   if (response.stop_reason === 'refusal' || !response.parsed_output) {
     throw new Error(`Claude returned no usable answer (stop_reason: ${response.stop_reason})`);
   }
-  return finishPlan(response.parsed_output, body, baseRequest, provider, 'claude');
+  const result = await finishPlan(response.parsed_output, body, baseRequest, provider, 'claude');
+  return research ? { ...result, research } : result;
 }
 
 /**

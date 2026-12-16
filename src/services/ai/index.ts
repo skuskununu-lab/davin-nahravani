@@ -13,10 +13,14 @@ import { photoVerdictKey, ProductSourceError, withoutMark } from '@/services/pro
 import type { Product } from '@/services/types';
 
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
+import type { StyleResearch } from './research';
 
 export type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
 
 const TIMEOUT_MS = 60_000;
+
+/** Stil-Recherche der letzten Anfrage: gleiche Fotos/Worte → der Server spart sich die Recherche (Neu mischen ist schneller) */
+let lastResearch: StyleResearch | null = null;
 
 export async function askStylist(body: StylistRequestBody): Promise<StylistResponseBody> {
   const controller = new AbortController();
@@ -25,12 +29,13 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
     const res = await fetch(api('/api/stylist'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, deferProducts: true }),
+      body: JSON.stringify({ ...body, deferProducts: true, research: body.research ?? lastResearch ?? undefined }),
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as StylistResponseBody;
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
+    if (data.research) lastResearch = data.research;
     return data.deferred ? await completeDeferred(body, data) : data;
   } catch (error) {
     console.warn('[stylist] server not reachable, using on-device demo:', error);

@@ -4,6 +4,7 @@
 import type { Fit, Locale, Outfit, OutfitRequest, Product, TasteProfile } from '@/services/types';
 
 import type { OutfitPlan } from './plan';
+import type { StyleResearch } from './research';
 
 /** Ein eigenes Teil, wie es an den Server geht (Foto als kleines JPEG in Base64). */
 export type OwnItemPayload = Omit<Product, 'imageUrl'> & {
@@ -37,6 +38,8 @@ export interface StylistRequestBody {
    * Grund: EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen.
    */
   deferProducts?: boolean;
+  /** Stil-Recherche der letzten Anfrage (wird nur benutzt, wenn Fotos/Worte gleich sind) */
+  research?: StyleResearch;
 }
 
 /** Fertige Pläne, deren Teile die App selbst sucht (siehe deferProducts) */
@@ -74,4 +77,6 @@ export interface StylistResponseBody {
   usage?: AiUsage;
   /** Pläne ohne Teile – die App sucht die Teile selbst */
   deferred?: DeferredOutfits;
+  /** Stil-Recherche dieser Anfrage (die App schickt sie beim nächsten Mal mit) */
+  research?: StyleResearch;
 }

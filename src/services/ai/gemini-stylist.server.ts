@@ -23,6 +23,7 @@ import {
   type StylistPlanOutput,
 } from './claude-stylist.server';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
+import { cachedResearch, researchKey, type StyleResearch } from './research';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const PLAN_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
@@ -236,17 +237,23 @@ export async function geminiStylist(body: StylistRequestBody, provider: ProductP
     parts.push({ inline_data: { mime_type: 'image/jpeg', data: p.imageBase64 } });
   });
 
-  // Schritt 1: Style verstehen + Trends nachsehen
+  // Schritt 1: Style verstehen + Trends nachsehen (gleiche Fotos/Worte wie eben: Recherche vom Handy nehmen)
+  let research: StyleResearch | null = null;
   if (refs.length || body.message?.trim()) {
-    const brief = await researchStyle(refs, baseRequest.gender, body.message?.trim() ?? '').catch((error) => {
-      console.warn('[gemini] style research failed', error);
-      return '';
-    });
-    if (brief) parts.push({ text: `Style research for these photos/wishes (use it):\n${brief}` });
+    const message = body.message?.trim() ?? '';
+    const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, 3) ?? []);
+    research = await cachedResearch(body.research, key, () =>
+      researchStyle(refs, baseRequest.gender, message).catch((error) => {
+        console.warn('[gemini] style research failed', error);
+        return '';
+      }),
+    );
+    if (research) parts.push({ text: `Style research for these photos/wishes (use it):\n${research.text}` });
   }
   parts.push({ text: buildUserText(body, baseRequest) });
 
   // Schritt 2: planen
   const out = await plan(buildSystemPrompt(locale, provider.id), parts);
-  return finishPlan(out, body, baseRequest, provider, 'gemini');
+  const result = await finishPlan(out, body, baseRequest, provider, 'gemini');
+  return research ? { ...result, research } : result;
 }

@@ -133,3 +133,28 @@ it('springt weiter, wenn ein Modell nicht mehr angeboten wird (404), und nennt a
   });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
+
+it('Neu mischen mit denselben Fotos: nimmt die Stil-Recherche von eben (schneller, kein zweites Mal Google-Suche)', async () => {
+  fetchMock
+    .mockResolvedValueOnce(reply('Old money: navy, cream, loafers.'))
+    .mockResolvedValueOnce(reply(JSON.stringify(plan)))
+    .mockResolvedValueOnce(reply(JSON.stringify(plan)))
+    .mockResolvedValueOnce(reply('Streetwear: hoodies.'))
+    .mockResolvedValueOnce(reply(JSON.stringify(plan)));
+  const ask = {
+    locale: 'de' as const,
+    request: { ...defaultRequest(), gender: 'men' as const },
+    images: [{ base64: 'AAAA', mimeType: 'image/png' }],
+  };
+  const first = await geminiStylist(ask, demoProvider);
+  expect(first.research?.text).toContain('Old money');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  // zweites Mal: nur planen, die Recherche steht trotzdem im Plan
+  await geminiStylist({ ...ask, research: first.research }, demoProvider);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(JSON.parse(fetchMock.mock.calls[2][1].body).contents)).toContain('Old money');
+  // anderes Foto: neu recherchieren
+  await geminiStylist({ ...ask, images: [{ base64: 'BBBB', mimeType: 'image/png' }], research: first.research }, demoProvider);
+  expect(fetchMock).toHaveBeenCalledTimes(5);
+  expect(fetchMock.mock.calls[3][0]).toContain('gemini-3.5-flash-lite');
+});
