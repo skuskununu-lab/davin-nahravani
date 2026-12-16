@@ -50,6 +50,8 @@ const SHOE_SEARCHES: Record<'men' | 'women', [GarmentType, string][]> = {
 };
 const EXTRA_SHOE_SEARCHES = 4;
 const SHOE_OPTIONS = 150;
+// so viele Schuhe werden pro Anfrage vorab auf ein Paar-Foto von vorne geprüft (in Paketen zu 4, gleichzeitig)
+const SHOE_SWEEP = 80;
 
 /** Fehlgeschlagene Suchen der letzten Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
 export const searchDiag: { errors: string[] } = { errors: [] };
@@ -211,11 +213,18 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     };
     await round(1);
     await round(2);
-    // Jedes Outfit braucht Schuhe (Regel 6i): fehlen noch Schuhe mit Paar-Foto, weitere Schuhe prüfen
+    // Jedes Outfit braucht Schuhe (Regel 6i) und beim Tauschen sollen sehr viele Schuhe zur Wahl stehen (Davin, 16.12.):
+    // nur wenige Shop-Fotos zeigen das Paar von vorne → alle Schuhe aller Schuh-Suchen vorab prüfen.
+    // (Outfit des Tages ohne Extra-Schuhe: nur nachprüfen, wenn Schuhe fehlen)
     const shoeKeys = [...needed.keys()].filter((k) => unique.get(k)?.slot === 'shoes' && okCount(k) < needed.get(k)!);
-    if (shoeKeys.length) {
-      const all = [...shoeKeys.flatMap((k) => results.get(k) ?? []), ...extraShoes];
-      const pool = all.filter((p, i) => !verdict.has(p.id) && all.findIndex((q) => q.id === p.id) === i).slice(0, 24);
+    const sweep = ctx.extraShoes !== false;
+    if (shoeKeys.length || sweep) {
+      const all = sweep
+        ? [...[...unique.entries()].filter(([, p]) => p.slot === 'shoes').flatMap(([k]) => results.get(k) ?? []), ...extraShoes]
+        : [...shoeKeys.flatMap((k) => results.get(k) ?? []), ...extraShoes];
+      const pool = all
+        .filter((p, i) => !verdict.has(p.id) && all.findIndex((q) => q.id === p.id) === i)
+        .slice(0, sweep ? SHOE_SWEEP : 24);
       const found = pool.length ? await provider.pickPhotos(pool) : null;
       found?.forEach((url, id) => verdict.set(id, url));
       const okShoes = pool.filter((p) => typeof verdict.get(p.id) === 'string');

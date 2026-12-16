@@ -430,8 +430,8 @@ describe('fulfillPlans', () => {
     const provider: ProductProvider = {
       id: 'channel3',
       async search(q) {
-        // viele Treffer: nicht alle Schuhe werden vorab geprüft
-        return [1, 2, 3, 4, 5, 6, 7, 8].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+        // sehr viele Treffer: mehr Schuhe, als vorab geprüft werden
+        return Array.from({ length: 20 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
       },
       // Kleidung: Foto passt. Schuhe: kein Foto mit beiden Schuhen
       async pickPhotos(products) {
@@ -515,7 +515,8 @@ describe('fulfillPlans', () => {
       expect(p.photoOk).toBe(true);
       expect(p.imageUrl).toBe(`${p.id}-flat.jpg`);
     });
-    expect(checkedIds.length).toBeLessThan(12); // nicht alle Treffer prüfen, nur so viele wie nötig
+    // Kleidung: nicht alle Treffer prüfen, nur so viele wie nötig; Schuhe: alle vorab (viele Schuhe zum Tauschen)
+    expect(checkedIds.filter((id) => !id.includes('shoes')).length).toBeLessThan(8);
     expect(outfit.options?.top?.some((p) => p.id.endsWith('-1'))).toBe(false);
     expect(outfit.options?.top?.length).toBeGreaterThan(0);
   });
@@ -624,5 +625,38 @@ describe('Abruf-Grenze (EAS Hosting)', () => {
     }
     expect((fetchImpl as unknown as jest.Mock).mock.calls.length).toBe(6);
     expect(takeSubrequest('ai')).toBe(true);
+  });
+});
+
+it('prüft vorab alle Schuhe der Schuh-Suchen: beim Tauschen stehen viele Schuhe mit Paar-Foto von vorne zur Wahl', async () => {
+  const plans = ['a', 'b', 'c'].map((q) => ({
+    title: q,
+    description: '',
+    pieces: [
+      { slot: 'top' as const, type: 'sweater' as const, query: `pulli-${q}`, maxPrice: null },
+      { slot: 'bottom' as const, type: 'trousers' as const, query: `hose-${q}`, maxPrice: null },
+      { slot: 'shoes' as const, type: 'sneakers' as const, query: `schuh-${q}`, maxPrice: null },
+    ],
+  }));
+  const provider: ProductProvider = {
+    id: 'channel3',
+    async search(q) {
+      return Array.from({ length: 10 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+    },
+    // nur jeder dritte Schuh hat ein Paar-Foto von vorne
+    async pickPhotos(products) {
+      return new Map(
+        products.map((p) => [p.id, p.slot === 'shoes' && Number(p.id.split('-').pop()) % 3 !== 0 ? null : `${p.id}.jpg`]),
+      );
+    },
+  };
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+  expect(outfits).toHaveLength(3);
+  outfits.forEach((o) => {
+    const shoes = o.options?.shoes ?? [];
+    // 3 + 4 Schuh-Suchen à 10 Treffer, davon jeder dritte mit Frontal-Foto → über 15 geprüfte zur Wahl
+    expect(shoes.filter((p) => p.photoOk).length).toBeGreaterThan(15);
+    expect(shoes.every((p) => p.photoOk)).toBe(true);
   });
 });
