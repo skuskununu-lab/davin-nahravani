@@ -2,9 +2,11 @@
  * Test gegen den echten Server (läuft nur, wenn LIVE_URL gesetzt ist), genau wie die App:
  *   LIVE_URL=https://outfitbuilder.expo.app OUT=/pfad/ergebnis.json npx jest live.e2e
  * Schreibt die Outfits (Teile, Fotos, Schuh-Auswahl) als JSON nach OUT.
+ * Stil-Test mit Referenzfotos: LIVE_PHOTOS=/pfad/a.jpg,/pfad/b.jpg (bis 3), LIVE_GENDER=women|men,
+ * LIVE_MESSAGE (optional, sonst leer → nur die Fotos bestimmen den Stil).
  * @jest-environment node
  */
-import { writeFileSync } from 'fs';
+import { readFileSync, writeFileSync } from 'fs';
 
 import { askStylist } from '@/services/ai';
 import { apiConfig } from '@/services/api';
@@ -16,6 +18,8 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 const LIVE = process.env.LIVE_URL;
+const PHOTOS = (process.env.LIVE_PHOTOS ?? '').split(',').filter(Boolean).slice(0, 3);
+const GENDER = process.env.LIVE_GENDER === 'women' ? 'women' : 'men';
 
 (LIVE ? it : it.skip)(
   'echter Server: 3 Outfits, Schuhe nur mit Paar-Foto',
@@ -25,13 +29,20 @@ const LIVE = process.env.LIVE_URL;
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     global.fetch = require('node-fetch') as typeof fetch;
     const started = Date.now();
+    const images = PHOTOS.map((path) => ({
+      base64: readFileSync(path).toString('base64'),
+      mimeType: /\.png$/i.test(path) ? 'image/png' : /\.webp$/i.test(path) ? 'image/webp' : 'image/jpeg',
+    }));
     const res = await askStylist({
       locale: 'de',
-      request: { ...defaultRequest(), gender: 'men', styles: ['oldmoney'], maxBudget: 400 },
-      message: process.env.LIVE_MESSAGE ?? 'Old Money Outfit in hellblau',
+      request: { ...defaultRequest(), gender: GENDER, styles: images.length ? [] : ['oldmoney'], maxBudget: 400 },
+      message: process.env.LIVE_MESSAGE ?? (images.length ? '' : 'Old Money Outfit in hellblau'),
+      ...(images.length ? { images } : {}),
     });
     const summary = {
       seconds: Math.round((Date.now() - started) / 1000),
+      photos: PHOTOS,
+      gender: GENDER,
       mode: res.mode,
       products: res.products,
       notice: res.notice ?? null,
