@@ -28,6 +28,8 @@ export interface ProductQuery {
 export interface ProductProvider {
   id: 'demo' | 'channel3';
   search(query: ProductQuery): Promise<Product[]>;
+  /** Foto-Prüfung (nur Server): passendes Foto pro Produkt-ID oder null = kein Foto passt; null = keine Prüfung möglich */
+  pickPhotos?(products: Product[]): Promise<Map<string, string | null> | null>;
 }
 
 export class ProductSourceError extends Error {

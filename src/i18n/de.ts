@@ -243,6 +243,7 @@ const de = {
     budgetOf: 'von {{max}}',
     ownItem: 'Dein Teil',
     atShop: 'bei {{shop}}',
+    noFlatPhoto: 'Für dieses Teil gibt es kein Foto, auf dem es ausgelegt ist – nimm bitte ein anderes.',
     noAlternatives: 'Keine weiteren passenden Teile im Budget gefunden.',
     by_claude: 'erstellt von Claude',
     by_gemini: 'erstellt von Gemini',

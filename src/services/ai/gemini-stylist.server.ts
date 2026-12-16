@@ -52,7 +52,7 @@ function thinking(model: string, budget25: number): Record<string, unknown> {
   return model.startsWith('gemini-2.5') ? { thinkingBudget: budget25 } : { thinkingLevel: 'low' };
 }
 
-async function generate(model: string, body: Record<string, unknown>, timeoutMs = PLAN_TIMEOUT_MS): Promise<string> {
+export async function generate(model: string, body: Record<string, unknown>, timeoutMs = PLAN_TIMEOUT_MS): Promise<string> {
   const res = await fetch(`${API}/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },

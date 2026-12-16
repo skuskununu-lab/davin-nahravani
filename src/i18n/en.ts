@@ -243,6 +243,7 @@ const en: Translation = {
     budgetOf: 'of {{max}}',
     ownItem: 'Your piece',
     atShop: 'at {{shop}}',
+    noFlatPhoto: 'This piece has no photo of it laid out on its own – please pick another one.',
     noAlternatives: 'No other matching pieces found within the budget.',
     by_claude: 'created by Claude',
     by_gemini: 'created by Gemini',

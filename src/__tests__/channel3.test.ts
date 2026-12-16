@@ -370,6 +370,42 @@ describe('fulfillPlans', () => {
     expect(outfits[0].options?.top?.every((p) => p.id.includes('-a-'))).toBe(true);
   });
 
+  it('nimmt nur Teile, deren Foto die Prüfung durchlässt (mit genau diesem Foto), und behält die anderen als Auswahl', async () => {
+    const piece = (slot: 'top' | 'bottom' | 'shoes', type: 'sweater' | 'trousers' | 'sneakers') => ({
+      slot,
+      type,
+      query: slot,
+      maxPrice: null,
+    });
+    const plan = {
+      title: 'A',
+      description: '',
+      pieces: [piece('top', 'sweater'), piece('bottom', 'trousers'), piece('shoes', 'sneakers')],
+    };
+    const checkedIds: string[] = [];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(q) {
+        return [1, 2, 3, 4].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`), q)!);
+      },
+      async pickPhotos(products) {
+        checkedIds.push(...products.map((p) => p.id));
+        // das jeweils erste Teil zeigt ein Model → passt nicht; die anderen: zweites Foto passt
+        return new Map(products.map((p) => [p.id, p.id.endsWith('-1') ? null : `${p.id}-flat.jpg`]));
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const [outfit] = await fulfillPlans([plan], { request, provider, locale: 'de', generatedBy: 'demo' });
+    outfit.items.forEach((p) => {
+      expect(p.id.endsWith('-1')).toBe(false);
+      expect(p.photoOk).toBe(true);
+      expect(p.imageUrl).toBe(`${p.id}-flat.jpg`);
+    });
+    expect(checkedIds.length).toBeLessThan(12); // nicht alle Treffer prüfen, nur so viele wie nötig
+    expect(outfit.options?.top?.some((p) => p.id.endsWith('-1'))).toBe(false);
+    expect(outfit.options?.top?.length).toBeGreaterThan(0);
+  });
+
   it('versucht es bei "zu viele Anfragen" einmal neu', async () => {
     let calls = 0;
     const fetchImpl = jest.fn(async () => {

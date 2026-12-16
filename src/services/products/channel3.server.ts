@@ -9,6 +9,7 @@
  * Schlüssel: CHANNEL3_API_KEY in der Datei `.env` (siehe README).
  * Kostenlos: 1.000 Suchen pro Monat.
  */
+import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS, nearestColorId } from '@/data/catalog';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
@@ -139,7 +140,7 @@ const MODEL_SHOTS = ['on_model', 'lifestyle', 'in_use'];
 // Rückansicht (z. B. Jacke mit Kapuze von hinten) erkennt man oft am Bildtext
 const BACK_VIEW = /\b(back|rear|behind)\b|rück|hinten/i;
 
-function bestImage(images?: C3Image[] | null): C3Image | undefined {
+function rankedImages(images?: C3Image[] | null): C3Image[] {
   const model = (i: C3Image) => MODEL_SHOTS.includes(i.shot_type ?? '');
   // Das Hauptbild der Shops zeigt das Teil fast immer von vorne → stark bevorzugen
   const rank = (i: C3Image) =>
@@ -147,8 +148,14 @@ function bestImage(images?: C3Image[] | null): C3Image | undefined {
     (i.cleaned_url ? 0.5 : 0) -
     (i.is_main_image && !model(i) ? 2 : 0) +
     (BACK_VIEW.test(i.alt_text ?? '') ? 5 : 0);
-  return (images ?? []).filter((i) => i?.cleaned_url || i?.url).sort((a, b) => rank(a) - rank(b))[0];
+  return (images ?? []).filter((i) => i?.cleaned_url || i?.url).sort((a, b) => rank(a) - rank(b));
 }
+
+function bestImage(images?: C3Image[] | null): C3Image | undefined {
+  return rankedImages(images)[0];
+}
+
+const GALLERY_MAX = 4;
 
 /** true, wenn das beste Foto nur ein Model / eine Szene zeigt. */
 export function onlyModelPhotos(p: C3Product): boolean {
@@ -198,6 +205,12 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
     url: offer.url,
     source: 'channel3',
     imageUrl,
+    // Kandidaten für die Foto-Prüfung: keine Model-Fotos, keine Rückansichten
+    gallery: rankedImages(p.images)
+      .filter((i) => !MODEL_SHOTS.includes(i.shot_type ?? '') && !BACK_VIEW.test(i.alt_text ?? ''))
+      .map((i) => i.cleaned_url || i.url)
+      .filter((u, n, all): u is string => !!u && all.indexOf(u) === n)
+      .slice(0, GALLERY_MAX),
   };
 }
 
@@ -279,11 +292,13 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
 export function channel3FromEnv(): ProductProvider | null {
   const apiKey = channel3Key();
   if (!apiKey) return null;
-  return channel3Provider({
+  const provider = channel3Provider({
     apiKey,
     country: process.env.CHANNEL3_COUNTRY || 'DE',
     currency: process.env.CHANNEL3_CURRENCY || 'EUR',
     language: process.env.CHANNEL3_LANGUAGE || 'de',
     endpoint: process.env.CHANNEL3_API_URL || undefined,
   });
+  // Mit Gemini-Schlüssel: Shop-Fotos prüfen (nur das Teil, ausgelegt, Schuhe als Paar)
+  return hasPhotoCheck() ? { ...provider, pickPhotos } : provider;
 }

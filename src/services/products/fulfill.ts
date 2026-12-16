@@ -146,6 +146,48 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   await runPooled([...mainSearches, ...extraSearches], PARALLEL_SEARCHES);
   extraShoes.push(...extraFound.flat());
 
+  // Foto-Prüfung: für jede Suche so viele Treffer prüfen, wie Outfits sie brauchen (+1 Reserve).
+  // Geprüfte Teile mit passendem Foto kommen nach vorne (mit genau diesem Foto), Teile ohne passendes Foto fliegen raus.
+  const okIds = new Set<string>();
+  let checked = false;
+  if (provider.pickPhotos) {
+    const verdict = new Map<string, string | null>();
+    const needed = new Map<string, number>();
+    normalized.forEach(({ pieces }) =>
+      pieces.filter((p) => !p.ownItemId).forEach((p) => needed.set(searchKey(p), (needed.get(searchKey(p)) ?? 0) + 1)),
+    );
+    const okCount = (key: string) => (results.get(key) ?? []).filter((p) => typeof verdict.get(p.id) === 'string').length;
+    const round = async (extra: number) => {
+      const todo: Product[] = [];
+      needed.forEach((n, key) => {
+        if (okCount(key) >= n) return;
+        (results.get(key) ?? [])
+          .filter((p) => !verdict.has(p.id) && !todo.some((t) => t.id === p.id))
+          .slice(0, n - okCount(key) + extra)
+          .forEach((p) => todo.push(p));
+      });
+      if (!todo.length) return;
+      const found = await provider.pickPhotos!(todo);
+      found?.forEach((url, id) => verdict.set(id, url));
+    };
+    await round(1);
+    await round(2);
+    verdict.forEach((url, id) => url && okIds.add(id));
+    // Hat die Prüfung gar nichts durchgelassen (z. B. Fotos nicht ladbar), lieber ungeprüft zeigen als gar nichts
+    checked = okIds.size > 0;
+    if (checked) {
+      const apply = (list: Product[]) => {
+        const ok = list
+          .filter((p) => okIds.has(p.id))
+          .map((p) => ({ ...p, imageUrl: verdict.get(p.id) as string, photoOk: true }));
+        return [...ok, ...list.filter((p) => !verdict.has(p.id))];
+      };
+      results.forEach((list, key) => results.set(key, apply(list)));
+      const shoes = apply(extraShoes);
+      extraShoes.splice(0, extraShoes.length, ...shoes);
+    }
+  }
+
   // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
   const required = REQUIRED.filter((s) => !request.slots?.length || request.slots.includes(s));
   const slotPool = (slot: Slot) =>
@@ -182,20 +224,24 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     }
     if (missingRequired) continue;
 
+    const allOptions = { ...options };
     const pools: Partial<Record<Slot, Product[]>> = {};
     (Object.keys(options) as Slot[]).forEach((slot) => {
       const chosen = items.find((p) => p.slot === slot);
-      pools[slot] = [...(chosen ? [chosen] : []), ...(options[slot] ?? [])];
+      // beim Budget-Anpassen nur Teile mit geprüftem Foto einwechseln
+      const swaps = (options[slot] ?? []).filter((p) => !checked || okIds.has(p.id));
+      pools[slot] = [...(chosen ? [chosen] : []), ...swaps];
     });
     const fitted = fitToBudget(items, pools, request);
     const finalItems = sortItems(fitted.items);
     const slots = new Set(finalItems.map((p) => p.slot));
     if (!required.every((s) => slots.has(s))) continue;
     finalItems.forEach((p) => usedIds.add(p.id));
-    // Alternativen ohne die gewählten Teile
+    // Alternativen ohne die gewählten Teile (Teile mit geprüftem Foto zuerst)
     (Object.keys(pools) as Slot[]).forEach((slot) => {
-      options[slot] = (pools[slot] ?? [])
-        .filter((p) => !finalItems.some((i) => i.id === p.id))
+      const all = [...(pools[slot] ?? []), ...(allOptions[slot] ?? [])];
+      options[slot] = all
+        .filter((p, i) => !finalItems.some((f) => f.id === p.id) && all.findIndex((q) => q.id === p.id) === i)
         .slice(0, slot === 'shoes' ? SHOE_OPTIONS : OPTIONS_PER_SLOT);
     });
 

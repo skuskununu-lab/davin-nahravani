@@ -4,6 +4,8 @@
  * Ist der Server nicht erreichbar, rechnet die Demo-KI direkt im Handy.
  */
 import { demoStylist } from './demo-stylist';
+import type { Product } from '@/services/types';
+
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 
 export type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
@@ -74,5 +76,30 @@ export async function requestTryOn(items: { src: string; slot: string }[], gende
     return data.image ?? null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Fragt den Server, welches Shop-Foto nur das Teil zeigt (ausgelegt, kein Model, Schuhe als Paar).
+ * Rückgabe: Foto-URL · null = kein passendes Foto · undefined = Prüfung nicht möglich.
+ */
+export async function checkPhoto(product: Product): Promise<string | null | undefined> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 40_000);
+  try {
+    const res = await fetch('/api/photo-check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ products: [product] }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { results?: Record<string, string | null> | null };
+    if (!data.results || !(product.id in data.results)) return undefined;
+    return data.results[product.id];
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }

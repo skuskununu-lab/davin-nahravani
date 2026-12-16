@@ -13,7 +13,7 @@ import { COLORS } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import type { Inspiration } from '@/data/inspiration';
 import i18n, { deviceLocale } from '@/i18n';
-import { askStylist, fetchServerStatus, type OwnItemPayload, type StylistResponseBody } from '@/services/ai';
+import { askStylist, checkPhoto, fetchServerStatus, type OwnItemPayload, type StylistResponseBody } from '@/services/ai';
 import { newId } from '@/services/ai/engine';
 import { ownedTypes } from '@/services/ai/intent';
 import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
@@ -100,7 +100,7 @@ interface AppState {
   saveOutfit(outfit: Outfit): void;
   removeSaved(outfitId: string): void;
   isSaved(outfitId: string): boolean;
-  swapItem(outfitId: string, oldItem: Product, newItem: Product): void;
+  swapItem(outfitId: string, oldItem: Product, newItem: Product): Promise<void>;
   findOutfit(outfitId: string): Outfit | undefined;
   resetTaste(): void;
   addWardrobeItem(item: WardrobeItem): void;
@@ -588,7 +588,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const isSaved = useCallback((outfitId: string) => saved.some((o) => o.id === outfitId), [saved]);
 
-  const swapItem = useCallback((outfitId: string, oldItem: Product, newItem: Product) => {
+  const swapItem = useCallback(async (outfitId: string, oldItem: Product, picked: Product) => {
+    // Ungeprüftes Live-Teil: erst das passende Foto suchen lassen (nur das Teil, ausgelegt, Schuhe als Paar)
+    let newItem = picked;
+    if (picked.source === 'channel3' && !picked.photoOk) {
+      const url = await checkPhoto(picked);
+      if (url === null) {
+        setLastNotice(i18n.t('results.noFlatPhoto'));
+        return;
+      }
+      if (url) newItem = { ...picked, imageUrl: url, photoOk: true };
+    }
     const replace = (o: Outfit): Outfit => {
       if (o.id !== outfitId) return o;
       const items = o.items.map((p) => (p.id === oldItem.id ? newItem : p));

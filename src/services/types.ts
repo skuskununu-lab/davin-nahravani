@@ -78,6 +78,10 @@ export interface Product {
   source: ProductSource;
   /** Echtes Produktfoto aus dem Shop (bei eigenen Teilen: dein Foto). */
   imageUrl?: string;
+  /** weitere Shop-Fotos desselben Teils (ohne Model), bestes zuerst – daraus sucht die Foto-Prüfung das passendste aus */
+  gallery?: string[];
+  /** true = die Foto-Prüfung hat ein passendes Foto (nur das Teil, ausgelegt) gefunden */
+  photoOk?: boolean;
   /** Demo-Teile: freigestelltes Produktfoto, das fest in der App liegt (Schlüssel in data/packshots.ts) */
   packshot?: string;
 }
