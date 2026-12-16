@@ -16,6 +16,7 @@ import i18n, { deviceLocale } from '@/i18n';
 import { askStylist, checkPhoto, fetchServerStatus, type OwnItemPayload, type StylistResponseBody } from '@/services/ai';
 import { newId } from '@/services/ai/engine';
 import { ownedTypes } from '@/services/ai/intent';
+import { ADD_ITEM_ID } from '@/services/products/types';
 import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
 import {
   defaultRequest,
@@ -602,13 +603,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const replace = (o: Outfit): Outfit => {
       if (o.id !== outfitId) return o;
-      const items = o.items.map((p) => (p.id === oldItem.id ? newItem : p));
-      const options = o.options
-        ? {
-            ...o.options,
-            [oldItem.slot]: [oldItem, ...(o.options[oldItem.slot] ?? []).filter((p) => p.id !== newItem.id)],
-          }
-        : o.options;
+      const adding = oldItem.id === ADD_ITEM_ID;
+      const items = adding ? [...o.items, newItem] : o.items.map((p) => (p.id === oldItem.id ? newItem : p));
+      const rest = (o.options?.[oldItem.slot] ?? []).filter((p) => p.id !== newItem.id);
+      const options = o.options ? { ...o.options, [oldItem.slot]: adding ? rest : [oldItem, ...rest] } : o.options;
       const total = items.filter((p) => p.source !== 'own').reduce((s, p) => s + p.price, 0);
       const budget = o.request.maxBudget
         ? {
@@ -621,7 +619,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setOutfits((prev) => prev.map(replace));
     setSaved((prev) => prev.map(replace));
-    setTaste((t) => learnFromSwap(t, oldItem, newItem));
+    if (oldItem.id !== ADD_ITEM_ID) setTaste((t) => learnFromSwap(t, oldItem, newItem));
     return null;
   }, []);
 

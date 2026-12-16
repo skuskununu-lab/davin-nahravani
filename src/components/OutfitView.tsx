@@ -4,15 +4,15 @@
  *  darunter die Liste der Teile mit Preis, Shop-Link und "Tauschen".
  */
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { checkMorePhotos } from '@/services/ai';
 import { alternativesFor, cheaperTwin } from '@/services/ai/engine';
 import { outfitTotal } from '@/services/products/budget';
-import { knownVerdict } from '@/services/products/photoVerdicts';
-import { withoutMark } from '@/services/products/types';
+import { deviceVerdicts, knownVerdict } from '@/services/products/photoVerdicts';
+import { ADD_ITEM_ID, withoutMark } from '@/services/products/types';
 import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -48,10 +48,28 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   // Tauschen: das Fenster bleibt offen, bis das Foto geprüft ist; passt es nicht, steht es dort (Davin 16.12.: „tauscht einfach nicht“)
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [swapMessage, setSwapMessage] = useState<string | null>(null);
-  const [pieceMessage, setPieceMessage] = useState<string | null>(null);
+  // Hinweis vom letzten Spar-Tipp gehört nur zu dem Outfit, bei dem er kam
+  const [pieceNote, setPieceNote] = useState<{ outfitId: string; text: string | null } | null>(null);
+  const pieceMessage = pieceNote?.outfitId === outfit.id ? pieceNote.text : null;
   const [rejected, setRejected] = useState<Set<string>>(() => new Set());
   const [verdictTick, setVerdictTick] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  // gespeicherte Foto-Prüfungen vom Handy laden (sonst fehlen nach einem Neustart geprüfte Schuhe in der Tausch-Liste)
+  useEffect(() => {
+    let alive = true;
+    deviceVerdicts().then(() => alive && setVerdictTick((n) => n + 1));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const openSwap = (p: Product) => {
+    setSwapMessage(null);
+    setSwapTarget(p);
+  };
+  // Outfit ohne Schuhe (kein Paar-Foto gefunden): Schuhe aus der geprüften Auswahl hinzufügen (Regel 6i)
+  const shoeOptions = outfit.options?.shoes ?? [];
+  const canAddShoes = !outfit.items.some((p) => p.slot === 'shoes') && shoeOptions.length > 0;
+  const adding = swapTarget?.id === ADD_ITEM_ID;
   // Teile, deren Foto schon einmal durchgefallen ist, gar nicht erst anbieten; schon geprüfte mit ihrem geprüften Foto
   const pool = useMemo(
     () =>
@@ -209,12 +227,20 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
       <PieceList
         items={outfit.items}
         size={outfit.request?.size}
-        onSwap={setSwapTarget}
+        onSwap={openSwap}
         saving={(p) => cheaperTwin(p, outfit, taste)}
         onSave={async (from, to) => {
-          setPieceMessage(await swapItem(outfit.id, from, to));
+          setPieceNote({ outfitId: outfit.id, text: await swapItem(outfit.id, from, to) });
         }}
       />
+      {canAddShoes && (
+        <Button
+          title={t('results.addShoes')}
+          variant="secondary"
+          icon={<Ionicons name="add" size={18} color={colors.ink} />}
+          onPress={() => openSwap({ ...shoeOptions[0], id: ADD_ITEM_ID })}
+        />
+      )}
       {!!pieceMessage && (
         <T variant="small" style={{ color: colors.accent, fontWeight: '600' }}>
           {pieceMessage}
@@ -249,7 +275,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
 
       <SwapSheet
         visible={!!swapTarget}
-        current={swapTarget}
+        current={adding ? null : swapTarget}
         alternatives={alternatives}
         onClose={() => {
           setSwapTarget(null);

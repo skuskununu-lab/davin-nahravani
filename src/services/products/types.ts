@@ -71,3 +71,6 @@ export const withoutMark = (url: string): string => url.replace(MARK, '');
 export const PHOTO_RULES_VERSION = 'r1';
 export const photoVerdictKey = (p: Pick<Product, 'id' | 'gender' | 'slot' | 'forGender'>): string =>
   `${PHOTO_RULES_VERSION}|${p.id}|${p.forGender ?? p.gender}|${p.slot}`;
+
+/** Platzhalter beim Tauschen: es wird ein Teil HINZUGEFÜGT (z. B. Schuhe, wenn das Outfit noch keine hat) */
+export const ADD_ITEM_ID = '__add__';

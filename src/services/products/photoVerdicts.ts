@@ -9,7 +9,7 @@ import { photoVerdictKey } from './types';
 
 const KEY = 'ob.photoVerdicts.v1';
 /** so viele Teile merkt sich das Handy (die ältesten fliegen raus) */
-const MAX = 4000;
+const MAX = 2500;
 
 let memory: Map<string, string | null> | null = null;
 let loading: Promise<Map<string, string | null>> | null = null;
@@ -37,11 +37,30 @@ export async function rememberVerdicts(entries: [Product, string | null][]): Pro
     store.set(key, url);
   });
   while (store.size > MAX) store.delete(store.keys().next().value as string);
-  await saveJson(KEY, [...store.entries()]);
+  await save(store);
+}
+
+/** Speichern bündeln: läuft schon ein Speichervorgang, wird danach nur EINMAL nachgespeichert (statt bei jedem Teil) */
+let saving: Promise<void> | null = null;
+let dirty = false;
+function save(store: Map<string, string | null>): Promise<void> {
+  if (saving) {
+    dirty = true;
+    return saving;
+  }
+  saving = saveJson(KEY, [...store.entries()]).finally(() => {
+    saving = null;
+    if (dirty) {
+      dirty = false;
+      void save(store);
+    }
+  });
+  return saving;
 }
 
 /** nur für Tests */
 export function resetDeviceVerdicts(): void {
   memory = null;
   loading = null;
+  dirty = false;
 }
