@@ -62,8 +62,13 @@ export interface Channel3Config {
   endpoint?: string;
 }
 
+// Davin hat den Schlüssel auf expo.dev als "Davinapi" angelegt → beide Namen gelten
+function channel3Key(): string | undefined {
+  return process.env.CHANNEL3_API_KEY || process.env.Davinapi || undefined;
+}
+
 export function hasChannel3Key(): boolean {
-  return Boolean(process.env.CHANNEL3_API_KEY);
+  return Boolean(channel3Key());
 }
 
 const MATERIAL_WORDS: [RegExp, FabricId][] = [
@@ -251,7 +256,7 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
 }
 
 export function channel3FromEnv(): ProductProvider | null {
-  const apiKey = process.env.CHANNEL3_API_KEY;
+  const apiKey = channel3Key();
   if (!apiKey) return null;
   return channel3Provider({
     apiKey,
