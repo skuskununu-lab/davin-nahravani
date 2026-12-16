@@ -57,6 +57,8 @@ const SHOE_SWEEP = 12;
 /** fehlen danach noch Paare: höchstens so viele weitere Runden mit je so vielen Schuhen */
 const SHOE_MORE_ROUNDS = 1;
 const SHOE_ROUND = 12;
+/** nach so vielen ms Foto-Prüfung keine weitere Runde mehr anfangen (die laufende darf fertig werden) */
+const PHOTO_BUDGET_MS = 20_000;
 
 /** Fehlgeschlagene Suchen der letzten Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
 export const searchDiag: { errors: string[] } = { errors: [] };
@@ -268,11 +270,14 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       found?.forEach((url, id) => verdict.set(id, url));
     };
     const clothesKeys = [...needed.keys()].filter((k) => !sweep || slotOf(k) !== 'shoes');
+    // Zeitgrenze (Davin 22:48: in Sekunden fertig, nie Minuten): weitere Prüf-Runden nur, solange Zeit ist
+    const photoStart = Date.now();
+    const timeLeft = () => Date.now() - photoStart < PHOTO_BUDGET_MS;
     await Promise.all([round(1, clothesKeys), sweep ? checkShoes(SHOE_SWEEP) : null]);
-    await Promise.all([round(2, clothesKeys), distinctRound()]);
+    if (timeLeft()) await Promise.all([round(2, clothesKeys), distinctRound()]);
     // Jedes Outfit braucht Schuhe (Regel 6i): fehlen noch Schuhe mit Paar-Foto, weitere Schuhe prüfen
     const missingShoes = () => [...needed.keys()].filter((k) => slotOf(k) === 'shoes' && okCount(k) < needed.get(k)!);
-    if (missingShoes().length && !sweep) await checkShoes(SHOE_SWEEP);
+    if (missingShoes().length && !sweep && timeLeft()) await checkShoes(SHOE_SWEEP);
     // Paar-Fotos von vorne sind selten (Davin: nie von der Seite/oben/hinten): so lange weitere Schuhe prüfen,
     // bis jedes Outfit ein eigenes Paar hat – in Runden, damit nur so viel geprüft wird wie nötig (Kosten)
     if (sweep) {
@@ -280,7 +285,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       // auch die 3/4-Notlösung zählt: in Lauf v hatte keiner von ~28 Shops ein Paar genau von vorne,
       // weiteres Suchen kostete nur Geld (Davin: Preis runter)
       const okShoes = () => allShoes().filter((p) => typeof verdict.get(p.id) === 'string').length;
-      for (let r = 0; r < SHOE_MORE_ROUNDS && okShoes() < shoeNeed; r++) {
+      for (let r = 0; r < SHOE_MORE_ROUNDS && okShoes() < shoeNeed && timeLeft(); r++) {
         if (!(await checkShoes(SHOE_ROUND))) break;
       }
     }

@@ -46,8 +46,11 @@ export class GeminiError extends Error {
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
 
 // Zeitlimits, damit die App nie ewig lädt (danach: ohne Recherche weiter bzw. nächster Versuch)
-const RESEARCH_TIMEOUT_MS = 20_000;
-const PLAN_TIMEOUT_MS = 45_000;
+// Davin (16.12. 22:48): Outfits in Sekunden, nie mehrere Minuten → feste Zeitgrenzen für jeden Schritt
+const RESEARCH_TIMEOUT_MS = 10_000;
+const PLAN_TIMEOUT_MS = 25_000;
+/** alle Plan-Versuche zusammen höchstens so lange */
+const PLAN_BUDGET_MS = 35_000;
 
 /** Weniger "Nachdenken" = viel schneller. Gemini 2.5 nimmt ein Budget, Gemini 3 eine Stufe. */
 export function thinking(model: string, budget25: number): Record<string, unknown> {
@@ -130,27 +133,37 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts }],
   };
+  const started = Date.now();
+  const left = () => PLAN_BUDGET_MS - (Date.now() - started);
   const withSchema = (model: string) =>
-    generate(model, {
-      ...base,
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseJsonSchema: planSchema(),
-        thinkingConfig: thinking(model, 512),
+    generate(
+      model,
+      {
+        ...base,
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseJsonSchema: planSchema(),
+          thinkingConfig: thinking(model, 512),
+        },
       },
-    });
+      Math.min(PLAN_TIMEOUT_MS, left()),
+    );
   // ohne Schema-Zwang: nur JSON verlangen und selbst prüfen (falls das Modell das Schema nicht annimmt)
   const jsonOnly = (model: string) =>
-    generate(model, {
-      ...base,
-      contents: [
-        {
-          role: 'user',
-          parts: [...parts, { text: `Answer ONLY with JSON matching this JSON schema:\n${JSON.stringify(planSchema())}` }],
-        },
-      ],
-      generationConfig: { responseMimeType: 'application/json', thinkingConfig: thinking(model, 512) },
-    });
+    generate(
+      model,
+      {
+        ...base,
+        contents: [
+          {
+            role: 'user',
+            parts: [...parts, { text: `Answer ONLY with JSON matching this JSON schema:\n${JSON.stringify(planSchema())}` }],
+          },
+        ],
+        generationConfig: { responseMimeType: 'application/json', thinkingConfig: thinking(model, 512) },
+      },
+      Math.min(PLAN_TIMEOUT_MS, left()),
+    );
 
   const attempts = [
     { model: PLAN_MODEL, run: () => withSchema(PLAN_MODEL) },
@@ -164,6 +177,8 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
   for (const attempt of attempts) {
     // Modell überlastet / Kontingent leer / zu langsam → gleich zum anderen Modell (eigenes Kontingent)
     if (attempt.model === busyModel) continue;
+    // Zeit fast um: lieber aufhören (die App zeigt dann die Demo-Outfits) als minutenlang warten
+    if (left() < 4_000) break;
     try {
       const out = parsePlan(await attempt.run());
       if (out) return out;

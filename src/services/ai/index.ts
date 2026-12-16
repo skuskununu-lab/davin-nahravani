@@ -15,7 +15,7 @@ import type { StylistRequestBody, StylistResponseBody } from './protocol';
 
 export type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
 
-const TIMEOUT_MS = 150_000;
+const TIMEOUT_MS = 60_000;
 
 export async function askStylist(body: StylistRequestBody): Promise<StylistResponseBody> {
   const controller = new AbortController();

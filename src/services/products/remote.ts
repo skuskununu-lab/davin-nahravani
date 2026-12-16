@@ -8,8 +8,8 @@ import type { Product } from '@/services/types';
 
 import { ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 
-const SEARCH_TIMEOUT_MS = 30_000;
-const PHOTO_TIMEOUT_MS = 45_000;
+const SEARCH_TIMEOUT_MS = 15_000;
+const PHOTO_TIMEOUT_MS = 30_000;
 /** so viele Teile prüft der Server pro Anfrage (je Teil bis zu 4 Fotos) */
 const PHOTO_BATCH = 8;
 // Schuhe: 4 Fotos je Schuh in niedriger Auflösung → 4 Schuhe pro Paket gehen schnell genug; weniger Pakete = weniger Prompt-Kosten

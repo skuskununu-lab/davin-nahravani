@@ -815,3 +815,36 @@ it('Preisvergleich: Link zum günstigsten Shop und Zahl der verglichenen Shops',
   expect(p.price).toBe(64);
   expect(p.shopCount).toBe(2);
 });
+
+it('Zeitgrenze: dauert die Foto-Prüfung lange, startet keine weitere Runde (Davin 22:48: nie Minuten warten)', async () => {
+  const plans = ['a', 'b', 'c'].map((q) => ({
+    title: q,
+    description: '',
+    pieces: [
+      { slot: 'top' as const, type: 'sweater' as const, query: `pulli-${q}`, maxPrice: null },
+      { slot: 'bottom' as const, type: 'trousers' as const, query: `hose-${q}`, maxPrice: null },
+      { slot: 'shoes' as const, type: 'sneakers' as const, query: `schuh-${q}`, maxPrice: null },
+    ],
+  }));
+  let now = 1_000_000;
+  const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+  let calls = 0;
+  const provider: ProductProvider = {
+    id: 'channel3',
+    async search(q) {
+      return Array.from({ length: 10 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+    },
+    // jede Prüfung „dauert“ 25 s; kein Foto passt → ohne Zeitgrenze kämen weitere Runden
+    async pickPhotos(products) {
+      // Nachsuche mit einfachem Suchtext („Herren …“) zählt nicht: die läuft für alle Teile gleichzeitig
+      if (!products.some((p) => p.id.includes('Herren'))) calls++;
+      now += 25_000;
+      return new Map(products.map((p) => [p.id, null]));
+    },
+  };
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+  clock.mockRestore();
+  // nur Runde 1 (Kleidung) + Schuhe gleichzeitig, keine zweite Runde, keine weiteren Schuh-Runden
+  expect(calls).toBe(2);
+});

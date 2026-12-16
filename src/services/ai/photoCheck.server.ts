@@ -28,7 +28,8 @@ const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 4
 
 /** Letzter Fehler der Foto-Prüfung (nur zur Fehlersuche, kommt in die Server-Antwort) */
 export const photoCheckDiag: { error: string | null; model?: string; raw?: unknown } = { error: null };
-const TIMEOUT_MS = 30_000;
+// ein Modell, das länger braucht, ist meist überlastet → nach 15 s das nächste (Davin: keine Minuten warten)
+const TIMEOUT_MS = 15_000;
 const PHOTOS_PER_PRODUCT = 2;
 /** Schuhe: mehr Fotos als bei Kleidung (das Paar von vorne/schräg vorne ist oft nicht das erste) */
 const SHOE_PHOTOS = 4;
@@ -263,8 +264,8 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
     let text: string | null = null;
     let lastError: unknown = null;
     const now = Date.now();
-    // die App wartet höchstens 45 s auf die Antwort
-    const deadline = now + 40_000;
+    // die App wartet höchstens 30 s auf die Antwort
+    const deadline = now + 27_000;
     // Kleidung (Model ja/nein) schafft auch das günstigere Modell sicher (Lauf u) → zuerst; Schuhe (Blickwinkel) das stärkste
     const order = products.some((p) => p.slot === 'shoes') ? MODELS : [CLOTHES_MODEL, ...MODELS];
     for (const model of order.filter((m, i) => order.indexOf(m) === i && (pausedUntil.get(m) ?? 0) <= now).slice(0, 4)) {
