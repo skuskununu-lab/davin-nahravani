@@ -25,7 +25,12 @@ For each product you get a few photos. Pick the ONE photo that best shows only t
 - shoes: ONLY seen from the front (toes pointing towards the camera, both shoes side by side) – NEVER from directly above (top-down view looking into the shoe), never from the side, never from behind, never only the soles;
 - the photo must really show the kind of product in brackets: a (shoes) product must be shoes – gloves, socks or anything else is -1.
 If none of the photos fits, answer -1 for that product.
-For every product also say from which side the chosen photo shows it ("view"): front, top (from above, looking down into the shoe), side, back, angled or other.
+For every product also say from which side the chosen photo shows it ("view"): front, top, side, back, angled or other.
+Shoes – how to tell the view:
+- front = the camera is low, straight in front of the toes; the toe caps point at you and the shoes look SHORT; you can NOT see the whole length from toe to heel.
+- top = the camera looks down from above; you see the whole length of each shoe from toe to heel (long, like a footprint) and often the insole or the opening.
+- side = you see one long side of the shoe from toe to heel. angled = between front and side (three-quarter), you see the toe and one side.
+Also answer "toeToHeel": true if the whole length of a shoe from toe to heel is visible in the chosen photo (top, side and angled views), else false.
 Answer only with JSON.`;
 
 export function hasPhotoCheck(): boolean {
@@ -83,8 +88,9 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
                     product: { type: 'integer' },
                     photo: { type: 'integer' },
                     view: { type: 'string', enum: ['front', 'top', 'side', 'back', 'angled', 'other'] },
+                    toeToHeel: { type: 'boolean' },
                   },
-                  required: ['product', 'photo', 'view'],
+                  required: ['product', 'photo', 'view', 'toeToHeel'],
                 },
               },
             },
@@ -102,14 +108,14 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
       return request(BACKUP_MODEL);
     });
     const raw = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
-    const parsed = JSON.parse(raw) as { results?: { product?: number; photo?: number; view?: string }[] };
+    const parsed = JSON.parse(raw) as { results?: { product?: number; photo?: number; view?: string; toeToHeel?: boolean }[] };
     const out = new Map<string, string | null>();
     (parsed.results ?? []).forEach((r) => {
       const entry = typeof r.product === 'number' ? loaded[r.product] : undefined;
       if (!entry || !entry.photos.length) return;
       const photo = typeof r.photo === 'number' && r.photo >= 0 ? entry.photos[r.photo] : undefined;
       // Schuhe nur von vorne (Regeln 6j/6k): sagt die KI selbst „von oben“ oder „von der Seite“, passt das Foto nicht
-      const wrongView = entry.product.slot === 'shoes' && r.view !== 'front';
+      const wrongView = entry.product.slot === 'shoes' && (r.view !== 'front' || r.toeToHeel !== false);
       out.set(entry.product.id, wrongView ? null : (photo ?? null));
     });
     // Teile ganz ohne Foto → „passt nicht“

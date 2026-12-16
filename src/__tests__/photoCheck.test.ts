@@ -60,9 +60,9 @@ it('Schuhe nur von vorne: ein Foto von oben oder von der Seite passt nicht (Rege
   fetchMock.mockImplementation(async (url: string) =>
     url.includes('generativelanguage')
       ? gemini([
-          { product: 0, photo: 0, view: 'top' },
-          { product: 1, photo: 0, view: 'side' },
-          { product: 2, photo: 1, view: 'front' },
+          { product: 0, photo: 0, view: 'top', toeToHeel: true },
+          { product: 1, photo: 0, view: 'front', toeToHeel: true }, // „von vorne“, aber ganze Länge zu sehen → von oben
+          { product: 2, photo: 1, view: 'front', toeToHeel: false },
         ])
       : image(),
   );
