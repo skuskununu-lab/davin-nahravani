@@ -336,6 +336,10 @@ describe('fulfillPlans', () => {
         if (q.text === 'leer' || /Herren/.test(q.text ?? '')) return [];
         return [1, 2, 3].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
       },
+      // Foto-Prüfung lässt alles durch (Schuhe brauchen ein geprüftes Paar-Foto)
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
     };
     const request = { ...defaultRequest(), gender: 'men' as const };
     const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo', usePlanText: true });
@@ -343,6 +347,36 @@ describe('fulfillPlans', () => {
     expect(outfits[1].items.some((p) => p.slot === 'shoes')).toBe(true);
     expect(outfits[0].title).toBe('Old Money Look');
     expect(outfits[1].title).toMatch(/^Old Money Look · /);
+  });
+
+  it('zeigt Schuhe nur mit geprüftem Paar-Foto; sonst Outfit ohne Schuhe, Schuhe bleiben zum Tauschen', async () => {
+    const plans = [
+      {
+        title: 'Look',
+        description: '',
+        pieces: [
+          { slot: 'top' as const, type: 'sweater' as const, query: 'pulli', maxPrice: null },
+          { slot: 'bottom' as const, type: 'trousers' as const, query: 'hose', maxPrice: null },
+          { slot: 'shoes' as const, type: 'loafers' as const, query: 'loafer', maxPrice: null },
+        ],
+      },
+    ];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(q) {
+        return [1, 2, 3].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+      },
+      // Kleidung: Foto passt. Schuhe: kein Foto mit beiden Schuhen
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.slot === 'shoes' ? null : (p.imageUrl ?? null)]));
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+    expect(outfits).toHaveLength(1);
+    expect(outfits[0].items.some((p) => p.slot === 'shoes')).toBe(false);
+    expect(outfits[0].items.some((p) => p.slot === 'top')).toBe(true);
+    expect((outfits[0].options?.shoes ?? []).length).toBeGreaterThan(0);
   });
 
   it('gibt bei Schuhen viele verschiedene Schuhe zur Auswahl (alle Schuh-Suchen + 2 weitere Schuh-Arten)', async () => {

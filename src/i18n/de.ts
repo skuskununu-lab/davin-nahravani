@@ -244,6 +244,7 @@ const de = {
     ownItem: 'Dein Teil',
     atShop: 'bei {{shop}}',
     noFlatPhoto: 'Für dieses Teil gibt es kein Foto, auf dem es ausgelegt ist – nimm bitte ein anderes.',
+    noPairPhoto: 'Für diesen Schuh gibt es kein Foto mit beiden Schuhen – nimm bitte einen anderen.',
     noAlternatives: 'Keine weiteren passenden Teile im Budget gefunden.',
     by_claude: 'erstellt von Claude',
     by_gemini: 'erstellt von Gemini',

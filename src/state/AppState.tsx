@@ -593,6 +593,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let newItem = picked;
     if (picked.source === 'channel3' && !picked.photoOk) {
       const url = await checkPhoto(picked);
+      // Schuhe nur mit geprüftem Paar-Foto (beide Schuhe)
+      if (picked.slot === 'shoes' && !url) {
+        setLastNotice(i18n.t('results.noPairPhoto'));
+        return;
+      }
       if (url === null) {
         setLastNotice(i18n.t('results.noFlatPhoto'));
         return;
