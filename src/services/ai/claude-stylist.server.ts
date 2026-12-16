@@ -103,8 +103,10 @@ Strict rules – never break them:
 2. Budgets in EUR are hard limits. maxItemPrice: every piece's maxPrice ≤ it. maxBudget: the maxPrices of all pieces of one outfit add up to at most maxBudget (the user's own pieces cost nothing). A price level like "luxury" is only a style hint and never allows going over a EUR limit. If the user names an amount ("300 €", "max 500"), put it into maxBudget (or maxItemPrice when they say "per piece").
 3. Women-only garment types (heels, skirt) never appear in a men's outfit.
 4. If the user has own pieces, they are part of every outfit – do not plan another piece for their body area; plan the rest around them (colour, fit, occasion).
-5. If the user sends reference photos, say in one short sentence what you take from them (colours, silhouette, vibe) and use that.
+5. Reference photos ("looks I like") are the strongest style signal – stronger than the style chips in the form. Read the clothing style from them: the scene or subculture (e.g. German rap streetwear, Russian/Eastern-European street style, old money, gorpcore), typical pieces, silhouette and fit, colours, materials, brands or logos you can see. Judge only the clothes, never who the person is. All 3 outfits must clearly be in that style (variations of it, not something else), and the search texts must name the typical pieces of that style (e.g. "Herren Trainingsjacke Vintage schwarz", "Herren Baggy Jeans", "Herren Rahmen-Sonnenbrille"). Say in one short sentence which style you see and what you take from it. If the user names a style, artist or scene in words, use that too.
 6. If the form lists onlyThesePieces (body areas: head, outer, top, bottom, shoes, accessory), plan exactly those areas and nothing else – the user does not need the others.
+
+If you get a "Style research" note, it describes the style of the photos and what is popular in it right now – follow it.
 
 When asked to ask first: return no outfits; instead ask 2-4 short questions in "reply" (occasion, weather, budget, vibe – skip what you already know, mention what you see on the photo of their piece) and give tap-to-answer suggestions.
 
@@ -187,6 +189,49 @@ function getClient(): Anthropic {
 type ImageType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 const IMAGE_TYPES: ImageType[] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
+const RESEARCH_PROMPT = `You are a fashion researcher for a styling app. Look at the reference photos (clothes only – never identify people) and the user's words.
+1. Name the style precisely (scene/subculture/era, e.g. "German rap streetwear", "Russian/Eastern-European street style", "old money", "gorpcore").
+2. Use web search (1-2 searches) to check what is popular in exactly this style right now: key pieces, cuts, colours, materials, typical brands – and what is out.
+3. Answer in English, max 120 words, as a compact brief: style name; must-have pieces (with cut/colour/material); typical brands; avoid. No links, no intro.`;
+
+/** Style aus Fotos und Nachricht erkennen und im Netz nachsehen, was darin gerade angesagt ist. */
+async function researchStyle(
+  content: Anthropic.Beta.BetaContentBlockParam[],
+  gender: OutfitRequest['gender'],
+  message: string,
+): Promise<string> {
+  const messages: Anthropic.Beta.BetaMessageParam[] = [
+    {
+      role: 'user',
+      content: [
+        ...content.filter((c) => c.type === 'image' || (c.type === 'text' && c.text.startsWith('Reference photo'))),
+        { type: 'text', text: `For: ${gender}. User's words: ${message || '–'}` },
+      ],
+    },
+  ];
+  const ask = () =>
+    getClient().beta.messages.create({
+      model: MODEL,
+      max_tokens: 4000,
+      system: RESEARCH_PROMPT,
+      output_config: { effort: 'low' },
+      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 2 }],
+      messages,
+    });
+  let response = await ask();
+  // lange Suche: der Server pausiert → weitermachen lassen
+  for (let i = 0; i < 2 && response.stop_reason === 'pause_turn'; i++) {
+    messages.push({ role: 'assistant', content: response.content as Anthropic.Beta.BetaContentBlockParam[] });
+    response = await ask();
+  }
+  if (response.stop_reason === 'refusal') return '';
+  return response.content
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+    .map((b) => b.text)
+    .join('')
+    .trim();
+}
+
 export async function claudeStylist(body: StylistRequestBody, provider: ProductProvider): Promise<StylistResponseBody> {
   const locale = body.locale ?? 'de';
   const baseRequest = normalizeRequest(body.request);
@@ -214,6 +259,17 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   });
   content.push({ type: 'text', text: buildUserText(body, baseRequest) });
 
+  // Schritt 1: Style aus Fotos / Nachricht verstehen und kurz recherchieren, was darin angesagt ist
+  if (body.images?.length || body.message?.trim()) {
+    const brief = await researchStyle(content, baseRequest.gender, body.message?.trim() ?? '').catch((error) => {
+      console.warn('[stylist] style research failed', error);
+      return '';
+    });
+    // vor die Wünsche stellen, damit die Wünsche als Letztes kommen
+    if (brief) content.splice(-1, 0, { type: 'text', text: `Style research for these photos/wishes (use it):\n${brief}` });
+  }
+
+  // Schritt 2: Outfits planen (feste Antwort-Form)
   const response = await getClient().beta.messages.parse({
     model: MODEL,
     max_tokens: 16000,

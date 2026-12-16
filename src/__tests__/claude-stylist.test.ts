@@ -7,6 +7,7 @@ import { outfitTotal } from '@/services/products/budget';
 import { defaultRequest, type OutfitRequest, type Product } from '@/services/types';
 
 const mockParse = jest.fn();
+const mockCreate = jest.fn();
 
 jest.mock('@anthropic-ai/sdk', () => {
   class APIError extends Error {
@@ -18,7 +19,7 @@ jest.mock('@anthropic-ai/sdk', () => {
     static APIError = APIError;
     static AuthenticationError = AuthenticationError;
     static RateLimitError = RateLimitError;
-    beta = { messages: { parse: mockParse } };
+    beta = { messages: { parse: mockParse, create: mockCreate } };
   }
   return { __esModule: true, default: Anthropic };
 });
@@ -57,7 +58,10 @@ function planned(outfits: { title: string; pieces: ReturnType<typeof piece>[] }[
   };
 }
 
-beforeEach(() => mockParse.mockReset());
+beforeEach(() => {
+  mockParse.mockReset();
+  mockCreate.mockReset();
+});
 
 it('plant Outfits, sucht echte Teile dazu und nutzt claude-opus-5-5 mit Fallback', async () => {
   mockParse.mockResolvedValue(
@@ -270,4 +274,41 @@ it('stellt beim eigenen Teil erst Fragen (askFirst)', async () => {
 it('wirft bei Ablehnung, damit die Demo-KI einspringt', async () => {
   mockParse.mockResolvedValue({ stop_reason: 'refusal', parsed_output: null });
   await expect(claudeStylist({ locale: 'de', request: defaultRequest() }, demoProvider)).rejects.toThrow();
+});
+
+it('erkennt bei Referenzfotos erst den Style (mit Websuche) und plant dann damit', async () => {
+  mockCreate.mockResolvedValue({
+    stop_reason: 'end_turn',
+    content: [{ type: 'text', text: 'German rap streetwear: Trainingsjacke, Baggy Jeans, Rahmen-Sonnenbrille.' }],
+  });
+  mockParse.mockResolvedValue(
+    planned([
+      {
+        title: 'X',
+        pieces: [piece('jacket', 'Herren Trainingsjacke'), piece('jeans', 'Herren Baggy Jeans'), piece('sneakers', 'Sneaker')],
+      },
+    ]),
+  );
+  await claudeStylist(
+    { locale: 'de', request: { ...defaultRequest(), gender: 'men' }, images: [{ base64: 'AAAA', mimeType: 'image/png' }] },
+    demoProvider,
+  );
+  const research = mockCreate.mock.calls[0][0];
+  expect(research.tools[0]).toMatchObject({ type: 'web_search_20260318', max_uses: 2 });
+  expect(research.messages[0].content).toContainEqual({
+    type: 'image',
+    source: { type: 'base64', media_type: 'image/png', data: 'AAAA' },
+  });
+  const content = mockParse.mock.calls[0][0].messages[0].content;
+  expect(content.some((c: { text?: string }) => c.text?.includes('German rap streetwear'))).toBe(true);
+  expect(content.at(-1).text).toContain('Plan exactly 3 outfits');
+  expect(mockParse.mock.calls[0][0].tools).toBeUndefined();
+});
+
+it('ohne Fotos und ohne Nachricht keine Websuche (spart Kosten)', async () => {
+  mockParse.mockResolvedValue(
+    planned([{ title: 'X', pieces: [piece('sweater', 'Pullover'), piece('jeans', 'Jeans'), piece('sneakers', 'Sneaker')] }]),
+  );
+  await claudeStylist({ locale: 'de', request: defaultRequest() }, demoProvider);
+  expect(mockCreate).not.toHaveBeenCalled();
 });
