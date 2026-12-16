@@ -26,9 +26,9 @@ const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 4
 /** Letzter Fehler der Foto-Prüfung (nur zur Fehlersuche, kommt in die Server-Antwort) */
 export const photoCheckDiag: { error: string | null; model?: string; raw?: unknown } = { error: null };
 const TIMEOUT_MS = 30_000;
-const PHOTOS_PER_PRODUCT = 3;
+const PHOTOS_PER_PRODUCT = 2;
 /** Schuhe: mehr Fotos als bei Kleidung (das Paar von vorne/schräg vorne ist oft nicht das erste) */
-const SHOE_PHOTOS = 6;
+const SHOE_PHOTOS = 4;
 
 /**
  * Jedes Foto nur einmal prüfen (Kosten, Davin 16.12.: ca. 5 ct pro Anfrage): Ergebnis pro Teil merken,
@@ -196,7 +196,9 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
             },
             required: ['results'],
           },
-          thinkingConfig: thinking(model, 0),
+          // Kleidung (Model ja/nein, ganz zu sehen) braucht kaum Nachdenken → spart Antwort-Bausteine;
+          // Schuhe (Blickwinkel) behalten das normale Nachdenken
+          thinkingConfig: products.every((p) => p.slot === 'shoes') ? thinking(model, 0) : { thinkingLevel: 'minimal' },
           // Volle Auflösung kostet 1120 Bausteine je Foto, niedrige 280 – für „nur das Teil, kein Model,
           // Paar von vorne“ reicht die niedrige (4× billiger und schneller; Davin: ca. 5 ct pro Anfrage)
           mediaResolution: 'MEDIA_RESOLUTION_LOW',

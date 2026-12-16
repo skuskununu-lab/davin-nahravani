@@ -164,7 +164,7 @@ function bestImage(images?: C3Image[] | null): C3Image | undefined {
 
 const GALLERY_MAX = 4;
 // Das Paar-Foto von vorne / schräg vorne ist bei Schuhen oft nicht unter den ersten 4 Fotos
-const SHOE_GALLERY_MAX = 6;
+const SHOE_GALLERY_MAX = 4;
 
 /**
  * Kinderartikel (Regel 6h): der Titel sagt es oft nicht („Cargobukser I Felt – Varsity“), die Beschreibung schon.
