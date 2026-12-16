@@ -16,6 +16,9 @@ const LIVE = process.env.LIVE_URL;
   'echter Server: 3 Outfits, Schuhe nur mit Paar-Foto',
   async () => {
     apiConfig.base = LIVE!.replace(/\/$/, '');
+    // jest-expo ersetzt fetch durch eine Attrappe → für den echten Server das normale Node-fetch nehmen
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    global.fetch = require('node-fetch') as typeof fetch;
     const started = Date.now();
     const res = await askStylist({
       locale: 'de',
