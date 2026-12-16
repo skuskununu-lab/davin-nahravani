@@ -78,7 +78,10 @@ it('versucht es ohne Schema-Zwang noch einmal, wenn das Modell das Schema ablehn
   fetchMock.mockResolvedValueOnce(reply('', 400)).mockResolvedValueOnce(reply('```json\n' + JSON.stringify(plan) + '\n```'));
   const res = await geminiStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men' } }, demoProvider);
   expect(fetchMock).toHaveBeenCalledTimes(2); // keine Fotos/Nachricht → keine Recherche
-  expect(JSON.parse(fetchMock.mock.calls[1][1].body).generationConfig).toEqual({ responseMimeType: 'application/json' });
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body).generationConfig).toEqual({
+    responseMimeType: 'application/json',
+    thinkingConfig: { thinkingLevel: 'low' },
+  });
   expect(res.outfits.length).toBeGreaterThan(0);
 });
 

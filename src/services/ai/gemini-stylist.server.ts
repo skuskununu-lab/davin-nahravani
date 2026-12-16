@@ -43,11 +43,21 @@ export class GeminiError extends Error {
 
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
 
-async function generate(model: string, body: Record<string, unknown>): Promise<string> {
+// Zeitlimits, damit die App nie ewig lädt (danach: ohne Recherche weiter bzw. nächster Versuch)
+const RESEARCH_TIMEOUT_MS = 20_000;
+const PLAN_TIMEOUT_MS = 45_000;
+
+/** Weniger "Nachdenken" = viel schneller. Gemini 2.5 nimmt ein Budget, Gemini 3 eine Stufe. */
+function thinking(model: string, budget25: number): Record<string, unknown> {
+  return model.startsWith('gemini-2.5') ? { thinkingBudget: budget25 } : { thinkingLevel: 'low' };
+}
+
+async function generate(model: string, body: Record<string, unknown>, timeoutMs = PLAN_TIMEOUT_MS): Promise<string> {
   const res = await fetch(`${API}/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new GeminiError(res.status, `Gemini ${model} HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = (await res.json()) as {
@@ -97,7 +107,10 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
   const withSchema = (model: string) =>
     generate(model, {
       ...base,
-      generationConfig: { responseFormat: { text: { mimeType: 'application/json', schema: planSchema() } } },
+      generationConfig: {
+        responseFormat: { text: { mimeType: 'application/json', schema: planSchema() } },
+        thinkingConfig: thinking(model, 512),
+      },
     });
   // ohne Schema-Zwang: nur JSON verlangen und selbst prüfen (falls das Modell das Schema nicht annimmt)
   const jsonOnly = (model: string) =>
@@ -109,7 +122,7 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
           parts: [...parts, { text: `Answer ONLY with JSON matching this JSON schema:\n${JSON.stringify(planSchema())}` }],
         },
       ],
-      generationConfig: { responseMimeType: 'application/json' },
+      generationConfig: { responseMimeType: 'application/json', thinkingConfig: thinking(model, 512) },
     });
 
   const attempts = [() => withSchema(PLAN_MODEL), () => jsonOnly(PLAN_MODEL), () => jsonOnly(FALLBACK_MODEL)];
@@ -129,11 +142,16 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
 }
 
 async function researchStyle(images: Part[], gender: string, message: string): Promise<string> {
-  return generate(RESEARCH_MODEL, {
-    systemInstruction: { parts: [{ text: RESEARCH_PROMPT }] },
-    contents: [{ role: 'user', parts: [...images, { text: `For: ${gender}. User's words: ${message || '–'}` }] }],
-    tools: [{ google_search: {} }],
-  });
+  return generate(
+    RESEARCH_MODEL,
+    {
+      systemInstruction: { parts: [{ text: RESEARCH_PROMPT }] },
+      contents: [{ role: 'user', parts: [...images, { text: `For: ${gender}. User's words: ${message || '–'}` }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { thinkingConfig: thinking(RESEARCH_MODEL, 0) },
+    },
+    RESEARCH_TIMEOUT_MS,
+  );
 }
 
 export async function geminiStylist(body: StylistRequestBody, provider: ProductProvider): Promise<StylistResponseBody> {

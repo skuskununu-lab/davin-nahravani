@@ -67,12 +67,14 @@ export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiec
   return pieces;
 }
 
-async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = [];
-  for (let i = 0; i < items.length; i += size) {
-    out.push(...(await Promise.all(items.slice(i, i + size).map(fn))));
-  }
-  return out;
+// Mehrere Suchen gleichzeitig: sobald eine fertig ist, startet die nächste (nicht auf die langsamste warten)
+const PARALLEL_SEARCHES = 6;
+async function runPooled(tasks: (() => Promise<void>)[], size: number): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) await tasks[next++]();
+  };
+  await Promise.all(Array.from({ length: Math.min(size, tasks.length) }, worker));
 }
 
 export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Promise<Outfit[]> {
@@ -112,7 +114,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     }
   };
 
-  await inBatches([...unique.entries()], 4, async ([key, piece]) => {
+  const mainSearches = [...unique.entries()].map(([key, piece]) => async () => {
     let found = await search(piece, piece.query);
     if (!found.length && REQUIRED.includes(piece.slot)) {
       // zweiter Versuch mit einfacherem Suchtext
@@ -123,25 +125,26 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   });
 
   // Schuhe: alle Outfits hätten sonst dieselbe eine Schuh-Suche zur Auswahl → 2 weitere Schuh-Arten dazusuchen
+  // (läuft gleichzeitig mit den anderen Suchen)
   const shoePieces = [...unique.values()].filter((p) => p.slot === 'shoes');
   const extraShoes: Product[] = [];
-  if (shoePieces.length) {
-    const searched = new Set(shoePieces.map((p) => p.type));
-    const caps = shoePieces.map((p) => p.maxPrice).filter((v): v is number => typeof v === 'number' && v > 0);
-    const extraTypes = SHOE_TYPES.filter((ty) => !searched.has(ty) && GARMENTS[ty].audiences.includes(request.gender)).slice(
-      0,
-      EXTRA_SHOE_SEARCHES,
+  const searched = new Set(shoePieces.map((p) => p.type));
+  const caps = shoePieces.map((p) => p.maxPrice).filter((v): v is number => typeof v === 'number' && v > 0);
+  const extraTypes = shoePieces.length
+    ? SHOE_TYPES.filter((ty) => !searched.has(ty) && GARMENTS[ty].audiences.includes(request.gender)).slice(
+        0,
+        EXTRA_SHOE_SEARCHES,
+      )
+    : [];
+  const extraFound: Product[][] = extraTypes.map(() => []);
+  const extraSearches = extraTypes.map((type, i) => async () => {
+    extraFound[i] = await search(
+      { slot: 'shoes', type, query: '', maxPrice: caps.length ? Math.max(...caps) : null, ownItemId: null },
+      `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[type].name.de.split(' / ')[0]}`,
     );
-    const found = await Promise.all(
-      extraTypes.map((type) =>
-        search(
-          { slot: 'shoes', type, query: '', maxPrice: caps.length ? Math.max(...caps) : null, ownItemId: null },
-          `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[type].name.de.split(' / ')[0]}`,
-        ),
-      ),
-    );
-    extraShoes.push(...found.flat());
-  }
+  });
+  await runPooled([...mainSearches, ...extraSearches], PARALLEL_SEARCHES);
+  extraShoes.push(...extraFound.flat());
 
   // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
   const required = REQUIRED.filter((s) => !request.slots?.length || request.slots.includes(s));
