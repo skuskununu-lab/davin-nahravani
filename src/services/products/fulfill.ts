@@ -9,7 +9,7 @@ import { GARMENTS } from '@/data/garments';
 import { describeOutfit, newId, sortItems } from '@/services/ai/engine';
 import { fitsAudience } from '@/services/ai/intent';
 import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
-import type { Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
+import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
 
 import { fitToBudget, hardItemCap, keepWithinBudget, slotCap } from './budget';
 import { ProductSourceError, type ProductProvider } from './types';
@@ -17,6 +17,10 @@ import { ProductSourceError, type ProductProvider } from './types';
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
 // Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
 const OPTIONS_PER_SLOT = 30;
+// Schuhe: mehrere Schuh-Arten zur Auswahl (z. B. Sneaker, Stiefel, Loafer)
+const SHOE_TYPES: GarmentType[] = ['sneakers', 'boots', 'loafers', 'heels'];
+const EXTRA_SHOE_SEARCHES = 2;
+const SHOE_OPTIONS = 90;
 
 export interface FulfillContext {
   request: OutfitRequest;
@@ -118,6 +122,27 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     results.set(key, found);
   });
 
+  // Schuhe: alle Outfits hätten sonst dieselbe eine Schuh-Suche zur Auswahl → 2 weitere Schuh-Arten dazusuchen
+  const shoePieces = [...unique.values()].filter((p) => p.slot === 'shoes');
+  const extraShoes: Product[] = [];
+  if (shoePieces.length) {
+    const searched = new Set(shoePieces.map((p) => p.type));
+    const caps = shoePieces.map((p) => p.maxPrice).filter((v): v is number => typeof v === 'number' && v > 0);
+    const extraTypes = SHOE_TYPES.filter((ty) => !searched.has(ty) && GARMENTS[ty].audiences.includes(request.gender)).slice(
+      0,
+      EXTRA_SHOE_SEARCHES,
+    );
+    const found = await Promise.all(
+      extraTypes.map((type) =>
+        search(
+          { slot: 'shoes', type, query: '', maxPrice: caps.length ? Math.max(...caps) : null, ownItemId: null },
+          `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[type].name.de.split(' / ')[0]}`,
+        ),
+      ),
+    );
+    extraShoes.push(...found.flat());
+  }
+
   // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
   const required = REQUIRED.filter((s) => !request.slots?.length || request.slots.includes(s));
   const slotPool = (slot: Slot) =>
@@ -144,7 +169,13 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         continue;
       }
       items.push(pick);
-      options[piece.slot] = found.filter((p) => p.id !== pick.id).slice(0, OPTIONS_PER_SLOT);
+      if (piece.slot === 'shoes') {
+        // eigene Suche zuerst, dann die Schuhe der anderen Suchen (ohne doppelte)
+        const all = [...found, ...slotPool('shoes'), ...extraShoes];
+        options.shoes = all.filter((p, i) => p.id !== pick.id && all.findIndex((q) => q.id === p.id) === i);
+      } else {
+        options[piece.slot] = found.filter((p) => p.id !== pick.id).slice(0, OPTIONS_PER_SLOT);
+      }
     }
     if (missingRequired) continue;
 
@@ -160,7 +191,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     finalItems.forEach((p) => usedIds.add(p.id));
     // Alternativen ohne die gewählten Teile
     (Object.keys(pools) as Slot[]).forEach((slot) => {
-      options[slot] = (pools[slot] ?? []).filter((p) => !finalItems.some((i) => i.id === p.id)).slice(0, OPTIONS_PER_SLOT);
+      options[slot] = (pools[slot] ?? [])
+        .filter((p) => !finalItems.some((i) => i.id === p.id))
+        .slice(0, slot === 'shoes' ? SHOE_OPTIONS : OPTIONS_PER_SLOT);
     });
 
     const fallback = describeOutfit(finalItems, request, locale);

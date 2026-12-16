@@ -340,6 +340,36 @@ describe('fulfillPlans', () => {
     expect(outfits[1].title).toMatch(/^Old Money Look · /);
   });
 
+  it('gibt bei Schuhen viele verschiedene Schuhe zur Auswahl (alle Schuh-Suchen + 2 weitere Schuh-Arten)', async () => {
+    const piece = (slot: 'top' | 'bottom' | 'shoes', type: 'sweater' | 'trousers' | 'sneakers', query: string) => ({
+      slot,
+      type,
+      query,
+      maxPrice: null,
+    });
+    const plan = (q: string) => ({
+      title: q,
+      description: '',
+      pieces: [piece('top', 'sweater', q), piece('bottom', 'trousers', q), piece('shoes', 'sneakers', `schuh-${q}`)],
+    });
+    const texts: string[] = [];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(q) {
+        texts.push(q.text ?? '');
+        return [1, 2, 3, 4].map((i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const outfits = await fulfillPlans([plan('a'), plan('b')], { request, provider, locale: 'de', generatedBy: 'demo' });
+    expect(texts.filter((t) => t.startsWith('Herren '))).toEqual(['Herren Stiefel', 'Herren Loafer']);
+    const shoes = outfits[0].options?.shoes ?? [];
+    expect(new Set(shoes.map((p) => p.type))).toEqual(new Set(['sneakers', 'boots', 'loafers']));
+    expect(shoes.some((p) => p.id.includes('schuh-b'))).toBe(true);
+    expect(new Set(shoes.map((p) => p.id)).size).toBe(shoes.length);
+    expect(outfits[0].options?.top?.every((p) => p.id.includes('-a-'))).toBe(true);
+  });
+
   it('versucht es bei "zu viele Anfragen" einmal neu', async () => {
     let calls = 0;
     const fetchImpl = jest.fn(async () => {

@@ -406,7 +406,13 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
 }
 
 /** Alternativen für ein einzelnes Teil ("Teil tauschen"). */
-export function alternativesFor(product: Product, outfit: Outfit, taste?: TasteProfile, limit = 40): Product[] {
+export function alternativesFor(
+  product: Product,
+  outfit: Outfit,
+  taste?: TasteProfile,
+  // Schuhe kommen aus mehreren Suchen (Sneaker, Stiefel, Loafer …) → mehr zeigen
+  limit = product.slot === 'shoes' ? 90 : 40,
+): Product[] {
   const others = outfit.items.filter((p) => p.id !== product.id);
   const req = normalizeRequest(outfit.request);
   // Beim Tauschen darf das Gesamtbudget nicht gesprengt werden
