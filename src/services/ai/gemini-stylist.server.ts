@@ -125,17 +125,25 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
       generationConfig: { responseMimeType: 'application/json', thinkingConfig: thinking(model, 512) },
     });
 
-  const attempts = [() => withSchema(PLAN_MODEL), () => jsonOnly(PLAN_MODEL), () => jsonOnly(FALLBACK_MODEL)];
+  const attempts = [
+    { model: PLAN_MODEL, run: () => withSchema(PLAN_MODEL) },
+    { model: PLAN_MODEL, run: () => jsonOnly(PLAN_MODEL) },
+    { model: FALLBACK_MODEL, run: () => jsonOnly(FALLBACK_MODEL) },
+  ];
   let lastError: unknown = null;
+  let busyModel: string | null = null;
   for (const attempt of attempts) {
+    // Modell überlastet / Kontingent leer / zu langsam → gleich zum anderen Modell (eigenes Kontingent)
+    if (attempt.model === busyModel) continue;
     try {
-      const out = parsePlan(await attempt());
+      const out = parsePlan(await attempt.run());
       if (out) return out;
       lastError = new Error('Gemini answer did not match the plan format');
     } catch (error) {
       lastError = error;
-      // Schlüssel falsch oder Kontingent leer → weitere Versuche bringen nichts
-      if (error instanceof GeminiError && (error.status === 401 || error.status === 403 || error.status === 429)) break;
+      // Schlüssel falsch → weitere Versuche bringen nichts
+      if (error instanceof GeminiError && (error.status === 401 || error.status === 403)) break;
+      if (!(error instanceof GeminiError) || error.status === 429 || error.status >= 500) busyModel = attempt.model;
     }
   }
   throw lastError;

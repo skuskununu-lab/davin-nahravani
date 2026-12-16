@@ -85,10 +85,20 @@ it('versucht es ohne Schema-Zwang noch einmal, wenn das Modell das Schema ablehn
   expect(res.outfits.length).toBeGreaterThan(0);
 });
 
-it('gibt bei leerem Kontingent sofort auf, damit die Demo-KI einspringt', async () => {
-  fetchMock.mockResolvedValue(reply('', 429));
+it('nimmt bei leerem Kontingent noch das andere Modell und gibt dann auf, damit die Demo-KI einspringt', async () => {
+  fetchMock.mockImplementation(async () => reply('', 429));
   await expect(geminiStylist({ locale: 'de', request: defaultRequest() }, demoProvider)).rejects.toMatchObject({ status: 429 });
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls[1][0]).toContain('gemini-2.5-flash');
+});
+
+it('springt bei überlastetem Modell gleich auf das andere Modell', async () => {
+  fetchMock.mockResolvedValueOnce(reply('', 503)).mockResolvedValueOnce(reply(JSON.stringify(plan)));
+  const res = await geminiStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men' } }, demoProvider);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls[1][0]).toContain('gemini-2.5-flash');
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body).generationConfig.thinkingConfig).toEqual({ thinkingBudget: 512 });
+  expect(res.outfits.length).toBeGreaterThan(0);
 });
 
 it('liest kaputte Antworten nicht als Plan', () => {

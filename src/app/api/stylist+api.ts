@@ -112,6 +112,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({
       ...result,
       notice: result.notice ?? claudeErrorNotice(error, locale),
+      aiError: (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, 300),
     } satisfies StylistResponseBody);
   }
 }

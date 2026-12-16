@@ -38,4 +38,6 @@ export interface StylistResponseBody {
   suggestions?: string[];
   /** z. B. wenn die KI nicht erreichbar war und die Demo-KI eingesprungen ist */
   notice?: string;
+  /** nur zur Fehlersuche: warum die echte KI nicht geantwortet hat (wird in der App nicht angezeigt) */
+  aiError?: string;
 }
