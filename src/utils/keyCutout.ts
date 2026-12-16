@@ -203,6 +203,71 @@ function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, b
   added.forEach((i) => (isBg[i] = 1));
 }
 
+/** Löcher: Grund, der ganz vom Teil umschlossen ist (im Taschen-Henkel, zwischen den Hosenbeinen) */
+const HOLE_MIN = 0.0015;
+/** …und nur, wenn rundherum bloß ein schmaler Streifen ist (Henkel, Riemen): höchstens 4 % der Bildgröße bis zum Grund.
+ * Ein heller Druck mitten auf einem dunklen Pullover bleibt so immer ganz (Regel 6c). */
+const HOLE_RIM = 0.04;
+
+/**
+ * Vom Rand aus kommt das Füllen nicht in umschlossene Flächen (Henkel einer Tasche, Lücke zwischen den Hosenbeinen):
+ * die blieben weiß stehen (Davin 16.12. 23:09). Solche Flächen werden auch entfernt – aber nur, wenn sie genau
+ * Hintergrundfarbe haben und rundherum ein klar andersfarbiges Teil ist (weißes Shirt mit Naht bleibt ganz, Regel 6c).
+ */
+function dropHoles(w: number, h: number, isBg: Uint8Array, diff: (i: number) => number, tol: number): void {
+  // wie weit ist jedes Pixel vom äußeren Grund entfernt (nur bis zur Rand-Breite zählen)
+  const rim = Math.max(3, Math.round(HOLE_RIM * Math.max(w, h)));
+  const dist = new Int32Array(w * h).fill(-1);
+  let front: number[] = [];
+  for (let i = 0; i < w * h; i++) {
+    if (!isBg[i]) continue;
+    dist[i] = 0;
+    front.push(i);
+  }
+  for (let d = 1; d <= rim && front.length; d++) {
+    const next: number[] = [];
+    for (const i of front) {
+      const x = i % w;
+      for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (n >= 0 && n < w * h && dist[n] < 0) {
+          dist[n] = d;
+          next.push(n);
+        }
+      }
+    }
+    front = next;
+  }
+  const seen = new Uint8Array(w * h);
+  for (let start = 0; start < w * h; start++) {
+    if (isBg[start] || seen[start] || diff(start) > tol) continue;
+    const region: number[] = [];
+    const ring = new Set<number>();
+    const stack = [start];
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop()!;
+      region.push(i);
+      const x = i % w;
+      const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
+      for (const n of next) {
+        if (n < 0 || n >= w * h || isBg[n]) continue;
+        if (diff(n) <= tol) {
+          if (!seen[n]) {
+            seen[n] = 1;
+            stack.push(n);
+          }
+        } else ring.add(n);
+      }
+    }
+    if (region.length < w * h * HOLE_MIN || !ring.size) continue;
+    const ringDiffs = [...ring].map(diff).sort((a, b) => a - b);
+    if (ringDiffs[Math.floor(ringDiffs.length / 2)] < CLEAR_CONTRAST) continue;
+    const thin = [...ring].filter((i) => dist[i] >= 0).length;
+    if (thin < ring.size * 0.5) continue;
+    region.forEach((i) => (isBg[i] = 1));
+  }
+}
+
 export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
   const { data, width: w, height: h } = img;
   if (w < 8 || h < 8 || data.length < w * h * 4) return null;
@@ -245,6 +310,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
     const lost = countItem(careful) - countItem(isBg);
     if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return null;
   }
+  dropHoles(w, h, isBg, diff, used);
   dropSpecks(isBg, w, h);
   // Kante 2 Pixel nach innen: dort mischt sich die Teil-Farbe mit dem hellen Grund → sonst heller Saum (Regel 6c)
   for (let round = 0; round < EDGE_PEEL; round++) {

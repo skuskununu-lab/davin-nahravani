@@ -274,3 +274,69 @@ it('je weiter von vorne, desto besser: die Drehung steht am Foto und wird wieder
   expect(isAngledFallback('https://img/x.jpg#turn-8')).toBe(false);
   expect(withoutMark('https://img/x.jpg?a=1#schraeg-42')).toBe('https://img/x.jpg?a=1');
 });
+
+describe('dauerhafter Speicher (Davin 16.12. 23:08: jedes Foto nur einmal prüfen, Gemini sparen)', () => {
+  beforeEach(() => {
+    process.env.UPSTASH_REDIS_REST_URL = 'https://redis.test';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 't';
+  });
+  afterAll(() => {
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  });
+
+  it('gespeicherte Teile kosten kein Gemini, neue werden geprüft und gespeichert', async () => {
+    const saved: string[][] = [];
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === 'https://redis.test') {
+        const args = JSON.parse(String(init?.body)) as string[];
+        if (args[0] === 'MGET')
+          return new Response(
+            JSON.stringify({
+              result: args.slice(1).map((k) => (k.includes('|a|') ? 'https://x/a1.jpg' : k.includes('|b|') ? '' : null)),
+            }),
+          );
+        saved.push(args);
+        return new Response(JSON.stringify({ result: 'OK' }));
+      }
+      return gemini([{ product: 0, photo: 0 }]);
+    });
+    const found = await pickPhotos([
+      product('a', ['https://x/a0.jpg', 'https://x/a1.jpg']),
+      product('b', ['https://x/b0.jpg']),
+      product('c', ['https://x/c0.jpg']),
+    ]);
+    expect(found?.get('a')).toBe('https://x/a1.jpg');
+    expect(found?.get('b')).toBeNull(); // gespeichert: kein Foto passt
+    expect(found?.get('c')).toBe('https://x/c0.jpg');
+    // Gemini nur einmal, und nur mit Teil c
+    const geminiCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes('generativelanguage'));
+    expect(geminiCalls).toHaveLength(1);
+    expect(String(geminiCalls[0][1]?.body)).not.toMatch(/a0\.jpg|b0\.jpg/);
+    expect(saved).toHaveLength(1);
+    expect(saved[0][0]).toBe('MSET');
+    expect(saved[0][1]).toMatch(/\|c\|/);
+  });
+
+  it('Speicher kaputt → ganz normal prüfen', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url === 'https://redis.test' ? new Response('nope', { status: 500 }) : gemini([{ product: 0, photo: 0 }]),
+    );
+    const found = await pickPhotos([product('d', ['https://x/d0.jpg'])]);
+    expect(found?.get('d')).toBe('https://x/d0.jpg');
+  });
+});
+
+it('Damentasche im Herren-Outfit fliegt raus, auch wenn der Shop „unisex“ sagt (Davin 16.12. 23:09)', async () => {
+  fetchMock.mockImplementation(async () => gemini([{ product: 0, photo: 0, audience: 'women' }]));
+  const bag: Product = {
+    ...product('bag', ['https://x/bag.jpg']),
+    gender: 'unisex',
+    forGender: 'men',
+    slot: 'accessory',
+    type: 'bag',
+  };
+  const found = await pickPhotos([bag]);
+  expect(found?.get('bag')).toBeNull();
+  expect(PHOTO_PROMPT).toMatch(/hobo bags/);
+});

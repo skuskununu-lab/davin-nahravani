@@ -72,7 +72,7 @@ export function detectAudience(text: string): Audience | null {
 /** Teile, die in einem Herren-Outfit nie vorkommen dürfen. */
 const WOMEN_ONLY_TYPES: GarmentType[] = ['heels', 'skirt'];
 const WOMEN_WORDS =
-  /\b(damen|women'?s?|woman|ladies|high\s*heels?|heels|pumps|stiletto\w*|slingback\w*|rock|röcke|skirt|kleid|dress(?!\s*(?:shirt|shoes?|pants|trousers|boots?|hemd))|bluse|blouse|bh|bra|bikini|mädchen|girls?)\b/i;
+  /\b(damen|women'?s?|woman|ladies|high\s*heels?|heels|pumps|stiletto\w*|slingback\w*|rock|röcke|skirt|kleid|dress(?!\s*(?:shirt|shoes?|pants|trousers|boots?|hemd))|bluse|blouse|bh|bra|bikini|mädchen|girls?|handtaschen?|handbags?|hobo(?:-?bags?)?|clutch(?:es)?|purses?)\b/i;
 const MEN_WORDS = /\b(herren|men'?s|männer|for\s+men|jungen|boys?)\b/i;
 /** Kinderartikel passen nie (Regel 6h) */
 const KIDS_WORDS = /\b(kinder|kids?|jungen|mädchen|boys?|girls?|baby|babys|kleinkind|toddler|junior|teens?)\b/i;

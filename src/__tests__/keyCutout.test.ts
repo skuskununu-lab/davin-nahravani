@@ -108,3 +108,32 @@ describe('keyOutBackground', () => {
     expect(opaque(cut)).toBe(26 * 76);
   });
 });
+
+describe('keyOutBackground – Löcher (Davin 16.12. 23:09: weiße Fläche im Taschen-Henkel)', () => {
+  const alpha = (cut: { data: Uint8Array; width: number }, x: number, y: number) => cut.data[(y * cut.width + x) * 4 + 3];
+
+  it('entfernt den Grund im Henkel einer Tasche', () => {
+    // 200×200, weißer Grund, schwarze Tasche unten (y 120..189), Henkel als schmaler Bogen darüber (6 px = 3 % breit)
+    const img = image(200, 200, (x, y) => {
+      const body = x >= 40 && x < 160 && y >= 120 && y < 190;
+      const handle = x >= 60 && x < 140 && y >= 30 && y < 120 && (x < 66 || x >= 134 || y < 36);
+      return body || handle ? [15, 15, 15] : [255, 255, 255];
+    });
+    const cut = keyOutBackground(img)!;
+    // Ausschnitt beginnt bei x=40, y=30 (Kante 2 px nach innen, dann 2 px Rand)
+    expect(alpha(cut, 100 - 40, 80 - 30)).toBe(0); // mitten im Henkel: durchsichtig
+    expect(alpha(cut, 100 - 40, 160 - 30)).toBe(255); // Tasche selbst bleibt
+    expect(alpha(cut, 63 - 40, 80 - 30)).toBeGreaterThan(0); // Henkel selbst bleibt
+  });
+
+  it('lässt einen hellen Druck mitten auf einem dunklen Pullover stehen (Regel 6c)', () => {
+    const img = image(200, 200, (x, y) => {
+      const inside = x >= 40 && x < 160 && y >= 30 && y < 170;
+      if (!inside) return [255, 255, 255];
+      if (x >= 85 && x < 115 && y >= 85 && y < 115) return [255, 255, 255];
+      return [20, 25, 40];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(alpha(cut, 100 - 40, 100 - 30)).toBe(255);
+  });
+});

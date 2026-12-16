@@ -231,6 +231,8 @@ const de = {
     swap: 'Tauschen',
     swapTitle: 'Teil tauschen',
     swapSubtitle: 'Wähle eine Alternative',
+    swapChecking: 'Foto wird geprüft …',
+    swapMoreShoes: 'Weitere Schuhe prüfen ({{n}} übrig)',
     swapAll: 'Alle ({{n}})',
     saving: 'Spar-Tipp: {{name}} – {{n}} € günstiger. Antippen zum Tauschen',
     savingLabel: 'Spar-Tipp: {{name}}, {{n}} Euro günstiger. Tauschen',

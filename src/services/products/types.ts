@@ -62,3 +62,12 @@ export const turnOf = (url: string | null | undefined): number => {
   return m[2] ? Number(m[2]) : m[1] === 'schraeg' ? 45 : 25;
 };
 export const withoutMark = (url: string): string => url.replace(MARK, '');
+
+/**
+ * Foto-Prüfung nur einmal pro Teil (spart Gemini-Guthaben, Davin 16.12. 23:08): das Ergebnis wird gespeichert –
+ * auf dem Handy und (wenn eingerichtet) auf dem Server für alle. Ändern sich die Prüf-Regeln, hier hochzählen,
+ * dann werden alle Teile neu geprüft.
+ */
+export const PHOTO_RULES_VERSION = 'r1';
+export const photoVerdictKey = (p: Pick<Product, 'id' | 'gender' | 'slot' | 'forGender'>): string =>
+  `${PHOTO_RULES_VERSION}|${p.id}|${p.forGender ?? p.gender}|${p.slot}`;

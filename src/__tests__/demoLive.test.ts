@@ -6,12 +6,24 @@
  */
 import { POST as searchRoute } from '@/app/api/search+api';
 import { POST as stylistRoute } from '@/app/api/stylist+api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import { askStylist } from '@/services/ai';
+import { resetDeviceVerdicts } from '@/services/products/photoVerdicts';
 import { defaultRequest } from '@/services/types';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 
 const env = { ...process.env };
 afterAll(() => {
   process.env = env;
+});
+// jeder Test mit leerem Handy-Speicher (die Foto-Prüfungen merkt sich das Handy)
+beforeEach(async () => {
+  resetDeviceVerdicts();
+  await AsyncStorage.clear();
 });
 
 async function run(photoCheckUp: boolean) {

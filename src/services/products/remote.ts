@@ -6,7 +6,8 @@
 import { api } from '@/services/api';
 import type { Product } from '@/services/types';
 
-import { ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
+import { photoVerdictKey, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 
 const SEARCH_TIMEOUT_MS = 15_000;
 const PHOTO_TIMEOUT_MS = 30_000;
@@ -60,10 +61,20 @@ export function remoteProvider(): ProductProvider {
       return data.products;
     },
     async pickPhotos(products: Product[]): Promise<Map<string, string | null> | null> {
+      // schon auf diesem Handy geprüfte Teile: sofort da, kein Gemini
+      const out = new Map<string, string | null>();
+      const store = await deviceVerdicts();
+      const open = products.filter((p) => {
+        const key = photoVerdictKey(p);
+        if (!store.has(key)) return true;
+        out.set(p.id, store.get(key) ?? null);
+        return false;
+      });
+      if (!open.length) return out;
       // Schuhe: mehr Fotos pro Schuh (das Foto von vorne ist oft weiter hinten) → kleinere Pakete, sonst dauert es zu lange
       const batches: Product[][] = [];
-      const shoes = products.filter((p) => p.slot === 'shoes');
-      const rest = products.filter((p) => p.slot !== 'shoes');
+      const shoes = open.filter((p) => p.slot === 'shoes');
+      const rest = open.filter((p) => p.slot !== 'shoes');
       for (let i = 0; i < shoes.length; i += SHOE_BATCH) batches.push(shoes.slice(i, i + SHOE_BATCH));
       for (let i = 0; i < rest.length; i += PHOTO_BATCH) batches.push(rest.slice(i, i + PHOTO_BATCH));
       const answers = await Promise.all(
@@ -94,9 +105,18 @@ export function remoteProvider(): ProductProvider {
             });
         }),
       );
-      if (answers.every((a) => !a)) return null;
-      const out = new Map<string, string | null>();
-      answers.forEach((a) => a && Object.entries(a).forEach(([id, url]) => out.set(id, url)));
+      if (answers.every((a) => !a)) return out.size ? out : null;
+      const learned: [Product, string | null][] = [];
+      answers.forEach(
+        (a) =>
+          a &&
+          Object.entries(a).forEach(([id, url]) => {
+            out.set(id, url);
+            const p = open.find((x) => x.id === id);
+            if (p) learned.push([p, url]);
+          }),
+      );
+      await rememberVerdicts(learned);
       return out;
     },
   };

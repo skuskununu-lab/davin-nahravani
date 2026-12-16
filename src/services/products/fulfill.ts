@@ -147,7 +147,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         limit: 30,
       });
       return found
-        .map((p) => ({ ...p, slot: piece.slot, type: piece.type }))
+        .map((p) => ({ ...p, slot: piece.slot, type: piece.type, forGender: request.gender }))
         .filter((p) => fitsAudience(p, request.gender) && (!piece.maxPrice || p.price <= piece.maxPrice))
         .filter((p) => !WRONG_KIND[piece.slot]?.test(`${p.name.de} ${p.name.en}`));
     } catch (error) {

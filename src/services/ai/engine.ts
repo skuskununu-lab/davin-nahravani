@@ -418,7 +418,9 @@ export function alternativesFor(
   // Beim Tauschen darf das Gesamtbudget nicht gesprengt werden
   const room = req.maxBudget ? req.maxBudget - outfitTotal(others) : Infinity;
   const fromOptions = outfit.options?.[product.slot];
-  const pool = fromOptions?.length ? fromOptions : candidatesFor(product.slot, req, taste);
+  // Live-Outfits nie mit den alten Demo-Teilen auffüllen (Schuhe dort: einzeln, von der Seite – Regeln 6e/6j)
+  const live = outfit.items.some((p) => p.source === 'channel3' || p.source === 'affiliate');
+  const pool = fromOptions?.length ? fromOptions : live ? [] : candidatesFor(product.slot, req, taste);
   return pool
     .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= room)
     .map((p, rank) => ({

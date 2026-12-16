@@ -8,8 +8,11 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { checkMorePhotos } from '@/services/ai';
 import { alternativesFor, cheaperTwin } from '@/services/ai/engine';
 import { outfitTotal } from '@/services/products/budget';
+import { knownVerdict } from '@/services/products/photoVerdicts';
+import { withoutMark } from '@/services/products/types';
 import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -42,7 +45,55 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
   const [view, setView] = useState<'flat' | 'model'>('flat');
 
-  const alternatives = useMemo(() => (swapTarget ? alternativesFor(swapTarget, outfit, taste) : []), [swapTarget, outfit, taste]);
+  // Tauschen: das Fenster bleibt offen, bis das Foto geprüft ist; passt es nicht, steht es dort (Davin 16.12.: „tauscht einfach nicht“)
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [swapMessage, setSwapMessage] = useState<string | null>(null);
+  const [pieceMessage, setPieceMessage] = useState<string | null>(null);
+  const [rejected, setRejected] = useState<Set<string>>(() => new Set());
+  const [verdictTick, setVerdictTick] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Teile, deren Foto schon einmal durchgefallen ist, gar nicht erst anbieten; schon geprüfte mit ihrem geprüften Foto
+  const pool = useMemo(
+    () =>
+      swapTarget
+        ? alternativesFor(swapTarget, outfit, taste)
+            .filter((p) => !rejected.has(p.id) && knownVerdict(p) !== null)
+            .map((p) => {
+              const url = knownVerdict(p);
+              return typeof url === 'string' && !p.photoOk ? { ...p, imageUrl: withoutMark(url), photoOk: true } : p;
+            })
+        : [],
+    // verdictTick: nach „Weitere Schuhe prüfen“ neu rechnen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [swapTarget, outfit, taste, rejected, verdictTick],
+  );
+  // Schuhe in der Tausch-Liste nur mit geprüftem Paar-Foto (Davin 16.12. 23:12: keine Seitenfotos, kein einzelner Schuh)
+  const shoesChecked = swapTarget?.slot === 'shoes' && swapTarget.source === 'channel3';
+  const alternatives = shoesChecked ? pool.filter((p) => p.photoOk) : pool;
+  const unchecked = shoesChecked ? pool.filter((p) => !p.photoOk) : [];
+  const checkMore = async () => {
+    setLoadingMore(true);
+    setSwapMessage(null);
+    // 4 Schuhe = 1 Prüfung (ca. 0,5 ct); jedes Ergebnis wird gespeichert und kostet nie wieder
+    const ok = await checkMorePhotos(unchecked.slice(0, 4));
+    setLoadingMore(false);
+    if (!ok) setSwapMessage(t('results.photoCheckDown'));
+    setVerdictTick((n) => n + 1);
+  };
+  const pick = async (p: Product) => {
+    if (!swapTarget || checkingId) return;
+    setSwapMessage(null);
+    setCheckingId(p.id);
+    const problem = await swapItem(outfit.id, swapTarget, p);
+    setCheckingId(null);
+    if (!problem) {
+      setSwapTarget(null);
+      return;
+    }
+    setSwapMessage(problem);
+    // Foto passt nicht → aus der Liste nehmen (ist die Prüfung nur kurz weg, bleibt es drin)
+    if (knownVerdict(p) === null) setRejected((r) => new Set(r).add(p.id));
+  };
 
   const total = outfitTotal(outfit.items);
   const saved = isSaved(outfit.id);
@@ -160,8 +211,15 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         size={outfit.request?.size}
         onSwap={setSwapTarget}
         saving={(p) => cheaperTwin(p, outfit, taste)}
-        onSave={(from, to) => swapItem(outfit.id, from, to)}
+        onSave={async (from, to) => {
+          setPieceMessage(await swapItem(outfit.id, from, to));
+        }}
       />
+      {!!pieceMessage && (
+        <T variant="small" style={{ color: colors.accent, fontWeight: '600' }}>
+          {pieceMessage}
+        </T>
+      )}
 
       {onRefine && (
         <Button
@@ -193,11 +251,16 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         visible={!!swapTarget}
         current={swapTarget}
         alternatives={alternatives}
-        onClose={() => setSwapTarget(null)}
-        onPick={(p) => {
-          if (swapTarget) swapItem(outfit.id, swapTarget, p);
+        onClose={() => {
           setSwapTarget(null);
+          setSwapMessage(null);
         }}
+        onPick={pick}
+        checkingId={checkingId}
+        message={swapMessage}
+        moreCount={unchecked.length}
+        onMore={checkMore}
+        loadingMore={loadingMore}
       />
     </View>
   );

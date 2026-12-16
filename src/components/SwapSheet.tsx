@@ -1,12 +1,12 @@
 /** Fenster zum Tauschen eines einzelnen Teils. */
 import React, { useState } from 'react';
-import { Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GARMENTS } from '@/data/garments';
 import type { GarmentType, Product } from '@/services/types';
-import { makeStyles, spacing } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { ProductRow } from './ProductRow';
 import { Button, Chip, ChipRow, T } from './ui';
@@ -17,10 +17,30 @@ interface Props {
   alternatives: Product[];
   onPick(product: Product): void;
   onClose(): void;
+  /** dieses Teil wird gerade geprüft (Foto) – das Fenster bleibt offen, bis klar ist, ob es passt */
+  checkingId?: string | null;
+  /** warum der letzte Tausch nicht ging (z. B. kein Foto mit beiden Schuhen) */
+  message?: string | null;
+  /** Schuhe: so viele sind noch ungeprüft → Knopf „Weitere Schuhe prüfen“ */
+  moreCount?: number;
+  onMore?(): void;
+  loadingMore?: boolean;
 }
 
-export function SwapSheet({ visible, current, alternatives, onPick, onClose }: Props) {
+export function SwapSheet({
+  visible,
+  current,
+  alternatives,
+  onPick,
+  onClose,
+  checkingId,
+  message,
+  moreCount = 0,
+  onMore,
+  loadingMore,
+}: Props) {
   const styles = useStyles();
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'en' ? 'en' : 'de';
   // Bei vielen Optionen nach Art filtern (z. B. nur Sneaker)
@@ -61,13 +81,41 @@ export function SwapSheet({ visible, current, alternatives, onPick, onClose }: P
               <ProductRow product={current} selected />
             </View>
           )}
-          {shown.map((p) => (
-            <ProductRow key={p.id} product={p} onPress={() => onPick(p)} />
-          ))}
+          {!!message && (
+            <T variant="small" style={styles.message}>
+              {message}
+            </T>
+          )}
+          {shown.map((p) =>
+            p.id === checkingId ? (
+              <View key={p.id}>
+                <View style={{ opacity: 0.4 }}>
+                  <ProductRow product={p} />
+                </View>
+                <View style={styles.checking}>
+                  <ActivityIndicator color={colors.ink} />
+                  <T variant="small">{t('results.swapChecking')}</T>
+                </View>
+              </View>
+            ) : (
+              <View key={p.id} style={checkingId ? { opacity: 0.6 } : undefined}>
+                <ProductRow product={p} onPress={checkingId ? undefined : () => onPick(p)} />
+              </View>
+            ),
+          )}
           {!alternatives.length && (
             <T variant="body" style={{ textAlign: 'center', paddingVertical: spacing.xl }}>
               {t('results.noAlternatives')}
             </T>
+          )}
+          {moreCount > 0 && onMore && (
+            <Button
+              title={t('results.swapMoreShoes', { n: moreCount })}
+              variant="secondary"
+              loading={loadingMore}
+              disabled={!!checkingId}
+              onPress={onMore}
+            />
           )}
         </ScrollView>
       </SafeAreaView>
@@ -86,5 +134,15 @@ const useStyles = makeStyles((colors) =>
     },
     list: { padding: spacing.lg, paddingTop: 0, gap: spacing.sm },
     filters: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+    message: { color: colors.accent, fontWeight: '600', paddingVertical: spacing.sm },
+    checking: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: `${colors.background}E6`,
+      borderRadius: radius.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+    },
   }),
 );

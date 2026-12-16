@@ -4,7 +4,8 @@
  * flach ausgelegt bzw. als sauberes Produktfoto, von vorne, ganz zu sehen – kein Model, nichts gefaltet.
  * Schuhe: immer beide Schuhe auf dem Foto. Passt kein Foto, fliegt das Teil raus (das nächste kommt dran).
  */
-import { markShoe } from '@/services/products/types';
+import { loadVerdicts, saveVerdicts } from '@/services/photoStore.server';
+import { markShoe, photoVerdictKey } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
 import { generate, thinking } from './gemini-stylist.server';
@@ -40,7 +41,7 @@ const SHOE_PHOTOS = 4;
  */
 const verdictCache = new Map<string, string | null>();
 const CACHE_MAX = 5000;
-const cacheKey = (p: Product) => `${p.id}|${p.gender}|${p.slot}`;
+const cacheKey = photoVerdictKey;
 export function clearPhotoCache(): void {
   verdictCache.clear();
 }
@@ -65,7 +66,7 @@ Also answer "toeToHeel": true if the whole length of a shoe from toe to heel is 
 Also answer "fromAbove": true if the camera clearly looks down on the shoes (you see into the opening, the insole or the whole top of the shoe), else false. And "toesToCamera": true if the toe caps point at the camera or at it at an angle (front or three-quarter front), false for side, back or top views.
 Also answer "turn": for shoes, how many degrees the shoes are turned away from a straight front view, 0 = toe caps point straight at the camera, 45 = three-quarter, 90 = pure side profile; 0 for all other products.
 Also answer "shoeBoxes": for shoes, the bounding box of EACH single shoe visible in the chosen photo as [ymin, xmin, ymax, xmax], normalized to 0-1000; for all other products an empty list.
-Also answer "audience": who the product is made for, judged from the photo (cut, proportions, size of the piece) and the title: "kids" for children's or baby clothes and shoes, "women" for women's wear, "men" for men's wear, "unisex" if adults of both genders would wear it or you are not sure.
+Also answer "audience": who the product is made for, judged from the photo (cut, proportions, size of the piece) and the title: "kids" for children's or baby clothes and shoes, "women" for women's wear, "men" for men's wear, "unisex" if adults of both genders would wear it or you are not sure. Bags: handbags, shoulder bags with a short strap, hobo bags, clutches, purses and other bags with a feminine shape are "women".
 Answer only with JSON.`;
 
 /**
@@ -167,15 +168,26 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
   if (!hasPhotoCheck() || !products.length) return null;
   const cached = new Map<string, string | null>();
   products.forEach((p) => verdictCache.has(cacheKey(p)) && cached.set(p.id, verdictCache.get(cacheKey(p)) ?? null));
-  const fresh = products.filter((p) => !cached.has(p.id));
+  const remember = (p: Product, url: string | null) => {
+    if (verdictCache.size >= CACHE_MAX) verdictCache.delete(verdictCache.keys().next().value as string);
+    verdictCache.set(cacheKey(p), url);
+    cached.set(p.id, url);
+  };
+  // dauerhaft gespeicherte Prüfungen (für alle Nutzer): diese Teile kosten kein Gemini mehr
+  const open = products.filter((p) => !cached.has(p.id));
+  const stored = await loadVerdicts(open.map(cacheKey));
+  open.forEach((p) => stored.has(cacheKey(p)) && remember(p, stored.get(cacheKey(p)) ?? null));
+  const fresh = open.filter((p) => !cached.has(p.id));
   if (!fresh.length) return cached;
   const found = await checkPhotos(fresh);
   if (!found) return cached.size ? cached : null;
+  const toSave: [string, string | null][] = [];
   fresh.forEach((p) => {
     if (!found.has(p.id)) return;
-    if (verdictCache.size >= CACHE_MAX) verdictCache.delete(verdictCache.keys().next().value as string);
-    verdictCache.set(cacheKey(p), found.get(p.id) ?? null);
+    remember(p, found.get(p.id) ?? null);
+    toSave.push([cacheKey(p), found.get(p.id) ?? null]);
   });
+  await saveVerdicts(toSave);
   cached.forEach((url, id) => found.set(id, url));
   return found;
 }
@@ -307,7 +319,8 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
       const tier = entry.product.slot === 'shoes' ? shoeTier(r) : 'ok';
       const wrongView = tier === null;
       // keine Kinderartikel (Regel 6h) und nie Damen/Herren mischen: die KI sieht es am Schnitt, auch wenn der Titel schweigt
-      const g = entry.product.gender;
+      // forGender = für welches Outfit gesucht wurde (Shops nennen z. B. Damentaschen oft „unisex“)
+      const g = entry.product.forGender ?? entry.product.gender;
       const wrongAudience =
         r.audience === 'kids' || (g === 'men' && r.audience === 'women') || (g === 'women' && r.audience === 'men');
       // 3/4-Notlösung markieren: die Outfits nehmen sie nur, wenn kein Paar von vorne da ist

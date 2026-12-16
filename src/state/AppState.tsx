@@ -100,7 +100,8 @@ interface AppState {
   saveOutfit(outfit: Outfit): void;
   removeSaved(outfitId: string): void;
   isSaved(outfitId: string): boolean;
-  swapItem(outfitId: string, oldItem: Product, newItem: Product): Promise<void>;
+  /** tauscht ein Teil; gibt bei Erfolg null zurück, sonst den Grund (z. B. kein Paar-Foto) */
+  swapItem(outfitId: string, oldItem: Product, newItem: Product): Promise<string | null>;
   findOutfit(outfitId: string): Outfit | undefined;
   resetTaste(): void;
   addWardrobeItem(item: WardrobeItem): void;
@@ -593,20 +594,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let newItem = picked;
     if (picked.source === 'channel3' && !picked.photoOk) {
       const url = await checkPhoto(picked);
-      // Schuhe nur mit geprüftem Paar-Foto (beide Schuhe)
-      if (picked.slot === 'shoes' && !url) {
-        setLastNotice(i18n.t('results.noPairPhoto'));
-        return;
-      }
-      if (url === null) {
-        setLastNotice(i18n.t('results.noFlatPhoto'));
-        return;
-      }
       // Prüfung nicht erreichbar: ungeprüfte Teile kommen nicht ins Outfit (kein Model, Schuhe nur von vorne)
-      if (!url) {
-        setLastNotice(i18n.t('results.photoCheckDown'));
-        return;
-      }
+      if (url === undefined) return i18n.t('results.photoCheckDown');
+      // Schuhe nur mit geprüftem Paar-Foto (beide Schuhe)
+      if (!url) return i18n.t(picked.slot === 'shoes' ? 'results.noPairPhoto' : 'results.noFlatPhoto');
       newItem = { ...picked, imageUrl: url, photoOk: true };
     }
     const replace = (o: Outfit): Outfit => {
@@ -631,6 +622,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setOutfits((prev) => prev.map(replace));
     setSaved((prev) => prev.map(replace));
     setTaste((t) => learnFromSwap(t, oldItem, newItem));
+    return null;
   }, []);
 
   const findOutfit = useCallback(

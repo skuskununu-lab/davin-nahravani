@@ -7,8 +7,9 @@ import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } fro
 import { api } from '@/services/api';
 import { demoProvider } from '@/services/products';
 import { fulfillPlans } from '@/services/products/fulfill';
+import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
-import { ProductSourceError, withoutMark } from '@/services/products/types';
+import { photoVerdictKey, ProductSourceError, withoutMark } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
@@ -77,6 +78,12 @@ async function completeDeferred(body: StylistRequestBody, data: StylistResponseB
   return { ...data, reply, outfits, notice, products, deferred: undefined };
 }
 
+/** prüft weitere Teile (z. B. Schuhe für die Tausch-Liste); die Ergebnisse merkt sich das Handy. false = Prüfung nicht erreichbar */
+export async function checkMorePhotos(products: Product[]): Promise<boolean> {
+  if (!products.length) return true;
+  return (await remoteProvider().pickPhotos!(products)) !== null;
+}
+
 export interface ServerStatus {
   ai: 'claude' | 'gemini' | 'demo' | 'offline';
   products: 'channel3' | 'demo';
@@ -120,6 +127,13 @@ export async function requestTryOn(items: { src: string; slot: string }[], gende
  * Rückgabe: Foto-URL · null = kein passendes Foto · undefined = Prüfung nicht möglich.
  */
 export async function checkPhoto(product: Product): Promise<string | null | undefined> {
+  // schon einmal geprüft (auf diesem Handy) → sofort, ohne Gemini
+  const store = await deviceVerdicts();
+  const key = photoVerdictKey(product);
+  if (store.has(key)) {
+    const known = store.get(key);
+    return known ? withoutMark(known) : null;
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 40_000);
   try {
@@ -134,6 +148,7 @@ export async function checkPhoto(product: Product): Promise<string | null | unde
     if (!data.results || !(product.id in data.results)) return undefined;
     // beim Tauschen hat die Person den Schuh selbst gewählt: auch die 3/4-Notlösung ist dann ok
     const url = data.results[product.id];
+    await rememberVerdicts([[product, url]]);
     return url && withoutMark(url);
   } catch {
     return undefined;

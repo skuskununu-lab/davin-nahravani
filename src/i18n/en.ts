@@ -231,6 +231,8 @@ const en: Translation = {
     swap: 'Swap',
     swapTitle: 'Swap item',
     swapSubtitle: 'Pick an alternative',
+    swapChecking: 'Checking the photo …',
+    swapMoreShoes: 'Check more shoes ({{n}} left)',
     swapAll: 'All ({{n}})',
     saving: 'Saving tip: {{name}} – €{{n}} cheaper. Tap to swap',
     savingLabel: 'Saving tip: {{name}}, {{n}} euros cheaper. Swap',
