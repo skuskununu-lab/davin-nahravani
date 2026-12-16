@@ -21,11 +21,12 @@ const NOT_SHOES =
 // Suchen liefern manchmal Teile einer anderen Art (z. B. eine Hose bei der Jacken-Suche) – die gehören nicht in diesen Bereich
 const WRONG_KIND: Partial<Record<Slot, RegExp>> = {
   shoes: NOT_SHOES,
+  // deutsche Wörter auch am Wortende (z. B. „Chinohose“, „Strickjacke“, „Minirock“)
   outer:
-    /\bhosen?\b|trousers|\bpants\b|jeans|shorts|\brock\b|skirt|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|t-?shirt|\bhemd\b|handschuh|glove|socke|\bsocks?\b|mütze|tasche|\bbag\b/i,
-  top: /\bhosen?\b|trousers|\bpants\b|jeans|shorts|\brock\b|skirt|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|\bmantel\b|\bcoat\b|handschuh|glove|socke|\bsocks?\b|tasche|\bbag\b/i,
+    /hosen?\b|trousers|\bpants\b|jeans|shorts|rock\b|skirt|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|t-?shirt|hemd\b|socke|\bsocks?\b|mütze|tasche|\bbag\b|gürtel|\bbelt\b/i,
+  top: /hosen?\b|trousers|\bpants\b|jeans|shorts|rock\b|skirt|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|mantel\b|\bcoat\b|socke|\bsocks?\b|tasche|\bbag\b|gürtel|\bbelt\b/i,
   bottom:
-    /\bjacke\b|jacket|\bmantel\b|\bcoat\b|\bblazer\b|t-?shirt|\bshirt\b|\bhemd\b|pullover|sweater|hoodie|strick|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|handschuh|glove|socke|\bsocks?\b|tasche|\bbag\b/i,
+    /jacke\b|jacket|mantel\b|\bcoat\b|blazer|shirt\b|hemd\b|bluse\b|pullover|sweater|hoodie|strick(?!hose)|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|socke|\bsocks?\b|tasche|\bbag\b|gürtel|\bbelt\b/i,
 };
 // Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
 const OPTIONS_PER_SLOT = 30;

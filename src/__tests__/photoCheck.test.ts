@@ -3,7 +3,7 @@
  * @jest-environment node
  */
 import { resetSubrequests } from '@/services/subrequests.server';
-import { PHOTO_PROMPT, pickPhotos } from '@/services/ai/photoCheck.server';
+import { PHOTO_PROMPT, frontPair, pickPhotos } from '@/services/ai/photoCheck.server';
 import { CATALOG } from '@/data/catalog';
 import type { Product } from '@/services/types';
 
@@ -23,6 +23,35 @@ const product = (id: string, gallery: string[]): Product => ({ ...CATALOG[0], id
 const image = () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/webp' } });
 const gemini = (results: unknown) =>
   new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ results }) }] } }] }));
+
+// Kästen [ymin, xmin, ymax, xmax] in 0–1000
+const FRONT = [
+  [400, 120, 700, 460],
+  [410, 540, 700, 880],
+];
+const TOP = [
+  [20, 140, 1000, 470],
+  [20, 540, 1000, 870],
+];
+
+it('misst nach: nur 2 Schuhe nebeneinander, von vorne (nicht lang wie von oben, nicht flach wie von der Seite)', () => {
+  expect(frontPair(FRONT)).toBe(true);
+  expect(frontPair(TOP)).toBe(false);
+  expect(frontPair([FRONT[0]])).toBe(false); // nur ein Schuh
+  expect(
+    frontPair([
+      [500, 50, 650, 500],
+      [520, 480, 670, 950],
+    ]),
+  ).toBe(false); // von der Seite: flach und breit
+  expect(
+    frontPair([
+      [300, 200, 600, 600],
+      [400, 350, 700, 750],
+    ]),
+  ).toBe(false); // schräg: Schuhe verdecken sich
+  expect(frontPair(undefined)).toBe(false);
+});
 
 it('verlangt nur das Teil, ausgelegt, ohne Model – und Schuhe als Paar', () => {
   expect(PHOTO_PROMPT).toMatch(/NO person/);
@@ -60,9 +89,11 @@ it('Schuhe nur von vorne: ein Foto von oben oder von der Seite passt nicht (Rege
   fetchMock.mockImplementation(async (url: string) =>
     url.includes('generativelanguage')
       ? gemini([
-          { product: 0, photo: 0, view: 'top', toeToHeel: true },
-          { product: 1, photo: 0, view: 'front', toeToHeel: true }, // „von vorne“, aber ganze Länge zu sehen → von oben
-          { product: 2, photo: 1, view: 'front', toeToHeel: false },
+          { product: 0, photo: 0, view: 'top', toeToHeel: true, shoeBoxes: FRONT },
+          { product: 1, photo: 0, view: 'front', toeToHeel: true, shoeBoxes: FRONT }, // „von vorne“, aber ganze Länge zu sehen → von oben
+          { product: 2, photo: 1, view: 'front', toeToHeel: false, shoeBoxes: FRONT },
+          // KI sagt „von vorne“, aber die Schuhe sind lang (Spitze bis Ferse) → in Wahrheit von oben (Umbro, Lauf o)
+          { product: 3, photo: 0, view: 'front', toeToHeel: false, shoeBoxes: TOP },
         ])
       : image(),
   );
@@ -71,7 +102,8 @@ it('Schuhe nur von vorne: ein Foto von oben oder von der Seite passt nicht (Rege
     slot: 'shoes' as const,
     type: 'loafers' as const,
   });
-  const found = await pickPhotos([shoe('a'), shoe('b'), shoe('c')]);
+  const found = await pickPhotos([shoe('a'), shoe('b'), shoe('c'), shoe('d')]);
+  expect(found?.get('d')).toBeNull();
   expect(found?.get('a')).toBeNull();
   expect(found?.get('b')).toBeNull();
   expect(found?.get('c')).toBe('https://img/c2');

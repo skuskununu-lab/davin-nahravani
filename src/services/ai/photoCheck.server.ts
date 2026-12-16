@@ -43,7 +43,27 @@ Shoes – how to tell the view:
 - top = the camera looks down from above; you see the whole length of each shoe from toe to heel (long, like a footprint) and often the insole or the opening.
 - side = you see one long side of the shoe from toe to heel. angled = between front and side (three-quarter), you see the toe and one side.
 Also answer "toeToHeel": true if the whole length of a shoe from toe to heel is visible in the chosen photo (top, side and angled views), else false.
+Also answer "shoeBoxes": for shoes, the bounding box of EACH single shoe visible in the chosen photo as [ymin, xmin, ymax, xmax], normalized to 0-1000; for all other products an empty list.
 Answer only with JSON.`;
+
+/**
+ * Nachmessen statt nur glauben: die KI sagt manchmal „von vorne“, obwohl das Foto von oben ist.
+ * Von vorne ist jeder Schuh ungefähr so hoch wie breit (man sieht nur die Spitze);
+ * von oben ist er lang (Spitze bis Ferse), von der Seite flach und breit.
+ * Erlaubt: genau 2 Schuhe, nebeneinander, jeder nicht viel höher als breit und nicht flach.
+ * (Kästen in 0–1000 je Achse; Shop-Fotos sind quadratisch oder hochkant, daher etwas Spielraum.)
+ */
+export function frontPair(boxes: number[][] | undefined): boolean {
+  if (!boxes || boxes.length !== 2) return false;
+  const shoes = boxes.map(([y0, x0, y1, x1]) => ({ x0, x1, h: y1 - y0, w: x1 - x0, cy: (y0 + y1) / 2 }));
+  if (shoes.some((b) => !(b.w > 0 && b.h > 0))) return false;
+  if (shoes.some((b) => b.h / b.w > 1.6 || b.h / b.w < 0.45)) return false;
+  const [a, b] = shoes[0].x0 <= shoes[1].x0 ? shoes : [shoes[1], shoes[0]];
+  // nebeneinander: kaum Überlappung links/rechts, etwa gleiche Höhe im Bild
+  const overlap = Math.max(0, a.x1 - b.x0);
+  if (overlap > 0.25 * Math.min(a.w, b.w)) return false;
+  return Math.abs(a.cy - b.cy) < 0.35 * Math.max(a.h, b.h);
+}
 
 export function hasPhotoCheck(): boolean {
   return Boolean(process.env.GEMINI_API_KEY);
@@ -101,8 +121,9 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
                     photo: { type: 'integer' },
                     view: { type: 'string', enum: ['front', 'top', 'side', 'back', 'angled', 'other'] },
                     toeToHeel: { type: 'boolean' },
+                    shoeBoxes: { type: 'array', items: { type: 'array', items: { type: 'integer' } } },
                   },
-                  required: ['product', 'photo', 'view', 'toeToHeel'],
+                  required: ['product', 'photo', 'view', 'toeToHeel', 'shoeBoxes'],
                 },
               },
             },
@@ -136,14 +157,17 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
     }
     if (text === null) throw lastError ?? new Error('no photo-check model available');
     const raw = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
-    const parsed = JSON.parse(raw) as { results?: { product?: number; photo?: number; view?: string; toeToHeel?: boolean }[] };
+    const parsed = JSON.parse(raw) as {
+      results?: { product?: number; photo?: number; view?: string; toeToHeel?: boolean; shoeBoxes?: number[][] }[];
+    };
     const out = new Map<string, string | null>();
     (parsed.results ?? []).forEach((r) => {
       const entry = typeof r.product === 'number' ? loaded[r.product] : undefined;
       if (!entry || !entry.photos.length) return;
       const photo = typeof r.photo === 'number' && r.photo >= 0 ? entry.photos[r.photo] : undefined;
       // Schuhe nur von vorne (Regeln 6j/6k): sagt die KI selbst „von oben“ oder „von der Seite“, passt das Foto nicht
-      const wrongView = entry.product.slot === 'shoes' && (r.view !== 'front' || r.toeToHeel !== false);
+      const wrongView =
+        entry.product.slot === 'shoes' && (r.view !== 'front' || r.toeToHeel !== false || !frontPair(r.shoeBoxes));
       out.set(entry.product.id, wrongView ? null : (photo ?? null));
     });
     // Teile ganz ohne Foto → „passt nicht“

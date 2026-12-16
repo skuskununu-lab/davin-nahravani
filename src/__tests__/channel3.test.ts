@@ -562,7 +562,7 @@ describe('fulfillPlans', () => {
       ],
     };
     const titles: Record<string, string[]> = {
-      outer: ['Relaxed Wool Trousers', 'Wollmantel Camel'],
+      outer: ['Relaxed Wool Trousers', 'Chinohose (Slim Fit, kurz)', 'Wollmantel Camel'],
       top: ['Wide Leg Jeans', 'Merino Pullover Navy'],
       bottom: ['Strick Pullover Grau', 'Bundfaltenhose Wolle'],
       shoes: ['Suede Loafer Braun'],
