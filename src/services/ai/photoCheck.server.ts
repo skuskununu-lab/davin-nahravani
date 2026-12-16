@@ -33,17 +33,31 @@ function toBase64(buffer: ArrayBuffer): string {
   return btoa(s);
 }
 
-async function loadImage(url: string): Promise<{ mime: string; data: string } | null> {
+type Loaded = { mime: string; data: string } | { error: string };
+
+/** Bildtyp an den ersten Bytes erkennen (falls der Server keinen sauberen Content-Type schickt) */
+function sniff(bytes: Uint8Array): string | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png';
+  if (bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
+  return null;
+}
+
+async function loadImage(url: string): Promise<Loaded> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
-    if (!res.ok) return null;
-    const mime = (res.headers.get('content-type') ?? 'image/jpeg').split(';')[0].trim();
-    if (!/^image\/(jpeg|png|webp)$/.test(mime)) return null;
+    const res = await fetch(url, {
+      headers: { Accept: 'image/webp,image/*,*/*', 'User-Agent': 'Mozilla/5.0 (compatible; Outfitbuilder/1.0)' },
+      signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
+    });
+    if (!res.ok) return { error: `HTTP ${res.status}` };
     const buffer = await res.arrayBuffer();
-    if (buffer.byteLength > MAX_IMAGE_BYTES) return null;
+    if (buffer.byteLength > MAX_IMAGE_BYTES) return { error: `too big (${buffer.byteLength})` };
+    const header = (res.headers.get('content-type') ?? '').split(';')[0].trim();
+    const mime = /^image\/(jpeg|png|webp)$/.test(header) ? header : sniff(new Uint8Array(buffer.slice(0, 12)));
+    if (!mime) return { error: `not an image (${header || 'no type'})` };
     return { mime, data: toBase64(buffer) };
-  } catch {
-    return null;
+  } catch (error) {
+    return { error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) };
   }
 }
 
@@ -64,24 +78,36 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
         0,
         p.slot === 'shoes' ? 4 : PHOTOS_PER_PRODUCT,
       );
-      const images = await Promise.all(urls.map(async (url) => ({ url, image: await loadImage(url) })));
-      return { product: p, photos: images.filter((x) => x.image) };
+      const photos = await Promise.all(urls.map(async (url) => ({ url, image: await loadImage(url) })));
+      return { product: p, photos };
     }),
   );
-  const parts: ({ text: string } | { inline_data: { mime_type: string; data: string } })[] = [];
+  type Part =
+    | { text: string }
+    | { inline_data: { mime_type: string; data: string } }
+    | { file_data: { mime_type: string; file_uri: string } };
+  const parts: Part[] = [];
+  const failures: string[] = [];
   loaded.forEach(({ product, photos }, i) => {
     if (!photos.length) return;
     parts.push({ text: `Product ${i} – ${product.type} (${product.slot}): ${product.name.de}` });
     photos.forEach((ph, j) => {
       parts.push({ text: `Product ${i}, photo ${j}:` });
-      parts.push({ inline_data: { mime_type: ph.image!.mime, data: ph.image!.data } });
+      if ('data' in ph.image) parts.push({ inline_data: { mime_type: ph.image.mime, data: ph.image.data } });
+      else {
+        // Server kommt nicht ans Bild → Gemini holt es selbst über die Adresse
+        failures.push(ph.image.error);
+        parts.push({ file_data: { mime_type: 'image/webp', file_uri: ph.url } });
+      }
     });
   });
   if (!parts.length) {
-    photoCheckDiag.error = `no photo could be loaded (${loaded.length} products)`;
+    photoCheckDiag.error = `no photos (${loaded.length} products)`;
     return null;
   }
-  photoCheckDiag.error = null;
+  photoCheckDiag.error = failures.length
+    ? `server could not load ${failures.length} photos, e.g. ${[...new Set(failures)].slice(0, 3).join(' / ')}`
+    : null;
 
   const request = (model: string) =>
     generate(
@@ -113,7 +139,7 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
   try {
     // überlastet o. Ä.? einmal mit dem anderen Modell
     const text = await request(MODEL).catch((error) => {
-      photoCheckDiag.error = String(error instanceof Error ? error.message : error);
+      photoCheckDiag.error = `${photoCheckDiag.error ?? ''} | ${error instanceof Error ? error.message : String(error)}`;
       return request(BACKUP_MODEL);
     });
     const raw = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');

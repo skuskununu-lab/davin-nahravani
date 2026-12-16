@@ -48,3 +48,13 @@ it('ohne Antwort von Gemini: keine Prüfung (null), damit trotzdem Outfits komme
   );
   expect(await pickPhotos([product('a', ['https://img/a1'])])).toBeNull();
 });
+
+it('kommt der Server nicht an ein Bild, holt Gemini es selbst über die Adresse', async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes('generativelanguage') ? gemini([{ product: 0, photo: 0 }]) : new Response('no', { status: 403 }),
+  );
+  const found = await pickPhotos([product('a', ['https://img/a1'])]);
+  expect(found?.get('a')).toBe('https://img/a1');
+  const body = JSON.parse(fetchMock.mock.calls.find(([u]) => String(u).includes('generativelanguage'))[1].body);
+  expect(body.contents[0].parts).toContainEqual({ file_data: { mime_type: 'image/webp', file_uri: 'https://img/a1' } });
+});
