@@ -12,6 +12,7 @@ import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
 import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, keepWithinBudget, outfitTotal, slotCap } from '@/services/products/budget';
 import { normalizeRequest } from '@/services/types';
+import { colorsClash, colorsTonal } from '@/utils/colorHarmony';
 import type {
   GarmentType,
   Locale,
@@ -235,7 +236,9 @@ export function pairScore(a: Product, b: Product): number {
   else if (fDiff === 2) s -= 1;
   const aNeutral = isNeutral(a);
   const bNeutral = isNeutral(b);
-  if (!aNeutral && !bNeutral && a.colorHex !== b.colorHex) s -= 2.5;
+  // Farben, die sich beißen (z. B. Rot + Grün), stark abwerten; Ton-in-Ton kaum
+  if (!aNeutral && !bNeutral && a.colorHex !== b.colorHex)
+    s -= colorsClash(a.colorHex, b.colorHex) ? 3 : colorsTonal(a.colorHex, b.colorHex) ? 0.5 : 1.5;
   if (a.colorHex === b.colorHex && a.slot !== 'shoes' && b.slot !== 'shoes') s -= 0.8;
   return s;
 }

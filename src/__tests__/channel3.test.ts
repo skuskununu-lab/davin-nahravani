@@ -848,3 +848,32 @@ it('Zeitgrenze: dauert die Foto-Prüfung lange, startet keine weitere Runde (Dav
   // nur Runde 1 (Kleidung) + Schuhe gleichzeitig, keine zweite Runde, keine weiteren Schuh-Runden
   expect(calls).toBe(2);
 });
+
+describe('Farb-Harmonie beim Zusammenstellen', () => {
+  it('nimmt keine Hose, deren Farbe sich mit dem Oberteil beißt, wenn unter den ersten 3 eine passende ist', async () => {
+    const plans = [
+      {
+        title: 'Look',
+        description: '',
+        pieces: [
+          { slot: 'top' as const, type: 'sweater' as const, query: 'pulli', maxPrice: null },
+          { slot: 'bottom' as const, type: 'trousers' as const, query: 'hose', maxPrice: null },
+        ],
+      },
+    ];
+    const hexes: Record<string, string[]> = { top: ['#C0392B'], bottom: ['#2E8B57', '#1F2A44', '#E5D9C3'] };
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(q) {
+        return hexes[q.slot].map((hex, i) => toProduct(c3(`${q.slot}-${i}`, { colors: [{ hex, percentage: 90 }] }, 50), q)!);
+      },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+    const bottom = outfits[0].items.find((p) => p.slot === 'bottom');
+    expect(bottom?.colorHex).toBe('#1F2A44');
+  });
+});

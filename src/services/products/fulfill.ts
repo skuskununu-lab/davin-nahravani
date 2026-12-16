@@ -10,6 +10,7 @@ import { describeOutfit, newId, sortItems } from '@/services/ai/engine';
 import { fitsAudience } from '@/services/ai/intent';
 import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
+import { colorsClash } from '@/utils/colorHarmony';
 
 import { fitToBudget, hardItemCap, keepWithinBudget, slotCap } from './budget';
 import { isAngledFallback, ProductSourceError, turnOf, withoutMark, type ProductProvider } from './types';
@@ -388,12 +389,15 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         .sort((a, b) => Number(b.type === piece.type) - Number(a.type === piece.type));
       // Schuhe: zuerst ein Paar von vorne (auch aus einer anderen Suche), die 3/4-Notlösung nur wenn keins da ist
       // je weiter von vorne, desto besser (Regel 6l); bei ähnlichem Winkel (±10°) die eigene Suche zuerst
+      // Kleidung: unter den ersten 3 Treffern eins nehmen, dessen Farbe sich nicht mit dem Rest beißt (Schuhe bleiben nach Winkel sortiert)
+      const harmonious = (list: Product[]) =>
+        list.slice(0, 3).find((p) => !items.some((i) => colorsClash(i.colorHex, p.colorHex))) ?? list[0];
       const step = (p: Product) => Math.round((turn.get(p.id) ?? 90) / 10) + (angledOnly.has(p.id) ? 10 : 0);
       const pick =
         (piece.slot === 'shoes'
           ? [...usable, ...fresh].filter((p) => !usedIds.has(p.id)).sort((a, b) => step(a) - step(b))[0]
           : undefined) ??
-        usable.find((p) => !usedIds.has(p.id)) ??
+        harmonious(usable.filter((p) => !usedIds.has(p.id))) ??
         fresh[0] ??
         usable[0];
       if (!pick) {
