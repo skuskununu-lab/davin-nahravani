@@ -4,6 +4,7 @@
  * flach ausgelegt bzw. als sauberes Produktfoto, von vorne, ganz zu sehen – kein Model, nichts gefaltet.
  * Schuhe: immer beide Schuhe auf dem Foto. Passt kein Foto, fliegt das Teil raus (das nächste kommt dran).
  */
+import { ANGLED_FALLBACK } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
 import { generate, thinking } from './gemini-stylist.server';
@@ -48,6 +49,7 @@ For each product you get a few photos. Pick the ONE photo that best shows only t
 - not folded (folded trousers or sweaters do not count), no back view, no close-up detail, no packaging, no second product;
 - shoes: the photo must show BOTH shoes of the pair (two shoes), never a single shoe;
 - shoes: seen from the front, or slightly angled from the front (three-quarter front view: the toes point towards the camera at an angle, you see the toe and a bit of one side), camera at about shoe height, both shoes side by side and both clearly visible – NEVER from above (top-down, or looking down into the shoe / at the insole), never a pure side profile, never from behind, never only the soles;
+- shoes: if several photos fit, pick the one where the shoes are seen MOST from the front (toe caps pointing straight at the camera); a three-quarter view only if there is no more frontal photo;
 - the photo must really show the kind of product in brackets: a (shoes) product must be shoes – gloves, socks or anything else is -1.
 If none of the photos fits, answer -1 for that product.
 For every product also say from which side the chosen photo shows it ("view"): front, top, side, back, angled or other.
@@ -99,6 +101,25 @@ export function anglePair(boxes: number[][] | undefined): boolean {
   return Math.abs(a.cy - b.cy) < 0.6 * Math.max(a.h, b.h);
 }
 
+/**
+ * Notlösung (Davin, 16.12. 22:05: „wenn es uns wirklich einschränkt, dann kannst du auch diese Bilder nehmen“):
+ * 3/4-Ansicht, ein Schuh steht halb vor dem anderen. Beide Schuhe müssen trotzdem gut zu sehen sein
+ * (keiner fast verdeckt), nie von oben, nie reine Seite.
+ */
+export function angledFallbackPair(boxes: number[][] | undefined): boolean {
+  if (!boxes || boxes.length !== 2) return false;
+  const shoes = boxes.map(([y0, x0, y1, x1]) => ({ x0, x1, h: y1 - y0, w: x1 - x0, cy: (y0 + y1) / 2 }));
+  if (shoes.some((b) => !(b.w > 0 && b.h > 0))) return false;
+  if (shoes.some((b) => b.h / b.w > 1.6 || b.h / b.w < 0.25)) return false;
+  const [a, b] = shoes[0].x0 <= shoes[1].x0 ? shoes : [shoes[1], shoes[0]];
+  const area = (s: { w: number; h: number }) => s.w * s.h;
+  if (Math.min(area(a), area(b)) < 0.35 * Math.max(area(a), area(b))) return false;
+  // nicht genau hintereinander: der hintere Schuh muss seitlich noch ein gutes Stück herausschauen
+  const overlap = Math.max(0, Math.min(a.x1, b.x1) - b.x0);
+  if (overlap > 0.9 * Math.min(a.w, b.w)) return false;
+  return Math.abs(a.cy - b.cy) < 0.8 * Math.max(a.h, b.h);
+}
+
 /** Schuh-Foto erlaubt? Paar von vorne oder leicht schräg von vorne, nie von oben, nie von der Seite (Regeln 6b/6e/6j/6k) */
 export function shoeViewOk(r: {
   view?: string;
@@ -111,6 +132,14 @@ export function shoeViewOk(r: {
   if (r.view === 'front') return r.toeToHeel === false && frontPair(r.shoeBoxes);
   if (r.view === 'angled') return r.fromAbove === false && r.toesToCamera === true && anglePair(r.shoeBoxes);
   return false;
+}
+
+/** Wie gut passt das Schuh-Foto? 'ok' = von vorne / leicht schräg, 'fallback' = nur Notlösung (3/4), null = nie */
+export function shoeTier(r: Parameters<typeof shoeViewOk>[0]): 'ok' | 'fallback' | null {
+  if (shoeViewOk(r)) return 'ok';
+  if (r.view === 'angled' && r.fromAbove === false && r.toesToCamera === true && angledFallbackPair(r.shoeBoxes))
+    return 'fallback';
+  return null;
 }
 
 export function hasPhotoCheck(): boolean {
@@ -248,12 +277,15 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
       if (!entry || !entry.photos.length) return;
       const photo = typeof r.photo === 'number' && r.photo >= 0 ? entry.photos[r.photo] : undefined;
       // Schuhe nur von vorne oder leicht schräg von vorne (Regeln 6j/6k): von oben oder von der Seite passt das Foto nicht
-      const wrongView = entry.product.slot === 'shoes' && !shoeViewOk(r);
+      const tier = entry.product.slot === 'shoes' ? shoeTier(r) : 'ok';
+      const wrongView = tier === null;
       // keine Kinderartikel (Regel 6h) und nie Damen/Herren mischen: die KI sieht es am Schnitt, auch wenn der Titel schweigt
       const g = entry.product.gender;
       const wrongAudience =
         r.audience === 'kids' || (g === 'men' && r.audience === 'women') || (g === 'women' && r.audience === 'men');
-      out.set(entry.product.id, wrongView || wrongAudience ? null : (photo ?? null));
+      // 3/4-Notlösung markieren: die Outfits nehmen sie nur, wenn kein Paar von vorne da ist
+      const url = photo && tier === 'fallback' ? `${photo}${ANGLED_FALLBACK}` : photo;
+      out.set(entry.product.id, wrongView || wrongAudience ? null : (url ?? null));
     });
     // Teile ganz ohne Foto → „passt nicht“
     loaded.forEach(({ product, photos }) => {

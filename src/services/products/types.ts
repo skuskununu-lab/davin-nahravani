@@ -43,3 +43,12 @@ export class ProductSourceError extends Error {
     this.name = 'ProductSourceError';
   }
 }
+
+/**
+ * Schuh-Foto nur „schräg von der Seite“ (3/4-Ansicht, ein Schuh halb vor dem anderen). Davin (16.12. 22:05):
+ * nicht gewünscht, nur als Notlösung, wenn es kein Paar-Foto von vorne gibt. Die Foto-Prüfung hängt diese
+ * Markierung an die Foto-Adresse; die Outfits nehmen solche Schuhe nur, wenn kein Paar von vorne da ist.
+ */
+export const ANGLED_FALLBACK = '#schraeg';
+export const isAngledFallback = (url: string | null | undefined): boolean => Boolean(url?.endsWith(ANGLED_FALLBACK));
+export const withoutMark = (url: string): string => (url.endsWith(ANGLED_FALLBACK) ? url.slice(0, -ANGLED_FALLBACK.length) : url);

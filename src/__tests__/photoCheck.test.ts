@@ -3,7 +3,15 @@
  * @jest-environment node
  */
 import { resetSubrequests } from '@/services/subrequests.server';
-import { PHOTO_PROMPT, anglePair, clearPhotoCache, frontPair, pickPhotos, shoeViewOk } from '@/services/ai/photoCheck.server';
+import {
+  PHOTO_PROMPT,
+  anglePair,
+  clearPhotoCache,
+  frontPair,
+  pickPhotos,
+  shoeTier,
+  shoeViewOk,
+} from '@/services/ai/photoCheck.server';
 import { CATALOG } from '@/data/catalog';
 import type { Product } from '@/services/types';
 
@@ -189,4 +197,63 @@ it('Tageslimit eines Modells aufgebraucht: das nächste Gratis-Modell prüft, da
   resetSubrequests();
   await pickPhotos([product('b', ['https://img/b1'])]);
   expect(fetchMock.mock.calls.map(([u]) => String(u).match(/models\/([^:]+):/)?.[1])).toEqual(['gemini-3.6-flash']);
+});
+
+it('3/4-Paar (ein Schuh halb vor dem anderen) nur als markierte Notlösung; das Foto am meisten von vorne zuerst', () => {
+  expect(PHOTO_PROMPT).toMatch(/MOST from the front/);
+  const base = { view: 'angled', toeToHeel: true, fromAbove: false, toesToCamera: true };
+  // wie das Lacoste-Foto aus Lauf u: stark überlappend, beide gut zu sehen
+  const THREE_QUARTER = [
+    [330, 60, 640, 620],
+    [300, 150, 600, 708],
+  ];
+  expect(shoeTier({ ...base, shoeBoxes: THREE_QUARTER })).toBe('fallback');
+  expect(shoeTier({ ...base, view: 'front', toeToHeel: false, shoeBoxes: FRONT })).toBe('ok');
+  // nie von oben, nie Seite, nie ein Schuh fast ganz versteckt
+  expect(shoeTier({ ...base, fromAbove: true, shoeBoxes: THREE_QUARTER })).toBeNull();
+  expect(shoeTier({ ...base, view: 'side', toesToCamera: false, shoeBoxes: THREE_QUARTER })).toBeNull();
+  expect(
+    shoeTier({
+      ...base,
+      shoeBoxes: [
+        [300, 100, 800, 800],
+        [400, 650, 520, 760],
+      ],
+    }),
+  ).toBeNull();
+  expect(
+    shoeTier({
+      ...base,
+      shoeBoxes: [
+        [300, 100, 700, 600],
+        [310, 120, 690, 610],
+      ],
+    }),
+  ).toBeNull(); // genau hintereinander
+});
+
+it('markiert die 3/4-Notlösung in der Antwort', async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes('generativelanguage')
+      ? gemini([
+          {
+            product: 0,
+            photo: 1,
+            view: 'angled',
+            toeToHeel: true,
+            fromAbove: false,
+            toesToCamera: true,
+            audience: 'men',
+            shoeBoxes: [
+              [330, 60, 640, 620],
+              [300, 150, 600, 708],
+            ],
+          },
+        ])
+      : image(),
+  );
+  const found = await pickPhotos([
+    { ...product('q', ['https://img/q1', 'https://img/q2']), slot: 'shoes' as const, type: 'sneakers' as const },
+  ]);
+  expect(found?.get('q')).toBe('https://img/q2#schraeg');
 });

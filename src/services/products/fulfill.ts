@@ -12,7 +12,7 @@ import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
 
 import { fitToBudget, hardItemCap, keepWithinBudget, slotCap } from './budget';
-import { ProductSourceError, type ProductProvider } from './types';
+import { isAngledFallback, ProductSourceError, withoutMark, type ProductProvider } from './types';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
 // Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe
@@ -54,6 +54,9 @@ const SHOE_OPTIONS = 150;
 // Kosten (Davin: ca. 5 ct pro Anfrage): seit „schräg von vorne“ erlaubt ist, hat fast jeder Schuh ein passendes Foto,
 // darum reichen weniger vorab geprüfte Schuhe; die übrigen werden beim Tauschen geprüft.
 const SHOE_SWEEP = 16;
+/** fehlen danach noch Paare: höchstens so viele weitere Runden mit je so vielen Schuhen */
+const SHOE_MORE_ROUNDS = 1;
+const SHOE_ROUND = 12;
 
 /** Fehlgeschlagene Suchen der letzten Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
 export const searchDiag: { errors: string[] } = { errors: [] };
@@ -191,6 +194,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   // Geprüfte Teile mit passendem Foto kommen nach vorne (mit genau diesem Foto), Teile ohne passendes Foto fliegen raus.
   const okIds = new Set<string>();
   const chosenPhoto = new Map<string, string | null>();
+  /** Schuhe, die nur ein 3/4-Foto haben (Notlösung, s. ANGLED_FALLBACK): kommen nach den Paaren von vorne */
+  const angledOnly = new Set<string>();
   let checked = false;
   if (provider.pickPhotos) {
     const verdict = new Map<string, string | null>();
@@ -222,12 +227,21 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const found = await provider.pickPhotos!(todo);
       found?.forEach((url, id) => verdict.set(id, url));
     };
+    const allShoes = () => {
+      const all = [
+        ...[...unique.keys()].filter((k) => slotOf(k) === 'shoes').flatMap((k) => results.get(k) ?? []),
+        ...extraShoes,
+      ];
+      return all.filter((p, i) => all.findIndex((q) => q.id === p.id) === i);
+    };
+    /** prüft bis zu `limit` noch ungeprüfte Schuhe; gibt zurück, wie viele es waren */
     const checkShoes = async (limit: number) => {
-      const keys = [...unique.keys()].filter((k) => slotOf(k) === 'shoes');
-      const all = [...keys.flatMap((k) => results.get(k) ?? []), ...extraShoes];
-      const pool = all.filter((p, i) => !verdict.has(p.id) && all.findIndex((q) => q.id === p.id) === i).slice(0, limit);
+      const pool = allShoes()
+        .filter((p) => !verdict.has(p.id))
+        .slice(0, limit);
       const found = pool.length ? await provider.pickPhotos!(pool) : null;
       found?.forEach((url, id) => verdict.set(id, url));
+      return found ? pool.length : 0;
     };
     // Verschiedene Outfits sollen verschiedene Teile haben: verschiedene Suchen finden oft dasselbe Teil
     // (z. B. denselben Pullover für alle 3 Outfits) → pro Bereich so viele VERSCHIEDENE geprüfte Teile, wie Outfits ihn brauchen.
@@ -254,8 +268,20 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     await Promise.all([round(1, clothesKeys), sweep ? checkShoes(SHOE_SWEEP) : null]);
     await Promise.all([round(2, clothesKeys), distinctRound()]);
     // Jedes Outfit braucht Schuhe (Regel 6i): fehlen noch Schuhe mit Paar-Foto, weitere Schuhe prüfen
-    const shoeKeys = [...needed.keys()].filter((k) => slotOf(k) === 'shoes' && okCount(k) < needed.get(k)!);
-    if (shoeKeys.length && !sweep) await checkShoes(SHOE_SWEEP);
+    const missingShoes = () => [...needed.keys()].filter((k) => slotOf(k) === 'shoes' && okCount(k) < needed.get(k)!);
+    if (missingShoes().length && !sweep) await checkShoes(SHOE_SWEEP);
+    // Paar-Fotos von vorne sind selten (Davin: nie von der Seite/oben/hinten): so lange weitere Schuhe prüfen,
+    // bis jedes Outfit ein eigenes Paar hat – in Runden, damit nur so viel geprüft wird wie nötig (Kosten)
+    if (sweep) {
+      const shoeNeed = [...needed.entries()].filter(([k]) => slotOf(k) === 'shoes').reduce((n, [, c]) => n + c, 0);
+      // nur Paare von vorne zählen: die 3/4-Notlösung soll nicht weiteres Suchen nach besseren Fotos verhindern
+      const okShoes = () =>
+        allShoes().filter((p) => typeof verdict.get(p.id) === 'string' && !isAngledFallback(verdict.get(p.id))).length;
+      for (let r = 0; r < SHOE_MORE_ROUNDS && okShoes() < shoeNeed; r++) {
+        if (!(await checkShoes(SHOE_ROUND))) break;
+      }
+    }
+    const shoeKeys = missingShoes();
     if (shoeKeys.length) {
       const all = [
         ...[...unique.keys()].filter((k) => slotOf(k) === 'shoes').flatMap((k) => results.get(k) ?? []),
@@ -269,7 +295,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     }
     verdict.forEach((url, id) => url && okIds.add(id));
     checked = true;
-    verdict.forEach((url, id) => chosenPhoto.set(id, url));
+    verdict.forEach((url, id) => {
+      if (isAngledFallback(url)) angledOnly.add(id);
+      chosenPhoto.set(id, url && withoutMark(url));
+    });
   }
   // Ausgelegt zeigt nie ein Model und Schuhe nur von vorne als Paar (Regeln 6d, 6j, 6k):
   // Im Outfit stehen NUR Teile, deren Foto die KI-Prüfung durchgelassen hat. Ist die Prüfung nicht
@@ -281,6 +310,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const clean = (list: Product[], swapList = false) => {
       const ok = list
         .filter((p) => okIds.has(p.id))
+        .sort((a, b) => Number(angledOnly.has(a.id)) - Number(angledOnly.has(b.id)))
         .map((p) => ({ ...p, imageUrl: chosenPhoto.get(p.id) as string, photoOk: true }));
       return [...ok, ...list.filter((p) => !okIds.has(p.id) && allowed(p, swapList))];
     };
@@ -306,7 +336,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           // neue Treffer brauchen auch die Foto-Prüfung, sonst dürfen sie nicht ins Outfit
           const verdict = found.length && provider.pickPhotos ? await provider.pickPhotos(found.slice(0, 4)) : null;
           verdict?.forEach((url, id) => {
-            chosenPhoto.set(id, url);
+            if (isAngledFallback(url)) angledOnly.add(id);
+            chosenPhoto.set(id, url && withoutMark(url));
             if (url) okIds.add(id);
           });
           results.set(key, [...clean(found, true), ...(results.get(key) ?? [])]);
@@ -345,7 +376,13 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const fresh = slotPool(piece.slot)
         .filter((p) => (!strict || okIds.has(p.id)) && !usedIds.has(p.id) && !items.some((i) => i.id === p.id))
         .sort((a, b) => Number(b.type === piece.type) - Number(a.type === piece.type));
-      const pick = usable.find((p) => !usedIds.has(p.id)) ?? fresh[0] ?? usable[0];
+      // Schuhe: zuerst ein Paar von vorne (auch aus einer anderen Suche), die 3/4-Notlösung nur wenn keins da ist
+      const front = (p: Product) => !angledOnly.has(p.id);
+      const pick =
+        (piece.slot === 'shoes' ? (usable.find((p) => front(p) && !usedIds.has(p.id)) ?? fresh.find(front)) : undefined) ??
+        usable.find((p) => !usedIds.has(p.id)) ??
+        fresh[0] ??
+        usable[0];
       if (!pick) {
         if (required.includes(piece.slot)) missingRequired = true;
         // keine Schuhe mit Paar-Foto: trotzdem die Schuh-Auswahl zum Tauschen anbieten
@@ -384,8 +421,11 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // Alternativen ohne die gewählten Teile (Teile mit geprüftem Foto zuerst)
     (Object.keys(pools) as Slot[]).forEach((slot) => {
       const all = [...(pools[slot] ?? []), ...(allOptions[slot] ?? [])];
+      // Schuhe zum Tauschen: Paare von vorne zuerst, dann die 3/4-Notlösung, dann ungeprüfte
+      const rank = (p: Product) => (slot !== 'shoes' ? 0 : !okIds.has(p.id) ? 2 : angledOnly.has(p.id) ? 1 : 0);
       options[slot] = all
         .filter((p, i) => !finalItems.some((f) => f.id === p.id) && all.findIndex((q) => q.id === p.id) === i)
+        .sort((a, b) => rank(a) - rank(b))
         .slice(0, slot === 'shoes' ? SHOE_OPTIONS : OPTIONS_PER_SLOT);
     });
 

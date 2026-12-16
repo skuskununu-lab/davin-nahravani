@@ -8,7 +8,7 @@ import { api } from '@/services/api';
 import { demoProvider } from '@/services/products';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { remoteProvider } from '@/services/products/remote';
-import { ProductSourceError } from '@/services/products/types';
+import { ProductSourceError, withoutMark } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
@@ -132,7 +132,9 @@ export async function checkPhoto(product: Product): Promise<string | null | unde
     if (!res.ok) return undefined;
     const data = (await res.json()) as { results?: Record<string, string | null> | null };
     if (!data.results || !(product.id in data.results)) return undefined;
-    return data.results[product.id];
+    // beim Tauschen hat die Person den Schuh selbst gewählt: auch die 3/4-Notlösung ist dann ok
+    const url = data.results[product.id];
+    return url && withoutMark(url);
   } catch {
     return undefined;
   } finally {

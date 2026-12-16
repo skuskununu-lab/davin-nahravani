@@ -724,3 +724,43 @@ it('gibt jedem der 3 Outfits ein anderes Teil, auch wenn fast alle Fotos ein Mod
   const tops = outfits.map((o) => o.items.find((p) => p.slot === 'top')?.id);
   expect(new Set(tops).size).toBe(3);
 });
+
+it('Schuhe: Paar von vorne zuerst, 3/4-Foto nur als Notlösung (Davin, 16.12. 22:05)', async () => {
+  const plans = ['a', 'b', 'c'].map((q) => ({
+    title: q,
+    description: '',
+    pieces: [
+      { slot: 'top' as const, type: 'sweater' as const, query: `pulli-${q}`, maxPrice: null },
+      { slot: 'bottom' as const, type: 'trousers' as const, query: `hose-${q}`, maxPrice: null },
+      { slot: 'shoes' as const, type: 'sneakers' as const, query: `schuh-${q}`, maxPrice: null },
+    ],
+  }));
+  // Schuhe 0–1 jeder Suche: nur 3/4-Foto (Notlösung); nur Schuh 2 von Suche „b“ hat ein Paar von vorne
+  const provider: ProductProvider = {
+    id: 'channel3',
+    async search(q) {
+      return Array.from({ length: 3 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+    },
+    async pickPhotos(products) {
+      return new Map(
+        products.map((p) => {
+          if (p.slot !== 'shoes') return [p.id, `${p.id}.jpg`];
+          if (p.id.endsWith('schuh-b-2')) return [p.id, `${p.id}.jpg`];
+          return [p.id, p.id.endsWith('-2') ? null : `${p.id}.jpg#schraeg`];
+        }),
+      );
+    },
+  };
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+  expect(outfits).toHaveLength(3);
+  const shoes = outfits.map((o) => o.items.find((p) => p.slot === 'shoes')!);
+  // Outfit 1 nimmt das Paar von vorne (auch aus einer anderen Suche), die anderen die Notlösung statt doppelt
+  expect(shoes[0].id).toMatch(/schuh-b-2$/);
+  expect(new Set(shoes.map((p) => p.id)).size).toBe(3);
+  // die Markierung landet nie in der Foto-Adresse
+  outfits.forEach((o) => o.items.forEach((p) => expect(p.imageUrl).not.toContain('#')));
+  // in der Tausch-Liste stehen Paare von vorne vor der Notlösung
+  const swap = (outfits[1].options?.shoes ?? []).filter((p) => p.photoOk).map((p) => p.id);
+  expect(swap[0]).toMatch(/schuh-b-2$/);
+});
