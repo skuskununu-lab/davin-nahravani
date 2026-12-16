@@ -84,6 +84,7 @@ const de = {
     feedSubtitle: 'Tippe eine Idee an und schick sie an die KI.',
     sendToAi: 'An KI senden',
     aiMode_claude: 'KI: Claude aktiv',
+    aiMode_gemini: 'KI: Gemini aktiv',
     aiMode_demo: 'KI: Demo-Modus',
     aiMode_offline: 'KI: Demo auf dem Handy',
     products_channel3: 'Echte Produkte',
@@ -244,6 +245,7 @@ const de = {
     atShop: 'bei {{shop}}',
     noAlternatives: 'Keine weiteren passenden Teile im Budget gefunden.',
     by_claude: 'erstellt von Claude',
+    by_gemini: 'erstellt von Gemini',
     by_demo: 'erstellt von der Demo-KI',
     shareText: 'Mein Outfit „{{title}}“ aus Outfitbuilder:',
     views: {

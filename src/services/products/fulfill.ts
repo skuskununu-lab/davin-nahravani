@@ -23,7 +23,7 @@ export interface FulfillContext {
   provider: ProductProvider;
   ownItems?: Product[];
   locale: Locale;
-  generatedBy: 'claude' | 'demo';
+  generatedBy: 'claude' | 'gemini' | 'demo';
   /** Beschreibung aus dem Plan übernehmen (Claude) oder neu bauen (Demo) */
   usePlanText?: boolean;
 }

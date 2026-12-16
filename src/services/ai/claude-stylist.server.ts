@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { ageProfile } from '@/data/age';
 import { COLORS } from '@/data/catalog';
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
+import { STYLE_GUIDE } from '@/data/styleGuide';
 import { budgetSplit } from '@/services/products/budget';
 import { fulfillPlans } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
@@ -39,7 +40,7 @@ const FabricEnum = z.enum(['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim
 const GarmentEnum = z.enum(GARMENT_TYPES as [GarmentType, ...GarmentType[]]);
 const ColorEnum = z.enum(Object.keys(COLORS) as [string, ...string[]]);
 
-const StylistPlan = z.object({
+export const StylistPlan = z.object({
   reply: z.string().describe('Short, friendly answer to the user (1-3 sentences), or your questions when you ask first.'),
   suggestions: z
     .array(z.string())
@@ -75,6 +76,8 @@ const StylistPlan = z.object({
     .describe('Exactly 3 different outfits – or an empty list when you ask questions first'),
 });
 
+export type StylistPlanOutput = z.infer<typeof StylistPlan>;
+
 export function hasClaudeCredentials(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 }
@@ -83,7 +86,7 @@ const GARMENT_LIST = GARMENT_TYPES.map(
   (t) => `${t} (${GARMENTS[t].slot}${GARMENTS[t].audiences.length === 1 ? ', women only' : ''})`,
 ).join(', ');
 
-function buildSystemPrompt(locale: Locale, providerId: ProductProvider['id']): string {
+export function buildSystemPrompt(locale: Locale, providerId: ProductProvider['id']): string {
   const lang = locale === 'de' ? 'German (simple, warm, casual "du")' : 'English';
   const queryLang = providerId === 'channel3' ? 'German, like a search in a German online shop' : 'German';
   return `You are the personal stylist inside the app "Outfitbuilder".
@@ -110,10 +113,12 @@ If you get a "Style research" note, it describes the style of the photos and wha
 
 When asked to ask first: return no outfits; instead ask 2-4 short questions in "reply" (occasion, weather, budget, vibe – skip what you already know, mention what you see on the photo of their piece) and give tap-to-answer suggestions.
 
-Write "reply", "suggestions", "title" and "description" in ${lang}.`;
+Write "reply", "suggestions", "title" and "description" in ${lang}.
+
+${STYLE_GUIDE}`;
 }
 
-function buildUserText(body: StylistRequestBody, request: OutfitRequest): string {
+export function buildUserText(body: StylistRequestBody, request: OutfitRequest): string {
   const prefs = body.taste ? topPreferences(body.taste) : null;
   const tasteText =
     prefs && body.taste!.events > 0
@@ -189,7 +194,7 @@ function getClient(): Anthropic {
 type ImageType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 const IMAGE_TYPES: ImageType[] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
-const RESEARCH_PROMPT = `You are a fashion researcher for a styling app. Look at the reference photos (clothes only – never identify people) and the user's words.
+export const RESEARCH_PROMPT = `You are a fashion researcher for a styling app. Look at the reference photos (clothes only – never identify people) and the user's words.
 1. Name the style precisely (scene/subculture/era, e.g. "German rap streetwear", "Russian/Eastern-European street style", "old money", "gorpcore").
 2. Use web search (1-2 searches) to check what is popular in exactly this style right now: key pieces, cuts, colours, materials, typical brands – and what is out.
 3. Answer in English, max 120 words, as a compact brief: style name; must-have pieces (with cut/colour/material); typical brands; avoid. No links, no intro.`;
@@ -286,7 +291,21 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   if (response.stop_reason === 'refusal' || !response.parsed_output) {
     throw new Error(`Claude returned no usable answer (stop_reason: ${response.stop_reason})`);
   }
-  const out = response.parsed_output;
+  return finishPlan(response.parsed_output, body, baseRequest, provider, 'claude');
+}
+
+/**
+ * Gemeinsamer Schluss für Claude und Gemini: Wünsche übernehmen, feste Regeln aus der
+ * neuesten Nachricht erzwingen, echte Teile suchen und alles streng prüfen.
+ */
+export async function finishPlan(
+  out: StylistPlanOutput,
+  body: StylistRequestBody,
+  baseRequest: OutfitRequest,
+  provider: ProductProvider,
+  mode: 'claude' | 'gemini',
+): Promise<StylistResponseBody> {
+  const locale = body.locale ?? 'de';
   const u = out.updatedRequest;
   const request: OutfitRequest = normalizeRequest({
     ...baseRequest,
@@ -325,7 +344,7 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   const suggestions = out.suggestions.filter((s) => s.trim()).slice(0, 4);
   if (body.askFirst) {
     return {
-      mode: 'claude',
+      mode,
       products: provider.id,
       reply: out.reply,
       request,
@@ -349,12 +368,12 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
     provider,
     ownItems: ownProducts(body.ownItems),
     locale,
-    generatedBy: 'claude',
+    generatedBy: mode,
     usePlanText: true,
   });
 
   return {
-    mode: 'claude',
+    mode,
     products: provider.id,
     reply: outfits.length ? out.reply + budgetNote(outfits, request, locale) : budgetNote(outfits, request, locale).trim(),
     request,

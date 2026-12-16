@@ -32,6 +32,7 @@ interface C3Image {
   is_main_image?: boolean | null;
   /** z. B. flat_lay, hero, on_model, lifestyle … */
   shot_type?: string | null;
+  alt_text?: string | null;
 }
 interface C3Offer {
   url: string;
@@ -135,8 +136,17 @@ const SHOT_RANK: Record<string, number> = {
 };
 const MODEL_SHOTS = ['on_model', 'lifestyle', 'in_use'];
 
+// Rückansicht (z. B. Jacke mit Kapuze von hinten) erkennt man oft am Bildtext
+const BACK_VIEW = /\b(back|rear|behind)\b|rück|hinten/i;
+
 function bestImage(images?: C3Image[] | null): C3Image | undefined {
-  const rank = (i: C3Image) => (SHOT_RANK[i.shot_type ?? ''] ?? 3) - (i.cleaned_url ? 0.5 : 0) - (i.is_main_image ? 0.2 : 0);
+  const model = (i: C3Image) => MODEL_SHOTS.includes(i.shot_type ?? '');
+  // Das Hauptbild der Shops zeigt das Teil fast immer von vorne → stark bevorzugen
+  const rank = (i: C3Image) =>
+    (SHOT_RANK[i.shot_type ?? ''] ?? 3) -
+    (i.cleaned_url ? 0.5 : 0) -
+    (i.is_main_image && !model(i) ? 2 : 0) +
+    (BACK_VIEW.test(i.alt_text ?? '') ? 5 : 0);
   return (images ?? []).filter((i) => i?.cleaned_url || i?.url).sort((a, b) => rank(a) - rank(b))[0];
 }
 

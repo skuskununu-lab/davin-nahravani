@@ -35,7 +35,7 @@ import { MOOD_PHOTOS } from '@/data/photos';
 import { generateOutfits } from '@/services/ai/engine';
 import { outfitTotal } from '@/services/products/budget';
 import type { Audience, FabricId, OccasionId, Slot } from '@/services/types';
-import { useApp } from '@/state/AppState';
+import { isRealAi, useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
 const GENDERS: Audience[] = ['women', 'men'];
@@ -191,7 +191,7 @@ export default function HomeScreen() {
             <Logo size={24} />
             <View style={styles.badges}>
               {aiMode !== 'unknown' && (
-                <Badge label={t(`home.aiMode_${aiMode}`)} tone={aiMode === 'claude' ? 'accent' : 'muted'} />
+                <Badge label={t(`home.aiMode_${aiMode}`)} tone={isRealAi(aiMode) ? 'accent' : 'muted'} />
               )}
               <Badge label={t(`home.products_${productMode}`)} tone={productMode === 'channel3' ? 'gold' : 'muted'} />
             </View>
@@ -320,7 +320,7 @@ export default function HomeScreen() {
 
             <Section label={t('refs.title')} icon="images-outline">
               <RefPhotos photos={formRefs} onAdd={addFormRefs} onRemove={removeFormRef} size={84} />
-              <T variant="small">{aiMode === 'claude' ? t('refs.hintClaude') : t('refs.hintDemo')}</T>
+              <T variant="small">{isRealAi(aiMode) ? t('refs.hintClaude') : t('refs.hintDemo')}</T>
             </Section>
 
             <Section label={t('home.aboutYou')} icon="happy-outline">

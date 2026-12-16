@@ -89,7 +89,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
               </T>
             </View>
           )}
-          <Badge label={t(`results.by_${outfit.generatedBy}`)} tone={outfit.generatedBy === 'claude' ? 'accent' : 'muted'} />
+          <Badge label={t(`results.by_${outfit.generatedBy}`)} tone={outfit.generatedBy === 'demo' ? 'muted' : 'accent'} />
         </View>
       </View>
 

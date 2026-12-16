@@ -30,7 +30,7 @@ import { MiniLook } from '@/components/MiniLook';
 import { Chip, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
 import type { ChatMessage, ReferenceImage } from '@/services/types';
-import { useApp } from '@/state/AppState';
+import { isRealAi, useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
 
@@ -231,9 +231,9 @@ export default function ChatScreen() {
           <View>
             <T variant="heading">{t('chat.title')}</T>
             <View style={styles.statusRow}>
-              <View style={[styles.statusDot, aiMode === 'claude' ? { backgroundColor: colors.success } : null]} />
+              <View style={[styles.statusDot, isRealAi(aiMode) ? { backgroundColor: colors.success } : null]} />
               <T variant="small" style={{ fontSize: 12 }}>
-                {aiMode === 'claude' ? t('chat.status_claude') : t('chat.status_demo')}
+                {isRealAi(aiMode) ? t('chat.status_claude') : t('chat.status_demo')}
               </T>
             </View>
           </View>

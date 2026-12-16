@@ -130,6 +130,29 @@ describe('Fotos und Angebotspreis', () => {
     expect(p.imageUrl).toBe('https://img.example/flat-c.jpg');
   });
 
+  it('zeigt Jacken von vorne: Hauptbild statt Rückansicht', () => {
+    const p = toProduct(
+      c3('j1', {
+        images: [
+          {
+            url: 'https://img.example/back.jpg',
+            cleaned_url: 'https://img.example/back-c.jpg',
+            shot_type: 'flat_lay',
+            alt_text: 'Back view with hood',
+          },
+          {
+            url: 'https://img.example/front.jpg',
+            cleaned_url: 'https://img.example/front-c.jpg',
+            is_main_image: true,
+            shot_type: 'hero',
+          },
+        ],
+      }),
+      { gender: 'men', slot: 'outer', type: 'jacket' },
+    )!;
+    expect(p.imageUrl).toBe('https://img.example/front-c.jpg');
+  });
+
   it('zeigt den Angebotspreis und merkt sich den alten Preis', () => {
     const p = toProduct(
       c3('s1', {

@@ -38,7 +38,10 @@ import { base64FromDataUri } from '@/utils/images';
 
 import { keys, loadJson, removeKey, saveJson } from './storage';
 
-export type AiMode = 'claude' | 'demo' | 'offline' | 'unknown';
+export type AiMode = 'claude' | 'gemini' | 'demo' | 'offline' | 'unknown';
+
+/** Läuft eine echte KI (Claude oder Gemini)? */
+export const isRealAi = (mode: AiMode) => mode === 'claude' || mode === 'gemini';
 export type ProductMode = 'channel3' | 'demo';
 
 const MAX_REFS = 3;
@@ -377,7 +380,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lastRequest.current = result.request;
       }
       setLastNotice(result.notice ?? null);
-      if (result.notice && result.mode === 'demo') setAiMode((m) => (m === 'claude' ? 'claude' : 'offline'));
+      if (result.notice && result.mode === 'demo') setAiMode((m) => (isRealAi(m) ? m : 'offline'));
       else setAiMode(result.mode);
       if (result.products) setProductMode(result.products);
       return { ...result, outfits: withOwnPhotos };

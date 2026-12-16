@@ -40,7 +40,7 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
 }
 
 export interface ServerStatus {
-  ai: 'claude' | 'demo' | 'offline';
+  ai: 'claude' | 'gemini' | 'demo' | 'offline';
   products: 'channel3' | 'demo';
   /** "Am Model"-Foto möglich (FASHN-Schlüssel auf dem Server) */
   tryon: boolean;
@@ -52,7 +52,7 @@ export async function fetchServerStatus(): Promise<ServerStatus> {
     if (!res.ok) return { ai: 'offline', products: 'demo', tryon: false };
     const data = (await res.json()) as { ai?: string; products?: string; tryon?: boolean };
     return {
-      ai: data.ai === 'claude' ? 'claude' : 'demo',
+      ai: data.ai === 'claude' || data.ai === 'gemini' ? data.ai : 'demo',
       products: data.products === 'channel3' ? 'channel3' : 'demo',
       tryon: data.tryon === true,
     };

@@ -86,6 +86,7 @@ const en: Translation = {
     feedSubtitle: 'Tap an idea and send it to the AI.',
     sendToAi: 'Send to AI',
     aiMode_claude: 'AI: Claude active',
+    aiMode_gemini: 'AI: Gemini active',
     aiMode_demo: 'AI: demo mode',
     aiMode_offline: 'AI: on-device demo',
     products_channel3: 'Real products',
@@ -244,6 +245,7 @@ const en: Translation = {
     atShop: 'at {{shop}}',
     noAlternatives: 'No other matching pieces found within the budget.',
     by_claude: 'created by Claude',
+    by_gemini: 'created by Gemini',
     by_demo: 'created by the demo AI',
     shareText: 'My outfit "{{title}}" from Outfitbuilder:',
     views: {

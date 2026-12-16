@@ -28,7 +28,7 @@ export interface StylistRequestBody {
 }
 
 export interface StylistResponseBody {
-  mode: 'claude' | 'demo';
+  mode: 'claude' | 'gemini' | 'demo';
   /** woher die Produkte kommen */
   products?: 'channel3' | 'demo';
   reply: string;

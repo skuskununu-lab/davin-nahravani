@@ -1,0 +1,94 @@
+/**
+ * Gemini-Anbindung (kostenlose KI) – ohne echte Anfrage, fetch wird simuliert.
+ * @jest-environment node
+ */
+import { geminiStylist, parsePlan } from '@/services/ai/gemini-stylist.server';
+import { demoProvider } from '@/services/products';
+import { defaultRequest } from '@/services/types';
+
+const plan = {
+  reply: 'Ich sehe Deutschrap-Streetwear.',
+  suggestions: [],
+  updatedRequest: {
+    gender: 'men',
+    age: null,
+    size: null,
+    occasion: null,
+    styles: ['streetwear'],
+    priceLevel: null,
+    maxBudget: null,
+    maxItemPrice: null,
+    temperature: null,
+    rain: false,
+    fabrics: [],
+    colors: [],
+  },
+  outfits: [
+    {
+      title: 'Berlin Night',
+      description: 'Ganz in Schwarz.',
+      pieces: [
+        { type: 'hoodie', query: 'Herren Tech Fleece Hoodie schwarz', maxPrice: null },
+        { type: 'trousers', query: 'Herren Trainingshose schwarz', maxPrice: null },
+        { type: 'sneakers', query: 'Herren Air Max Plus schwarz', maxPrice: null },
+      ],
+    },
+  ],
+};
+
+const reply = (text: string, status = 200) =>
+  new Response(status === 200 ? JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }) : 'bad', { status });
+
+let fetchMock: jest.Mock;
+beforeEach(() => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  fetchMock = jest.fn();
+  global.fetch = fetchMock as unknown as typeof fetch;
+});
+
+it('erkennt erst den Style (mit Google-Suche) und plant dann 3 Outfits damit', async () => {
+  fetchMock
+    .mockResolvedValueOnce(reply('German rap street style: Tech Fleece, track pants, TNs.'))
+    .mockResolvedValueOnce(reply(JSON.stringify(plan)));
+  const res = await geminiStylist(
+    { locale: 'de', request: { ...defaultRequest(), gender: 'men' }, images: [{ base64: 'AAAA', mimeType: 'image/png' }] },
+    demoProvider,
+  );
+  const [researchUrl, researchInit] = fetchMock.mock.calls[0];
+  expect(researchUrl).toContain('gemini-2.5-flash:generateContent');
+  expect(researchInit.headers['x-goog-api-key']).toBe('test-key');
+  const research = JSON.parse(researchInit.body);
+  expect(research.tools).toEqual([{ google_search: {} }]);
+  expect(research.contents[0].parts).toContainEqual({ inline_data: { mime_type: 'image/png', data: 'AAAA' } });
+
+  const [planUrl, planInit] = fetchMock.mock.calls[1];
+  expect(planUrl).toContain('gemini-3.8-flash:generateContent');
+  const body = JSON.parse(planInit.body);
+  expect(body.systemInstruction.parts[0].text).toContain('German rap / Deutschrap');
+  expect(JSON.stringify(body.contents)).toContain('German rap street style');
+  expect(body.generationConfig.responseFormat.text.mimeType).toBe('application/json');
+
+  expect(res.mode).toBe('gemini');
+  expect(res.outfits.length).toBeGreaterThan(0);
+  expect(res.outfits[0].generatedBy).toBe('gemini');
+  expect(res.request.gender).toBe('men');
+});
+
+it('versucht es ohne Schema-Zwang noch einmal, wenn das Modell das Schema ablehnt', async () => {
+  fetchMock.mockResolvedValueOnce(reply('', 400)).mockResolvedValueOnce(reply('```json\n' + JSON.stringify(plan) + '\n```'));
+  const res = await geminiStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men' } }, demoProvider);
+  expect(fetchMock).toHaveBeenCalledTimes(2); // keine Fotos/Nachricht → keine Recherche
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body).generationConfig).toEqual({ responseMimeType: 'application/json' });
+  expect(res.outfits.length).toBeGreaterThan(0);
+});
+
+it('gibt bei leerem Kontingent sofort auf, damit die Demo-KI einspringt', async () => {
+  fetchMock.mockResolvedValue(reply('', 429));
+  await expect(geminiStylist({ locale: 'de', request: defaultRequest() }, demoProvider)).rejects.toMatchObject({ status: 429 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('liest kaputte Antworten nicht als Plan', () => {
+  expect(parsePlan('kein json')).toBeNull();
+  expect(parsePlan(JSON.stringify({ reply: 'x' }))).toBeNull();
+});

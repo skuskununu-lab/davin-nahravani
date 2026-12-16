@@ -152,7 +152,7 @@ export interface Outfit {
   createdAt: number;
   request: OutfitRequest;
   /** Wer das Outfit gebaut hat – echte KI oder Demo-Logik */
-  generatedBy: 'claude' | 'demo';
+  generatedBy: 'claude' | 'gemini' | 'demo';
   /** Weitere passende Treffer pro Körperbereich – für "Tauschen" */
   options?: Partial<Record<Slot, Product[]>>;
   budget?: BudgetCheck;
