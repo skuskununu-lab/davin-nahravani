@@ -55,3 +55,24 @@ it('ohne Antwort von Gemini: keine Prüfung (null), damit trotzdem Outfits komme
   );
   expect(await pickPhotos([product('a', ['https://img/a1'])])).toBeNull();
 });
+
+it('Schuhe nur von vorne: ein Foto von oben oder von der Seite passt nicht (Regeln 6j/6k)', async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes('generativelanguage')
+      ? gemini([
+          { product: 0, photo: 0, view: 'top' },
+          { product: 1, photo: 0, view: 'side' },
+          { product: 2, photo: 1, view: 'front' },
+        ])
+      : image(),
+  );
+  const shoe = (id: string) => ({
+    ...product(id, ['https://img/' + id + '1', 'https://img/' + id + '2']),
+    slot: 'shoes' as const,
+    type: 'loafers' as const,
+  });
+  const found = await pickPhotos([shoe('a'), shoe('b'), shoe('c')]);
+  expect(found?.get('a')).toBeNull();
+  expect(found?.get('b')).toBeNull();
+  expect(found?.get('c')).toBe('https://img/c2');
+});
