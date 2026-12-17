@@ -239,6 +239,8 @@ const de = {
     swapChecking: 'Foto wird geprüft …',
     addShoes: 'Schuhe hinzufügen',
     swapMoreShoes: 'Weitere Schuhe prüfen ({{n}} übrig)',
+    moreShoesFound: 'Neue Schuhe gefunden ({{n}}) – sie stehen ganz oben.',
+    moreShoesNone: 'Bei diesen {{n}} Schuhen gab es kein Foto mit beiden Schuhen von vorne.',
     swapAll: 'Alle ({{n}})',
     saving: 'Spar-Tipp: {{name}} – {{n}} € günstiger. Antippen zum Tauschen',
     savingLabel: 'Spar-Tipp: {{name}}, {{n}} Euro günstiger. Tauschen',

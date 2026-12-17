@@ -239,6 +239,8 @@ const en: Translation = {
     swapChecking: 'Checking the photo …',
     addShoes: 'Add shoes',
     swapMoreShoes: 'Check more shoes ({{n}} left)',
+    moreShoesFound: 'New shoes found ({{n}}) – they are at the top.',
+    moreShoesNone: 'None of these {{n}} shoes has a photo of both shoes from the front.',
     swapAll: 'All ({{n}})',
     saving: 'Saving tip: {{name}} – €{{n}} cheaper. Tap to swap',
     savingLabel: 'Saving tip: {{name}}, {{n}} euros cheaper. Swap',

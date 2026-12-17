@@ -1,6 +1,6 @@
 /** Fenster zum Tauschen eines einzelnen Teils. */
-import React, { useState } from 'react';
-import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -49,6 +49,11 @@ export function SwapSheet({
   const setType = (ty: GarmentType | null) => setFilter({ id: current?.id, type: ty });
   const types = Array.from(new Set(alternatives.map((p) => p.type)));
   const shown = type ? alternatives.filter((p) => p.type === type) : alternatives;
+  // Hinweis (z. B. „Neue Schuhe gefunden“) steht oben → dorthin scrollen, sonst sieht man ihn unten am Knopf nicht
+  const scroll = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    if (message) scroll.current?.scrollTo({ y: 0, animated: true });
+  }, [message]);
   return (
     <Modal
       visible={visible}
@@ -75,7 +80,7 @@ export function SwapSheet({
             </ChipRow>
           </View>
         )}
-        <ScrollView contentContainerStyle={styles.list}>
+        <ScrollView ref={scroll} contentContainerStyle={styles.list}>
           {current && (
             <View style={{ opacity: 0.6 }}>
               <ProductRow product={current} selected />

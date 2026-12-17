@@ -10,6 +10,7 @@ import { ageProfile } from '@/data/age';
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
+import { ADD_ITEM_ID } from '@/services/products/types';
 import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, keepWithinBudget, outfitTotal, slotCap } from '@/services/products/budget';
 import { normalizeRequest } from '@/services/types';
 import { colorsClash, colorsTonal } from '@/utils/colorHarmony';
@@ -424,25 +425,41 @@ export function alternativesFor(
   // Live-Outfits nie mit den alten Demo-Teilen auffüllen (Schuhe dort: einzeln, von der Seite – Regeln 6e/6j)
   const live = outfit.items.some((p) => p.source === 'channel3' || p.source === 'affiliate');
   const pool = fromOptions?.length ? fromOptions : live ? [] : candidatesFor(product.slot, req, taste);
+  // Schuhe: ein Schuh, der nicht teurer ist als der jetzige, ist immer erlaubt (sonst bleibt bei knappem Budget kaum Auswahl)
+  const shoes = product.slot === 'shoes' && product.id !== ADD_ITEM_ID;
+  const maxPrice = shoes ? Math.max(room, product.price) : room;
   return pool
-    .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= room)
+    .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= maxPrice)
     .map((p, rank) => ({
       p,
-      s: -rank * 0.3 + others.reduce((sum, o) => sum + pairScore(p, o), 0),
+      s:
+        -rank * 0.3 +
+        others.reduce((sum, o) => sum + pairScore(p, o), 0) +
+        // Schuhe: ähnlich schick wie der bisherige Schuh zuerst (Loafer eher gegen Loafer/Derby als gegen Turnschuh)
+        (shoes ? -Math.abs(p.formality - product.formality) * 0.6 : 0),
     }))
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
     .map((x) => x.p);
 }
 
-/** Spar-Tipp: dasselbe Teil (gleiche Art) deutlich günstiger, passend zum Rest des Outfits. */
-export function cheaperTwin(product: Product, outfit: Outfit, taste?: TasteProfile): Product | null {
+/**
+ * Spar-Tipp: dasselbe Teil (gleiche Art) deutlich günstiger, passend zum Rest des Outfits.
+ * `usable` kann Teile ausschließen (z. B. Schuhe ohne geprüftes Paar-Foto) oder das geprüfte Foto einsetzen.
+ */
+export function cheaperTwin(
+  product: Product,
+  outfit: Outfit,
+  taste?: TasteProfile,
+  usable: (p: Product) => Product | null = (p) => p,
+): Product | null {
   if (product.source === 'own') return null;
-  return (
-    alternativesFor(product, outfit, taste).find(
-      (p) => p.type === product.type && p.price <= product.price * 0.7 && product.price - p.price >= 20,
-    ) ?? null
-  );
+  for (const p of alternativesFor(product, outfit, taste)) {
+    if (p.type !== product.type || p.price > product.price * 0.7 || product.price - p.price < 20) continue;
+    const ok = usable(p);
+    if (ok) return ok;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------

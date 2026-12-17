@@ -72,15 +72,18 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const canAddShoes = !outfit.items.some((p) => p.slot === 'shoes') && shoeOptions.length > 0;
   const adding = swapTarget?.id === ADD_ITEM_ID;
   // Teile, deren Foto schon einmal durchgefallen ist, gar nicht erst anbieten; schon geprüfte mit ihrem geprüften Foto
+  const checkedVersion = (p: Product): Product | null => {
+    if (rejected.has(p.id)) return null;
+    const url = knownVerdict(p);
+    if (url === null) return null;
+    return typeof url === 'string' && !p.photoOk ? { ...p, imageUrl: withoutMark(url), photoOk: true } : p;
+  };
   const pool = useMemo(
     () =>
       swapTarget
         ? alternativesFor(swapTarget, outfit, taste)
-            .filter((p) => !rejected.has(p.id) && knownVerdict(p) !== null)
-            .map((p) => {
-              const url = knownVerdict(p);
-              return typeof url === 'string' && !p.photoOk ? { ...p, imageUrl: withoutMark(url), photoOk: true } : p;
-            })
+            .map(checkedVersion)
+            .filter((p): p is Product => !!p)
         : [],
     // verdictTick: nach „Weitere Schuhe prüfen“ neu rechnen
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -88,17 +91,37 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   );
   // Schuhe in der Tausch-Liste nur mit geprüftem Paar-Foto (Davin 16.12. 23:12: keine Seitenfotos, kein einzelner Schuh)
   const shoesChecked = swapTarget?.slot === 'shoes' && swapTarget.source === 'channel3';
-  const alternatives = shoesChecked ? pool.filter((p) => p.photoOk) : pool;
+  // gerade neu gefundene Schuhe stehen ganz oben (sonst tauchen sie irgendwo in der Liste auf)
+  const [freshIds, setFreshIds] = useState<string[]>([]);
+  const fresh = (p: Product) => (freshIds.includes(p.id) ? 0 : 1);
+  const alternatives = shoesChecked ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b)) : pool;
   const unchecked = shoesChecked ? pool.filter((p) => !p.photoOk) : [];
   const checkMore = async () => {
+    const batch = unchecked.slice(0, 4);
     setLoadingMore(true);
     setSwapMessage(null);
     // 4 Schuhe = 1 Prüfung (ca. 0,5 ct); jedes Ergebnis wird gespeichert und kostet nie wieder
-    const ok = await checkMorePhotos(unchecked.slice(0, 4));
+    const ok = await checkMorePhotos(batch);
     setLoadingMore(false);
-    if (!ok) setSwapMessage(t('results.photoCheckDown'));
     setVerdictTick((n) => n + 1);
+    if (!ok) {
+      setSwapMessage(t('results.photoCheckDown'));
+      return;
+    }
+    // sagen, was herauskam (vorher passierte scheinbar nichts, Davin 17.12.)
+    const found = batch.filter((p) => typeof knownVerdict(p) === 'string');
+    setFreshIds((ids) => [...found.map((p) => p.id), ...ids]);
+    setSwapMessage(
+      found.length ? t('results.moreShoesFound', { n: found.length }) : t('results.moreShoesNone', { n: batch.length }),
+    );
   };
+  // Spar-Tipp bei Live-Schuhen nur mit geprüftem Paar-Foto (sonst wartet man, und dann klappt es nicht)
+  const twinFor = (p: Product) =>
+    cheaperTwin(p, outfit, taste, (q) => {
+      if (p.slot !== 'shoes' || p.source !== 'channel3') return q;
+      const c = checkedVersion(q);
+      return c?.photoOk ? c : null;
+    });
   const pick = async (p: Product) => {
     if (!swapTarget || checkingId) return;
     setSwapMessage(null);
@@ -242,7 +265,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         items={outfit.items}
         size={outfit.request?.size}
         onSwap={openSwap}
-        saving={(p) => cheaperTwin(p, outfit, taste)}
+        saving={twinFor}
         onSave={async (from, to) => {
           setPieceNote({ outfitId: outfit.id, text: await swapItem(outfit.id, from, to) });
         }}
