@@ -8,7 +8,7 @@ import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
 
-async function make(url: string): Promise<string | null> {
+async function make(url: string, shoes: boolean): Promise<string | null> {
   const encoded = await Skia.Data.fromURI(url);
   const image = Skia.Image.MakeImageFromEncoded(encoded);
   if (!image) return null;
@@ -25,7 +25,7 @@ async function make(url: string): Promise<string | null> {
   const info = { width, height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul };
   const pixels = surface.makeImageSnapshot().readPixels(0, 0, info);
   if (!(pixels instanceof Uint8Array)) return null;
-  const cut = keyOutBackground({ data: pixels, width, height });
+  const cut = keyOutBackground({ data: pixels, width, height }, undefined, shoes);
   if (!cut) return null;
   const out = Skia.Image.MakeImage(
     { width: cut.width, height: cut.height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul },
@@ -36,12 +36,13 @@ async function make(url: string): Promise<string | null> {
   return `data:image/png;base64,${out.encodeToBase64(ImageFormat.PNG, 100)}`;
 }
 
-/** Freigestelltes Bild als data-URI, oder null (dann normales Foto zeigen). */
-export function keyedImageUri(url: string): Promise<string | null> {
-  let job = cache.get(url);
+/** Freigestelltes Bild als data-URI, oder null (dann normales Foto zeigen). Schuhe: auch harte Schatten unter der Sohle weg. */
+export function keyedImageUri(url: string, shoes = false): Promise<string | null> {
+  const key = `${shoes ? 'shoes:' : ''}${url}`;
+  let job = cache.get(key);
   if (!job) {
-    job = make(url).catch(() => null);
-    cache.set(url, job);
+    job = make(url, shoes).catch(() => null);
+    cache.set(key, job);
   }
   return job;
 }

@@ -429,7 +429,92 @@ function dropHalo(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: 
   }
 }
 
-export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
+/** Schuhe: so viel darf der Schatten unter der Sohle höchstens hoch sein (Anteil der Teil-Höhe) */
+const SOLE_SHADOW_MAX = 0.12;
+/** dunkler als das ist Sohle/Leder, kein Schatten */
+const SOLE_SHADOW_MIN_K = 0.35;
+/** Schatten wird nach oben gleichmäßig dunkler (geglättetes Bild): größerer Sprung nach unten = Kante */
+const SOLE_SHADOW_STEP = 20;
+/** …und nie deutlich heller (heller = weiße Sohle beginnt) */
+const SOLE_SHADOW_RISE = 4;
+/** Streifen, der oben wieder an den Grund stößt: nur Schatten, wenn er im Mittel sichtbar dunkler als der Grund ist */
+const SOLE_SLIVER_K = 0.93;
+/** so schmal (×2 px) sind Schatten-Zipfel neben/unter der Sohle */
+const SOLE_SPUR = 6;
+/** …nur im unteren Teil des Schuhs (dort liegt der Schatten) */
+const SOLE_SPUR_ZONE = 0.35;
+
+/**
+ * Schuhe (Davin 17.12.: keine Hintergrundreste, nichts abgeschnitten): Der Schatten direkt unter der Sohle ist oft
+ * hart und dunkel (zu dunkel für dropShadows). Spaltenweise von unten: graue Pixel, die nach oben gleichmäßig dunkler
+ * werden, gehören zum Schatten, bis eine echte Kante kommt (dunkle Sohle, hellere Sohle, Farbe).
+ * Reicht der „Schatten“ höher als ein Schatten sein kann, ist es der Schuh selbst → die Spalte bleibt.
+ * Stößt er oben wieder an den Grund (schmaler Streifen), zählt er nur, wenn er klar dunkler ist (weiße Sohlen-Spitze bleibt).
+ */
+function peelShoeShadow(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array): void {
+  let top = h;
+  let bottom = -1;
+  for (let i = 0; i < w * h; i++)
+    if (!isBg[i]) {
+      const y = Math.floor(i / w);
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  if (bottom < 0) return;
+  const px = boxBlur(data, w, h);
+  const kOf = (i: number) => (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2] + 1) / (bg[i * 3] + bg[i * 3 + 1] + bg[i * 3 + 2] + 1);
+  const grey = (i: number) => {
+    const k = kOf(i);
+    if (k < SOLE_SHADOW_MIN_K || k > 1.01) return false;
+    return (
+      Math.abs(px[i * 4] / k - bg[i * 3]) <= SHADOW_CHROMA &&
+      Math.abs(px[i * 4 + 1] / k - bg[i * 3 + 1]) <= SHADOW_CHROMA &&
+      Math.abs(px[i * 4 + 2] / k - bg[i * 3 + 2]) <= SHADOW_CHROMA
+    );
+  };
+  const lum = (i: number) => (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+  /** eine Linie von außen nach innen (Pixel-Indizes ab dem ersten Teil-Pixel) abtragen, solange es Schatten ist */
+  const peelLine = (line: number[], maxRun: number) => {
+    let k0 = 0;
+    while (k0 < line.length && isBg[line[k0]]) k0++;
+    const run: number[] = [];
+    let prev = -1;
+    let edge = false;
+    let reachedBg = false;
+    let kSum = 0;
+    for (let k = k0; k < line.length && run.length <= maxRun; k++) {
+      const i = line[k];
+      if (isBg[i]) {
+        reachedBg = true;
+        break;
+      }
+      const ok = grey(i) && (prev < 0 || (lum(i) <= lum(prev) + SOLE_SHADOW_RISE && lum(prev) - lum(i) <= SOLE_SHADOW_STEP));
+      if (!ok) {
+        edge = true;
+        break;
+      }
+      run.push(i);
+      kSum += kOf(i);
+      prev = i;
+    }
+    if (!run.length) return;
+    if (edge || (reachedBg && kSum / run.length <= SOLE_SLIVER_K)) run.forEach((i) => (isBg[i] = 1));
+  };
+  // von unten (Schatten unter der Sohle)
+  const maxUp = Math.max(3, Math.round((bottom - top + 1) * SOLE_SHADOW_MAX));
+  for (let x = 0; x < w; x++) {
+    const line: number[] = [];
+    for (let y = bottom; y >= top; y--) line.push(y * w + x);
+    peelLine(line, maxUp);
+  }
+  const low = Math.round(bottom - (bottom - top + 1) * SOLE_SPUR_ZONE);
+  // schmale Schatten-Zipfel, die zwischen den Spalten stehen bleiben: Öffnen mit Radius 6 im unteren Drittel, aber nur graue
+  // Schatten-Pixel gehen weg (dünne Schnürsenkel, Farbe, dunkles Leder bleiben)
+  const opened = morph(morph(isBg, w, h, SOLE_SPUR, false), w, h, SOLE_SPUR, true);
+  for (let i = low * w; i < w * h; i++) if (opened[i] && !isBg[i] && grey(i)) isBg[i] = 1;
+}
+
+export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgba | null {
   const { data, width: w, height: h } = img;
   if (w < 8 || h < 8 || data.length < w * h * 4) return null;
 
@@ -454,10 +539,18 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
   const uniform = fit.residuals.filter((r) => r <= 2).length / edge.length;
   // leicht verrauschter Verlauf: Toleranz nach dem Rauschen am Rand (statt gleich der groben Toleranz)
   const noise = [...fit.residuals].sort((a, b) => a - b)[Math.floor(edge.length * 0.9)] ?? tol;
-  const used = uniform >= 0.95 ? TIGHT : uniform >= 0.8 ? MEDIUM : Math.min(tol, Math.max(MEDIUM, Math.ceil(noise * 2.5)));
+  // Schuhe: knapp freistellen, sonst läuft der Grund durch weiße Sohlen/Kragen ins Innere (Logo-Etikett fiel weg)
+  const used =
+    uniform >= 0.95 || (shoes && uniform >= 0.8)
+      ? TIGHT
+      : uniform >= 0.8
+        ? MEDIUM
+        : Math.min(tol, Math.max(MEDIUM, Math.ceil(noise * 2.5)));
   const isBg = floodBackground(w, h, edge, diff, used);
   const clearItem = itemContrast(w * h, isBg, diff) >= CLEAR_CONTRAST;
-  dropShadows(data, w, h, isBg, bgPlane, clearItem);
+  // Schuhe ohne den schwachen Rest-Schatten: weiße Sohlen im Halbschatten sehen genauso aus (die Schuh-Regel unten
+  // nimmt den Schatten unter der Sohle stattdessen spaltenweise weg)
+  dropShadows(data, w, h, isBg, bgPlane, clearItem && !shoes);
   if (used > MEDIUM) {
     // Unruhiger Hintergrund: frisst das normale Freistellen sichtbar vom Teil weg (helles Teil auf hellem Grund)?
     // Dann lieber kein Freisteller (die App zeigt das normale Foto) als ein zerschnittenes Teil.
@@ -474,6 +567,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
   }
   dropHoles(w, h, isBg, diff, used);
   if (clearItem) dropHalo(data, w, h, isBg, bgPlane);
+  if (shoes) peelShoeShadow(data, w, h, isBg, bgPlane);
   dropSpecks(isBg, w, h);
   // Helles Teil auf hellem Grund, und an der neuen Kante ist meist gar keine echte Kante (nur Grund-Verlauf oder
   // mitten im Stoff abgeschnitten)? Dann lieber das normale Foto als ein angefressenes Teil oder ein Schattenrand (Regel 6c).

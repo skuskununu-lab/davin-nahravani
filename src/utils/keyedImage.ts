@@ -6,7 +6,7 @@ import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
 
-function make(url: string): Promise<string | null> {
+function make(url: string, shoes: boolean): Promise<string | null> {
   return new Promise((resolve) => {
     const img = new window.Image();
     img.crossOrigin = 'anonymous';
@@ -23,7 +23,7 @@ function make(url: string): Promise<string | null> {
         if (!ctx) return resolve(null);
         ctx.drawImage(img, 0, 0, width, height);
         const pixels = new Uint8Array(ctx.getImageData(0, 0, width, height).data.buffer);
-        const cut = keyOutBackground({ data: pixels, width, height });
+        const cut = keyOutBackground({ data: pixels, width, height }, undefined, shoes);
         if (!cut) return resolve(null);
         canvas.width = cut.width;
         canvas.height = cut.height;
@@ -37,12 +37,13 @@ function make(url: string): Promise<string | null> {
   });
 }
 
-/** Freigestelltes Bild als data-URI, oder null (dann normales Foto zeigen). */
-export function keyedImageUri(url: string): Promise<string | null> {
-  let job = cache.get(url);
+/** Freigestelltes Bild als data-URI, oder null (dann normales Foto zeigen). Schuhe: auch harte Schatten unter der Sohle weg. */
+export function keyedImageUri(url: string, shoes = false): Promise<string | null> {
+  const key = `${shoes ? 'shoes:' : ''}${url}`;
+  let job = cache.get(key);
   if (!job) {
-    job = make(url);
-    cache.set(url, job);
+    job = make(url, shoes);
+    cache.set(key, job);
   }
   return job;
 }

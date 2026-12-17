@@ -264,3 +264,49 @@ describe('Nacht-Session 16./17.12.: Schatten und Kanten', () => {
     expect(keyOutBackground(img)).toBeNull();
   });
 });
+
+describe('Schuhe (Davin 17.12.: saubere Konturen, keine Hintergrundreste, nichts abgeschnitten)', () => {
+  const rows = (cut: { data: Uint8Array; width: number; height: number }) => {
+    let last = -1;
+    for (let y = 0; y < cut.height; y++)
+      for (let x = 0; x < cut.width; x++) if (cut.data[(y * cut.width + x) * 4 + 3] > 0) last = y;
+    return last + 1;
+  };
+
+  it('entfernt den harten, dunklen Schatten direkt unter der Sohle', () => {
+    // dunkler Schuh 20..79 × 15..94, darunter 8 px harter grauer Schatten (k ≈ 0.55 → 0.83), Grund (220,219,212)
+    const img = image(100, 120, (x, y) => {
+      if (x >= 20 && x < 80 && y >= 15 && y < 95) return [30, 28, 26];
+      if (x >= 18 && x < 82 && y >= 95 && y < 103) {
+        const k = 0.55 + (y - 95) * 0.04;
+        return [Math.round(220 * k), Math.round(219 * k), Math.round(212 * k)];
+      }
+      return [220, 219, 212];
+    });
+    const normal = keyOutBackground(img)!;
+    const shoe = keyOutBackground(img, undefined, true)!;
+    // ohne Schuh-Regel bleibt der Schatten, mit Schuh-Regel endet das Bild an der Sohle (80 px, minus Kante, plus Rand)
+    expect(rows(normal)).toBeGreaterThan(rows(shoe));
+    expect(shoe.height).toBeLessThanOrEqual(82);
+    expect(shoe.width).toBeLessThanOrEqual(60);
+  });
+
+  it('lässt eine weiße Sohle im Halbschatten ganz (kaum dunkler als der Grund)', () => {
+    // farbiger Schuh 20..79 × 20..49, darunter weiße Sohle 50..59, leicht dunkler als der Grund (k ≈ 0.97)
+    const img = image(100, 100, (x, y) => {
+      if (x >= 20 && x < 80 && y >= 20 && y < 50) return [110, 120, 70];
+      if (x >= 20 && x < 80 && y >= 50 && y < 60) return [208, 207, 201];
+      if (x >= 20 && x < 80 && y >= 60 && y < 62) return [40, 45, 55]; // dunkle Laufsohle
+      return [220, 219, 212];
+    });
+    const shoe = keyOutBackground(img, undefined, true)!;
+    expect(shoe).not.toBeNull();
+    // Sohle und Laufsohle bleiben: Höhe 42 px minus 2 px Kante + 2 px Rand
+    expect(shoe.height).toBeGreaterThanOrEqual(40);
+  });
+
+  it('ändert an anderen Teilen nichts (nur Schuhe bekommen die Schatten-Regel)', () => {
+    const img = image(80, 80, (x, y) => (x >= 20 && x < 60 && y >= 15 && y < 65 ? [40, 50, 90] : [230, 230, 230]));
+    expect(keyOutBackground(img)).toEqual(keyOutBackground(img, undefined, false));
+  });
+});

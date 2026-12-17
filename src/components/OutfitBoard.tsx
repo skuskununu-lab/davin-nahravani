@@ -182,7 +182,7 @@ function Piece({
   const uri = packshot ? null : cutoutUri(product);
   // Live-Shopfotos liegen auf grauem Grund → auf dem Gerät freistellen
   const live = !!uri && needsKeying(product.source);
-  const keyed = useKeyed(live ? uri : null);
+  const keyed = useKeyed(live ? uri : null, product.slot === 'shoes');
   const keyFailed = live && keyed !== null && !keyed.uri;
   useEffect(() => {
     if (keyFailed) onFail();
@@ -235,18 +235,18 @@ function Piece({
 }
 
 /** Freigestelltes Live-Foto: null = wird noch gemacht, { uri: null } = klappt nicht. */
-function useKeyed(url: string | null): { uri: string | null } | null {
+function useKeyed(url: string | null, shoes: boolean): { uri: string | null } | null {
   const [result, setResult] = useState<{ url: string; uri: string | null } | null>(null);
   useEffect(() => {
     if (!url) return;
     let alive = true;
-    keyedImageUri(url).then((uri) => {
+    keyedImageUri(url, shoes).then((uri) => {
       if (alive) setResult({ url, uri });
     });
     return () => {
       alive = false;
     };
-  }, [url]);
+  }, [url, shoes]);
   return url && result?.url === url ? result : null;
 }
 
