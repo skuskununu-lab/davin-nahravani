@@ -17,8 +17,9 @@ import { ideaCap } from './closet';
 const KEY = 'ob.closetBuys.v1';
 const MAX_ENTRIES = 60;
 const TTL_MS = 3 * 24 * 60 * 60 * 1000;
-/** so viele Treffer je Idee gehen in die Foto-Prüfung */
+/** so viele Treffer je Idee gehen in die Foto-Prüfung (Schuhe: mehr, Paar-Fotos von vorne sind selten – Live-Test 17.12.) */
 const CANDIDATES = 3;
+const SHOE_CANDIDATES = 4;
 
 export interface BuyPick {
   idea: BuyIdea;
@@ -87,7 +88,7 @@ export async function findBuys(outfit: Outfit, provider: ProductProvider = remot
             .filter((p) => !WRONG_KIND[idea.slot]?.test(`${p.name.de} ${p.name.en}`))
             .map((p, rank) => ({ p, s: outfit.items.reduce((sum, o) => sum + pairScore(p, o), 0) - rank * 0.15 }))
             .sort((a, b) => b.s - a.s)
-            .slice(0, CANDIDATES)
+            .slice(0, idea.slot === 'shoes' ? SHOE_CANDIDATES : CANDIDATES)
             .map((x) => x.p);
         } catch (e) {
           error = e instanceof ProductSourceError && e.reason === 'credits' ? 'credits' : (error ?? 'down');

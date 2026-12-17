@@ -214,6 +214,7 @@ describe('mit KI (Server nachgebaut)', () => {
             },
             { itemIds: ['i1', 'i99'], title: 'kaputt', why: '', buy: [] },
             { itemIds: ['i1', 'i2', 'i5'], title: 'zwei Oberteile', why: '', buy: [] },
+            { itemIds: ['i4', 'i7'], title: 'ohne Schuhe', why: 'x', buy: [] },
           ],
         }),
       );
@@ -226,6 +227,10 @@ describe('mit KI (Server nachgebaut)', () => {
     expect(res.outfits[0].title).toBe('Smart im Büro');
     expect(res.outfits[0].items.map((p) => p.id).sort()).toEqual(['loafers-brown', 'shirt-sky', 'trousers-olive']);
     expect(res.outfits[0].closet?.ideas[0].query).toBe('Herren Aktentasche braun Leder');
+    // KI hat die Schuhe vergessen → eigene Schuhe kommen dazu
+    expect(res.outfits[1].title).toBe('ohne Schuhe');
+    expect(res.outfits[1].items.some((p) => p.slot === 'shoes')).toBe(true);
+    res.outfits.forEach((o) => expect(o.items.some((p) => p.slot === 'shoes')).toBe(true));
     res.outfits.forEach((o) => {
       expect(o.closet?.ideas.length).toBeGreaterThan(0);
       expect(new Set(slotsOf(o.items)).size).toBe(o.items.length);

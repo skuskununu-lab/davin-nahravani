@@ -426,8 +426,19 @@ export async function buildClosetOutfits(
       .map((p) => p.id)
       .sort()
       .join('|');
-  (plans ?? []).slice(0, COUNT).forEach((plan) => {
-    const items = validAiItems(Array.isArray(plan.itemIds) ? plan.itemIds : [], byShort);
+  (plans ?? []).slice(0, COUNT + 2).forEach((plan) => {
+    if (outfits.length >= COUNT) return;
+    let items = validAiItems(Array.isArray(plan.itemIds) ? plan.itemIds : [], byShort);
+    // ein Outfit ohne Schuhe ist kein Outfit (Regel 6i): hat der Schrank Schuhe, kommen die passendsten dazu
+    if (items && !items.some((p) => p.slot === 'shoes')) {
+      const shoe = bestAddition(
+        wardrobe.filter((p) => p.slot === 'shoes'),
+        items,
+        req,
+        opts.taste,
+      );
+      if (shoe) items = sortItems([...items, shoe]);
+    }
     if (!items || taken.has(keyOf(items))) return;
     taken.add(keyOf(items));
     const ideas = validAiIdeas(plan.buy, items, req);
