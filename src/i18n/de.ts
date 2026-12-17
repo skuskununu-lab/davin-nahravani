@@ -238,6 +238,8 @@ const de = {
     swapSubtitle: 'Wähle eine Alternative',
     swapChecking: 'Foto wird geprüft …',
     addShoes: 'Schuhe hinzufügen',
+    vinted: 'Vinted',
+    vintedLabel: 'Ähnlich gebraucht auf Vinted suchen: {{name}}',
     swapMoreShoes: 'Weitere Schuhe prüfen ({{n}} übrig)',
     moreShoesFound: 'Neue Schuhe gefunden ({{n}}) – sie stehen ganz oben.',
     moreShoesNone: 'Bei diesen {{n}} Schuhen gab es kein Foto mit beiden Schuhen von vorne.',

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import type { ClothingSize, Locale, Product } from '@/services/types';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
+import { vintedSearchUrl } from '@/utils/vinted';
 
 import { sortHeadToToe } from './pieces';
 import { ProductImage } from './ProductImage';
@@ -129,6 +130,20 @@ function PieceRow({
                 <T style={styles.swapText}>{t('results.swap')}</T>
               </Pressable>
             )}
+            {/* Ähnliches gebraucht auf Vinted (öffnet Vinteds eigene Suche, Davin 17.12.) */}
+            <Pressable
+              onPress={() => {
+                tap();
+                openShop(vintedSearchUrl(product, locale));
+              }}
+              hitSlop={6}
+              accessibilityRole="link"
+              accessibilityLabel={t('results.vintedLabel', { name: product.name[locale] })}
+              style={({ pressed }) => [styles.swapBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons name="leaf-outline" size={14} color={colors.ink} />
+              <T style={styles.swapText}>{t('results.vinted')}</T>
+            </Pressable>
           </View>
         )}
         {twin && onTwin && (
@@ -194,6 +209,7 @@ const useStyles = makeStyles((colors) =>
     },
     actions: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       alignItems: 'center',
       gap: spacing.sm,
       marginTop: spacing.sm,

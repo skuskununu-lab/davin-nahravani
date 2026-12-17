@@ -238,6 +238,8 @@ const en: Translation = {
     swapSubtitle: 'Pick an alternative',
     swapChecking: 'Checking the photo …',
     addShoes: 'Add shoes',
+    vinted: 'Vinted',
+    vintedLabel: 'Search similar second-hand on Vinted: {{name}}',
     swapMoreShoes: 'Check more shoes ({{n}} left)',
     moreShoesFound: 'New shoes found ({{n}}) – they are at the top.',
     moreShoesNone: 'None of these {{n}} shoes has a photo of both shoes from the front.',
