@@ -11,10 +11,14 @@ import { photoVerdictKey, ProductSourceError, type ProductProvider, type Product
 
 const SEARCH_TIMEOUT_MS = 15_000;
 const PHOTO_TIMEOUT_MS = 30_000;
-/** so viele Teile prüft der Server pro Anfrage (je Teil bis zu 4 Fotos) */
-const PHOTO_BATCH = 8;
-// Schuhe: 4 Fotos je Schuh in niedriger Auflösung → 4 Schuhe pro Paket gehen schnell genug; weniger Pakete = weniger Prompt-Kosten
-const SHOE_BATCH = 4;
+/**
+ * so viele Teile prüft der Server pro Anfrage. Kleinere Pakete laufen gleichzeitig und jedes ist schneller fertig
+ * (die KI schreibt pro Paket weniger) – gleiches Modell, gleiche Regeln, gleiche Qualität (Davin 17.12.: schneller,
+ * ohne Qualität zu senken). Kostet nur den kurzen Regel-Text pro Paket zusätzlich (ca. 0,3–0,5 ct pro Anfrage).
+ */
+const PHOTO_BATCH = 4;
+// Schuhe: 4 Fotos je Schuh → 2 Schuhe pro Paket
+const SHOE_BATCH = 2;
 
 /** Zur Fehlersuche (Live-Test): wie viele Foto-Prüfungen liefen, wie viele scheiterten, längste Dauer */
 export const photoCheckStats = {
