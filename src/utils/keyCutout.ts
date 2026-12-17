@@ -721,6 +721,92 @@ function morph(isBg: Uint8Array, w: number, h: number, r: number, grow: boolean)
   return cur;
 }
 
+/** so viele Ringe darf das Abtragen höchstens wegnehmen */
+const PEEL_MAX = 10;
+/** so viel heller als der Grund ist sicher Stoff (leicht geglättet, Stein-Struktur mittelt sich weg) */
+const PEEL_LIGHTER = 8;
+/** so viel Farbton-Unterschied ist sicher Stoff/Muster */
+const PEEL_TONE = 10;
+/** höchstens so viel vom Teil darf das Abtragen wegnehmen (Saum + Taschen), sonst bleibt es weg */
+const PEEL_MAX_LOSS = 0.12;
+/** Grund-Tasche: mindestens so groß (Anteil am Bild) und höchstens so weit (px) von der Außenkante */
+const POCKET_MIN = 0.001;
+const POCKET_REACH = 6;
+
+function peelToItem(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array): void {
+  const soft = boxBlur(data, w, h);
+  const keep = (i: number) => {
+    const dr = soft[i * 4] - plane[i * 3];
+    const dg = soft[i * 4 + 1] - plane[i * 3 + 1];
+    const db = soft[i * 4 + 2] - plane[i * 3 + 2];
+    const m = (dr + dg + db) / 3;
+    const tone = Math.max(Math.abs(dr - m), Math.abs(dg - m), Math.abs(db - m));
+    return m >= PEEL_LIGHTER || tone >= PEEL_TONE;
+  };
+  for (let round = 0; round < PEEL_MAX; round++) {
+    const peel: number[] = [];
+    for (let i = 0; i < w * h; i++) {
+      if (isBg[i] || keep(i)) continue;
+      const x = i % w;
+      const y = (i - x) / w;
+      if ((x > 0 && isBg[i - 1]) || (x < w - 1 && isBg[i + 1]) || (y > 0 && isBg[i - w]) || (y < h - 1 && isBg[i + w]))
+        peel.push(i);
+    }
+    if (!peel.length) break;
+    peel.forEach((i) => (isBg[i] = 1));
+  }
+  // Grund-Taschen zwischen Ärmel und Körper (ringsum Stoff, darum vom Rand nicht erreichbar): zusammenhängende
+  // Flächen, die wie der Grund aussehen, nah an der Außenkante liegen und nicht winzig sind → auch Grund
+  const pocket = new Int32Array(w * h).fill(-1);
+  const near = (i: number) => {
+    const x = i % w;
+    return [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w].filter((n) => n >= 0 && n < w * h);
+  };
+  const dist = outsideDistance(w, h, isBg, POCKET_REACH);
+  for (let start = 0; start < w * h; start++) {
+    if (isBg[start] || pocket[start] >= 0 || keep(start)) continue;
+    const region = [start];
+    pocket[start] = start;
+    for (let k = 0; k < region.length; k++)
+      for (const n of near(region[k]))
+        if (!isBg[n] && pocket[n] < 0 && !keep(n)) {
+          pocket[n] = start;
+          region.push(n);
+        }
+    if (region.length < w * h * POCKET_MIN) continue;
+    if (!region.some((i) => dist[i] >= 0)) continue;
+    region.forEach((i) => (isBg[i] = 1));
+  }
+  // ausgefranste Kante (Stein-Struktur) glätten: einzelne abstehende Pixel weg
+  const smooth = morph(morph(isBg, w, h, 1, false), w, h, 1, true);
+  isBg.set(smooth);
+  dropSpecks(isBg, w, h);
+}
+
+/** Abstand (in Pixeln, bis `reach`) jedes Teil-Pixels zum äußeren Grund; -1 = weiter weg */
+function outsideDistance(w: number, h: number, isBg: Uint8Array, reach: number): Int32Array {
+  const dist = new Int32Array(w * h).fill(-1);
+  let front: number[] = [];
+  for (let i = 0; i < w * h; i++)
+    if (isBg[i]) {
+      dist[i] = 0;
+      front.push(i);
+    }
+  for (let d = 1; d <= reach && front.length; d++) {
+    const next: number[] = [];
+    for (const i of front) {
+      const x = i % w;
+      for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
+        if (n >= 0 && n < w * h && dist[n] < 0) {
+          dist[n] = d;
+          next.push(n);
+        }
+    }
+    front = next;
+  }
+  return dist;
+}
+
 /**
  * Zweiter Versuch, wenn das genaue Freistellen nicht klappt (helles Teil auf hellem oder unruhigem Grund,
  * z. B. weiße Bluse auf Stein-Optik). Davin 17.12.: immer freistellen, nie ein eckiges Foto.
@@ -763,6 +849,16 @@ function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: 
   isBg = morph(morph(isBg, w, h, 2, true), w, h, 2, false);
   isBg = morph(morph(isBg, w, h, 2, false), w, h, 2, true);
   dropSpecks(isBg, w, h);
+  // Das Glätten schiebt die Kante ein paar Pixel nach außen (Schatten-/Grund-Saum, Davin 17.12.: „nicht alles
+  // ausgeschnitten“). Helles Teil: von außen Pixel für Pixel abtragen, solange sie nicht heller als der Grund und
+  // farblos sind (Grund, Stein-Struktur, Schatten) – farbige Muster-Punkte und der helle Stoff bleiben.
+  if (lighter) {
+    const before = countItem(isBg);
+    const peeled = new Uint8Array(isBg);
+    peelToItem(data, w, h, peeled, plane);
+    // frisst das Abtragen ein Stück vom Teil (weißer Stoff so hell wie der Grund)? Dann ohne Abtragen
+    if (countItem(peeled) >= before * (1 - PEEL_MAX_LOSS)) isBg = peeled;
+  }
   const area = countItem(isBg) / n;
   const border = edge.filter((i) => !isBg[i]).length / edge.length;
   if (area < SOFT_MIN_AREA || area > SOFT_MAX_AREA || border > SOFT_MAX_BORDER) return null;
