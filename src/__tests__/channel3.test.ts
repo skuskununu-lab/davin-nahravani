@@ -6,7 +6,7 @@ import { resetSubrequests, takeSubrequest } from '@/services/subrequests.server'
 import { demoPlan } from '@/services/ai/plan';
 import { outfitTotal } from '@/services/products/budget';
 import { channel3Provider, isKidsItem, toProduct, type C3Product } from '@/services/products/channel3.server';
-import { fulfillPlans } from '@/services/products/fulfill';
+import { fulfillPlans, prefetchShoes } from '@/services/products/fulfill';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 import { defaultRequest, type Slot } from '@/services/types';
 
@@ -847,6 +847,58 @@ it('Zeitgrenze: dauert die Foto-Prüfung lange, startet keine weitere Runde (Dav
   clock.mockRestore();
   // nur Runde 1 (Kleidung) + Schuhe gleichzeitig, keine zweite Runde, keine weiteren Schuh-Runden
   expect(calls).toBe(2);
+});
+
+it('Schuh-Vorlauf: schon gesuchte und geprüfte Schuhe werden nicht noch einmal gesucht oder geprüft', async () => {
+  const plans = ['a', 'b', 'c'].map((q) => ({
+    title: q,
+    description: '',
+    pieces: [
+      { slot: 'top' as const, type: 'sweater' as const, query: `pulli-${q}`, maxPrice: null },
+      { slot: 'bottom' as const, type: 'trousers' as const, query: `hose-${q}`, maxPrice: null },
+      { slot: 'shoes' as const, type: 'sneakers' as const, query: `schuh-${q}`, maxPrice: null },
+    ],
+  }));
+  const searched: string[] = [];
+  const checked: string[] = [];
+  const provider: ProductProvider = {
+    id: 'channel3',
+    async search(q) {
+      searched.push(q.text ?? '');
+      return Array.from({ length: 6 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+    },
+    async pickPhotos(products) {
+      checked.push(...products.map((p) => p.id));
+      return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+    },
+  };
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  // ohne Vorlauf: so viele Suchen wie bisher
+  await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+  const before = searched.length;
+  searched.length = 0;
+  checked.length = 0;
+
+  const pre = await prefetchShoes(request, provider);
+  expect(pre?.searches).toHaveLength(4);
+  const preSearched = [...searched];
+  const preChecked = new Set(checked);
+  expect(preChecked.size).toBeGreaterThan(0);
+  searched.length = 0;
+  checked.length = 0;
+  const outfits = await fulfillPlans(plans, {
+    request,
+    provider,
+    locale: 'de',
+    generatedBy: 'demo',
+    prefetchedShoes: Promise.resolve(pre),
+  });
+  // die 4 Vorlauf-Suchen fallen nach dem Plan weg, und kein vorab geprüfter Schuh wird noch einmal geprüft
+  expect(searched.length).toBe(before - 4);
+  expect(searched.some((t) => preSearched.includes(t))).toBe(false);
+  expect(checked.some((id) => preChecked.has(id))).toBe(false);
+  expect(outfits).toHaveLength(3);
+  outfits.forEach((o) => expect(o.items.some((p) => p.slot === 'shoes')).toBe(true));
 });
 
 describe('Farb-Harmonie beim Zusammenstellen', () => {

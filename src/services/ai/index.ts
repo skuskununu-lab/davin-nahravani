@@ -5,11 +5,11 @@
  */
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
 import { api } from '@/services/api';
-import { fulfillPlans } from '@/services/products/fulfill';
+import { fulfillPlans, prefetchShoes, type PrefetchedShoes } from '@/services/products/fulfill';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
 import { photoVerdictKey, ProductSourceError, withoutMark } from '@/services/products/types';
-import type { Outfit, Product } from '@/services/types';
+import { normalizeRequest, type Outfit, type Product } from '@/services/types';
 
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import type { StyleResearch } from './research';
@@ -20,10 +20,30 @@ const TIMEOUT_MS = 60_000;
 
 /** Stil-Recherche der letzten Anfrage: gleiche Fotos/Worte → der Server spart sich die Recherche (Neu mischen ist schneller) */
 let lastResearch: StyleResearch | null = null;
+/** Server sucht echte Produkte (Channel3)? Nur dann lohnt sich der Schuh-Vorlauf */
+let liveProducts = false;
+
+/**
+ * Schuh-Vorlauf nur, wenn sicher Outfits mit gekauften Schuhen kommen: Outfits aus dem Formular (ohne Chat-Frage),
+ * Schuhe sind gewünscht und kein eigenes Paar ist dabei. Sonst keine Suchen „auf Vorrat“ (Kosten).
+ */
+function wantsShoePrefetch(body: StylistRequestBody): boolean {
+  const slots = body.request.slots ?? [];
+  return (
+    liveProducts &&
+    !body.askFirst &&
+    !body.message?.trim() &&
+    !body.images?.length &&
+    (!slots.length || slots.includes('shoes')) &&
+    !(body.ownItems ?? []).some((p) => p.slot === 'shoes')
+  );
+}
 
 export async function askStylist(body: StylistRequestBody): Promise<StylistResponseBody> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  // läuft gleichzeitig mit der KI-Planung (Davin 17.12.: schneller, gleiche Qualität)
+  const shoes = wantsShoePrefetch(body) ? prefetchShoes(normalizeRequest(body.request), remoteProvider()) : null;
   try {
     const res = await fetch(api('/api/stylist'), {
       method: 'POST',
@@ -35,7 +55,8 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
     const data = (await res.json()) as StylistResponseBody;
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
     if (data.research) lastResearch = data.research;
-    return withoutDemo(data.deferred ? await completeDeferred(body, data) : data, body.locale);
+    liveProducts = data.products === 'channel3';
+    return withoutDemo(data.deferred ? await completeDeferred(body, data, shoes) : data, body.locale);
   } catch (error) {
     // Davin 17.12.: nie mehr Demo-Teile (alte Beispiel-Liste, Schuhe von der Seite) – die letzten echten
     // Outfits bleiben stehen, oben steht, warum keine neuen kamen
@@ -68,11 +89,22 @@ function withoutDemo(result: StylistResponseBody, locale?: string): StylistRespo
  * Der Server hat nur geplant: die App sucht jetzt die Teile (jede Suche eine eigene Server-Anfrage)
  * und baut daraus die Outfits – mit denselben strengen Regeln wie vorher auf dem Server.
  */
-async function completeDeferred(body: StylistRequestBody, data: StylistResponseBody): Promise<StylistResponseBody> {
+async function completeDeferred(
+  body: StylistRequestBody,
+  data: StylistResponseBody,
+  prefetchedShoes: Promise<PrefetchedShoes | null> | null,
+): Promise<StylistResponseBody> {
   const { plans, usePlanText, replyBase, understood } = data.deferred!;
   const locale = body.locale ?? 'de';
   const request = data.request;
-  const ctx = { request, ownItems: ownProducts(body.ownItems), locale, generatedBy: data.mode, usePlanText };
+  const ctx = {
+    request,
+    ownItems: ownProducts(body.ownItems),
+    locale,
+    generatedBy: data.mode,
+    usePlanText,
+    prefetchedShoes: prefetchedShoes ?? undefined,
+  };
   let outfits: Outfit[];
   let notice = data.notice;
   let products = data.products;
@@ -113,6 +145,7 @@ export async function fetchServerStatus(): Promise<ServerStatus> {
     const res = await fetch('/api/health');
     if (!res.ok) return { ai: 'offline', products: 'demo', tryon: false };
     const data = (await res.json()) as { ai?: string; products?: string; tryon?: boolean };
+    liveProducts = data.products === 'channel3';
     return {
       ai: data.ai === 'claude' || data.ai === 'gemini' ? data.ai : 'demo',
       products: data.products === 'channel3' ? 'channel3' : 'demo',
