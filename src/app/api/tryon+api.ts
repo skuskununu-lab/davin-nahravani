@@ -1,18 +1,28 @@
-/** POST /api/tryon – Outfit "am Model" (nur mit FASHN_API_KEY in .env). */
+/** POST /api/tryon – Outfit "am Model": FASHN (falls Schlüssel da), sonst Googles Bild-KI mit dem Gemini-Schlüssel. */
+import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
+import { resetSubrequests } from '@/services/subrequests.server';
+import { geminiTryOn } from '@/services/tryon/geminiTryOn.server';
 import { hasTryOnKey, tryOn, type TryOnPart } from '@/services/tryon/tryon.server';
 
 export async function POST(request: Request): Promise<Response> {
-  if (!hasTryOnKey()) return Response.json({ error: 'not_configured' }, { status: 501 });
-  let body: { items?: TryOnPart[]; gender?: string };
+  if (!hasTryOnKey() && !hasGeminiKey()) return Response.json({ error: 'not_configured' }, { status: 501 });
+  resetSubrequests();
+  let body: { items?: (TryOnPart & { label?: string })[]; gender?: string; age?: number | null };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return Response.json({ error: 'bad_request' }, { status: 400 });
   }
-  const items = (body.items ?? []).filter((i) => typeof i?.src === 'string' && typeof i?.slot === 'string').slice(0, 8);
+  const items = (body.items ?? [])
+    .filter((i) => typeof i?.src === 'string' && /^https:\/\//.test(i.src) && typeof i?.slot === 'string')
+    .map((i) => ({ src: i.src, slot: i.slot, label: typeof i.label === 'string' ? i.label.slice(0, 120) : undefined }))
+    .slice(0, 6);
   if (!items.length) return Response.json({ error: 'bad_request' }, { status: 400 });
+  const gender = body.gender === 'men' ? 'men' : 'women';
   try {
-    const image = await tryOn(items, body.gender === 'men' ? 'men' : 'women');
+    const image = hasTryOnKey()
+      ? await tryOn(items, gender)
+      : await geminiTryOn(items, gender, typeof body.age === 'number' ? body.age : null);
     return Response.json({ image });
   } catch (error) {
     console.warn('[tryon]', error);

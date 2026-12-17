@@ -6,7 +6,7 @@ import { hasChannel3Key } from '@/services/products/channel3.server';
 import { hasTryOnKey } from '@/services/tryon/tryon.server';
 
 // Zum Nachprüfen, welche Server-Version wirklich online ist (bei jeder Server-Änderung hochzählen)
-const BUILD = '2026-12-17-nacht-1';
+const BUILD = '2026-12-17-am-model-1';
 
 /** Fehlersuche: ?probe=N macht N kleine Abrufe nach draußen und meldet, ab wann der Server „Too many subrequests“ sagt. */
 async function probe(n: number): Promise<{ ok: number; error: string | null }> {
@@ -28,7 +28,7 @@ export async function GET(request: Request): Promise<Response> {
     build: BUILD,
     ai: hasClaudeCredentials() ? 'claude' : hasGeminiKey() ? 'gemini' : 'demo',
     products: hasChannel3Key() ? 'channel3' : 'demo',
-    tryon: hasTryOnKey(),
+    tryon: hasTryOnKey() || hasGeminiKey(),
     // dauerhafter Speicher der Foto-Prüfungen (Upstash) eingerichtet?
     photoStore: hasPhotoStore(),
   });

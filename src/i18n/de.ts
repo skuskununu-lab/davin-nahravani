@@ -193,13 +193,13 @@ const de = {
   tryon: {
     view_flat: 'Ausgelegt',
     view_model: 'Am Model',
-    text: 'Die KI zieht einem Model genau dieses Outfit an – als echtes Foto. Dauert etwa 20 Sekunden.',
+    text: 'Die KI zieht einem Model genau dieses Outfit an – als realistisches Foto. Dauert etwa 20 Sekunden.',
     start: 'Am Model ansehen',
     loading: 'Das Model zieht sich gerade um …',
     error: 'Das hat leider nicht geklappt. Versuch es gleich noch einmal.',
     offTitle: 'Bald: dein Outfit am Model',
     offText:
-      'Dafür braucht der Server einen FASHN-Schlüssel (ein paar Cent pro Bild). Bis dahin siehst du die ausgelegte Ansicht.',
+      'Dafür braucht der Server einen Gemini-Schlüssel (ein paar Cent pro Bild). Bis dahin siehst du die ausgelegte Ansicht.',
   },
   results: {
     cutting: 'Teile werden freigestellt …',

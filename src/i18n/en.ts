@@ -194,12 +194,12 @@ const en: Translation = {
   tryon: {
     view_flat: 'Flat lay',
     view_model: 'On model',
-    text: 'The AI dresses a model in exactly this outfit – as a real photo. Takes about 20 seconds.',
+    text: 'The AI dresses a model in exactly this outfit – as a realistic photo. Takes about 20 seconds.',
     start: 'See it on a model',
     loading: 'The model is getting changed …',
     error: 'That did not work. Please try again in a moment.',
     offTitle: 'Soon: your outfit on a model',
-    offText: 'This needs a FASHN key on the server (a few cents per image). Until then you see the flat lay.',
+    offText: 'This needs a Gemini key on the server (a few cents per image). Until then you see the flat lay.',
   },
   results: {
     cutting: 'Cutting out the pieces …',
