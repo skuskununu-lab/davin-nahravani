@@ -43,6 +43,8 @@ const TOP_PEEK = 0.4;
 const HEM_CM = 2;
 /** so viel größer darf ein Teil höchstens werden, damit Jacke und Oberteil gleich lang wirken */
 const MATCH_MAX = 1.5;
+/** Oberteil unter offener Jacke: höchstens so breit wie die (geschlossene) Jacke – die Hälften gehen ja noch auf */
+const TOP_UNDER = 1;
 
 export interface PlacedPiece {
   product: Product;
@@ -114,14 +116,23 @@ export function bodyLayout(
     const t = spots[spots.length - 1];
     // Längen passend (Davin 22:52): Jacke endet knapp unter dem Oberteil, nicht viel kürzer oder viel länger.
     // Das kürzere Teil wird gleichmäßig etwas größer (nicht verzerrt), höchstens um MATCH_MAX.
+    // Das Oberteil ist nie breiter als die Jacke darüber (Davin 17.12.: Bluse/Shirt ragte seitlich weit unter dem Mantel heraus)
+    const maxTopW = s.w * TOP_UNDER;
+    if (t.w > maxTopW) {
+      const f = maxTopW / t.w;
+      t.w *= f;
+      t.h *= f;
+      torsoEnd = shoulder + t.h;
+    }
     const target = t.h + HEM_CM;
     if (s.h < target) {
       const f = Math.min(MATCH_MAX, target / s.h);
       s.w *= f;
       s.h *= f;
     } else if (t.h < s.h) {
-      // zu kurzes Oberteil wächst bis zum Saum der Jacke (Davin 22:55: Pulli bei V3 sonst zu kurz)
-      const f = Math.min(MATCH_MAX, s.h / t.h);
+      // zu kurzes Oberteil wächst bis zum Saum der Jacke (Davin 22:55: Pulli bei V3 sonst zu kurz) –
+      // aber nur so weit, dass es nicht breiter als die Jacke wird
+      const f = Math.max(1, Math.min(MATCH_MAX, s.h / t.h, maxTopW / t.w));
       t.w *= f;
       t.h *= f;
       torsoEnd = shoulder + t.h;

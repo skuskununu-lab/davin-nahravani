@@ -126,6 +126,41 @@ describe('keyOutBackground – Löcher (Davin 16.12. 23:09: weiße Fläche im Ta
     expect(alpha(cut, 63 - 40, 80 - 30)).toBeGreaterThan(0); // Henkel selbst bleibt
   });
 
+  it('entfernt den Grund im Henkel auch mit JPEG-Rauschen, weichen Kanten und breitem Riemen (Davin 17.12.)', () => {
+    const noise = (x: number, y: number) => ((x * 13 + y * 7) % 5) - 2;
+    const img = image(200, 200, (x, y) => {
+      const body = x >= 30 && x < 170 && y >= 120 && y < 190;
+      // Riemen 12 px breit (6 % der Bildgröße), mit 2 px weicher Kante zum Grund
+      const outer = x >= 50 && x < 150 && y >= 20 && y < 120;
+      const inner = x >= 62 && x < 138 && y >= 32;
+      const strap = outer && !inner;
+      const soft = outer && !strap && (x < 64 || x >= 136 || y < 34);
+      if (body || strap) return [20, 20, 22];
+      const g = 250 + noise(x, y);
+      if (soft) return [140, 140, 141];
+      return [g, g, g];
+    });
+    const cut = keyOutBackground(img)!;
+    // Ausschnitt beginnt bei x=30, y=20
+    expect(alpha(cut, 100 - 30, 80 - 20)).toBe(0); // mitten im Henkel: durchsichtig
+    expect(alpha(cut, 100 - 30, 160 - 20)).toBe(255); // Tasche bleibt
+  });
+
+  it('lässt eine weiße, schattierte Sohle zwischen dunklen Teilen stehen (Regel 6c)', () => {
+    const img = image(200, 200, (x, y) => {
+      const shoe = x >= 30 && x < 170 && y >= 40 && y < 160;
+      if (!shoe) return [255, 255, 255];
+      // weiße Sohle mit leichter Schattierung, ringsum vom dunklen Schuh umschlossen
+      if (x >= 50 && x < 150 && y >= 120 && y < 145) {
+        const v = 255 - ((x + y) % 9);
+        return [v, v, v];
+      }
+      return [30, 35, 45];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(alpha(cut, 100 - 30, 130 - 40)).toBe(255);
+  });
+
   it('lässt einen hellen Druck mitten auf einem dunklen Pullover stehen (Regel 6c)', () => {
     const img = image(200, 200, (x, y) => {
       const inside = x >= 40 && x < 160 && y >= 30 && y < 170;
@@ -154,6 +189,20 @@ describe('Nacht-Session 16./17.12.: Schatten und Kanten', () => {
     const cut = keyOutBackground(img)!;
     expect(cut).not.toBeNull();
     // nur die Jacke (60×60 + 2 px Rand), kein Schattenstreifen darunter
+    expect(cut.height).toBeLessThanOrEqual(62);
+  });
+
+  it('entfernt auch den ganz schwachen Schatten-Rest unter einem dunklen Teil (Davin 17.12.: weißer Streifen unter Hut/Hose)', () => {
+    const img = image(120, 120, (x, y) => {
+      if (x >= 30 && x < 90 && y >= 20 && y < 80) return [30, 18, 15]; // dunkelbrauner Hut
+      // Schatten darunter: 240 → 248, Grund 249 (der helle Teil liegt knapp über der Füll-Toleranz)
+      if (x >= 30 && x < 90 && y >= 80 && y < 100) {
+        const v = 240 + Math.floor((y - 80) / 2.5);
+        return [v, v, v];
+      }
+      return [249, 249, 249];
+    });
+    const cut = keyOutBackground(img)!;
     expect(cut.height).toBeLessThanOrEqual(62);
   });
 

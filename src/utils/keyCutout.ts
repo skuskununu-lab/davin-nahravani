@@ -23,6 +23,8 @@ const EDGE_ALPHA = 170;
 const SHADOW_MIN = 0.6;
 const SHADOW_MAX = 0.97;
 const SHADOW_CHROMA = 10;
+/** so nah am Grund (aber dunkler) zählt ein Pixel immer als Schatten-Rest */
+const SHADOW_NEAR = 10;
 const SHADOW_STEP = 3;
 /** Schritt auf dem geglätteten Bild (gründliche Schatten-Suche) */
 const SHADOW_STEP_SOFT = 2;
@@ -180,13 +182,20 @@ function fitBackground(data: Uint8Array, w: number, h: number, edge: number[]) {
  * Kanten eines Kleidungsstücks sind nie so sanft – dort hört das Füllen auf.
  * Würde dabei viel vom Teil verschwinden (z. B. weiße Hose auf Hellgrau), bleibt alles wie vorher (Regel 6c).
  */
-function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array): void {
+function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array, nearOk: boolean): void {
   const shadowish = (i: number) => {
     const r = data[i * 4];
     const g = data[i * 4 + 1];
     const b = data[i * 4 + 2];
     const k = (r + g + b + 1) / (bg[i * 3] + bg[i * 3 + 1] + bg[i * 3 + 2] + 1);
-    if (k < SHADOW_MIN || k > SHADOW_MAX) return false;
+    // ganz schwacher Rest-Schatten (fast Grund-Farbe, aber knapp über der Füll-Toleranz) gehört auch dazu –
+    // sonst bleibt zwischen Schatten und Grund ein heller Streifen stehen (Davin 17.12.: weißer Rand unter Hut/Schuhen).
+    // Nur bei klar andersfarbigen Teilen: bei weißen Teilen sehen ihre eigenen Schatten-Stellen genauso aus (Regel 6c).
+    const max =
+      nearOk && r - bg[i * 3] <= 0 && g - bg[i * 3 + 1] <= 0 && b - bg[i * 3 + 2] <= 0 && bg[i * 3] - r <= SHADOW_NEAR
+        ? 1
+        : SHADOW_MAX;
+    if (k < SHADOW_MIN || k > max) return false;
     return (
       Math.abs(r / k - bg[i * 3]) <= SHADOW_CHROMA &&
       Math.abs(g / k - bg[i * 3 + 1]) <= SHADOW_CHROMA &&
@@ -262,9 +271,15 @@ function boxBlur(data: Uint8Array, w: number, h: number): Float32Array {
 
 /** Löcher: Grund, der ganz vom Teil umschlossen ist (im Taschen-Henkel, zwischen den Hosenbeinen) */
 const HOLE_MIN = 0.0015;
-/** …und nur, wenn rundherum bloß ein schmaler Streifen ist (Henkel, Riemen): höchstens 4 % der Bildgröße bis zum Grund.
+/** …und nur, wenn rundherum bloß ein schmaler Streifen ist (Henkel, Riemen): höchstens 8 % der Bildgröße bis zum Grund.
  * Ein heller Druck mitten auf einem dunklen Pullover bleibt so immer ganz (Regel 6c). */
-const HOLE_RIM = 0.04;
+const HOLE_RIM = 0.08;
+/** so viel Rauschen darf beim Füllen des Lochs sein; so tief im Teil wird der Kontrast gemessen; so viel vom Rand muss schmal sein */
+const HOLE_NOISE = 12;
+const HOLE_DEPTH = 3;
+const HOLE_THIN = 0.25;
+/** echter Grund im Loch ist glatt; weiße Sohlen, Schnürsenkel und Stoff haben Struktur und Schattierung (Regel 6c) */
+const HOLE_CLEAN = 0.05;
 
 /**
  * Vom Rand aus kommt das Füllen nicht in umschlossene Flächen (Henkel einer Tasche, Lücke zwischen den Hosenbeinen):
@@ -294,33 +309,53 @@ function dropHoles(w: number, h: number, isBg: Uint8Array, diff: (i: number) => 
     }
     front = next;
   }
-  const seen = new Uint8Array(w * h);
+  // JPEG-Rauschen mitten im Loch darf das Loch nicht in Stücke teilen (sonst zählen die Rausch-Punkte als „Rand“)
+  const grow = Math.max(tol * 2, HOLE_NOISE);
+  const owner = new Int32Array(w * h).fill(-1);
+  const near = (i: number) => {
+    const x = i % w;
+    return [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w].filter((n) => n >= 0 && n < w * h);
+  };
   for (let start = 0; start < w * h; start++) {
-    if (isBg[start] || seen[start] || diff(start) > tol) continue;
+    if (isBg[start] || owner[start] >= 0 || diff(start) > tol) continue;
     const region: number[] = [];
     const ring = new Set<number>();
     const stack = [start];
-    seen[start] = 1;
+    owner[start] = start;
     while (stack.length) {
       const i = stack.pop()!;
       region.push(i);
-      const x = i % w;
-      const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
-      for (const n of next) {
-        if (n < 0 || n >= w * h || isBg[n]) continue;
-        if (diff(n) <= tol) {
-          if (!seen[n]) {
-            seen[n] = 1;
+      for (const n of near(i)) {
+        if (isBg[n]) continue;
+        if (diff(n) <= grow) {
+          if (owner[n] < 0) {
+            owner[n] = start;
             stack.push(n);
           }
-        } else ring.add(n);
+        } else if (owner[n] !== start) ring.add(n);
       }
     }
     if (region.length < w * h * HOLE_MIN || !ring.size) continue;
-    const ringDiffs = [...ring].map(diff).sort((a, b) => a - b);
-    if (ringDiffs[Math.floor(ringDiffs.length / 2)] < CLEAR_CONTRAST) continue;
+    if (region.filter((i) => diff(i) > tol).length > region.length * HOLE_CLEAN) continue;
+    // Kontrast ein paar Pixel tiefer im Teil messen: direkt am Loch liegen nur weiche Übergangs-Pixel
+    let layer = [...ring];
+    const visited = new Set(ring);
+    for (let step = 0; step < HOLE_DEPTH; step++) {
+      const next: number[] = [];
+      for (const i of layer)
+        for (const n of near(i))
+          if (!isBg[n] && owner[n] !== start && !visited.has(n)) {
+            visited.add(n);
+            next.push(n);
+          }
+      if (!next.length) break;
+      layer = next;
+    }
+    const depthDiffs = layer.map(diff).sort((a, b) => a - b);
+    if (depthDiffs[Math.floor(depthDiffs.length / 2)] < CLEAR_CONTRAST) continue;
+    // schmaler Riemen auf wenigstens einem Teil des Randes (Henkel); ein Druck mitten im Pullover hat keinen
     const thin = [...ring].filter((i) => dist[i] >= 0).length;
-    if (thin < ring.size * 0.5) continue;
+    if (thin < ring.size * HOLE_THIN) continue;
     region.forEach((i) => (isBg[i] = 1));
   }
 }
@@ -352,13 +387,14 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
   const noise = [...fit.residuals].sort((a, b) => a - b)[Math.floor(edge.length * 0.9)] ?? tol;
   const used = uniform >= 0.95 ? TIGHT : uniform >= 0.8 ? MEDIUM : Math.min(tol, Math.max(MEDIUM, Math.ceil(noise * 2.5)));
   const isBg = floodBackground(w, h, edge, diff, used);
-  dropShadows(data, w, h, isBg, bgPlane);
+  const clearItem = itemContrast(w * h, isBg, diff) >= CLEAR_CONTRAST;
+  dropShadows(data, w, h, isBg, bgPlane, clearItem);
   if (used > MEDIUM) {
     // Unruhiger Hintergrund: frisst das normale Freistellen sichtbar vom Teil weg (helles Teil auf hellem Grund)?
     // Dann lieber kein Freisteller (die App zeigt das normale Foto) als ein zerschnittenes Teil.
     // (Schatten zählen bei beiden Varianten nicht zum Teil)
     const careful = floodBackground(w, h, edge, diff, 6);
-    dropShadows(data, w, h, careful, bgPlane);
+    dropShadows(data, w, h, careful, bgPlane, clearItem);
     // Deutlich andersfarbiges Teil (z. B. brauner Mantel auf hellem Verlauf)? Dann geht nichts vom Teil verloren.
     const itemDiffs: number[] = [];
     for (let i = 0; i < w * h; i += 7) if (!careful[i]) itemDiffs.push(diff(i));

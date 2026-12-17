@@ -77,8 +77,11 @@ export function OutfitBoard({
   sorted.forEach((p) => {
     const pp = placed.find((x) => x.product.id === p.id);
     if (!pp) return;
-    const left = Math.max(4, Math.min(width - 28, pp.x - pp.open - 8));
-    let top = Math.max(4, Math.min(height - 28, pp.y - 6));
+    // Oberteil unter der offenen Jacke: Nummer mitten auf den sichtbaren Streifen, nicht neben die Jacke
+    // (Davin 17.12.: „2“ saß links neben der „1“ bzw. auf einem Rest neben dem Mantel)
+    const underOpen = p.slot === 'top' && placed.some((x) => x.product.slot === 'outer' && x.open > 0);
+    const left = Math.max(4, Math.min(width - 28, underOpen ? pp.x + pp.w / 2 - BADGE / 2 : pp.x - pp.open - 8));
+    let top = Math.max(4, Math.min(height - 28, underOpen ? pp.y + pp.h * 0.12 : pp.y - 6));
     while (badges.some((b) => Math.abs(b.left - left) < BADGE && Math.abs(b.top - top) < BADGE) && top < height - 28) {
       top = Math.min(height - 28, top + BADGE);
     }

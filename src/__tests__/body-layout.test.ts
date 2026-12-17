@@ -72,13 +72,30 @@ describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
     const top = items.find((p) => p.slot === 'top')!;
     [
       { [outer.id]: 0.6, [top.id]: 1.3 },
-      { [outer.id]: 1.3, [top.id]: 0.7 },
+      // (lange Jacke über sehr breitem, kurzem Oberteil: dort gewinnt „nie breiter als die Jacke“, siehe unten)
+      { [outer.id]: 1.3, [top.id]: 1.0 },
     ].forEach((aspects) => {
       const placed2 = bodyLayout(items, board, aspects);
       const o = placed2.find((p) => p.product.slot === 'outer')!;
       const t = placed2.find((p) => p.product.slot === 'top')!;
       const diff = Math.abs(o.y + o.h - (t.y + t.h));
       expect(diff).toBeLessThan(Math.max(o.h, t.h) * 0.25);
+    });
+  });
+
+  it('Oberteil ragt nie seitlich unter der offenen Jacke heraus (Davin 17.12.: Bluse/Shirt unter langem Mantel)', () => {
+    const outer = items.find((p) => p.slot === 'outer')!;
+    const top = items.find((p) => p.slot === 'top')!;
+    [
+      { [outer.id]: 1.7, [top.id]: 0.62 }, // langer Mantel + weites, kurzes Oversize-Shirt
+      { [outer.id]: 1.4, [top.id]: 0.8 }, // Trench + Bluse mit Puffärmeln
+      { [outer.id]: 1.0, [top.id]: 1.0 },
+    ].forEach((aspects) => {
+      const placed2 = bodyLayout(items, board, aspects);
+      const o = placed2.find((p) => p.product.slot === 'outer')!;
+      const t = placed2.find((p) => p.product.slot === 'top')!;
+      expect(t.x).toBeGreaterThanOrEqual(o.x - 0.5);
+      expect(t.x + t.w).toBeLessThanOrEqual(o.x + o.w + 0.5);
     });
   });
 
