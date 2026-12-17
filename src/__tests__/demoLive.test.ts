@@ -95,3 +95,43 @@ it('Foto-Prüfung nicht erreichbar: keine ungeprüften Teile, dafür ein klarer 
   expect(res.outfits).toHaveLength(0);
   expect(res.notice).toMatch(/Foto-Prüfung/);
 });
+
+describe('nie Demo-Teile (Davin 17.12.: immer dieselben 5 Schuhe von der Seite)', () => {
+  const ask = () =>
+    askStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men', occasion: 'casual' as never, maxBudget: 400 } });
+
+  it('Server nicht erreichbar: keine Outfits, nur die Meldung', async () => {
+    const realFetch = global.fetch;
+    global.fetch = (async () => {
+      throw new Error('offline');
+    }) as typeof fetch;
+    try {
+      const res = await ask();
+      expect(res.outfits).toHaveLength(0);
+      expect(res.notice).toMatch(/letzten Outfits bleiben stehen/);
+    } finally {
+      global.fetch = realFetch;
+    }
+  });
+
+  it('Guthaben der Produktsuche leer: keine Demo-Outfits, nur die Meldung', async () => {
+    process.env = { ...env, CHANNEL3_API_KEY: 'k' };
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    const realFetch = global.fetch;
+    global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/stylist') return stylistRoute(new Request('https://app/api/stylist', init));
+      if (url === '/api/search') return searchRoute(new Request('https://app/api/search', init));
+      if (url.startsWith('https://api.trychannel3.com/')) return new Response('{}', { status: 402 });
+      throw new Error(`unexpected fetch ${url}`);
+    }) as typeof fetch;
+    try {
+      const res = await ask();
+      expect(res.outfits).toHaveLength(0);
+      expect(res.notice).toMatch(/Guthaben/);
+    } finally {
+      global.fetch = realFetch;
+    }
+  });
+});

@@ -5,12 +5,11 @@
  */
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
 import { api } from '@/services/api';
-import { demoProvider } from '@/services/products';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
 import { photoVerdictKey, ProductSourceError, withoutMark } from '@/services/products/types';
-import type { Product } from '@/services/types';
+import type { Outfit, Product } from '@/services/types';
 
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import type { StyleResearch } from './research';
@@ -36,20 +35,33 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
     const data = (await res.json()) as StylistResponseBody;
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
     if (data.research) lastResearch = data.research;
-    return data.deferred ? await completeDeferred(body, data) : data;
+    return withoutDemo(data.deferred ? await completeDeferred(body, data) : data, body.locale);
   } catch (error) {
-    console.warn('[stylist] server not reachable, using on-device demo:', error);
-    const result = demoStylist(body);
-    return {
-      ...result,
-      notice:
-        body.locale === 'en'
-          ? 'Server not reachable – the demo AI on your phone answered.'
-          : 'Server nicht erreichbar – die Demo-KI auf dem Handy hat geantwortet.',
-    };
+    // Davin 17.12.: nie mehr Demo-Teile (alte Beispiel-Liste, Schuhe von der Seite) – die letzten echten
+    // Outfits bleiben stehen, oben steht, warum keine neuen kamen
+    console.warn('[stylist] server not reachable:', error);
+    const notice =
+      body.locale === 'en'
+        ? 'The server is not reachable right now – your last outfits stay. Please try again in a moment.'
+        : 'Der Server ist gerade nicht erreichbar – deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.';
+    return { ...demoStylist(body), outfits: [], reply: notice, notice, products: 'demo' };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Outfits aus der alten Beispiel-Liste (Demo-Teile) zeigt die App nie (Davin 17.12.: Schuhe von der Seite,
+ * immer dieselben 5). Kommen welche, bleiben die letzten echten Outfits stehen und es gibt nur die Meldung.
+ */
+function withoutDemo(result: StylistResponseBody, locale?: string): StylistResponseBody {
+  if (!result.outfits.some((o) => o.items.some((p) => p.source === 'demo'))) return result;
+  const notice =
+    result.notice ??
+    (locale === 'en'
+      ? 'The product search is not reachable right now – your last outfits stay. Please try again in a moment.'
+      : 'Die Produktsuche ist gerade nicht erreichbar – deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.');
+  return { ...result, outfits: [], notice, products: 'demo' };
 }
 
 /**
@@ -61,16 +73,16 @@ async function completeDeferred(body: StylistRequestBody, data: StylistResponseB
   const locale = body.locale ?? 'de';
   const request = data.request;
   const ctx = { request, ownItems: ownProducts(body.ownItems), locale, generatedBy: data.mode, usePlanText };
-  let outfits;
+  let outfits: Outfit[];
   let notice = data.notice;
   let products = data.products;
   try {
     outfits = await fulfillPlans(plans, { ...ctx, provider: remoteProvider() });
   } catch (error) {
-    // Schlüssel falsch / Guthaben leer → Demo-Produkte
+    // Schlüssel falsch / Guthaben leer → keine Demo-Teile (Davin 17.12.), nur die Meldung
     if (!(error instanceof ProductSourceError)) throw error;
-    outfits = await fulfillPlans(plans, { ...ctx, provider: demoProvider, usePlanText: false });
-    notice = notice ?? productSourceNotice(error, locale);
+    outfits = [];
+    notice = productSourceNotice(error, locale);
     products = 'demo';
   }
   // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – ist die Prüfung gerade weg, bleibt die Liste leer

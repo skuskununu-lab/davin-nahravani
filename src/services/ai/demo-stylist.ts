@@ -185,18 +185,19 @@ export async function demoStylistWithProvider(body: StylistRequestBody, provider
 export function productSourceNotice(error: unknown, locale: Locale): string {
   const reason = error instanceof ProductSourceError ? error.reason : 'network';
   const de: Record<string, string> = {
-    auth: 'Der Channel3-Schlüssel ist ungültig – es werden Demo-Produkte gezeigt.',
-    credits: 'Das Gratis-Guthaben der Produktsuche ist diesen Monat aufgebraucht – es werden Demo-Produkte gezeigt.',
-    rate: 'Die Produktsuche ist gerade ausgelastet – es werden Demo-Produkte gezeigt.',
-    network: 'Die Produktsuche ist gerade nicht erreichbar – es werden Demo-Produkte gezeigt.',
-    http: 'Die Produktsuche hatte einen Fehler – es werden Demo-Produkte gezeigt.',
+    auth: 'Der Schlüssel der Produktsuche ist ungültig – deine letzten Outfits bleiben stehen.',
+    credits: 'Das Gratis-Guthaben der Produktsuche ist diesen Monat aufgebraucht – deine letzten Outfits bleiben stehen.',
+    rate: 'Die Produktsuche ist gerade ausgelastet – deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.',
+    network:
+      'Die Produktsuche ist gerade nicht erreichbar – deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.',
+    http: 'Die Produktsuche hatte einen Fehler – deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.',
   };
   const en: Record<string, string> = {
-    auth: 'The Channel3 key is invalid – showing demo products.',
-    credits: "The product search's free credits are used up this month – showing demo products.",
-    rate: 'The product search is busy – showing demo products.',
-    network: 'The product search is not reachable – showing demo products.',
-    http: 'The product search had an error – showing demo products.',
+    auth: 'The product search key is invalid – your last outfits stay.',
+    credits: "The product search's free credits are used up this month – your last outfits stay.",
+    rate: 'The product search is busy – your last outfits stay. Please try again in a moment.',
+    network: 'The product search is not reachable – your last outfits stay. Please try again in a moment.',
+    http: 'The product search had an error – your last outfits stay. Please try again in a moment.',
   };
   return (locale === 'de' ? de : en)[reason] ?? de.network;
 }
