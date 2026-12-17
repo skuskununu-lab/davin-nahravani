@@ -4,7 +4,7 @@
  * Ist der Server nicht erreichbar, rechnet die Demo-KI direkt im Handy.
  */
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
-import { api } from '@/services/api';
+import { postApi } from '@/services/api';
 import { fulfillPlans, prefetchShoes, type PrefetchedShoes } from '@/services/products/fulfill';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
@@ -45,12 +45,11 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
   // läuft gleichzeitig mit der KI-Planung (Davin 17.12.: schneller, gleiche Qualität)
   const shoes = wantsShoePrefetch(body) ? prefetchShoes(normalizeRequest(body.request), remoteProvider()) : null;
   try {
-    const res = await fetch(api('/api/stylist'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, deferProducts: true, research: body.research ?? lastResearch ?? undefined }),
-      signal: controller.signal,
-    });
+    const res = await postApi(
+      '/api/stylist',
+      { ...body, deferProducts: true, research: body.research ?? lastResearch ?? undefined },
+      controller.signal,
+    );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as StylistResponseBody;
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
@@ -61,8 +60,13 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
     // Davin 17.12.: nie mehr Demo-Teile (alte Beispiel-Liste, Schuhe von der Seite) – die letzten echten
     // Outfits bleiben stehen, oben steht, warum keine neuen kamen
     console.warn('[stylist] server not reachable:', error);
-    const notice =
-      body.locale === 'en'
+    // Tageslimit des Servers erreicht (Schutz vor Missbrauch, guard.server.ts)
+    const limited = error instanceof Error && error.message === 'HTTP 429';
+    const notice = limited
+      ? body.locale === 'en'
+        ? 'You have reached today’s limit – your last outfits stay. Tomorrow you can create new ones.'
+        : 'Für heute ist das Limit erreicht – deine letzten Outfits bleiben stehen. Morgen geht es weiter.'
+      : body.locale === 'en'
         ? 'The server is not reachable right now – your last outfits stay. Please try again in a moment.'
         : 'Der Server ist gerade nicht erreichbar – deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.';
     return { ...demoStylist(body), outfits: [], reply: notice, notice, products: 'demo' };
@@ -163,11 +167,7 @@ export async function requestTryOn(
   age?: number | null,
 ): Promise<string | null> {
   try {
-    const res = await fetch(api('/api/tryon'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items, gender, age: age ?? null }),
-    });
+    const res = await postApi('/api/tryon', { items, gender, age: age ?? null });
     if (!res.ok) return null;
     const data = (await res.json()) as { image?: string };
     return data.image ?? null;
@@ -191,12 +191,7 @@ export async function checkPhoto(product: Product): Promise<string | null | unde
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 40_000);
   try {
-    const res = await fetch(api('/api/photo-check'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ products: [product] }),
-      signal: controller.signal,
-    });
+    const res = await postApi('/api/photo-check', { products: [product] }, controller.signal);
     if (!res.ok) return undefined;
     const data = (await res.json()) as { results?: Record<string, string | null> | null };
     if (!data.results || !(product.id in data.results)) return undefined;

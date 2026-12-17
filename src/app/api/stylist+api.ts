@@ -13,6 +13,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import { claudeStylist, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
+import { guard } from '@/services/guard.server';
 import { resetSubrequests, subrequests } from '@/services/subrequests.server';
 import { searchDiag } from '@/services/products/fulfill';
 import { photoCheckDiag } from '@/services/ai/photoCheck.server';
@@ -92,6 +93,8 @@ export async function POST(request: Request): Promise<Response> {
   photoCheckDiag.error = null;
   searchDiag.errors = [];
   resetSubrequests();
+  const blocked = await guard(request, 'stylist');
+  if (blocked) return blocked;
   let body: StylistRequestBody;
   try {
     body = (await request.json()) as StylistRequestBody;

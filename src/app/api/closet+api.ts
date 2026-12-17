@@ -2,6 +2,7 @@
 import { closetPlanGemini } from '@/services/ai/closet.server';
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import type { ClosetAiBody } from '@/services/closet';
+import { guard } from '@/services/guard.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
 const MAX_ITEMS = 150;
@@ -18,6 +19,8 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'missing items' }, { status: 400 });
   }
   resetSubrequests();
+  const blocked = await guard(request, 'closet');
+  if (blocked) return blocked;
   try {
     const outfits = await closetPlanGemini({
       items: body.items.slice(0, MAX_ITEMS),

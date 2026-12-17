@@ -18,7 +18,7 @@ import {
   sortItems,
   targetFormality,
 } from '@/services/ai/engine';
-import { api } from '@/services/api';
+import { postApi } from '@/services/api';
 import { slotCap } from '@/services/products/budget';
 import type {
   BuyIdea,
@@ -296,12 +296,7 @@ async function askAi(body: ClosetAiBody): Promise<ClosetAiOutfit[] | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
   try {
-    const res = await fetch(api('/api/closet'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
+    const res = await postApi('/api/closet', body, controller.signal);
     if (!res.ok) return null;
     const data = (await res.json()) as { outfits?: ClosetAiOutfit[] };
     return Array.isArray(data.outfits) ? data.outfits : null;

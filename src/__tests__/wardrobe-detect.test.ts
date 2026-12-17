@@ -3,6 +3,7 @@
  * @jest-environment node
  */
 import { POST } from '@/app/api/wardrobe-detect+api';
+import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 
 const detection = {
   type: 'coat',
@@ -21,7 +22,9 @@ afterEach(() => {
   delete process.env.GEMINI_API_KEY;
 });
 
-const ask = (body: unknown) => POST(new Request('http://x/api/wardrobe-detect', { method: 'POST', body: JSON.stringify(body) }));
+const APP_HEADERS = { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: 'test-device-1' };
+const ask = (body: unknown) =>
+  POST(new Request('http://x/api/wardrobe-detect', { method: 'POST', headers: APP_HEADERS, body: JSON.stringify(body) }));
 
 it('erkennt Art, Farbe und Jahreszeit mit dem günstigen Gemini-Modell (Foto in niedriger Auflösung)', async () => {
   process.env.GEMINI_API_KEY = 'test-key';

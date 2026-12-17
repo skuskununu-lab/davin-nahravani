@@ -1,5 +1,6 @@
 /** POST /api/tryon – Outfit "am Model": FASHN (falls Schlüssel da), sonst Googles Bild-KI mit dem Gemini-Schlüssel. */
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
+import { guard } from '@/services/guard.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import { geminiTryOn } from '@/services/tryon/geminiTryOn.server';
 import { hasTryOnKey, tryOn, type TryOnPart } from '@/services/tryon/tryon.server';
@@ -7,6 +8,8 @@ import { hasTryOnKey, tryOn, type TryOnPart } from '@/services/tryon/tryon.serve
 export async function POST(request: Request): Promise<Response> {
   if (!hasTryOnKey() && !hasGeminiKey()) return Response.json({ error: 'not_configured' }, { status: 501 });
   resetSubrequests();
+  const blocked = await guard(request, 'tryon');
+  if (blocked) return blocked;
   let body: { items?: (TryOnPart & { label?: string })[]; gender?: string; age?: number | null };
   try {
     body = (await request.json()) as typeof body;

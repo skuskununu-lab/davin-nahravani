@@ -16,11 +16,12 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button, Chip, ChipRow, T, tap } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
 import { GARMENTS, garmentsFor } from '@/data/garments';
-import { api } from '@/services/api';
+import { postApi } from '@/services/api';
 import type { FabricId, Fit, GarmentType, Locale, OccasionId, WardrobeItem } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
+import { askPhotoConsent } from '@/utils/photoConsent';
 
 const FITS: Fit[] = ['slim', 'regular', 'relaxed', 'oversized'];
 const OCCASIONS: OccasionId[] = ['everyday', 'office', 'date', 'party', 'wedding', 'travel', 'sport', 'interview'];
@@ -38,12 +39,8 @@ interface Detection {
 
 async function detect(base64: string): Promise<Detection | null> {
   try {
-    // api(): auf dem Handy zeigt das auf den echten Server (ein relativer Pfad ging dort ins Leere)
-    const res = await fetch(api('/api/wardrobe-detect'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageBase64: base64 }),
-    });
+    // postApi(): auf dem Handy zeigt das auf den echten Server (ein relativer Pfad ging dort ins Leere)
+    const res = await postApi('/api/wardrobe-detect', { imageBase64: base64 });
     if (!res.ok) return null;
     const data = (await res.json()) as {
       available?: boolean;
@@ -134,6 +131,7 @@ export default function WardrobeAddScreen() {
 
   const pick = async (from: 'library' | 'camera') => {
     setError(null);
+    if (!(await askPhotoConsent())) return;
     try {
       if (from === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();

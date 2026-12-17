@@ -2,12 +2,15 @@
 import { hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
 import { detectGarment, detectGarmentGemini } from '@/services/ai/detect-garment.server';
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
+import { guard } from '@/services/guard.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
 export async function POST(request: Request): Promise<Response> {
   const claude = hasClaudeCredentials();
   if (!claude && !hasGeminiKey()) return Response.json({ available: false });
   resetSubrequests();
+  const blocked = await guard(request, 'wardrobe-detect');
+  if (blocked) return blocked;
   let imageBase64: string | undefined;
   try {
     ({ imageBase64 } = (await request.json()) as { imageBase64?: string });

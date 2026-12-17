@@ -2,6 +2,43 @@
  * Adresse der Server-Routen. In der App leer (die Routen laufen unter derselben Adresse wie die App);
  * Tests gegen den echten Server setzen hier die Server-Adresse.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { APP_HEADER, APP_TOKEN, DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
+
 export const apiConfig = { base: '' };
 
 export const api = (path: string) => `${apiConfig.base}${path}`;
+
+const DEVICE_KEY = 'ob.device.v1';
+let deviceId: Promise<string> | null = null;
+
+/** zufällige Nummer dieses Geräts (kein Name, keine Daten) – nur für das Tageslimit auf dem Server */
+function getDeviceId(): Promise<string> {
+  deviceId ??= (async () => {
+    try {
+      const saved = await AsyncStorage.getItem(DEVICE_KEY);
+      if (saved && DEVICE_ID_PATTERN.test(saved)) return saved;
+    } catch {
+      // Speicher nicht lesbar → neue Nummer
+    }
+    const fresh = `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+    try {
+      await AsyncStorage.setItem(DEVICE_KEY, fresh);
+    } catch {
+      // egal: dann gilt die Nummer nur bis zum nächsten Start
+    }
+    return fresh;
+  })();
+  return deviceId;
+}
+
+/** POST an eine Server-Route, mit dem Erkennungszeichen der App (sonst lehnt der Server ab) */
+export async function postApi(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+  return fetch(api(path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: await getDeviceId() },
+    body: JSON.stringify(body),
+    signal,
+  });
+}

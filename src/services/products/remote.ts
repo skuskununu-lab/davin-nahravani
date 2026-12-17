@@ -3,7 +3,7 @@
  * (/api/search, /api/photo-check). Grund: EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen,
  * ein ganzes Outfit braucht aber ca. 20 Suchen.
  */
-import { api } from '@/services/api';
+import { postApi } from '@/services/api';
 import type { Product } from '@/services/types';
 
 import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
@@ -36,12 +36,7 @@ async function post<T>(path: string, body: unknown, timeoutMs: number): Promise<
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(api(path), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
+    const res = await postApi(path, body, controller.signal);
     return (await res.json()) as T;
   } finally {
     clearTimeout(timer);

@@ -5,6 +5,7 @@
  */
 import { aiUsage, resetAiUsage } from '@/services/ai/gemini-stylist.server';
 import { photoCheckDiag, pickPhotos } from '@/services/ai/photoCheck.server';
+import { guard } from '@/services/guard.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import type { Product } from '@/services/types';
 
@@ -20,6 +21,8 @@ export async function POST(request: Request): Promise<Response> {
     .slice(0, 10)
     .map((p) => ({ ...p, gallery: (p.gallery ?? []).filter((u) => /^https:\/\/cdn\.trychannel3\.com\//.test(u)) }));
   resetSubrequests();
+  const blocked = await guard(request, 'photo-check');
+  if (blocked) return blocked;
   resetAiUsage();
   photoCheckDiag.error = null;
   photoCheckDiag.model = undefined;

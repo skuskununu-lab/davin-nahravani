@@ -4,6 +4,7 @@
  */
 import { POST } from '@/app/api/tryon+api';
 import { findImage, tryOnPrompt } from '@/services/tryon/geminiTryOn.server';
+import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 
 const realFetch = global.fetch;
 afterEach(() => {
@@ -12,7 +13,9 @@ afterEach(() => {
   delete process.env.FASHN_API_KEY;
 });
 
-const ask = (body: unknown) => POST(new Request('http://x/api/tryon', { method: 'POST', body: JSON.stringify(body) }));
+const APP_HEADERS = { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: 'test-device-1' };
+const ask = (body: unknown) =>
+  POST(new Request('http://x/api/tryon', { method: 'POST', headers: APP_HEADERS, body: JSON.stringify(body) }));
 const items = [
   { src: 'https://cdn.trychannel3.com/top.webp', slot: 'top', label: 'Herren Zopfpullover (Cream)' },
   { src: 'https://cdn.trychannel3.com/hose.jpg', slot: 'bottom', label: 'Herren Straight Jeans (Denim)' },
