@@ -470,7 +470,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
     itemDiffs.sort((a, b) => a - b);
     const contrast = itemDiffs[Math.floor(itemDiffs.length / 2)] ?? 0;
     const lost = countItem(careful) - countItem(isBg);
-    if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return null;
+    if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return softKey(data, w, h, edge, bgPlane);
   }
   dropHoles(w, h, isBg, diff, used);
   if (clearItem) dropHalo(data, w, h, isBg, bgPlane);
@@ -481,7 +481,12 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
     weakEdgeShare(data, w, h, isBg, used <= TIGHT ? WEAK_STEP_TIGHT : WEAK_STEP) > WEAK_EDGE_MAX &&
     itemContrast(w * h, isBg, diff) < CLEAR_CONTRAST
   )
-    return null;
+    return softKey(data, w, h, edge, bgPlane);
+  return finish(data, w, h, isBg, bgPlane);
+}
+
+/** Kante weich machen, Saum entfernen und auf das Teil zuschneiden (gemeinsam für beide Freisteller) */
+function finish(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bgPlane: Float32Array): Rgba | null {
   // Kante 2 Pixel nach innen: dort mischt sich die Teil-Farbe mit dem hellen Grund → sonst heller Saum (Regel 6c)
   for (let round = 0; round < EDGE_PEEL; round++) {
     const edgePx: number[] = [];
@@ -642,6 +647,126 @@ function itemContrast(n: number, isBg: Uint8Array, diff: (i: number) => number):
   for (let i = 0; i < n; i += 7) if (!isBg[i]) values.push(diff(i));
   values.sort((a, b) => a - b);
   return values[Math.floor(values.length / 2)] ?? 0;
+}
+
+/** Glätten der Abweichung vom Grund: so groß ist das Fenster (Pixel in jede Richtung) */
+const SOFT_RADIUS = 3;
+/** so viel über dem Rauschen des Grunds muss ein Pixel liegen, um zum Teil zu zählen */
+const SOFT_NOISE_FACTOR = 1.6;
+const SOFT_MIN_STEP = 3;
+/** dunkleres Teil: Schwelle bis 20 % seines Unterschieds zum Grund (heller Schatten-Rest fällt weg) */
+const SOFT_CONTRAST_SHARE = 0.2;
+/** Grund noch unruhiger (Szene, Nahaufnahme)? Dann kein Freisteller */
+const SOFT_MAX_NOISE = 12;
+/** Plausibel: Teil bedeckt 4–92 % des Bildes und berührt höchstens 30 % des Bildrands */
+const SOFT_MIN_AREA = 0.04;
+const SOFT_MAX_AREA = 0.92;
+const SOFT_MAX_BORDER = 0.3;
+
+/** Mittelwert über ein (2r+1)×(2r+1)-Fenster (zwei Durchgänge = weiches Fenster) */
+function blurField(v: Float32Array, w: number, h: number, r: number): Float32Array {
+  let cur = v;
+  for (let pass = 0; pass < 2; pass++) {
+    const tmp = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      let sum = 0;
+      let n = 0;
+      for (let x = -r; x < w; x++) {
+        if (x + r < w) {
+          sum += cur[y * w + x + r];
+          n++;
+        }
+        if (x - r - 1 >= 0) {
+          sum -= cur[y * w + x - r - 1];
+          n--;
+        }
+        if (x >= 0) tmp[y * w + x] = sum / n;
+      }
+    }
+    const out = new Float32Array(w * h);
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      let n = 0;
+      for (let y = -r; y < h; y++) {
+        if (y + r < h) {
+          sum += tmp[(y + r) * w + x];
+          n++;
+        }
+        if (y - r - 1 >= 0) {
+          sum -= tmp[(y - r - 1) * w + x];
+          n--;
+        }
+        if (y >= 0) out[y * w + x] = sum / n;
+      }
+    }
+    cur = out;
+  }
+  return cur;
+}
+
+/** Teil-Maske um r Pixel wachsen (grow) oder schrumpfen lassen */
+function morph(isBg: Uint8Array, w: number, h: number, r: number, grow: boolean): Uint8Array {
+  let cur = isBg;
+  for (let k = 0; k < r; k++) {
+    const next = new Uint8Array(cur);
+    for (let i = 0; i < w * h; i++) {
+      const x = i % w;
+      const y = (i - x) / w;
+      const ns = [x > 0 ? i - 1 : i, x < w - 1 ? i + 1 : i, y > 0 ? i - w : i, y < h - 1 ? i + w : i];
+      if (grow && cur[i] && ns.some((n) => !cur[n])) next[i] = 0;
+      if (!grow && !cur[i] && ns.some((n) => cur[n])) next[i] = 1;
+    }
+    cur = next;
+  }
+  return cur;
+}
+
+/**
+ * Zweiter Versuch, wenn das genaue Freistellen nicht klappt (helles Teil auf hellem oder unruhigem Grund,
+ * z. B. weiße Bluse auf Stein-Optik). Davin 17.12.: immer freistellen, nie ein eckiges Foto.
+ * Die Abweichung vom Grund wird geglättet: Struktur im Grund (Stein, Papier, Rauschen) mittelt sich weg,
+ * der echte Unterschied Teil ↔ Grund (Farbton, Helligkeit) bleibt. Dann wie oben vom Rand aus füllen.
+ * Unplausibles Ergebnis (fast nichts / fast alles / klebt am Bildrand) → null (dann normales Foto).
+ */
+function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: Float32Array): Rgba | null {
+  const n = w * h;
+  // signed: wie viel heller als der Grund (Mittel der Kanäle)
+  const signed = new Float32Array(n);
+  const d = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const dr = data[i * 4] - plane[i * 3];
+    const dg = data[i * 4 + 1] - plane[i * 3 + 1];
+    const db = data[i * 4 + 2] - plane[i * 3 + 2];
+    const m = (dr + dg + db) / 3;
+    signed[i] = m;
+    d[i] = Math.max(Math.abs(dr), Math.abs(dg), Math.abs(db));
+  }
+  // Mitte des Bildes = meist das Teil: heller oder dunkler als der Grund, wie deutlich?
+  const inner: number[] = [];
+  const innerSigned: number[] = [];
+  for (let y = Math.floor(h * 0.3); y < h * 0.7; y += 2)
+    for (let x = Math.floor(w * 0.3); x < w * 0.7; x += 2) {
+      inner.push(d[y * w + x]);
+      innerSigned.push(signed[y * w + x]);
+    }
+  const median = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)] ?? 0;
+  const contrast = median(inner);
+  const lighter = median(innerSigned) > 0;
+  const ds = blurField(d, w, h, SOFT_RADIUS);
+  const edgeVals = edge.map((i) => ds[i]).sort((a, b) => a - b);
+  const noise = edgeVals[Math.floor(edgeVals.length * 0.8)] ?? 0;
+  if (noise > SOFT_MAX_NOISE) return null;
+  const thr = Math.max(SOFT_MIN_STEP, noise * SOFT_NOISE_FACTOR, lighter ? 0 : contrast * SOFT_CONTRAST_SHARE);
+  let isBg = floodBackground(w, h, edge, (i) => ds[i], thr);
+  dropSpecks(isBg, w, h);
+  // Kante glätten: kleine Zacken weg, kleine Kerben zu
+  isBg = morph(morph(isBg, w, h, 2, true), w, h, 2, false);
+  isBg = morph(morph(isBg, w, h, 2, false), w, h, 2, true);
+  dropSpecks(isBg, w, h);
+  const area = countItem(isBg) / n;
+  const border = edge.filter((i) => !isBg[i]).length / edge.length;
+  if (area < SOFT_MIN_AREA || area > SOFT_MAX_AREA || border > SOFT_MAX_BORDER) return null;
+  return finish(data, w, h, isBg, plane);
 }
 
 /** Bilder, die so freigestellt werden (Live-Shopfotos). */

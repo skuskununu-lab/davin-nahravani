@@ -230,6 +230,8 @@ export const MOOD_PHOTOS = {
   winterCozy: unsplashUrl('1619603364937-8d7af41ef206', 700),
   heroWomen: unsplashUrl('1608234808654-2a8875faa7fd', 900),
   heroMen: unsplashUrl('1617137968427-85924c800a22', 900),
+  /** Startseite: gestapelte Strickpullover im Licht- und Schattenspiel (Storiès, Unsplash) */
+  homeHero: unsplashUrl('1641642231157-0849081598a2', 600),
   adBag: unsplashUrl('1613482184972-f9c1022d0928', 900),
   adAutumn: unsplashUrl('1592327877233-90b9bfd92e48', 900),
 } as const;

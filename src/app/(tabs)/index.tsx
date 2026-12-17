@@ -58,13 +58,14 @@ const QUICK: {
   bg: string;
   fg: string;
 }[] = [
-  { occasion: 'everyday', icon: 'cafe-outline', bg: '#F4EEE4', fg: CREAM.espresso },
-  { occasion: 'office', icon: 'briefcase-outline', bg: '#EDE4D6', fg: CREAM.espresso },
-  { occasion: 'date', icon: 'wine-outline', bg: '#F1E8DC', fg: CREAM.espresso },
-  { occasion: 'party', icon: 'sparkles-outline', bg: '#E8DDCC', fg: CREAM.espresso },
-  { occasion: 'wedding', icon: 'heart-outline', bg: '#F3ECE2', fg: CREAM.espresso },
-  { occasion: 'travel', icon: 'airplane-outline', bg: '#EAE1D2', fg: CREAM.espresso },
-  { occasion: 'sport', icon: 'barbell-outline', bg: '#EFE7DA', fg: CREAM.espresso },
+  // verschiedene Cremetöne (Vanille, Salbei, Rosé, Lavendel, Elfenbein, Puderblau, Aprikose) – Davin 17.12.
+  { occasion: 'everyday', icon: 'cafe-outline', bg: '#F5EBD3', fg: CREAM.espresso },
+  { occasion: 'office', icon: 'briefcase-outline', bg: '#E5E8DA', fg: CREAM.espresso },
+  { occasion: 'date', icon: 'wine-outline', bg: '#F3E2DB', fg: CREAM.espresso },
+  { occasion: 'party', icon: 'sparkles-outline', bg: '#E9E2EC', fg: CREAM.espresso },
+  { occasion: 'wedding', icon: 'heart-outline', bg: '#F6F1E6', fg: CREAM.espresso },
+  { occasion: 'travel', icon: 'airplane-outline', bg: '#E0E8EA', fg: CREAM.espresso },
+  { occasion: 'sport', icon: 'barbell-outline', bg: '#F4E4D0', fg: CREAM.espresso },
 ];
 
 const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
@@ -150,7 +151,6 @@ export default function HomeScreen() {
 
   const firstName = user?.name?.split(' ')[0] ?? '';
   const locale = i18n.language === 'en' ? 'en' : 'de';
-  const heroPhoto = request.gender === 'men' ? MOOD_PHOTOS.heroMen : MOOD_PHOTOS.heroWomen;
 
   // Während ein Regler geschoben wird, darf die Seite nicht scrollen.
   const [sliding, setSliding] = useState(false);
@@ -215,10 +215,14 @@ export default function HomeScreen() {
                 </T>
               </View>
               <View style={styles.heroArch}>
-                <Image source={{ uri: heroPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+                <Image
+                  source={{ uri: MOOD_PHOTOS.homeHero }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  transition={300}
+                />
               </View>
             </View>
-            <T style={styles.heroSubtitle}>{t('home.heroSubtitle')}</T>
 
             {/* edler Hinweis auf „Outfits aus meinem Schrank“ */}
             <View style={styles.heroRule} />
@@ -560,7 +564,7 @@ export default function HomeScreen() {
           <Button
             title={t('home.create')}
             variant="accent"
-            icon={<Ionicons name="sparkles" size={18} color={colors.white} />}
+            icon={<Ionicons name="sparkles" size={18} color={colors.onAccent} />}
             onPress={() => onCreate()}
             style={[styles.cta, shadowStrong]}
           />
@@ -612,7 +616,6 @@ const useStyles = makeStyles((colors) =>
       overflow: 'hidden',
       backgroundColor: '#E6DCCC',
     },
-    heroSubtitle: { fontSize: 15, lineHeight: 22, color: CREAM.espressoSoft },
     heroRule: { height: StyleSheet.hairlineWidth * 2, backgroundColor: CREAM.rule, marginVertical: spacing.xs },
     closetPromo: { gap: 6 },
     closetTitle: { fontFamily: fonts.serifItalic, fontSize: 21, lineHeight: 27, color: CREAM.espresso },

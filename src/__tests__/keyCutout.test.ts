@@ -51,13 +51,18 @@ describe('keyOutBackground', () => {
     expect(opaque(cut)).toBe(36 * 76); // ganz, nur die 2-px-Kante (Saum) ist weg
   });
 
-  it('zeigt bei hellem Teil auf unruhigem Grund lieber das normale Foto als ein zerschnittenes Teil', () => {
+  it('stellt ein helles Teil auf unruhigem Grund trotzdem frei, ohne es zu zerschneiden (Davin 17.12.: immer freistellen)', () => {
     // Grund mit leichtem Verlauf (nicht gleichmäßig), Teil nur knapp heller als der Grund
     const img = image(100, 100, (x, y) => {
       const g = 226 + ((x * 7 + y * 3) % 9);
       return x >= 30 && x < 70 && y >= 10 && y < 90 ? [g + 12, g + 12, g + 12] : [g, g, g];
     });
-    expect(keyOutBackground(img)).toBeNull();
+    const cut = keyOutBackground(img)!;
+    expect(cut).not.toBeNull();
+    // ganzes Teil (40 × 80), höchstens die weiche Kante fehlt; kein Grund mehr drumherum
+    expect(cut.width).toBeLessThanOrEqual(48);
+    expect(cut.height).toBeLessThanOrEqual(88);
+    expect(opaque(cut)).toBeGreaterThan(40 * 80 * 0.85);
   });
 
   it('behält beide Schuhe eines Paars und entfernt kleine Reste', () => {

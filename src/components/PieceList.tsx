@@ -112,7 +112,7 @@ function PieceRow({
           <View style={styles.actions}>
             <View style={styles.shopBtn}>
               <T style={styles.shopText}>{size ? t('results.pickSize', { size }) : t('results.buy')}</T>
-              <Ionicons name="arrow-forward" size={13} color={colors.white} />
+              <Ionicons name="arrow-forward" size={13} color={colors.onAccent} />
             </View>
             {onSwap && (
               <Pressable
@@ -202,12 +202,12 @@ const useStyles = makeStyles((colors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      backgroundColor: colors.accent,
+      backgroundColor: colors.accentFill,
       borderRadius: radius.pill,
       paddingHorizontal: 12,
       paddingVertical: 7,
     },
-    shopText: { color: colors.white, fontSize: 13, fontWeight: '700' },
+    shopText: { color: colors.onAccent, fontSize: 13, fontWeight: '700' },
     swapBtn: {
       flexDirection: 'row',
       alignItems: 'center',

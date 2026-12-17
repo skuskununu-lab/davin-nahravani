@@ -99,7 +99,7 @@ export default function WardrobeScreen() {
               <Button
                 title={t('closet.build')}
                 variant="accent"
-                icon={<Ionicons name="sparkles" size={18} color={colors.white} />}
+                icon={<Ionicons name="sparkles" size={18} color={colors.onAccent} />}
                 onPress={fromCloset}
                 loading={closetBusy}
                 disabled={busy && !closetBusy}
@@ -174,7 +174,7 @@ export default function WardrobeScreen() {
               visibleSelected.length === 1 ? t('wardrobe.build') : t('wardrobe.buildSelected', { count: visibleSelected.length })
             }
             variant="accent"
-            icon={<Ionicons name="sparkles" size={18} color={colors.white} />}
+            icon={<Ionicons name="sparkles" size={18} color={colors.onAccent} />}
             onPress={build}
             disabled={busy}
           />

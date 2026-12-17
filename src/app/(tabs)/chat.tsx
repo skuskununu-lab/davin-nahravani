@@ -31,7 +31,7 @@ import { Chip, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
 import type { ChatMessage, ReferenceImage } from '@/services/types';
 import { isRealAi, useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
+import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
 
 const MAX_PHOTOS = 3;
@@ -93,7 +93,7 @@ function Avatar() {
   const colors = useColors();
   return (
     <View style={styles.avatar}>
-      <Ionicons name="sparkles" size={14} color={colors.white} />
+      <Ionicons name="sparkles" size={13} color={colors.onAccent} />
     </View>
   );
 }
@@ -229,7 +229,11 @@ export default function ChatScreen() {
         <View style={styles.headerTitle}>
           <Avatar />
           <View>
-            <T variant="heading">{t('chat.title')}</T>
+            <View style={styles.kickerRow}>
+              <View style={styles.kickerRule} />
+              <T style={styles.kicker}>{t('chat.kicker')}</T>
+            </View>
+            <T style={styles.headerName}>{t('chat.title')}</T>
             <View style={styles.statusRow}>
               <View style={[styles.statusDot, isRealAi(aiMode) ? { backgroundColor: colors.success } : null]} />
               <T variant="small" style={{ fontSize: 12 }}>
@@ -266,11 +270,9 @@ export default function ChatScreen() {
           {fresh ? (
             <View style={styles.empty}>
               <View style={styles.emptyIcon}>
-                <Ionicons name="sparkles" size={26} color={colors.white} />
+                <Ionicons name="sparkles" size={24} color={colors.onAccent} />
               </View>
-              <T variant="title" style={styles.center}>
-                {t('chat.startTitle')}
-              </T>
+              <T style={[styles.center, styles.startTitle]}>{t('chat.startTitle')}</T>
               <T variant="body" style={[styles.center, { color: colors.inkSoft }]}>
                 {t('chat.startText')}
               </T>
@@ -285,7 +287,9 @@ export default function ChatScreen() {
                     accessibilityRole="button"
                     style={({ pressed }) => [styles.starter, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]}
                   >
-                    <Ionicons name={st.icon} size={20} color={colors.accent} />
+                    <View style={styles.starterIcon}>
+                      <Ionicons name={st.icon} size={17} color={colors.onAccent} />
+                    </View>
                     <T style={styles.starterTitle}>{t(`chat.starters.${st.key}`)}</T>
                     <T variant="small" numberOfLines={2}>
                       {t(`chat.starters.${st.key}Text`)}
@@ -437,7 +441,7 @@ export default function ChatScreen() {
               accessibilityRole="button"
               accessibilityLabel={t('chat.send')}
             >
-              <Ionicons name="arrow-up" size={18} color={canSend ? colors.onInk : colors.muted} />
+              <Ionicons name="arrow-up" size={18} color={canSend ? colors.onAccent : colors.muted} />
             </Pressable>
           </View>
         </View>
@@ -465,13 +469,17 @@ const useStyles = makeStyles((colors) =>
       gap: spacing.sm,
     },
     avatar: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      backgroundColor: colors.accent,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.accentFill,
       alignItems: 'center',
       justifyContent: 'center',
     },
+    kickerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    kickerRule: { width: 14, height: 1, backgroundColor: colors.accent },
+    kicker: { fontSize: 10, fontWeight: '600', letterSpacing: 2, textTransform: 'uppercase', color: colors.accent },
+    headerName: { fontFamily: fonts.serifItalic, fontSize: 22, lineHeight: 28, color: colors.ink },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
     statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.muted },
     newChat: {
@@ -486,11 +494,20 @@ const useStyles = makeStyles((colors) =>
     },
     center: { textAlign: 'center' },
     empty: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.lg },
+    startTitle: { fontFamily: fonts.serifItalic, fontSize: 28, lineHeight: 34, color: colors.ink },
+    starterIcon: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: colors.accentFill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     emptyIcon: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      backgroundColor: colors.accent,
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: colors.accentFill,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: spacing.xs,
@@ -506,10 +523,10 @@ const useStyles = makeStyles((colors) =>
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.line,
     },
-    starterTitle: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 4 },
+    starterTitle: { fontFamily: fonts.serif, fontSize: 16, color: colors.ink, marginTop: 6 },
     answer: { gap: 8, alignSelf: 'stretch' },
     answerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    answerName: { fontSize: 13, fontWeight: '700', color: colors.ink },
+    answerName: { fontFamily: fonts.serifItalic, fontSize: 15, color: colors.ink },
     answerText: { fontSize: 15.5, lineHeight: 23, color: colors.ink },
     dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.inkSoft },
     lookCard: { width: 136, gap: 4 },
@@ -625,7 +642,7 @@ const useStyles = makeStyles((colors) =>
       width: 38,
       height: 38,
       borderRadius: 19,
-      backgroundColor: colors.ink,
+      backgroundColor: colors.accentFill,
       alignItems: 'center',
       justifyContent: 'center',
     },

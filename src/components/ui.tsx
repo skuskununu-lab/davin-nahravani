@@ -109,7 +109,7 @@ export function Button({ title, variant = 'primary', loading, icon, style, small
 
 const buttonVariants = (colors: Palette) => ({
   primary: { bg: colors.ink, fg: colors.onInk, border: colors.ink },
-  accent: { bg: colors.accent, fg: colors.white, border: colors.accent },
+  accent: { bg: colors.accentFill, fg: colors.onAccent, border: colors.accentFill },
   secondary: { bg: colors.surface, fg: colors.ink, border: colors.line },
   ghost: { bg: 'transparent', fg: colors.ink, border: 'transparent' },
 });

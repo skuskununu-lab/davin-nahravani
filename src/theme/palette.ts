@@ -1,7 +1,7 @@
 /**
  * Farben für hell und dunkel (gleiche Namen).
  * Design: ruhig, "luxuriös" (viel Weißraum, Serifen-Überschriften)
- * plus ein verspielter Akzent (Koralle).
+ * plus ein warmer Akzent (Creme-Beige / Karamell, Davin 17.12.: kein kräftiges Orange).
  */
 export const lightColors = {
   background: '#F6F3EE', // warmes Off-White
@@ -11,8 +11,11 @@ export const lightColors = {
   inkSoft: '#3B3940',
   muted: '#7C766E',
   line: '#E2DCD2',
-  accent: '#E2603F', // verspielte Koralle
-  accentSoft: '#F9E1D8',
+  accent: '#A07E58', // Karamell-Beige (Text/Icons, gut lesbar)
+  accentSoft: '#F2E9DC',
+  /** Fläche großer Knöpfe (Creme-Beige) und die Schrift darauf */
+  accentFill: '#E9DCC6',
+  onAccent: '#2B241E',
   gold: '#B08D57', // Luxus-Akzent
   goldSoft: '#F1E8D8',
   success: '#3F7D5A',
@@ -20,7 +23,7 @@ export const lightColors = {
   night: '#1B1A20', // dunkle Hero-Karten
   nightSoft: '#2A2830',
   danger: '#B3261E',
-  /** immer Weiß (Text auf Fotos und auf Koralle) */
+  /** immer Weiß (Text auf Fotos) */
   white: '#FFFFFF',
   /** Text/Icons auf `ink`-Flächen (schwarze Knöpfe) */
   onInk: '#FFFFFF',
@@ -40,8 +43,10 @@ export const darkColors: Palette = {
   inkSoft: '#D9D4CC',
   muted: '#9C968E',
   line: '#302E36',
-  accent: '#EE7352',
-  accentSoft: '#3B2520',
+  accent: '#D6BC96',
+  accentSoft: '#2F2920',
+  accentFill: '#E6D6BD',
+  onAccent: '#2B241E',
   gold: '#CDA86E',
   goldSoft: '#30291D',
   success: '#71B98E',
