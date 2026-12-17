@@ -73,3 +73,8 @@ export function getTryOn(key: string, make: () => Promise<string | null>): Promi
   pending.set(key, job);
   return job;
 }
+
+/** nach „Alle Daten löschen“: auch die Fotos im Arbeitsspeicher vergessen */
+export function forgetTryOns(): void {
+  memory.clear();
+}

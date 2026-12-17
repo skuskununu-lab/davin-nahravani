@@ -64,3 +64,9 @@ export function resetDeviceVerdicts(): void {
   loading = null;
   dirty = false;
 }
+
+/** nach „Alle Daten löschen“: auch im Arbeitsspeicher vergessen */
+export function forgetVerdicts(): void {
+  memory = null;
+  loading = null;
+}

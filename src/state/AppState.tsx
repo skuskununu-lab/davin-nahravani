@@ -17,8 +17,11 @@ import { askStylist, checkPhoto, fetchServerStatus, type OwnItemPayload, type St
 import { newId } from '@/services/ai/engine';
 import { ownedTypes } from '@/services/ai/intent';
 import { buildClosetOutfits } from '@/services/closet';
+import { forgetBuys } from '@/services/closetBuys';
 import { rememberForDaily } from '@/services/daily';
+import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
+import { forgetTryOns } from '@/services/tryon/tryonCache';
 import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
 import {
   defaultRequest,
@@ -40,7 +43,7 @@ import {
 import { setHapticsEnabled } from '@/components/ui';
 import { base64FromDataUri } from '@/utils/images';
 
-import { keys, loadJson, removeKey, saveJson } from './storage';
+import { keys, loadJson, loadJsonSplit, removeAllAppData, removeKey, saveJson, saveJsonSplit } from './storage';
 
 export type AiMode = 'claude' | 'gemini' | 'demo' | 'offline' | 'unknown';
 
@@ -146,6 +149,22 @@ function assistantMessage(result: StylistResponseBody): ChatMessage {
 }
 
 /** Eigene Teile aus einer Chat-Nachricht mit Foto ("mit meinen Schuhen" + Foto). */
+/**
+ * Gespeicherte Outfits ohne die langen Tausch-Listen (Davin 17.12., F2: bis zu 150 Schuhe je Outfit
+ * füllten den Handy-Speicher). Die besten Alternativen stehen vorne und bleiben zum Tauschen da.
+ */
+const KEEP_OPTIONS = { shoes: 40, other: 12 };
+function slimOutfit(outfit: Outfit): Outfit {
+  if (!outfit.options) return outfit;
+  const options = Object.fromEntries(
+    Object.entries(outfit.options).map(([slot, list]) => [
+      slot,
+      (list ?? []).slice(0, slot === 'shoes' ? KEEP_OPTIONS.shoes : KEEP_OPTIONS.other),
+    ]),
+  ) as Outfit['options'];
+  return { ...outfit, options };
+}
+
 function ownFromChat(text: string, images: ReferenceImage[], wardrobe: WardrobeItem[], ownIds: string[]): WardrobeItem[] {
   const photos = images.filter((i) => i.base64);
   if (!photos.length) return [];
@@ -268,11 +287,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   async function loadUserData(u: User) {
-    setSaved(await loadJson<Outfit[]>(keys.saved(u.id), []));
+    setSaved(await loadJsonSplit<Outfit[]>(keys.saved(u.id), []));
     setTaste(await loadJson<TasteProfile>(keys.taste(u.id), emptyTaste()));
-    setWardrobe(await loadJson<WardrobeItem[]>(keys.wardrobe(u.id), []));
+    setWardrobe(await loadJsonSplit<WardrobeItem[]>(keys.wardrobe(u.id), []));
     setPreferencesState({ ...emptyPreferences(), ...(await loadJson<Partial<Preferences>>(keys.prefs(u.id), {})) });
-    setFormRefs(await loadJson<ReferenceImage[]>(keys.formRefs(u.id), []));
+    setFormRefs(await loadJsonSplit<ReferenceImage[]>(keys.formRefs(u.id), []));
     // „Budget pro Teil“ gibt es im Formular nicht mehr
     setRequest(
       normalizeRequest({ ...(await loadJson<Partial<OutfitRequest> | null>(keys.form(u.id), null)), maxItemPrice: null }),
@@ -284,19 +303,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // ---- Speichern, wenn sich etwas ändert ----
   useEffect(() => {
-    if (ready && user) saveJson(keys.saved(user.id), saved);
+    if (ready && user) saveJsonSplit(keys.saved(user.id), saved.map(slimOutfit));
   }, [saved, user, ready]);
   useEffect(() => {
     if (ready && user) saveJson(keys.taste(user.id), taste);
   }, [taste, user, ready]);
   useEffect(() => {
-    if (ready && user) saveJson(keys.wardrobe(user.id), wardrobe);
+    if (ready && user) saveJsonSplit(keys.wardrobe(user.id), wardrobe);
   }, [wardrobe, user, ready]);
   useEffect(() => {
     if (ready && user) saveJson(keys.prefs(user.id), preferences);
   }, [preferences, user, ready]);
   useEffect(() => {
-    if (ready && user) saveJson(keys.formRefs(user.id), formRefs);
+    if (ready && user) saveJsonSplit(keys.formRefs(user.id), formRefs);
   }, [formRefs, user, ready]);
   useEffect(() => {
     // Formular merken (ohne eigene Teile – die können gelöscht werden)
@@ -706,15 +725,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const deleteAllData = useCallback(async () => {
-    if (user) {
-      await Promise.all(
-        [keys.saved, keys.taste, keys.wardrobe, keys.prefs, keys.form, keys.formRefs, keys.onboarded].map((k) =>
-          removeKey(k(user.id)),
-        ),
-      );
-    }
+    // Davin 17.12. (F4): wirklich alles – auch Am-Model-Fotos, Foto-Prüfungen, Outfit des Tages, Kaufideen
     await signOut();
-  }, [user, signOut]);
+    await removeAllAppData();
+    forgetTryOns();
+    forgetVerdicts();
+    forgetBuys();
+  }, [signOut]);
 
   const value = useMemo<AppState>(
     () => ({

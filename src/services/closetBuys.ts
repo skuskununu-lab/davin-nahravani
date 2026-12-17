@@ -143,3 +143,9 @@ export function resetClosetBuys(): void {
   memory = null;
   byOutfit.clear();
 }
+
+/** nach „Alle Daten löschen“: auch im Arbeitsspeicher vergessen */
+export function forgetBuys(): void {
+  memory = null;
+  byOutfit.clear();
+}
