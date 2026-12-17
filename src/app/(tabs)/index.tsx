@@ -10,7 +10,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -36,7 +35,7 @@ import { liveDailyOutfit } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import type { Audience, FabricId, OccasionId, Outfit, Slot } from '@/services/types';
 import { isRealAi, useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
+import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
 const GENDERS: Audience[] = ['women', 'men'];
 const OCCASIONS: OccasionId[] = ['everyday', 'office', 'date', 'party', 'wedding', 'travel', 'sport', 'interview'];
@@ -44,29 +43,28 @@ const MAX_OWN = 3;
 
 /** Feste Schritte für die Budget-Regler; ganz rechts = kein Limit */
 
+/** Feste Cremetöne (hell und dunkel gleich) – wirkt ruhig und hochwertig wie ein Modemagazin (Davin 17.12.) */
+const CREAM = {
+  card: '#F4EEE4',
+  espresso: '#2B241E',
+  espressoSoft: '#5C5045',
+  taupe: '#8C7A66',
+  rule: '#D8CCBA',
+};
+
 const QUICK: {
   occasion: OccasionId;
   icon: keyof typeof Ionicons.glyphMap;
   bg: string;
   fg: string;
 }[] = [
-  { occasion: 'everyday', icon: 'cafe-outline', bg: '#F3E7DA', fg: '#8A5A33' },
-  {
-    occasion: 'office',
-    icon: 'briefcase-outline',
-    bg: '#E3E8F1',
-    fg: '#2F4468',
-  },
-  { occasion: 'date', icon: 'wine-outline', bg: '#F6DFE2', fg: '#8C2F45' },
-  { occasion: 'party', icon: 'sparkles-outline', bg: '#EDE3F6', fg: '#5E3C88' },
-  { occasion: 'wedding', icon: 'heart-outline', bg: '#FBE6DC', fg: '#B4492A' },
-  {
-    occasion: 'travel',
-    icon: 'airplane-outline',
-    bg: '#DFF0EC',
-    fg: '#2B6B5E',
-  },
-  { occasion: 'sport', icon: 'barbell-outline', bg: '#E6EEDB', fg: '#4D6A2A' },
+  { occasion: 'everyday', icon: 'cafe-outline', bg: '#F4EEE4', fg: CREAM.espresso },
+  { occasion: 'office', icon: 'briefcase-outline', bg: '#EDE4D6', fg: CREAM.espresso },
+  { occasion: 'date', icon: 'wine-outline', bg: '#F1E8DC', fg: CREAM.espresso },
+  { occasion: 'party', icon: 'sparkles-outline', bg: '#E8DDCC', fg: CREAM.espresso },
+  { occasion: 'wedding', icon: 'heart-outline', bg: '#F3ECE2', fg: CREAM.espresso },
+  { occasion: 'travel', icon: 'airplane-outline', bg: '#EAE1D2', fg: CREAM.espresso },
+  { occasion: 'sport', icon: 'barbell-outline', bg: '#EFE7DA', fg: CREAM.espresso },
 ];
 
 const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
@@ -203,28 +201,44 @@ export default function HomeScreen() {
             </View>
           </View>
 
+          {/* Hero wie ein Modemagazin: Creme, Serifen, edles Label (Davin 17.12.: hochwertiger, nicht billig) */}
           <Animated.View entering={FadeInDown.duration(450)} style={[styles.hero, shadowStrong]}>
-            <Image source={{ uri: heroPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
-            <LinearGradient
-              colors={['rgba(27,26,32,0.05)', 'rgba(27,26,32,0.55)', 'rgba(27,26,32,0.92)']}
-              locations={[0, 0.45, 1]}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.heroContent}>
-              <View style={styles.heroPill}>
-                <Ionicons name="sparkles" size={12} color={colors.white} />
-                <T style={styles.heroPillText}>{t('home.heroLabel')}</T>
+            <View style={styles.heroTop}>
+              <View style={styles.heroText}>
+                <View style={styles.kickerRow}>
+                  <View style={styles.kickerRule} />
+                  <T style={styles.kicker}>{t('home.heroLabel')}</T>
+                </View>
+                <T style={styles.heroGreeting}>{t('home.greeting', { name: firstName })}</T>
+                <T style={styles.heroTitle}>
+                  {t('home.titleStart')} <T style={styles.heroTitleItalic}>{t('home.titleItalic')}</T> {t('home.titleEnd')}
+                </T>
               </View>
-              <T variant="small" style={{ color: 'rgba(255,255,255,0.85)' }}>
-                {t('home.greeting', { name: firstName })}
-              </T>
-              <T variant="hero" style={{ color: colors.white }}>
-                {t('home.title')}
-              </T>
-              <T variant="body" style={{ color: 'rgba(255,255,255,0.85)' }}>
-                {t('home.heroSubtitle')}
-              </T>
+              <View style={styles.heroArch}>
+                <Image source={{ uri: heroPhoto }} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+              </View>
             </View>
+            <T style={styles.heroSubtitle}>{t('home.heroSubtitle')}</T>
+
+            {/* edler Hinweis auf „Outfits aus meinem Schrank“ */}
+            <View style={styles.heroRule} />
+            <Pressable
+              onPress={() => {
+                tap();
+                router.navigate('/wardrobe');
+              }}
+              accessibilityRole="link"
+              accessibilityLabel={`${t('home.closetTitle')} ${t('home.closetLink')}`}
+              style={({ pressed }) => [styles.closetPromo, pressed && { opacity: 0.7 }]}
+            >
+              <T style={styles.kicker}>{t('home.closetLabel')}</T>
+              <T style={styles.closetTitle}>{t('home.closetTitle')}</T>
+              <T style={styles.closetText}>{t('home.closetText')}</T>
+              <View style={styles.closetLinkRow}>
+                <T style={styles.closetLink}>{t('home.closetLink')}</T>
+                <Ionicons name="arrow-forward" size={14} color={CREAM.espresso} />
+              </View>
+            </Pressable>
           </Animated.View>
 
           <View style={styles.quickHead}>
@@ -573,30 +587,44 @@ const useStyles = makeStyles((colors) =>
       paddingVertical: spacing.sm,
     },
     hero: {
-      height: 400,
       borderRadius: radius.lg + 6,
       overflow: 'hidden',
       marginTop: spacing.md,
-      backgroundColor: colors.night,
-      justifyContent: 'flex-end',
+      backgroundColor: CREAM.card,
+      padding: spacing.xl,
+      gap: spacing.md,
     },
-    heroContent: { padding: spacing.xl, gap: spacing.sm },
-    heroPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      alignSelf: 'flex-start',
-      backgroundColor: colors.accent,
-      borderRadius: radius.pill,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      marginBottom: spacing.xs,
+    heroTop: { flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-end' },
+    heroText: { flex: 1, gap: spacing.sm },
+    kickerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    kickerRule: { width: 18, height: 1, backgroundColor: CREAM.taupe },
+    kicker: { fontSize: 11, fontWeight: '600', letterSpacing: 2.4, textTransform: 'uppercase', color: CREAM.taupe },
+    heroGreeting: { fontFamily: fonts.serifItalic, fontSize: 16, color: CREAM.espressoSoft },
+    heroTitle: { fontFamily: fonts.serifBold, fontSize: 34, lineHeight: 39, letterSpacing: -0.6, color: CREAM.espresso },
+    heroTitleItalic: { fontFamily: fonts.serifItalic, fontSize: 34, lineHeight: 39, color: CREAM.espresso },
+    heroArch: {
+      width: 112,
+      height: 158,
+      borderTopLeftRadius: 56,
+      borderTopRightRadius: 56,
+      borderBottomLeftRadius: 6,
+      borderBottomRightRadius: 6,
+      overflow: 'hidden',
+      backgroundColor: '#E6DCCC',
     },
-    heroPillText: {
-      color: colors.white,
+    heroSubtitle: { fontSize: 15, lineHeight: 22, color: CREAM.espressoSoft },
+    heroRule: { height: StyleSheet.hairlineWidth * 2, backgroundColor: CREAM.rule, marginVertical: spacing.xs },
+    closetPromo: { gap: 6 },
+    closetTitle: { fontFamily: fonts.serifItalic, fontSize: 21, lineHeight: 27, color: CREAM.espresso },
+    closetText: { fontSize: 14, lineHeight: 20, color: CREAM.espressoSoft },
+    closetLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+    closetLink: {
       fontSize: 12,
       fontWeight: '700',
-      letterSpacing: 0.4,
+      letterSpacing: 1.8,
+      textTransform: 'uppercase',
+      color: CREAM.espresso,
+      textDecorationLine: 'underline',
     },
     quickHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
     quickRow: {
@@ -610,6 +638,8 @@ const useStyles = makeStyles((colors) =>
       borderRadius: radius.lg,
       padding: spacing.md,
       justifyContent: 'space-between',
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      borderColor: CREAM.rule,
     },
     quickIcon: {
       width: 36,
@@ -619,7 +649,7 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    quickText: { fontSize: 14, fontWeight: '700' },
+    quickText: { fontFamily: fonts.serif, fontSize: 15 },
     wishesHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
     daily: {
       marginTop: spacing.xl,
