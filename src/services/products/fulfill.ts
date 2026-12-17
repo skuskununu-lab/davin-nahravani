@@ -82,8 +82,10 @@ export interface FulfillContext {
 export interface PrefetchedShoes {
   gender: OutfitRequest['gender'];
   searches: { type: GarmentType; text: string; products: Product[] }[];
-  /** Foto-Prüfung der ersten Schuhe (Produkt-id → Foto oder null) */
-  verdicts: Map<string, string | null>;
+  /** diese Schuhe werden im Vorlauf geprüft (nicht noch einmal prüfen) */
+  checking: string[];
+  /** Foto-Prüfung dieser Schuhe (Produkt-id → Foto oder null); kann noch laufen, wenn der Plan schon da ist */
+  verdicts: Promise<Map<string, string | null>>;
 }
 
 /**
@@ -122,8 +124,11 @@ export async function prefetchShoes(request: OutfitRequest, provider: ProductPro
         (s) =>
           s.products[i] && pool.length < SHOE_SWEEP && !pool.some((p) => p.id === s.products[i].id) && pool.push(s.products[i]),
       );
-    const verdicts = (pool.length && (await provider.pickPhotos?.(pool))) || new Map<string, string | null>();
-    return { gender: request.gender, searches: shaped, verdicts };
+    // Prüfung läuft weiter, die Suche ist schon fertig: die Kleidung muss nicht auf die Schuh-Fotos warten
+    const verdicts = (pool.length && provider.pickPhotos ? provider.pickPhotos(pool) : Promise.resolve(null))
+      .catch(() => null)
+      .then((found) => found ?? new Map<string, string | null>());
+    return { gender: request.gender, searches: shaped, checking: pool.map((p) => p.id), verdicts };
   } catch {
     return null;
   }
@@ -243,18 +248,23 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       : [];
   const extraFound: Product[][] = extraTypes.map(() => []);
   const extraCap = caps.length ? Math.max(...caps) : null;
-  // Schuh-Vorlauf schon fertig gesucht? Dann dieselben Treffer nehmen (nur nach der echten Preisgrenze filtern)
-  const pre = extraTypes.length && ctx.prefetchedShoes ? await ctx.prefetchedShoes : null;
-  const preFor = (text: string) =>
-    pre?.gender === request.gender ? pre.searches.find((s) => s.text === `${prefix} ${text}`) : undefined;
+  // Schuh-Vorlauf schon fertig gesucht? Dann dieselben Treffer nehmen (nur nach der echten Preisgrenze filtern).
+  // Nur die Schuh-Suchen warten auf den Vorlauf, die Kleidung wird sofort gesucht.
+  const prePromise = extraTypes.length && ctx.prefetchedShoes ? ctx.prefetchedShoes : null;
+  const preFor = async (text: string) => {
+    const ready = prePromise ? await prePromise : null;
+    return ready?.gender === request.gender ? ready.searches.find((s) => s.text === `${prefix} ${text}`) : undefined;
+  };
   const extraSearches = extraTypes.map(([type, text], i) => async () => {
-    const ready = preFor(text);
+    const ready = await preFor(text);
     extraFound[i] = ready
       ? ready.products.filter((p) => !extraCap || p.price <= extraCap)
       : await search({ slot: 'shoes', type, query: '', maxPrice: extraCap, ownItemId: null }, `${prefix} ${text}`);
   });
   await runPooled([...mainSearches, ...extraSearches], PARALLEL_SEARCHES);
   extraShoes.push(...extraFound.flat());
+  const pre = prePromise ? await prePromise : null;
+  const preUsed = pre?.gender === request.gender ? pre : null;
 
   // Foto-Prüfung: für jede Suche so viele Treffer prüfen, wie Outfits sie brauchen (+1 Reserve).
   // Geprüfte Teile mit passendem Foto kommen nach vorne (mit genau diesem Foto), Teile ohne passendes Foto fliegen raus.
@@ -268,8 +278,13 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   let checked = false;
   if (provider.pickPhotos) {
     const verdict = new Map<string, string | null>();
-    // im Schuh-Vorlauf schon geprüfte Schuhe zählen sofort
-    pre?.verdicts.forEach((url, id) => verdict.set(id, url));
+    // Schuhe, die der Vorlauf gerade prüft: nicht noch einmal prüfen; ihr Ergebnis kommt gleich dazu
+    const preChecking = new Set(preUsed?.checking ?? []);
+    const preDone = preUsed?.verdicts.then((found) => {
+      found.forEach((url, id) => verdict.set(id, url));
+      // Prüfung des Vorlaufs fehlgeschlagen? Dann dürfen spätere Runden diese Schuhe prüfen
+      preChecking.clear();
+    });
     const needed = new Map<string, number>();
     normalized.forEach(({ pieces }) =>
       pieces.filter((p) => !p.ownItemId).forEach((p) => needed.set(searchKey(p), (needed.get(searchKey(p)) ?? 0) + 1)),
@@ -308,7 +323,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     /** prüft bis zu `limit` noch ungeprüfte Schuhe; gibt zurück, wie viele es waren */
     const checkShoes = async (limit: number) => {
       const pool = allShoes()
-        .filter((p) => !verdict.has(p.id))
+        .filter((p) => !verdict.has(p.id) && !preChecking.has(p.id))
         .slice(0, limit);
       const found = pool.length ? await provider.pickPhotos!(pool) : null;
       found?.forEach((url, id) => verdict.set(id, url));
@@ -339,7 +354,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // Zeitgrenze (Davin 22:48: in Sekunden fertig, nie Minuten): weitere Prüf-Runden nur, solange Zeit ist
     const photoStart = Date.now();
     const timeLeft = () => Date.now() - photoStart < PHOTO_BUDGET_MS;
-    await Promise.all([round(1, clothesKeys), sweep ? checkShoes(SHOE_SWEEP) : null]);
+    await Promise.all([round(1, clothesKeys), sweep ? checkShoes(SHOE_SWEEP) : null, preDone]);
     if (timeLeft()) await Promise.all([round(2, clothesKeys), distinctRound()]);
     // Jedes Outfit braucht Schuhe (Regel 6i): fehlen noch Schuhe mit Paar-Foto, weitere Schuhe prüfen
     const missingShoes = () => [...needed.keys()].filter((k) => slotOf(k) === 'shoes' && okCount(k) < needed.get(k)!);

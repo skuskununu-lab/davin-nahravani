@@ -24,7 +24,8 @@ let lastResearch: StyleResearch | null = null;
 let liveProducts = false;
 
 /**
- * Schuh-Vorlauf nur, wenn sicher Outfits mit gekauften Schuhen kommen: Outfits aus dem Formular (ohne Chat-Frage),
+ * Schuh-Vorlauf nur, wenn sicher Outfits mit gekauften Schuhen kommen: Outfits aus dem Formular (ohne Chat-Frage,
+ * auch mit Style-Fotos – dort dauert die KI wegen der Foto-Recherche länger, der Vorlauf spart also besonders viel),
  * Schuhe sind gewünscht und kein eigenes Paar ist dabei. Sonst keine Suchen „auf Vorrat“ (Kosten).
  */
 function wantsShoePrefetch(body: StylistRequestBody): boolean {
@@ -33,7 +34,6 @@ function wantsShoePrefetch(body: StylistRequestBody): boolean {
     liveProducts &&
     !body.askFirst &&
     !body.message?.trim() &&
-    !body.images?.length &&
     (!slots.length || slots.includes('shoes')) &&
     !(body.ownItems ?? []).some((p) => p.slot === 'shoes')
   );

@@ -901,6 +901,54 @@ it('Schuh-Vorlauf: schon gesuchte und geprüfte Schuhe werden nicht noch einmal 
   outfits.forEach((o) => expect(o.items.some((p) => p.slot === 'shoes')).toBe(true));
 });
 
+it('Schuh-Vorlauf: die Kleidung wird sofort gesucht und geprüft, auch wenn die Schuh-Prüfung noch läuft', async () => {
+  const plans = ['a', 'b', 'c'].map((q) => ({
+    title: q,
+    description: '',
+    pieces: [
+      { slot: 'top' as const, type: 'sweater' as const, query: `pulli-${q}`, maxPrice: null },
+      { slot: 'bottom' as const, type: 'trousers' as const, query: `hose-${q}`, maxPrice: null },
+      { slot: 'shoes' as const, type: 'sneakers' as const, query: `schuh-${q}`, maxPrice: null },
+    ],
+  }));
+  const searched: string[] = [];
+  const checked: string[] = [];
+  let release: () => void = () => {};
+  const slowShoes = new Promise<void>((r) => (release = r));
+  let firstCall = true;
+  const provider: ProductProvider = {
+    id: 'channel3',
+    async search(q) {
+      searched.push(q.text ?? '');
+      return Array.from({ length: 6 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+    },
+    async pickPhotos(products) {
+      checked.push(...products.map((p) => p.id));
+      // die erste Prüfung ist die des Vorlaufs: sie dauert, bis wir sie freigeben
+      if (firstCall) {
+        firstCall = false;
+        await slowShoes;
+      }
+      return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+    },
+  };
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  const pre = prefetchShoes(request, provider);
+  const preChecked = new Set<string>();
+  const done = fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo', prefetchedShoes: pre });
+  await new Promise((r) => setTimeout(r, 20));
+  // Schuh-Prüfung des Vorlaufs hängt noch – trotzdem sind Pullover und Hosen schon gesucht und in der Prüfung
+  expect(searched).toEqual(expect.arrayContaining(['pulli-a', 'hose-c']));
+  expect(checked.some((id) => id.startsWith('c3-top-'))).toBe(true);
+  (await pre)!.checking.forEach((id) => preChecked.add(id));
+  release();
+  const outfits = await done;
+  // kein Vorlauf-Schuh wurde doppelt geprüft
+  expect(checked.filter((id) => preChecked.has(id))).toHaveLength(preChecked.size);
+  expect(outfits).toHaveLength(3);
+  outfits.forEach((o) => expect(o.items.some((p) => p.slot === 'shoes')).toBe(true));
+});
+
 describe('Farb-Harmonie beim Zusammenstellen', () => {
   it('nimmt keine Hose, deren Farbe sich mit dem Oberteil beißt, wenn unter den ersten 3 eine passende ist', async () => {
     const plans = [
