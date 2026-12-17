@@ -100,14 +100,10 @@ export function OutfitBoard({
         end={{ x: 0.8, y: 0.7 }}
         style={StyleSheet.absoluteFill}
       />
-      {placed.map((pp, i) => (
-        // Außen: Einblenden und weiches Verschieben, sobald die echte Bildgröße bekannt ist.
-        <Animated.View
-          key={pp.product.id}
-          entering={compact ? undefined : ZoomIn.delay(80 + i * 70).duration(320)}
-          layout={compact ? undefined : LinearTransition.duration(250)}
-          style={[styles.piece, { left: pp.x, top: pp.y, width: pp.w, height: pp.h }]}
-        >
+      {placed.map((pp, i) => {
+        // Oberteil unter offener Jacke: nur so breit wie die Jacke zeigen (der Rest liegt darunter)
+        const inset = pp.clip > 0 && pp.clip < pp.w ? (pp.w - pp.clip) / 2 : 0;
+        const piece = (
           <Piece
             product={pp.product}
             w={pp.w}
@@ -117,8 +113,27 @@ export function OutfitBoard({
             onSize={(aspect) => setAspects((a) => (a[pp.product.id] === aspect ? a : { ...a, [pp.product.id]: aspect }))}
             onFail={() => setFailed((f) => (f[pp.product.id] ? f : { ...f, [pp.product.id]: true }))}
           />
-        </Animated.View>
-      ))}
+        );
+        return (
+          // Außen: Einblenden und weiches Verschieben, sobald die echte Bildgröße bekannt ist.
+          <Animated.View
+            key={pp.product.id}
+            entering={compact ? undefined : ZoomIn.delay(80 + i * 70).duration(320)}
+            layout={compact ? undefined : LinearTransition.duration(250)}
+            style={[
+              styles.piece,
+              { left: pp.x + inset, top: pp.y, width: pp.w - inset * 2, height: pp.h },
+              inset > 0 && styles.clipped,
+            ]}
+          >
+            {inset > 0 ? (
+              <View style={{ position: 'absolute', left: -inset, top: 0, width: pp.w, height: pp.h }}>{piece}</View>
+            ) : (
+              piece
+            )}
+          </Animated.View>
+        );
+      })}
       {/* Nummern liegen über allen Teilen, damit keine verdeckt wird. */}
       {numbered &&
         sorted.map((p, i) => {
@@ -242,6 +257,7 @@ const useStyles = makeStyles((colors) =>
     piece: { position: 'absolute' },
     half: { position: 'absolute', top: 0 },
     clip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' },
+    clipped: { overflow: 'hidden' },
     print: {
       backgroundColor: colors.white,
       borderRadius: 14,

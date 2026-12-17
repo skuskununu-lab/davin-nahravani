@@ -360,6 +360,75 @@ function dropHoles(w: number, h: number, isBg: Uint8Array, diff: (i: number) => 
   }
 }
 
+/** heller Rand (harter Schatten, Spiegelung, Rest vom Grund) neben einem klar andersfarbigen Teil: höchstens so breit */
+const HALO_MAX = 0.025;
+/** so hell (im Verhältnis zum Grund) muss ein Rest-Pixel sein; darunter ist es dunkel genug und fällt kaum auf */
+const HALO_MIN = 0.7;
+/** hat das Teil selbst mehr als so viel solcher hellen, grauen Stellen (weiße Sohle, weiße Streifen), bleibt alles */
+const HALO_LOOKALIKE = 0.02;
+
+/**
+ * Davin 17.12.: weiße Ränder neben dunklen Hosen und unter Stiefeln sollen IMMER weg. Das sind helle, graue
+ * Pixel (Grund-Farbe, nur etwas dunkler) in einem schmalen Streifen am Rand des Teils, die das Füllen nicht
+ * erreicht hat (harte Schattenkante). Sie werden vom Grund aus abgetragen – aber nur, wenn das Teil selbst
+ * keine solchen hellen grauen Stellen hat (sonst könnten es weiße Sohlen oder Streifen sein, Regel 6c).
+ */
+function dropHalo(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array): void {
+  const light = (i: number) => {
+    const r = data[i * 4];
+    const g = data[i * 4 + 1];
+    const b = data[i * 4 + 2];
+    const k = (r + g + b + 1) / (bg[i * 3] + bg[i * 3 + 1] + bg[i * 3 + 2] + 1);
+    if (k < HALO_MIN || k > 1.03) return false;
+    return (
+      Math.abs(r / k - bg[i * 3]) <= SHADOW_CHROMA &&
+      Math.abs(g / k - bg[i * 3 + 1]) <= SHADOW_CHROMA &&
+      Math.abs(b / k - bg[i * 3 + 2]) <= SHADOW_CHROMA
+    );
+  };
+  const maxDepth = Math.max(2, Math.round(HALO_MAX * Math.max(w, h)));
+  // Abstand jedes Teil-Pixels vom Grund (bis maxDepth)
+  const dist = new Int16Array(w * h).fill(-1);
+  let front: number[] = [];
+  for (let i = 0; i < w * h; i++)
+    if (isBg[i]) {
+      dist[i] = 0;
+      front.push(i);
+    }
+  for (let d = 1; d <= maxDepth && front.length; d++) {
+    const next: number[] = [];
+    for (const i of front) {
+      const x = i % w;
+      for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
+        if (n >= 0 && n < w * h && dist[n] < 0) {
+          dist[n] = d;
+          next.push(n);
+        }
+    }
+    front = next;
+  }
+  let deep = 0;
+  let deepLight = 0;
+  for (let i = 0; i < w * h; i += 3) {
+    if (dist[i] >= 0) continue;
+    deep++;
+    if (light(i)) deepLight++;
+  }
+  if (!deep || deepLight > deep * HALO_LOOKALIKE) return;
+  // vom Grund aus nur durch helle graue Pixel, höchstens maxDepth tief
+  const stack: number[] = [];
+  for (let i = 0; i < w * h; i++) if (isBg[i]) stack.push(i);
+  while (stack.length) {
+    const i = stack.pop()!;
+    const x = i % w;
+    for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+      if (n < 0 || n >= w * h || isBg[n] || dist[n] < 0 || !light(n)) continue;
+      isBg[n] = 1;
+      stack.push(n);
+    }
+  }
+}
+
 export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
   const { data, width: w, height: h } = img;
   if (w < 8 || h < 8 || data.length < w * h * 4) return null;
@@ -404,6 +473,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE): Rgba | null {
     if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return null;
   }
   dropHoles(w, h, isBg, diff, used);
+  if (clearItem) dropHalo(data, w, h, isBg, bgPlane);
   dropSpecks(isBg, w, h);
   // Helles Teil auf hellem Grund, und an der neuen Kante ist meist gar keine echte Kante (nur Grund-Verlauf oder
   // mitten im Stoff abgeschnitten)? Dann lieber das normale Foto als ein angefressenes Teil oder ein Schattenrand (Regel 6c).

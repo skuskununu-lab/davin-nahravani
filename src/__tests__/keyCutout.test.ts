@@ -206,6 +206,26 @@ describe('Nacht-Session 16./17.12.: Schatten und Kanten', () => {
     expect(cut.height).toBeLessThanOrEqual(62);
   });
 
+  it('entfernt einen hellgrauen Rand mit harter Kante neben einer dunklen Hose (Davin 17.12. 11:30)', () => {
+    const img = image(300, 300, (x, y) => {
+      if (x >= 100 && x < 200 && y >= 20 && y < 280) return [20, 20, 24]; // schwarze Hose
+      if (x >= 200 && x < 206 && y >= 26 && y < 284) return [215, 215, 215]; // harter Schatten rechts daneben (2 %)
+      return [250, 250, 250];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut.width).toBeLessThanOrEqual(102);
+  });
+
+  it('lässt die weiße Sohle unten am dunklen Stiefel stehen (Regel 6c)', () => {
+    const img = image(120, 120, (x, y) => {
+      if (x >= 30 && x < 90 && y >= 20 && y < 90) return [20, 20, 24]; // schwarzer Stiefel
+      if (x >= 28 && x < 92 && y >= 90 && y < 104) return [232, 232, 232]; // hellgraue/weiße Sohle (unten am Rand)
+      return [250, 250, 250];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut.height).toBeGreaterThanOrEqual(80);
+  });
+
   it('kein heller Saum: die Kanten-Pixel bekommen die Farbe des Teils statt Grau/Weiß', () => {
     const img = image(100, 100, (x, y) => {
       const inside = x >= 30 && x < 70 && y >= 20 && y < 80;

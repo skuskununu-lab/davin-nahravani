@@ -6,6 +6,10 @@ import type { GarmentType, Product, Slot } from '@/services/types';
 const pick = (slot: Slot, type?: string): Product => CATALOG.find((p) => p.slot === slot && (!type || p.type === type))!;
 const board = { width: 360, height: 468 };
 
+/** sichtbarer Teil eines Stücks (Oberteil unter offener Jacke wird seitlich abgeschnitten) */
+const visible = <T extends { x: number; w: number; clip: number }>(p: T): T =>
+  p.clip > 0 && p.clip < p.w ? { ...p, x: p.x + (p.w - p.clip) / 2, w: p.clip } : p;
+
 describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
   const items = [
     pick('head'),
@@ -93,10 +97,35 @@ describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
     ].forEach((aspects) => {
       const placed2 = bodyLayout(items, board, aspects);
       const o = placed2.find((p) => p.product.slot === 'outer')!;
-      const t = placed2.find((p) => p.product.slot === 'top')!;
+      const t = visible(placed2.find((p) => p.product.slot === 'top')!);
       expect(t.x).toBeGreaterThanOrEqual(o.x - 0.5);
       expect(t.x + t.w).toBeLessThanOrEqual(o.x + o.w + 0.5);
     });
+  });
+
+  it('Oberteil unter offener Jacke reicht bei jedem Outfit bis knapp über den Saum und ist nie breiter (Davin 17.12. 11:30)', () => {
+    const outerKinds = Object.keys(GARMENTS).filter((k) => GARMENTS[k as GarmentType].slot === 'outer');
+    const topKinds = Object.keys(GARMENTS).filter((k) => GARMENTS[k as GarmentType].slot === 'top');
+    const problems: string[] = [];
+    outerKinds.forEach((ok) =>
+      topKinds.forEach((tk) => {
+        for (let a = 0.6; a <= 2.0; a += 0.1)
+          for (let b = 0.5; b <= 1.6; b += 0.1) {
+            const outer = { ...pick('outer'), id: 'o', type: ok as GarmentType };
+            const top = { ...pick('top'), id: 't', type: tk as GarmentType };
+            const placed2 = bodyLayout([top, outer], board, { o: a, t: b });
+            const o = placed2.find((p) => p.product.slot === 'outer')!;
+            const t = visible(placed2.find((p) => p.product.slot === 'top')!);
+            const tag = `${ok}/${tk} ${a.toFixed(1)}/${b.toFixed(1)}`;
+            if (t.x < o.x - 0.5 || t.x + t.w > o.x + o.w + 0.5) problems.push(`breiter: ${tag}`);
+            // Oberteil endet über dem Jackensaum und nicht viel höher (kein „Crop-Top“ mehr)
+            const gap = o.y + o.h - (t.y + t.h);
+            if (gap < 0) problems.push(`hängt unten raus: ${tag}`);
+            if (gap > o.h * 0.12) problems.push(`zu kurz (${Math.round((gap / o.h) * 100)} %): ${tag}`);
+          }
+      }),
+    );
+    expect(problems).toEqual([]);
   });
 
   it('Schuhe sind immer etwa gleich groß, auch bei quadratischem Foto (Davin 22:47)', () => {
@@ -130,8 +159,8 @@ describe('nichts überlappt (Davin 23:45: alle Teile ganz zu sehen)', () => {
         if (rnd() < 0.2) photos.add(p.id);
       });
       const placed = bodyLayout(items, board, aspects, photos);
-      placed.forEach((a, i) =>
-        placed.slice(i + 1).forEach((b) => {
+      placed.map(visible).forEach((a, i, all) =>
+        all.slice(i + 1).forEach((b) => {
           const pair = [a.product.slot, b.product.slot].sort().join('+');
           if (pair === 'outer+top') return;
           const ox = Math.min(a.x + a.w + a.open, b.x + b.w + b.open) - Math.max(a.x - a.open, b.x - b.open);
