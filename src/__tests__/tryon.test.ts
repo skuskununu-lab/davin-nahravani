@@ -67,6 +67,33 @@ it('nimmt die Interactions-API, wenn generateContent das Modell nicht kennt', as
   expect(fetchMock.mock.calls[1][0]).toMatch(/\/v1beta\/interactions$/);
 });
 
+it('schickt eigene Kleiderschrank-Teile als Foto-Daten mit', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const fetchMock = jest.fn(
+    async (_url: string, _init?: RequestInit) =>
+      new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'QUJD' } }] } }] }),
+      ),
+  );
+  global.fetch = fetchMock as unknown as typeof fetch;
+  await ask({
+    items: [...items.slice(0, 2), { src: 'data:image/jpeg;base64,/9j/EIGEN', slot: 'shoes', label: 'Meine Boots' }],
+    gender: 'men',
+  });
+  const parts = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).contents[0].parts;
+  expect(parts[3]).toEqual({ inline_data: { mime_type: 'image/jpeg', data: '/9j/EIGEN' } });
+  expect(parts[0].text).toMatch(/3\. shoes: Meine Boots/);
+});
+
+it('bei einem Fehler (z. B. 400) kein zweiter, evtl. bezahlter Versuch', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const fetchMock = jest.fn(async () => new Response('bad', { status: 400 }));
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const res = await ask({ items, gender: 'men' });
+  expect(res.status).toBe(502);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it('meldet einen Fehler, wenn kein Bild zurückkommt', async () => {
   process.env.GEMINI_API_KEY = 'test-key';
   global.fetch = jest.fn(async () => new Response(JSON.stringify({ candidates: [] }))) as unknown as typeof fetch;

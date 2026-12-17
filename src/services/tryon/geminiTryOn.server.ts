@@ -36,6 +36,21 @@ ${list}
 Keep every product exactly as in its photo: same colour, pattern, material, logos, length and fit. Do not add any other clothing, bags or accessories. Shoes must be fully visible. Natural face and body proportions, neutral friendly expression. No text, no watermark, no collage – one single photo.`;
 }
 
+const DATA_URI = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/;
+
+/** Shop-Foto als Adresse (Server lädt nichts), eigenes Kleiderschrank-Foto direkt als Daten */
+function imagePart(p: GeminiTryOnPart) {
+  const data = DATA_URI.exec(p.src);
+  if (data) return { inline_data: { mime_type: data[1], data: data[2] } };
+  return { file_data: { mime_type: mimeOf(p.src), file_uri: p.src } };
+}
+
+function interactionImage(p: GeminiTryOnPart) {
+  const data = DATA_URI.exec(p.src);
+  if (data) return { type: 'image', data: data[2], mime_type: data[1] };
+  return { type: 'image', uri: p.src, mime_type: mimeOf(p.src) };
+}
+
 function mimeOf(url: string): string {
   if (/\.jpe?g(\?|$)/i.test(url)) return 'image/jpeg';
   if (/\.png(\?|$)/i.test(url)) return 'image/png';
@@ -74,17 +89,18 @@ export async function geminiTryOn(parts: GeminiTryOnPart[], gender: 'women' | 'm
     contents: [
       {
         role: 'user',
-        parts: [{ text: prompt }, ...parts.map((p) => ({ file_data: { mime_type: mimeOf(p.src), file_uri: p.src } }))],
+        parts: [{ text: prompt }, ...parts.map(imagePart)],
       },
     ],
     generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '3:4', imageSize: '1K' } },
   });
-  // 2. neues Modell nur über die Interactions-API erreichbar? Dann dort versuchen
-  if (res.status === 400 || res.status === 404) {
+  // 2. Modell über generateContent nicht gefunden? Dann über die Interactions-API.
+  //    Nur bei 404 – bei anderen Fehlern kein zweiter (evtl. bezahlter) Versuch.
+  if (res.status === 404) {
     console.warn('[tryon] generateContent', res.status, (await res.text()).slice(0, 300));
     res = await post(`${BASE}/interactions`, {
       model: MODEL,
-      input: [{ type: 'text', text: prompt }, ...parts.map((p) => ({ type: 'image', uri: p.src, mime_type: mimeOf(p.src) }))],
+      input: [{ type: 'text', text: prompt }, ...parts.map(interactionImage)],
       response_format: { type: 'image', mime_type: 'image/jpeg', aspect_ratio: '3:4', image_size: '1K' },
     });
   }

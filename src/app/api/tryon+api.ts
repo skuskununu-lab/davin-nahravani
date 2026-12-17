@@ -14,7 +14,13 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'bad_request' }, { status: 400 });
   }
   const items = (body.items ?? [])
-    .filter((i) => typeof i?.src === 'string' && /^https:\/\//.test(i.src) && typeof i?.slot === 'string')
+    // Shop-Fotos (https) oder eigene Kleiderschrank-Fotos (kleines JPEG als data:-Adresse, max. ~2 MB)
+    .filter(
+      (i) =>
+        typeof i?.src === 'string' &&
+        (/^https:\/\//.test(i.src) || (/^data:image\/(jpeg|png|webp);base64,/.test(i.src) && i.src.length < 2_800_000)) &&
+        typeof i?.slot === 'string',
+    )
     .map((i) => ({ src: i.src, slot: i.slot, label: typeof i.label === 'string' ? i.label.slice(0, 120) : undefined }))
     .slice(0, 6);
   if (!items.length) return Response.json({ error: 'bad_request' }, { status: 400 });
