@@ -216,13 +216,16 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           </Pressable>
         ))}
       </View>
-      {view === 'flat' ? <OutfitBoard items={outfit.items} width={pageWidth} /> : <TryOnView outfit={outfit} width={pageWidth} />}
+      {view === 'flat' ? (
+        <OutfitBoard items={outfit.items} width={pageWidth} numbered={false} />
+      ) : (
+        <TryOnView outfit={outfit} width={pageWidth} />
+      )}
 
       <View style={styles.sectionHead}>
         <T variant="title" style={{ fontSize: 21 }}>
           {t('results.piecesTitle')}
         </T>
-        <T variant="small">{t('results.piecesHint')}</T>
       </View>
       <PieceList
         items={outfit.items}

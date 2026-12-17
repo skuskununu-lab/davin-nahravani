@@ -210,7 +210,6 @@ const de = {
     budgetMissRetry: 'Mit {{n}} neu suchen',
     overview: 'So sieht dein Outfit aus',
     piecesTitle: 'Die Teile',
-    piecesHint: 'Die Nummern zeigen, welches Teil welches ist.',
     pickSize: 'Größe {{size}} wählen',
     adTitle: 'Passend dazu',
     pieces: 'Teile',

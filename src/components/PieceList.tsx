@@ -1,5 +1,5 @@
 /**
- * Die Liste unter der Outfit-Übersicht: jedes Teil mit Nummer, Foto,
+ * Die Liste unter der Outfit-Übersicht: jedes Teil mit Foto,
  * Name, Preis, Shop-Link und "Tauschen".
  */
 import { Ionicons } from '@expo/vector-icons';
@@ -29,13 +29,12 @@ export function PieceList({ items, size, onSwap, saving, onSave }: Props) {
   const styles = useStyles();
   return (
     <View style={styles.list}>
-      {sortHeadToToe(items).map((p, i) => {
+      {sortHeadToToe(items).map((p) => {
         const twin = saving?.(p) ?? null;
         return (
           <PieceRow
             key={p.id}
             product={p}
-            number={i + 1}
             size={size}
             onSwap={onSwap ? () => onSwap(p) : undefined}
             twin={twin}
@@ -49,14 +48,12 @@ export function PieceList({ items, size, onSwap, saving, onSave }: Props) {
 
 function PieceRow({
   product,
-  number,
   size,
   onSwap,
   twin,
   onTwin,
 }: {
   product: Product;
-  number: number;
   size?: ClothingSize | null;
   onSwap?: () => void;
   twin?: Product | null;
@@ -81,14 +78,11 @@ function PieceRow({
       onPress={open}
       disabled={own}
       accessibilityRole={own ? undefined : 'link'}
-      accessibilityLabel={`${number}. ${product.name[locale]}`}
+      accessibilityLabel={product.name[locale]}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}
     >
       <View style={styles.thumbWrap}>
         <ProductImage product={product} artSize={48} style={styles.thumb} fit={live ? 'contain' : 'cover'} cutout />
-        <View style={styles.number}>
-          <T style={styles.numberText}>{number}</T>
-        </View>
       </View>
       <View style={styles.info}>
         <View style={styles.brandRow}>
@@ -190,20 +184,6 @@ const useStyles = makeStyles((colors) =>
     },
     thumbWrap: { width: 92, height: 112 },
     thumb: { width: 92, height: 112, borderRadius: radius.md },
-    number: {
-      position: 'absolute',
-      top: -6,
-      left: -6,
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: colors.ink,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 2,
-      borderColor: colors.surface,
-    },
-    numberText: { color: colors.onInk, fontSize: 12, fontWeight: '800' },
     info: { flex: 1, gap: 2 },
     brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     bottomRow: {

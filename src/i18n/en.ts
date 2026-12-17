@@ -210,7 +210,6 @@ const en: Translation = {
     budgetMissRetry: 'Search again with {{n}}',
     overview: 'Your outfit at a glance',
     piecesTitle: 'The pieces',
-    piecesHint: 'The numbers show which piece is which.',
     pickSize: 'Pick size {{size}}',
     adTitle: 'Goes well with it',
     pieces: 'Pieces',
