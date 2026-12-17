@@ -19,7 +19,7 @@ export default function ResultsScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { t, i18n } = useTranslation();
-  const { outfits, lastNotice, shuffleOutfits, busy, createOutfits, updateRequest } = useApp();
+  const { outfits, lastNotice, shuffleOutfits, busy, createOutfits, updateRequest, createClosetOutfits } = useApp();
   const locale = i18n.language === 'en' ? 'en' : 'de';
   const [selected, setSelected] = useState(0);
   const index = Math.min(selected, Math.max(0, outfits.length - 1));
@@ -93,10 +93,11 @@ export default function ResultsScreen() {
             <OutfitView
               key={outfit.id}
               outfit={outfit}
-              onRefine={() => router.push('/chat')}
+              // Schrank-Outfits: neu mischen = andere Kombis aus dem Schrank (nicht im Shop suchen)
+              onRefine={outfit.closet ? undefined : () => router.push('/chat')}
               shuffling={busy}
               onShuffle={async () => {
-                if (await shuffleOutfits()) setSelected(0);
+                if (outfit.closet ? (await createClosetOutfits(outfits)).ok : await shuffleOutfits()) setSelected(0);
               }}
             />
           </View>

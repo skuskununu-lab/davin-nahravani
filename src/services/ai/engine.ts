@@ -197,7 +197,7 @@ export function neededSlots(req: OutfitRequest): Slot[] {
 }
 
 /** Teile, die bei bestimmten Temperaturen keinen Sinn ergeben. */
-function allowedForWeather(p: Product, req: OutfitRequest): boolean {
+export function allowedForWeather(p: Product, req: OutfitRequest): boolean {
   const t = req.temperature;
   if (t === null) return p.type !== 'beanie' && p.type !== 'shorts' && p.type !== 'scarf';
   if (p.type === 'beanie' || p.type === 'scarf') return t < 8;

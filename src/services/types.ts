@@ -166,6 +166,20 @@ export interface Outfit {
   /** Weitere passende Treffer pro Körperbereich – für "Tauschen" */
   options?: Partial<Record<Slot, Product[]>>;
   budget?: BudgetCheck;
+  /** Outfit nur aus dem eigenen Schrank, mit Ideen, was man dazu kaufen könnte */
+  closet?: { ideas: BuyIdea[] };
+}
+
+/** Kaufempfehlung zu einem Schrank-Outfit: wird beim Anschauen als echtes Shop-Teil gesucht */
+export interface BuyIdea {
+  slot: Slot;
+  type: GarmentType;
+  /** Farb-ID aus dem Katalog */
+  color: string;
+  /** Suchtext für die Shops, z. B. "Herren Chelsea Boots braun" */
+  query: string;
+  /** warum es passt (in der Sprache der App) */
+  why: Localized;
 }
 
 export interface ChatMessage {

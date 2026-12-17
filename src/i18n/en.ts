@@ -265,6 +265,23 @@ const en: Translation = {
     empty: 'Nothing saved yet. Tap "Save" on an outfit.',
     remove: 'Remove',
   },
+  closet: {
+    build: 'Outfits from my wardrobe',
+    buildHint:
+      'The AI combines 3 outfits only from your pieces – matching the occasion, weather and budget from the home screen.',
+    missing: 'For an outfit you need at least one top and one pair of trousers or a skirt in your wardrobe. Missing: {{slots}}.',
+    failed: 'That did not work just now. Please try again in a moment.',
+    badge: 'From your wardrobe',
+    ownTotal: 'All from your wardrobe',
+    buyTitle: 'Goes with it – shopping picks',
+    buyHint: 'Pieces that complete this outfit.',
+    buyHintBudget: 'Pieces that complete this outfit – together at most {{max}}.',
+    buyLoading: 'Looking for matching pieces in the shops …',
+    buyNone: 'No matching pieces with a good photo found right now.',
+    buyCredits: 'The product search is used up for now. Please try again later.',
+    buyDown: 'The shops cannot be reached right now.',
+    retry: 'Search again',
+  },
   wardrobe: {
     title: 'My closet',
     subtitle: 'Your own clothes. The AI builds outfits around them.',

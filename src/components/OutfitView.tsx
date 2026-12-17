@@ -20,6 +20,7 @@ import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/the
 import { MOOD_PHOTOS } from '@/data/photos';
 
 import { AdSlot } from './AdSlot';
+import { ClosetBuys } from './ClosetBuys';
 import { OutfitBoard } from './OutfitBoard';
 import { PieceList } from './PieceList';
 import { SwapSheet } from './SwapSheet';
@@ -138,10 +139,16 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
       </View>
 
       <View style={styles.summary}>
-        <View style={styles.totalBox}>
-          <T variant="label">{t('results.total')}</T>
-          <T style={styles.total}>{formatPrice(total, locale)}</T>
-        </View>
+        {outfit.closet ? (
+          <View style={styles.totalBox}>
+            <T variant="heading">{t('closet.ownTotal')}</T>
+          </View>
+        ) : (
+          <View style={styles.totalBox}>
+            <T variant="label">{t('results.total')}</T>
+            <T style={styles.total}>{formatPrice(total, locale)}</T>
+          </View>
+        )}
         <View style={styles.summaryRight}>
           {budget && (
             <View style={[styles.budget, !budget.ok && styles.budgetOver]}>
@@ -158,7 +165,11 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
               </T>
             </View>
           )}
-          <Badge label={t(`results.by_${outfit.generatedBy}`)} tone={outfit.generatedBy === 'demo' ? 'muted' : 'accent'} />
+          {outfit.closet ? (
+            <Badge label={t('closet.badge')} tone="accent" />
+          ) : (
+            <Badge label={t(`results.by_${outfit.generatedBy}`)} tone={outfit.generatedBy === 'demo' ? 'muted' : 'accent'} />
+          )}
         </View>
       </View>
 
@@ -249,6 +260,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           {pieceMessage}
         </T>
       )}
+      {outfit.closet && <ClosetBuys outfit={outfit} />}
 
       {onRefine && (
         <Button

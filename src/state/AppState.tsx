@@ -16,6 +16,7 @@ import i18n, { deviceLocale } from '@/i18n';
 import { askStylist, checkPhoto, fetchServerStatus, type OwnItemPayload, type StylistResponseBody } from '@/services/ai';
 import { newId } from '@/services/ai/engine';
 import { ownedTypes } from '@/services/ai/intent';
+import { buildClosetOutfits } from '@/services/closet';
 import { rememberForDaily } from '@/services/daily';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
@@ -31,6 +32,7 @@ import {
   type Preferences,
   type Product,
   type ReferenceImage,
+  type Slot,
   type TasteProfile,
   type User,
   type WardrobeItem,
@@ -98,6 +100,8 @@ interface AppState {
   newChat(): void;
   sendInspiration(insp: Inspiration): Promise<void>;
   startWardrobeChat(itemIds: string[]): Promise<void>;
+  /** Outfits nur aus dem eigenen Schrank (mit Kaufempfehlungen); `previous` = gerade gezeigte (für „Neu mischen“) */
+  createClosetOutfits(previous?: Outfit[]): Promise<{ ok: boolean; missing: Slot[] }>;
   removeChatOwnItem(id: string): void;
   saveOutfit(outfit: Outfit): void;
   removeSaved(outfitId: string): void;
@@ -573,6 +577,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [chatTurn],
   );
 
+  const createClosetOutfits = useCallback(
+    async (previous?: Outfit[]) => {
+      const { wardrobe: wr, request: form, preferences: prefs, taste: tst, locale: loc } = latest.current;
+      setBusy(true);
+      try {
+        // Anlass, Style, Wetter und Budget kommen von der Startseite
+        const req = normalizeRequest({ ...form, ownItemIds: [], preferences: prefs });
+        const res = await buildClosetOutfits(wr, req, { locale: loc, taste: tst, previous });
+        if (res.outfits.length) showOutfits(res.outfits);
+        return { ok: res.outfits.length > 0, missing: res.missing };
+      } finally {
+        setBusy(false);
+      }
+    },
+    [showOutfits],
+  );
+
   const removeChatOwnItem = useCallback((id: string) => {
     setChatOwnIds((prev) => prev.filter((x) => x !== id));
     setChatRequest((r) => (r ? { ...r, ownItemIds: (r.ownItemIds ?? []).filter((x) => x !== id) } : r));
@@ -731,6 +752,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       newChat,
       sendInspiration,
       startWardrobeChat,
+      createClosetOutfits,
       removeChatOwnItem,
       saveOutfit,
       removeSaved,
@@ -789,6 +811,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       newChat,
       sendInspiration,
       startWardrobeChat,
+      createClosetOutfits,
       removeChatOwnItem,
       saveOutfit,
       removeSaved,

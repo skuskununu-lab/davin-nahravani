@@ -1,6 +1,7 @@
 /**
  * Mein Schrank: eigene Kleidung. Teile antippen (max. 3) → "Outfit damit bauen".
  * Dann stellt die KI im Chat ein paar Fragen und baut Outfits um die Teile herum.
+ * "Outfits aus meinem Schrank": 3 Outfits nur aus eigenen Teilen, mit Kaufempfehlungen (siehe services/closet.ts).
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -23,8 +24,10 @@ export default function WardrobeScreen() {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { wardrobe, removeWardrobeItem, startWardrobeChat, busy } = useApp();
+  const { wardrobe, removeWardrobeItem, startWardrobeChat, createClosetOutfits, busy } = useApp();
   const [selected, setSelected] = useState<string[]>([]);
+  const [closetNote, setClosetNote] = useState<string | null>(null);
+  const [closetBusy, setClosetBusy] = useState(false);
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const tileWidth = (contentWidth - spacing.md) / 2;
@@ -58,6 +61,23 @@ export default function WardrobeScreen() {
     await startWardrobeChat(ids);
   };
 
+  const fromCloset = async () => {
+    if (busy || closetBusy) return;
+    setClosetNote(null);
+    setClosetBusy(true);
+    try {
+      const res = await createClosetOutfits();
+      if (res.ok) router.navigate('/results');
+      else if (res.missing.length)
+        setClosetNote(t('closet.missing', { slots: res.missing.map((s) => t(`slots.${s}`)).join(', ') }));
+      else setClosetNote(t('closet.failed'));
+    } catch {
+      setClosetNote(t('closet.failed'));
+    } finally {
+      setClosetBusy(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -74,6 +94,24 @@ export default function WardrobeScreen() {
             icon={<Ionicons name="add" size={20} color={colors.white} />}
             onPress={() => router.push('/wardrobe-add')}
           />
+          {wardrobe.length >= 2 && (
+            <View style={styles.closet}>
+              <Button
+                title={t('closet.build')}
+                variant="accent"
+                icon={<Ionicons name="sparkles" size={18} color={colors.white} />}
+                onPress={fromCloset}
+                loading={closetBusy}
+                disabled={busy && !closetBusy}
+              />
+              <T variant="small">{t('closet.buildHint')}</T>
+              {closetNote && (
+                <T variant="small" style={{ color: colors.accent, fontWeight: '600' }}>
+                  {closetNote}
+                </T>
+              )}
+            </View>
+          )}
 
           {wardrobe.length === 0 ? (
             <View style={styles.empty}>
@@ -158,6 +196,7 @@ const useStyles = makeStyles((colors) =>
       alignSelf: 'center',
     },
     headerRow: { flexDirection: 'row', alignItems: 'flex-end' },
+    closet: { gap: spacing.sm },
     empty: {
       alignItems: 'center',
       gap: spacing.md,
