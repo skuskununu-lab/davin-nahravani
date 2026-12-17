@@ -195,10 +195,15 @@ export default function HomeScreen() {
         <View style={styles.inner}>
           <View style={styles.topBar}>
             <Logo size={24} />
-            <View style={styles.badges}>
-              {aiMode !== 'unknown' && <Badge label={t(`home.aiMode_${aiMode}`)} tone={isRealAi(aiMode) ? 'accent' : 'muted'} />}
-              <Badge label={t(`home.products_${productMode}`)} tone={productMode === 'channel3' ? 'gold' : 'muted'} />
-            </View>
+            {/* Davin 17.12. (F6): Test-Hinweise nur beim Entwickeln, nicht für Nutzer */}
+            {__DEV__ && (
+              <View style={styles.badges}>
+                {aiMode !== 'unknown' && (
+                  <Badge label={t(`home.aiMode_${aiMode}`)} tone={isRealAi(aiMode) ? 'accent' : 'muted'} />
+                )}
+                <Badge label={t(`home.products_${productMode}`)} tone={productMode === 'channel3' ? 'gold' : 'muted'} />
+              </View>
+            )}
           </View>
 
           {/* Hero wie ein Modemagazin: Creme, Serifen, edles Label (Davin 17.12.: hochwertiger, nicht billig) */}
@@ -519,14 +524,6 @@ export default function HomeScreen() {
               )}
             </Section>
 
-            {failed && !busy && (
-              <View style={styles.notice}>
-                <T variant="small" style={{ color: colors.inkSoft }}>
-                  {lastNotice ?? t('home.nothingFound')}
-                </T>
-              </View>
-            )}
-
             <Button
               title={t('home.reset')}
               variant="ghost"
@@ -558,6 +555,17 @@ export default function HomeScreen() {
       </KeyboardAwareScrollView>
 
       <View style={styles.ctaBar} pointerEvents="box-none">
+        {/* Davin 17.12. (F5): Meldung direkt über dem Knopf – weiter unten sah es aus, als passiert nichts */}
+        {failed && !busy && (
+          <Animated.View entering={FadeInDown.duration(250)} style={[styles.notice, styles.ctaNotice, shadowStrong]}>
+            {/* antippen = ausblenden */}
+            <Pressable onPress={() => setFailed(false)} accessibilityRole="button">
+              <T variant="small" style={{ color: colors.ink }}>
+                {lastNotice ?? t('home.nothingFound')}
+              </T>
+            </Pressable>
+          </Animated.View>
+        )}
         {busy ? (
           <LoadingCard />
         ) : (
@@ -720,6 +728,7 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
     },
     cta: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2 },
+    ctaNotice: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2, marginBottom: spacing.sm },
     loading: {
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2,

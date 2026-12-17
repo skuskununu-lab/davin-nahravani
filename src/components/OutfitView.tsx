@@ -191,7 +191,10 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           {outfit.closet ? (
             <Badge label={t('closet.badge')} tone="accent" />
           ) : (
-            <Badge label={t(`results.by_${outfit.generatedBy}`)} tone={outfit.generatedBy === 'demo' ? 'muted' : 'accent'} />
+            // Davin 17.12. (F6): „erstellt von Gemini“ nur beim Entwickeln
+            __DEV__ && (
+              <Badge label={t(`results.by_${outfit.generatedBy}`)} tone={outfit.generatedBy === 'demo' ? 'muted' : 'accent'} />
+            )
           )}
         </View>
       </View>

@@ -184,6 +184,11 @@ const de = {
     photosHint: 'Bis zu 3 Referenzfotos',
     photosOnly: 'Hier sind meine Referenzfotos – bau mir Outfits in diesem Stil.',
     photoPermission: 'Bitte erlaube den Zugriff auf deine Fotos in den Einstellungen.',
+    consentTitle: 'Fotos an die KI senden?',
+    consentText:
+      'Damit die KI deine Fotos auswerten kann (Stil, Farbe, Art des Teils), werden sie an Google (Gemini) gesendet. Das passiert nur mit Fotos, die du selbst auswählst.',
+    consentYes: 'Erlauben',
+    consentNo: 'Abbrechen',
     welcome:
       'Hi! Ich bin dein Modeberater. Erzähl mir, wofür du ein Outfit brauchst, oder schick mir 2–3 Fotos von Looks, die du magst.',
     inspirationMessage: 'So etwas in der Art: „{{title}}“ ({{subtitle}})',

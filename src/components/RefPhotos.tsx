@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import type { ReferenceImage } from '@/services/types';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
+import { askPhotoConsent } from '@/utils/photoConsent';
 
 import { T, tap } from './ui';
 
@@ -38,6 +39,7 @@ export function RefPhotos({
   const pick = async () => {
     tap();
     setError(null);
+    if (!(await askPhotoConsent())) return;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],

@@ -33,6 +33,7 @@ import type { ChatMessage, ReferenceImage } from '@/services/types';
 import { isRealAi, useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
+import { askPhotoConsent } from '@/utils/photoConsent';
 
 const MAX_PHOTOS = 3;
 
@@ -166,6 +167,7 @@ export default function ChatScreen() {
 
   const pickPhotos = async () => {
     setHint(null);
+    if (!(await askPhotoConsent())) return;
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],

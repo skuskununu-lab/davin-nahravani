@@ -186,6 +186,11 @@ const en: Translation = {
     photosHint: 'Up to 3 reference photos',
     photosOnly: 'Here are my reference photos – build me outfits in this style.',
     photoPermission: 'Please allow photo access in Settings.',
+    consentTitle: 'Send photos to the AI?',
+    consentText:
+      'So the AI can understand your photos (style, colour, type of item), they are sent to Google (Gemini). This only happens with photos you choose yourself.',
+    consentYes: 'Allow',
+    consentNo: 'Cancel',
     welcome: "Hi! I'm your fashion advisor. Tell me what you need an outfit for, or send me 2–3 photos of looks you like.",
     inspirationMessage: 'Something like this: "{{title}}" ({{subtitle}})',
     thinking: 'Thinking …',

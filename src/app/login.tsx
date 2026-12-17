@@ -17,6 +17,7 @@ import {
   AuthNotReadyError,
   demoUser,
   isAppleAvailable,
+  isGoogleReady,
   signInWithApple,
   signInWithGoogle,
 } from '@/services/auth';
@@ -92,13 +93,16 @@ export default function LoginScreen() {
               onPress={apple}
             />
           )}
-          <Button
-            title={t('login.google')}
-            variant="secondary"
-            icon={<Ionicons name="logo-google" size={18} color={colors.ink} />}
-            onPress={google}
-            disabled={busy}
-          />
+          {/* Davin 17.12. (F3): Knopf nur zeigen, wenn Google-Login eingerichtet ist – sonst lehnt Apple die App ab */}
+          {isGoogleReady() && (
+            <Button
+              title={t('login.google')}
+              variant="secondary"
+              icon={<Ionicons name="logo-google" size={18} color={colors.ink} />}
+              onPress={google}
+              disabled={busy}
+            />
+          )}
           <Button title={t('login.demo')} variant="ghost" onPress={() => signIn(demoUser())} disabled={busy} />
           {message && (
             <T variant="small" style={styles.message}>
