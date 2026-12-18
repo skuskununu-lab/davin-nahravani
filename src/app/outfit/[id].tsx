@@ -24,7 +24,7 @@ export default function OutfitScreen() {
       {outfit ? (
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.inner}>
-            <OutfitView outfit={outfit} onRefine={() => router.push('/chat')} />
+            <OutfitView outfit={outfit} onRefine={outfit.closet ? undefined : () => router.push('/chat')} />
           </View>
         </ScrollView>
       ) : (

@@ -9,7 +9,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { makeStyles, radius, spacing, useColors } from '@/theme';
+import { lightColors, makeStyles, radius, spacing } from '@/theme';
 
 import { T, tap } from './ui';
 
@@ -25,7 +25,6 @@ interface Props {
 
 export function AdSlot({ brand, title, subtitle, cta, photo, onPress, height = 170 }: Props) {
   const styles = useStyles();
-  const colors = useColors();
   const { t } = useTranslation();
   return (
     <Pressable
@@ -59,7 +58,7 @@ export function AdSlot({ brand, title, subtitle, cta, photo, onPress, height = 1
         </T>
         <View style={styles.cta}>
           <T style={styles.ctaText}>{cta}</T>
-          <Ionicons name="arrow-forward" size={13} color={colors.ink} />
+          <Ionicons name="arrow-forward" size={13} color={lightColors.ink} />
         </View>
       </View>
     </Pressable>
@@ -117,6 +116,6 @@ const useStyles = makeStyles((colors) =>
       paddingVertical: 6,
       marginTop: spacing.sm,
     },
-    ctaText: { color: colors.ink, fontSize: 12, fontWeight: '700' },
+    ctaText: { color: lightColors.ink, fontSize: 12, fontWeight: '700' },
   }),
 );

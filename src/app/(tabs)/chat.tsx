@@ -236,12 +236,14 @@ export default function ChatScreen() {
               <T style={styles.kicker}>{t('chat.kicker')}</T>
             </View>
             <T style={styles.headerName}>{t('chat.title')}</T>
-            <View style={styles.statusRow}>
-              <View style={[styles.statusDot, isRealAi(aiMode) ? { backgroundColor: colors.success } : null]} />
-              <T variant="small" style={{ fontSize: 12 }}>
-                {isRealAi(aiMode) ? t('chat.status_claude') : t('chat.status_demo')}
-              </T>
-            </View>
+            {__DEV__ ? (
+              <View style={styles.statusRow}>
+                <View style={[styles.statusDot, isRealAi(aiMode) ? { backgroundColor: colors.success } : null]} />
+                <T variant="small" style={{ fontSize: 12 }}>
+                  {isRealAi(aiMode) ? t('chat.status_claude') : t('chat.status_demo')}
+                </T>
+              </View>
+            ) : null}
           </View>
         </View>
         <Pressable

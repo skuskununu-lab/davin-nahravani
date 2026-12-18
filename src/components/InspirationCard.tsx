@@ -8,13 +8,12 @@ import { useTranslation } from 'react-i18next';
 
 import type { Inspiration } from '@/data/inspiration';
 import type { Locale } from '@/services/types';
-import { makeStyles, radius, shadow, spacing, useColors } from '@/theme';
+import { lightColors, makeStyles, radius, shadow, spacing } from '@/theme';
 
 import { Badge, T, tap } from './ui';
 
 export function InspirationCard({ item, onSend }: { item: Inspiration; onSend(): void }) {
   const styles = useStyles();
-  const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   return (
@@ -47,7 +46,7 @@ export function InspirationCard({ item, onSend }: { item: Inspiration; onSend():
           {item.subtitle[locale]}
         </T>
         <View style={styles.send}>
-          <Ionicons name="sparkles" size={13} color={colors.ink} />
+          <Ionicons name="sparkles" size={13} color={lightColors.ink} />
           <T style={styles.sendText}>{t('home.sendToAi')}</T>
         </View>
       </View>
@@ -85,6 +84,6 @@ const useStyles = makeStyles((colors) =>
       paddingHorizontal: 10,
       paddingVertical: 5,
     },
-    sendText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+    sendText: { fontSize: 12, fontWeight: '700', color: lightColors.ink },
   }),
 );

@@ -567,6 +567,14 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
   }
   dropHoles(w, h, isBg, diff, used);
   if (clearItem) dropHalo(data, w, h, isBg, bgPlane);
+  else if (!shoes && itemTone(w * h, data, isBg, bgPlane) >= TONED_ITEM) {
+    // Farbiges, aber helles Teil auf ähnlich hellem Grund (hellblaues Hemd auf Creme): der weiche Schatten-Saum
+    // daneben ist farblos und bleibt sonst als Creme-Rand stehen (Live-Test 19.12.) → wie beim zweiten Freisteller
+    // von außen abtragen, was farblos und nicht heller als der Grund ist. Frisst das zu viel, bleibt es wie vorher.
+    const peeled = new Uint8Array(isBg);
+    peelToItem(data, w, h, peeled, bgPlane);
+    if (countItem(peeled) >= countItem(isBg) * (1 - PEEL_MAX_LOSS)) isBg.set(peeled);
+  }
   if (shoes) peelShoeShadow(data, w, h, isBg, bgPlane);
   dropSpecks(isBg, w, h);
   // Helles Teil auf hellem Grund, und an der neuen Kante ist meist gar keine echte Kante (nur Grund-Verlauf oder
@@ -733,6 +741,24 @@ function weakEdgeShare(data: Uint8Array, w: number, h: number, isBg: Uint8Array,
     }
   }
   return all ? weak / all : 0;
+}
+
+/** ab diesem Farbton-Unterschied (Median übers Teil) gilt ein helles Teil als farbig (hellblau, rosa, salbei …) */
+const TONED_ITEM = 18;
+
+/** Farbton-Unterschied Teil ↔ Grund (Median über das Teil, wie PEEL_TONE gemessen) */
+function itemTone(n: number, data: Uint8Array, isBg: Uint8Array, plane: Float32Array): number {
+  const values: number[] = [];
+  for (let i = 0; i < n; i += 7) {
+    if (isBg[i]) continue;
+    const dr = data[i * 4] - plane[i * 3];
+    const dg = data[i * 4 + 1] - plane[i * 3 + 1];
+    const db = data[i * 4 + 2] - plane[i * 3 + 2];
+    const m = (dr + dg + db) / 3;
+    values.push(Math.max(Math.abs(dr - m), Math.abs(dg - m), Math.abs(db - m)));
+  }
+  values.sort((a, b) => a - b);
+  return values[Math.floor(values.length / 2)] ?? 0;
 }
 
 /** wie verschieden ist das Teil vom Grund (Median über das Teil) */

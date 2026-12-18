@@ -330,7 +330,6 @@ export default function HomeScreen() {
             <T variant="title" style={{ fontSize: 21 }}>
               {t('home.wishes')}
             </T>
-            <T variant="small">{t('home.wishesHint')}</T>
           </View>
 
           <Card style={[styles.form, shadowStrong]}>
@@ -384,7 +383,6 @@ export default function HomeScreen() {
                   accessibilityLabel={t('home.sizeLabel')}
                 />
               </View>
-              <T variant="small">{t('home.aboutHint')}</T>
             </Section>
 
             <Section label={t('home.occasion')} icon="calendar-outline">

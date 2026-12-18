@@ -265,6 +265,25 @@ describe('Nacht-Session 16./17.12.: Schatten und Kanten', () => {
   });
 });
 
+describe('Live-Test 19.12.: farbiges helles Teil auf Creme', () => {
+  it('entfernt den farblosen Schatten-Saum neben einem hellblauen Hemd (kein Creme-Rand)', () => {
+    // Creme-Grund, hellblaues Hemd 30..69, links daneben 5 px harter, etwas dunklerer Schatten (farblos)
+    const img = image(100, 100, (x, y) => {
+      if (y < 20 || y >= 80) return [215, 210, 200];
+      if (x >= 30 && x < 70) return [200, 211, 228];
+      if (x >= 25 && x < 30) return [205, 200, 190];
+      return [215, 210, 200];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut).not.toBeNull();
+    // ohne den Saum: Teil 40 breit (Kante 2 px nach innen, 2 px Rand) – mit Saum wären es 45
+    expect(cut.width).toBeLessThanOrEqual(41);
+    // das Hemd selbst bleibt ganz
+    const alphaAt = (x: number, y: number) => cut.data[(y * cut.width + x) * 4 + 3];
+    expect(alphaAt(Math.floor(cut.width / 2), Math.floor(cut.height / 2))).toBe(255);
+  });
+});
+
 describe('Schuhe (Davin 17.12.: saubere Konturen, keine Hintergrundreste, nichts abgeschnitten)', () => {
   const rows = (cut: { data: Uint8Array; width: number; height: number }) => {
     let last = -1;

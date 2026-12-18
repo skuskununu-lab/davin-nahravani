@@ -228,8 +228,8 @@ export const MOOD_PHOTOS = {
   officeSharp: unsplashUrl('1617137984095-74e4e5e3613f', 700),
   summerLinen: unsplashUrl('1789110853687-71692f0e86be', 700),
   winterCozy: unsplashUrl('1619603364937-8d7af41ef206', 700),
-  heroWomen: unsplashUrl('1608234808654-2a8875faa7fd', 900),
-  heroMen: unsplashUrl('1617137968427-85924c800a22', 900),
+  heroWomen: unsplashUrl('1618244972963-dbee1a7edc95', 900),
+  heroMen: unsplashUrl('1559582798-678dfc71ccd8', 900),
   /** Startseite: gestapelte Strickpullover im Licht- und Schattenspiel (Storiès, Unsplash) */
   homeHero: unsplashUrl('1641642231157-0849081598a2', 600),
   adBag: unsplashUrl('1613482184972-f9c1022d0928', 900),
