@@ -68,7 +68,7 @@ export const withoutMark = (url: string): string => url.replace(MARK, '');
  * auf dem Handy und (wenn eingerichtet) auf dem Server für alle. Ändern sich die Prüf-Regeln, hier hochzählen,
  * dann werden alle Teile neu geprüft.
  */
-export const PHOTO_RULES_VERSION = 'r1';
+export const PHOTO_RULES_VERSION = 'r2';
 export const photoVerdictKey = (p: Pick<Product, 'id' | 'gender' | 'slot' | 'forGender'>): string =>
   `${PHOTO_RULES_VERSION}|${p.id}|${p.forGender ?? p.gender}|${p.slot}`;
 

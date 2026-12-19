@@ -51,6 +51,8 @@ For each product you get a few photos. Pick the ONE photo that best shows only t
 - the whole item, seen from the front, laid flat or as a clean product shot on a plain background;
 - NO person, no body parts, no mannequin, no model wearing it;
 - not folded (folded trousers or sweaters do not count), no back view, no close-up detail, no packaging, no second product;
+- neat and smooth: NOT crumpled, crushed, twisted or casually thrown down (wrinkled mood/editorial shots with hard sunlight or shadow patterns on the item do not count);
+- the WHOLE item is inside the photo with some background around it: no part of it is cut off by the photo edge (e.g. a trouser leg running out of the picture);
 - shoes: the photo must show BOTH shoes of the pair (two shoes), never a single shoe;
 - shoes: seen from the front, or slightly angled from the front (three-quarter front view: the toes point towards the camera at an angle, you see the toe and a bit of one side), camera at about shoe height, both shoes side by side and both clearly visible – NEVER from above (top-down, or looking down into the shoe / at the insole), never a pure side profile, never from behind, never only the soles;
 - shoes: if several photos fit, pick the one where the shoes are seen MOST from the front (toe caps pointing straight at the camera); a three-quarter view only if there is no more frontal photo;

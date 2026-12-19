@@ -340,3 +340,8 @@ it('Damentasche im Herren-Outfit fliegt raus, auch wenn der Shop „unisex“ sa
   expect(found?.get('bag')).toBeNull();
   expect(PHOTO_PROMPT).toMatch(/hobo bags/);
 });
+
+it('lehnt zerknitterte und am Bildrand abgeschnittene Fotos ab (Davin 19.12.)', () => {
+  expect(PHOTO_PROMPT).toMatch(/NOT crumpled/);
+  expect(PHOTO_PROMPT).toMatch(/no part of it is cut off by the photo edge/);
+});
