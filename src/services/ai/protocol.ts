@@ -1,0 +1,82 @@
+/**
+ * Was App und Server (API-Route /api/stylist) austauschen.
+ */
+import type { Fit, Locale, Outfit, OutfitRequest, Product, TasteProfile } from '@/services/types';
+
+import type { OutfitPlan } from './plan';
+import type { StyleResearch } from './research';
+
+/** Ein eigenes Teil, wie es an den Server geht (Foto als kleines JPEG in Base64). */
+export type OwnItemPayload = Omit<Product, 'imageUrl'> & {
+  fit?: Fit;
+  note?: string;
+  imageBase64?: string;
+};
+
+export interface AiUsage {
+  tokens: Record<string, { in: number; out: number }>;
+  searches: number;
+}
+
+export interface StylistRequestBody {
+  locale: Locale;
+  request: OutfitRequest;
+  /** neue Chat-Nachricht (leer = einfach Outfits zur Anfrage bauen) */
+  message?: string;
+  /** bisheriger Chatverlauf, nur Text */
+  history?: { role: 'user' | 'assistant'; text: string }[];
+  /** bis zu 3 Referenzfotos als Base64 */
+  images?: { base64: string; mimeType: string }[];
+  /** eigene Teile, die in die Outfits sollen */
+  ownItems?: OwnItemPayload[];
+  /** erst Rückfragen stellen statt sofort Outfits zu bauen (z. B. beim eigenen Teil) */
+  askFirst?: boolean;
+  taste?: TasteProfile;
+  seed?: number;
+  /**
+   * Der Server plant nur, die App sucht die Teile danach selbst (je Teil eine eigene Server-Anfrage).
+   * Grund: EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen.
+   */
+  deferProducts?: boolean;
+  /** Stil-Recherche der letzten Anfrage (wird nur benutzt, wenn Fotos/Worte gleich sind) */
+  research?: StyleResearch;
+}
+
+/** Fertige Pläne, deren Teile die App selbst sucht (siehe deferProducts) */
+export interface DeferredOutfits {
+  plans: OutfitPlan[];
+  usePlanText: boolean;
+  /** Antwort der echten KI (der Budget-Hinweis kommt danach dazu) */
+  replyBase?: string;
+  /** Demo-KI: was sie aus der Nachricht verstanden hat (für ihren Antworttext) */
+  understood?: string[];
+}
+
+export interface StylistResponseBody {
+  mode: 'claude' | 'gemini' | 'demo';
+  /** woher die Produkte kommen */
+  products?: 'channel3' | 'demo';
+  reply: string;
+  request: OutfitRequest;
+  outfits: Outfit[];
+  /** Antwort-Vorschläge zum Antippen (z. B. bei Rückfragen) */
+  suggestions?: string[];
+  /** z. B. wenn die KI nicht erreichbar war und die Demo-KI eingesprungen ist */
+  notice?: string;
+  /** nur zur Fehlersuche: warum die echte KI nicht geantwortet hat (wird in der App nicht angezeigt) */
+  aiError?: string;
+  /** nur zur Fehlersuche: warum die Foto-Prüfung nicht lief */
+  photoError?: string;
+  /** nur zur Fehlersuche: Produktsuchen, die nicht geklappt haben */
+  searchErrors?: string[];
+  /** nur zur Fehlersuche: warum die Produktsuche ausgefallen ist */
+  productError?: string;
+  /** nur zur Fehlersuche: Abrufe nach draußen in dieser Anfrage (EAS-Grenze: 10) */
+  subrequests?: number;
+  /** nur zur Kostenmessung: KI-Bausteine pro Modell und Google-Suchen dieser Anfrage */
+  usage?: AiUsage;
+  /** Pläne ohne Teile – die App sucht die Teile selbst */
+  deferred?: DeferredOutfits;
+  /** Stil-Recherche dieser Anfrage (die App schickt sie beim nächsten Mal mit) */
+  research?: StyleResearch;
+}

@@ -1,0 +1,412 @@
+/**
+ * Echte KI (Claude) – läuft NUR auf dem Server (API-Route), nie in der App.
+ * Der API-Schlüssel steht in der Datei `.env` (siehe README) und gelangt
+ * so nie aufs Handy.
+ *
+ * Ablauf:
+ *  1. Claude bekommt Wünsche, Chat, Referenzfotos, eigene Teile (mit Foto)
+ *     und den gelernten Geschmack.
+ *  2. Claude plant 3 Outfits: pro Teil einen genauen Suchtext + Höchstpreis.
+ *  3. Die Produkt-Quelle (Channel3 oder Demo-Katalog) sucht echte Teile dazu.
+ *  4. Der Server prüft streng: Damen/Herren, Preis pro Teil, Gesamtbudget.
+ *     So kann die KI nie Produkte erfinden oder Regeln brechen.
+ */
+import Anthropic from '@anthropic-ai/sdk';
+import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import { z } from 'zod';
+
+import { ageProfile } from '@/data/age';
+import { COLORS } from '@/data/catalog';
+import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
+import { STYLE_GUIDE } from '@/data/styleGuide';
+import { budgetSplit } from '@/services/products/budget';
+import { fulfillPlans } from '@/services/products/fulfill';
+import type { ProductProvider } from '@/services/products/types';
+import { topPreferences } from '@/services/taste';
+import { normalizeRequest, type GarmentType, type Locale, type OutfitRequest } from '@/services/types';
+
+import { aiReply, ownProducts } from './demo-stylist';
+import { neededSlots } from './engine';
+import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
+import type { OutfitPlan } from './plan';
+import type { StylistRequestBody, StylistResponseBody } from './protocol';
+import { cachedResearch, researchKey, type StyleResearch } from './research';
+
+const MODEL = 'claude-opus-5-5';
+
+const StyleEnum = z.enum(['oldmoney', 'minimal', 'streetwear', 'smartcasual', 'sporty', 'classic', 'boho', 'avantgarde']);
+const OccasionEnum = z.enum(['everyday', 'office', 'date', 'party', 'wedding', 'sport', 'travel', 'interview']);
+const TierEnum = z.enum(['budget', 'mid', 'premium', 'luxury']);
+const FabricEnum = z.enum(['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical', 'suede']);
+const GarmentEnum = z.enum(GARMENT_TYPES as [GarmentType, ...GarmentType[]]);
+const ColorEnum = z.enum(Object.keys(COLORS) as [string, ...string[]]);
+
+export const StylistPlan = z.object({
+  reply: z.string().describe('Short, friendly answer to the user (1-3 sentences), or your questions when you ask first.'),
+  suggestions: z
+    .array(z.string())
+    .describe('2-4 short tap-to-answer replies the user might send next (each max 6 words). Empty if not useful.'),
+  updatedRequest: z.object({
+    gender: z.enum(['women', 'men']),
+    age: z.number().nullable().describe("The user's age in years, or null if unknown"),
+    size: z.enum(['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL']).nullable().describe('Clothing size, or null'),
+    occasion: OccasionEnum.nullable(),
+    styles: z.array(StyleEnum),
+    priceLevel: TierEnum.nullable(),
+    maxBudget: z.number().nullable().describe('Hard max in EUR for the whole outfit, or null'),
+    maxItemPrice: z.number().nullable().describe('Hard max in EUR per single piece, or null'),
+    temperature: z.number().nullable(),
+    rain: z.boolean(),
+    fabrics: z.array(FabricEnum),
+    colors: z.array(ColorEnum),
+  }),
+  outfits: z
+    .array(
+      z.object({
+        title: z.string().describe('Catchy outfit name, max 4 words'),
+        description: z.string().describe('One or two sentences why it works'),
+        pieces: z.array(
+          z.object({
+            type: GarmentEnum,
+            query: z.string().describe('Precise shop search text for exactly this piece'),
+            maxPrice: z.number().nullable().describe('Max price in EUR for this piece'),
+          }),
+        ),
+      }),
+    )
+    .describe('Exactly 3 different outfits – or an empty list when you ask questions first'),
+});
+
+export type StylistPlanOutput = z.infer<typeof StylistPlan>;
+
+export function hasClaudeCredentials(): boolean {
+  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+}
+
+const GARMENT_LIST = GARMENT_TYPES.map(
+  (t) => `${t} (${GARMENTS[t].slot}${GARMENTS[t].audiences.length === 1 ? ', women only' : ''})`,
+).join(', ');
+
+export function buildSystemPrompt(locale: Locale, providerId: ProductProvider['id']): string {
+  const lang = locale === 'de' ? 'German (simple, warm, casual "du")' : 'English';
+  const queryLang = providerId === 'channel3' ? 'German, like a search in a German online shop' : 'German';
+  return `You are the personal stylist inside the app "Outfitbuilder".
+You plan outfits; a shop search then finds real, buyable products for every piece you plan. You never name concrete products, prices or links yourself.
+
+How you plan an outfit:
+- One piece per body area. Always top, bottom and shoes. Add outerwear when it is cool (below ~17 °C), raining, or the occasion is formal. Add headwear or one accessory only when it adds something.
+- For each piece give its garment type (one of: ${GARMENT_LIST}), a precise search text and a max price.
+- The search text is in ${queryLang}: start with "Damen" or "Herren", then colour, material and cut, e.g. "Herren Rollkragenpullover Merinowolle dunkelgrün" or "Damen Wollmantel camel lang". Be specific so the photos of the 3 outfits look coherent.
+- Match the weather, keep formality consistent, build on neutrals with at most one accent colour.
+- The 3 outfits must be clearly different (different main pieces or colour story).
+- Shoes are chosen for each outfit on their own: they must fit that outfit's style, occasion and weather (and the user's liked/never-wear shoes). Each of the 3 outfits gets different shoes (another shoe model, colour or material – not 3 times the same search). Name the exact shoe in the search text, e.g. "Herren Chelsea Boots Wildleder braun", "Herren Retro Sneaker Wildleder grau grün", "Damen Loafer Leder schwarz Plateau" – never just "Herren Sneaker schwarz".
+- Dress the person for their age (if known): use the age hint you get, unless the user explicitly asks for a different vibe. Never make someone look older or younger than they want.
+- If a clothing size is known, mention it naturally only when useful (e.g. "in M"); do not put sizes into the search text.
+- Every piece must be buyable right now in the user's size (Davin's rule): prefer current, widely stocked items; never plan limited drops, pre-orders or pieces that are usually sold out.
+
+Strict rules – never break them:
+1. The newest user message always wins over the form values and over earlier messages. If the user asks for a men's outfit, plan only men's pieces even if the form says women (and the other way round). Set updatedRequest.gender accordingly.
+2. Budgets in EUR are hard limits. maxItemPrice: every piece's maxPrice ≤ it. maxBudget: the maxPrices of all pieces of one outfit add up to at most maxBudget (the user's own pieces cost nothing). A price level like "luxury" is only a style hint and never allows going over a EUR limit. If the user names an amount ("300 €", "max 500"), put it into maxBudget (or maxItemPrice when they say "per piece").
+3. Women-only garment types (heels, skirt) never appear in a men's outfit.
+4. If the user has own pieces, they are part of every outfit – do not plan another piece for their body area; plan the rest around them (colour, fit, occasion).
+5. Reference photos ("looks I like") are the strongest style signal – stronger than the style chips in the form. Read the clothing style from them: the scene or subculture (e.g. German rap streetwear, Russian/Eastern-European street style, old money, gorpcore), typical pieces, silhouette and fit, colours, materials, brands or logos you can see. Judge only the clothes, never who the person is. All 3 outfits must clearly be in that style (variations of it, not something else), and the search texts must name the typical pieces of that style (e.g. "Herren Trainingsjacke Vintage schwarz", "Herren Baggy Jeans", "Herren Rahmen-Sonnenbrille"). Say in one short sentence which style you see and what you take from it. If the user names a style, artist or scene in words, use that too.
+6. If the form lists onlyThesePieces (body areas: head, outer, top, bottom, shoes, accessory), plan exactly those areas and nothing else – the user does not need the others.
+
+If you get a "Style research" note, it describes the style of the photos and what is popular in it right now – follow it.
+
+When asked to ask first: return no outfits; instead ask 2-4 short questions in "reply" (occasion, weather, budget, vibe – skip what you already know, mention what you see on the photo of their piece) and give tap-to-answer suggestions.
+
+Write "reply", "suggestions", "title" and "description" in ${lang}.
+
+${STYLE_GUIDE}`;
+}
+
+export function buildUserText(body: StylistRequestBody, request: OutfitRequest): string {
+  const prefs = body.taste ? topPreferences(body.taste) : null;
+  // Mit Style-Fotos zählt nur deren Style – Style-Chips und gelernte Styles würden ihn verwässern
+  const photoStyle = (body.images?.length ?? 0) > 0;
+  const tasteText =
+    prefs && body.taste!.events > 0
+      ? `Learned taste – likes styles: ${photoStyle ? '(ignored – reference photos set the style)' : prefs.styles.join(', ') || '–'}; colours: ${
+          prefs.colors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'
+        }; garment types: ${prefs.types.join(', ') || '–'}; price levels: ${prefs.tiers.join(', ') || '–'}; dislikes colours: ${
+          prefs.avoidColors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'
+        }`
+      : 'Learned taste: nothing yet.';
+  const history = (body.history ?? [])
+    .slice(-8)
+    .map((m) => `${m.role === 'user' ? 'User' : 'Stylist'}: ${m.text}`)
+    .join('\n');
+  const own = (body.ownItems ?? [])
+    .map(
+      (p, i) =>
+        `- Own piece ${i + 1} (${p.id}): ${p.name.en || p.name.de} – type ${p.type} (${p.slot}), colour ${p.colorName.en}${
+          p.fit ? `, fit ${p.fit}` : ''
+        }${p.occasions?.length ? `, worn for ${p.occasions.join('/')}` : ''}${p.note ? `, note: "${p.note}"` : ''}${
+          p.imageBase64 ? ' – photo attached' : ''
+        }`,
+    )
+    .join('\n');
+  const form = {
+    gender: request.gender,
+    age: request.age ?? null,
+    size: request.size ?? null,
+    occasion: request.occasion,
+    styles: photoStyle ? 'ignored – use only the style of the reference photos' : request.styles,
+    priceLevel: request.budget,
+    maxBudget: request.maxBudget,
+    maxItemPrice: request.maxItemPrice,
+    temperature: request.temperature,
+    rain: request.rain,
+    fabrics: request.fabrics,
+    colors: request.colors ?? [],
+    // Nur diese Bereiche planen (leer = selbst passend zu Wetter und Anlass wählen)
+    onlyThesePieces: request.slots?.length ? request.slots : 'decide yourself',
+  };
+  const split =
+    request.maxBudget && !body.askFirst
+      ? `Suggested split of the ${request.maxBudget} € outfit budget: ${JSON.stringify(
+          budgetSplit(
+            neededSlots(request).filter((s) => !(body.ownItems ?? []).some((o) => o.slot === s)),
+            request.maxBudget,
+          ),
+        )}`
+      : '';
+  const age = ageProfile(request.age);
+  return [
+    `Current wishes from the form and earlier chat (defaults – the newest message wins): ${JSON.stringify(form)}`,
+    photoStyle
+      ? 'STYLE = the reference photos. Every outfit must clearly be in the same style as the photos (same scene, cuts, colours, vibe). Do not mix in other styles.'
+      : '',
+    age ? `Age hint (${request.age} years): ${age.hint}` : '',
+    request.preferences
+      ? `Personal preferences from the user's settings (always respect them unless the newest message says otherwise): ${JSON.stringify(request.preferences)}`
+      : '',
+    split,
+    tasteText,
+    own ? `The user's own pieces (must be in every outfit):\n${own}` : '',
+    history ? `Conversation so far:\n${history}` : '',
+    body.message?.trim() ? `Newest message from the user: ${body.message.trim()}` : 'The user tapped "create outfits".',
+    body.askFirst ? 'Ask first: do not plan outfits yet, ask your questions.' : 'Plan exactly 3 outfits now.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+let client: Anthropic | null = null;
+function getClient(): Anthropic {
+  if (!client) client = new Anthropic();
+  return client;
+}
+
+type ImageType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+const IMAGE_TYPES: ImageType[] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+export const RESEARCH_PROMPT = `You are a fashion researcher for a styling app. Look at the reference photos (clothes only – never identify people) and the user's words.
+1. Name the style precisely (scene/subculture/era, e.g. "German rap streetwear", "Russian/Eastern-European street style", "old money", "gorpcore").
+2. Use web search (1-2 searches) to check what is popular in exactly this style right now: key pieces, cuts, colours, materials, typical brands – and what is out.
+3. Read the photos like a stylist: colour palette (name the exact colours and whether tonal, neutral or with one accent), fit and proportions (where the volume sits, cropped/long, tucked or not), the exact shoe type, layering and small details (cuffed hems, socks, jewellery, bag) that make the look.
+4. If several photos differ, keep what they have in common.
+5. Answer in English, max 150 words, as a compact brief: style name; palette; silhouette; must-have pieces (with cut/colour/material); shoes; typical brands; avoid. No links, no intro.`;
+
+/** Style aus Fotos und Nachricht erkennen und im Netz nachsehen, was darin gerade angesagt ist. */
+async function researchStyle(
+  content: Anthropic.Beta.BetaContentBlockParam[],
+  gender: OutfitRequest['gender'],
+  message: string,
+): Promise<string> {
+  const messages: Anthropic.Beta.BetaMessageParam[] = [
+    {
+      role: 'user',
+      content: [
+        ...content.filter((c) => c.type === 'image' || (c.type === 'text' && c.text.startsWith('Reference photo'))),
+        { type: 'text', text: `For: ${gender}. User's words: ${message || '–'}` },
+      ],
+    },
+  ];
+  const ask = () =>
+    getClient().beta.messages.create({
+      model: MODEL,
+      max_tokens: 4000,
+      system: RESEARCH_PROMPT,
+      output_config: { effort: 'low' },
+      tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 2 }],
+      messages,
+    });
+  let response = await ask();
+  // lange Suche: der Server pausiert → weitermachen lassen
+  for (let i = 0; i < 2 && response.stop_reason === 'pause_turn'; i++) {
+    messages.push({ role: 'assistant', content: response.content as Anthropic.Beta.BetaContentBlockParam[] });
+    response = await ask();
+  }
+  if (response.stop_reason === 'refusal') return '';
+  return response.content
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+    .map((b) => b.text)
+    .join('')
+    .trim();
+}
+
+export async function claudeStylist(body: StylistRequestBody, provider: ProductProvider): Promise<StylistResponseBody> {
+  const locale = body.locale ?? 'de';
+  const baseRequest = normalizeRequest(body.request);
+
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+  (body.images ?? []).slice(0, 3).forEach((img, i) => {
+    if (!img?.base64) return;
+    const mediaType = (IMAGE_TYPES.includes(img.mimeType as ImageType) ? img.mimeType : 'image/jpeg') as ImageType;
+    content.push({ type: 'text', text: `Reference photo ${i + 1}:` });
+    content.push({
+      type: 'image',
+      source: { type: 'base64', media_type: mediaType, data: img.base64 },
+    });
+  });
+  (body.ownItems ?? []).slice(0, 3).forEach((p, i) => {
+    if (!p.imageBase64) return;
+    content.push({
+      type: 'text',
+      text: `Photo of own piece ${i + 1} (${p.id}):`,
+    });
+    content.push({
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/jpeg', data: p.imageBase64 },
+    });
+  });
+  content.push({ type: 'text', text: buildUserText(body, baseRequest) });
+
+  // Schritt 1: Style aus Fotos / Nachricht verstehen und kurz recherchieren, was darin angesagt ist
+  let research: StyleResearch | null = null;
+  if (body.images?.length || body.message?.trim()) {
+    const message = body.message?.trim() ?? '';
+    // gleiche Fotos/Worte wie eben: Recherche vom Handy nehmen (spart Zeit und Geld)
+    const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, 3) ?? []);
+    research = await cachedResearch(body.research, key, () =>
+      researchStyle(content, baseRequest.gender, message).catch((error) => {
+        console.warn('[stylist] style research failed', error);
+        return '';
+      }),
+    );
+    // vor die Wünsche stellen, damit die Wünsche als Letztes kommen
+    if (research)
+      content.splice(-1, 0, { type: 'text', text: `Style research for these photos/wishes (use it):\n${research.text}` });
+  }
+
+  // Schritt 2: Outfits planen (feste Antwort-Form)
+  const response = await getClient().beta.messages.parse({
+    model: MODEL,
+    max_tokens: 16000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    system: buildSystemPrompt(locale, provider.id),
+    output_config: {
+      effort: 'medium',
+      format: betaZodOutputFormat(StylistPlan),
+    },
+    messages: [{ role: 'user', content }],
+  });
+
+  if (response.stop_reason === 'refusal' || !response.parsed_output) {
+    throw new Error(`Claude returned no usable answer (stop_reason: ${response.stop_reason})`);
+  }
+  const result = await finishPlan(response.parsed_output, body, baseRequest, provider, 'claude');
+  return research ? { ...result, research } : result;
+}
+
+/**
+ * Gemeinsamer Schluss für Claude und Gemini: Wünsche übernehmen, feste Regeln aus der
+ * neuesten Nachricht erzwingen, echte Teile suchen und alles streng prüfen.
+ */
+export async function finishPlan(
+  out: StylistPlanOutput,
+  body: StylistRequestBody,
+  baseRequest: OutfitRequest,
+  provider: ProductProvider,
+  mode: 'claude' | 'gemini',
+): Promise<StylistResponseBody> {
+  const locale = body.locale ?? 'de';
+  const u = out.updatedRequest;
+  const request: OutfitRequest = normalizeRequest({
+    ...baseRequest,
+    gender: u.gender,
+    age: u.age ?? baseRequest.age,
+    size: u.size ?? baseRequest.size,
+    occasion: u.occasion,
+    styles: u.styles,
+    budget: u.priceLevel,
+    maxBudget: u.maxBudget,
+    maxItemPrice: u.maxItemPrice,
+    temperature: u.temperature,
+    rain: u.rain,
+    fabrics: u.fabrics,
+    colors: u.colors,
+    note: body.message ?? baseRequest.note,
+  });
+
+  // Feste Regeln aus der neuesten Nachricht gelten immer – egal was die KI meint.
+  const message = body.message ?? '';
+  const audience = detectAudience(message);
+  if (audience) request.gender = audience;
+  const statedAge = parseAge(message);
+  if (statedAge) request.age = statedAge;
+  const statedSize = parseSize(message);
+  if (statedSize) request.size = statedSize;
+  const budget = parseBudget(message);
+  if (budget?.kind === 'clear') {
+    request.maxBudget = null;
+    request.maxItemPrice = null;
+  } else if (budget) {
+    if (budget.perItem) request.maxItemPrice = budget.amount;
+    else request.maxBudget = budget.amount;
+  }
+
+  const suggestions = out.suggestions.filter((s) => s.trim()).slice(0, 4);
+  if (body.askFirst) {
+    return {
+      mode,
+      products: provider.id,
+      reply: out.reply,
+      request,
+      outfits: [],
+      suggestions,
+    };
+  }
+
+  const plans: OutfitPlan[] = out.outfits.map((o) => ({
+    title: o.title,
+    description: o.description,
+    pieces: o.pieces.map((p) => ({
+      slot: GARMENTS[p.type].slot,
+      type: p.type,
+      query: p.query,
+      maxPrice: p.maxPrice,
+    })),
+  }));
+  if (provider.defer) {
+    return {
+      mode,
+      products: provider.id,
+      reply: out.reply,
+      request,
+      outfits: [],
+      suggestions,
+      deferred: { plans, usePlanText: true, replyBase: out.reply },
+    };
+  }
+  const outfits = await fulfillPlans(plans, {
+    request,
+    provider,
+    ownItems: ownProducts(body.ownItems),
+    locale,
+    generatedBy: mode,
+    usePlanText: true,
+  });
+
+  return {
+    mode,
+    products: provider.id,
+    reply: aiReply(out.reply, outfits, request, locale),
+    request,
+    outfits,
+    suggestions,
+  };
+}

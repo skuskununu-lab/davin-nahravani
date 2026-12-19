@@ -1,0 +1,329 @@
+/**
+ * Echte Produkte über Channel3 (https://channel3.ai) – NUR auf dem Server.
+ *
+ * Channel3 kennt Millionen Produkte aus Online-Shops und liefert pro Produkt:
+ * echte Fotos, Preis, Verfügbarkeit und den direkten Link zur Produktseite
+ * (dort wählt man Größe und kauft). Kein Scraping – die Shops sind dort
+ * angebunden, Käufe über die Links können Provision bringen.
+ *
+ * Schlüssel: CHANNEL3_API_KEY in der Datei `.env` (siehe README).
+ * Kostenlos: 1.000 Suchen pro Monat.
+ */
+import { takeSubrequest } from '@/services/subrequests.server';
+import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
+import { COLORS, nearestColorId } from '@/data/catalog';
+import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
+
+import { ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+
+const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
+// Gleiche Suchen 24 Stunden wiederverwenden (für alle Nutzer) → spart Guthaben
+const CACHE_MS = 24 * 60 * 60 * 1000;
+// Höchstpreis in Stufen schicken, damit ähnliche Budgets dieselbe Suche teilen.
+// Genau gefiltert wird danach hier auf dem Server.
+const PRICE_STEPS = [30, 50, 80, 120, 180, 250, 400, 600, 900, 1500, 2500];
+
+export function priceStep(max: number): number | null {
+  return PRICE_STEPS.find((s) => s >= max) ?? null;
+}
+
+// ---- Antwort-Format von Channel3 (nur die Felder, die wir brauchen) ----
+interface C3Image {
+  url?: string | null;
+  cleaned_url?: string | null;
+  is_main_image?: boolean | null;
+  /** z. B. flat_lay, hero, on_model, lifestyle … */
+  shot_type?: string | null;
+  alt_text?: string | null;
+}
+interface C3Offer {
+  url: string;
+  domain: string;
+  price: { price: number; compare_at_price?: number | null; currency: string };
+  availability: 'InStock' | 'OutOfStock' | string;
+  condition?: string | null;
+}
+export interface C3Product {
+  id: string;
+  title: string;
+  description?: string | null;
+  brands?: { id?: string; name?: string }[] | null;
+  images?: C3Image[] | null;
+  gender?: string | null;
+  materials?: string[] | null;
+  colors?: { hex?: string; percentage?: number }[] | null;
+  offers?: C3Offer[] | null;
+}
+
+export interface Channel3Config {
+  apiKey: string;
+  country?: string;
+  currency?: string;
+  language?: string;
+  fetchImpl?: typeof fetch;
+  /** nur für Tests mit einem Ersatz-Server */
+  endpoint?: string;
+  /** Wartezeit vor dem zweiten Versuch bei "zu viele Anfragen" */
+  retryDelayMs?: number;
+}
+
+// Davin hat den Schlüssel auf expo.dev als "Davinapi" angelegt → beide Namen gelten
+function channel3Key(): string | undefined {
+  return process.env.CHANNEL3_API_KEY || process.env.Davinapi || undefined;
+}
+
+export function hasChannel3Key(): boolean {
+  return Boolean(channel3Key());
+}
+
+const MATERIAL_WORDS: [RegExp, FabricId][] = [
+  [/kaschmir|cashmere/i, 'cashmere'],
+  [/wildleder|velours|suede/i, 'suede'],
+  [/leder|leather/i, 'leather'],
+  [/leinen|linen/i, 'linen'],
+  [/seide|silk/i, 'silk'],
+  [/denim/i, 'denim'],
+  [/wolle|wool|merino|alpaka|alpaca/i, 'wool'],
+  [/baumwolle|cotton/i, 'cotton'],
+  [/polyamid|polyester|nylon|gore|technical/i, 'technical'],
+];
+
+function fabricsFrom(p: C3Product): FabricId[] {
+  const text = [...(p.materials ?? []), p.title].join(' ');
+  const found: FabricId[] = [];
+  MATERIAL_WORDS.forEach(([re, id]) => {
+    if (re.test(text) && !found.includes(id)) found.push(id);
+  });
+  return found;
+}
+
+function genderFrom(value?: string | null): Gender {
+  const v = (value ?? '').toLowerCase();
+  if (v === 'male' || v === 'men' || v === 'man') return 'men';
+  if (v === 'female' || v === 'women' || v === 'woman') return 'women';
+  return 'unisex';
+}
+
+/** Grobe Preisklasse, z. B. für das "Luxus"-Abzeichen. */
+export function tierForPrice(price: number, slot: Product['slot']): PriceTier {
+  const scale = slot === 'outer' ? 2 : slot === 'head' || slot === 'accessory' ? 0.6 : 1;
+  if (price < 60 * scale) return 'budget';
+  if (price < 180 * scale) return 'mid';
+  if (price < 600 * scale) return 'premium';
+  return 'luxury';
+}
+
+function hostName(domain: string, url: string): string {
+  const raw =
+    domain ||
+    (() => {
+      try {
+        return new URL(url).hostname;
+      } catch {
+        return '';
+      }
+    })();
+  return raw.replace(/^www\./, '');
+}
+
+// Davin will flach liegende Teile ohne Model: diese Fotoarten zuerst, Fotos mit Model zuletzt
+const SHOT_RANK: Record<string, number> = {
+  flat_lay: 0,
+  hero: 1,
+  angle_view: 2,
+  detail: 4,
+  on_model: 6,
+  lifestyle: 7,
+  in_use: 7,
+};
+const MODEL_SHOTS = ['on_model', 'lifestyle', 'in_use'];
+
+// Rückansicht (z. B. Jacke mit Kapuze von hinten) erkennt man oft am Bildtext
+const BACK_VIEW = /\b(back|rear|behind)\b|rück|hinten/i;
+
+// Schuhe: Bildtexte, die auf ein Paar von vorne deuten (zuerst prüfen) bzw. auf Seite/Sohle/Detail (zuletzt)
+const SHOE_FRONT = /\b(front|pair|paar)\b|vorne|vorder/i;
+const SHOE_OTHER = /\b(side|sole|top|above|detail|close|heel|inside|outer|inner)\b|seite|sohle|oben|ferse|innen|außen/i;
+
+function rankedImages(images?: C3Image[] | null, shoes = false): C3Image[] {
+  const model = (i: C3Image) => MODEL_SHOTS.includes(i.shot_type ?? '');
+  // Das Hauptbild der Shops zeigt das Teil fast immer von vorne → stark bevorzugen
+  const rank = (i: C3Image) =>
+    (SHOT_RANK[i.shot_type ?? ''] ?? 3) -
+    (i.cleaned_url ? 0.5 : 0) -
+    (i.is_main_image && !model(i) ? 2 : 0) +
+    (BACK_VIEW.test(i.alt_text ?? '') ? 5 : 0) +
+    (shoes && SHOE_FRONT.test(i.alt_text ?? '') ? -3 : 0) +
+    (shoes && SHOE_OTHER.test(i.alt_text ?? '') ? 2 : 0);
+  return (images ?? []).filter((i) => i?.cleaned_url || i?.url).sort((a, b) => rank(a) - rank(b));
+}
+
+function bestImage(images?: C3Image[] | null): C3Image | undefined {
+  return rankedImages(images)[0];
+}
+
+const GALLERY_MAX = 4;
+// Das Paar-Foto von vorne / schräg vorne ist bei Schuhen oft nicht unter den ersten 4 Fotos
+const SHOE_GALLERY_MAX = 4;
+
+/**
+ * Kinderartikel (Regel 6h): der Titel sagt es oft nicht („Cargobukser I Felt – Varsity“), die Beschreibung schon.
+ * Bewusst eng (nicht „jungen“ allein: „für einen jungen Look“).
+ */
+const KIDS_TEXT =
+  /\b(kinder\w*|kids?|für\s+(?:jungen|mädchen)|boys'?|girls'?|baby|babys|kleinkind\w*|toddler|teens?|mini\s+boden|name\s+it)\b/i;
+
+export function isKidsItem(p: Pick<C3Product, 'title' | 'description' | 'brands'>): boolean {
+  return KIDS_TEXT.test(`${p.title} ${p.description ?? ''} ${(p.brands ?? []).map((b) => b?.name ?? '').join(' ')}`);
+}
+
+/** true, wenn das beste Foto nur ein Model / eine Szene zeigt. */
+export function onlyModelPhotos(p: C3Product): boolean {
+  const best = bestImage(p.images);
+  return !!best && MODEL_SHOTS.includes(best.shot_type ?? '');
+}
+
+/** Wandelt ein Channel3-Produkt in unser Format. Ohne Foto oder ohne kaufbares Angebot → null. */
+export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): Product | null {
+  const offers = (p.offers ?? []).filter(
+    (o) => o?.url && o.price && typeof o.price.price === 'number' && o.availability !== 'OutOfStock' && o.condition !== 'used',
+  );
+  if (!offers.length) return null;
+  const sameCurrency = offers.filter((o) => o.price.currency === currency);
+  const offer = (sameCurrency.length ? sameCurrency : offers).sort((a, b) => a.price.price - b.price.price)[0];
+  if (offer.price.currency !== currency) return null; // keine Umrechnung im Prototyp
+
+  const main = bestImage(p.images);
+  const imageUrl = main?.cleaned_url || main?.url || undefined;
+  if (!imageUrl) return null;
+
+  const mainColor = [...(p.colors ?? [])].filter((c) => c?.hex).sort((a, b) => (b.percentage ?? 0) - (a.percentage ?? 0))[0]?.hex;
+  const colorId = mainColor ? nearestColorId(mainColor) : 'grey';
+  const color = COLORS[colorId];
+
+  return {
+    id: `c3-${p.id}`,
+    name: { de: p.title, en: p.title },
+    brand: p.brands?.find((b) => b?.name)?.name ?? hostName(offer.domain, offer.url),
+    slot: query.slot,
+    type: query.type ?? 'tshirt',
+    gender: genderFrom(p.gender),
+    colorName: color.name,
+    colorHex: mainColor ?? color.hex,
+    fabrics: fabricsFrom(p),
+    warmth: 3,
+    formality: 3,
+    styles: query.styles ?? [],
+    occasions: [],
+    price: offer.price.price,
+    // Angebot: der Shop zeigt den alten Preis durchgestrichen
+    originalPrice:
+      offer.price.compare_at_price && offer.price.compare_at_price > offer.price.price ? offer.price.compare_at_price : undefined,
+    currency: offer.price.currency,
+    // Preisvergleich: der Link oben ist schon das günstigste Angebot; so viele Shops führen das Teil
+    shopCount: new Set(sameCurrency.map((o) => hostName(o.domain, o.url))).size,
+    tier: tierForPrice(offer.price.price, query.slot),
+    shop: hostName(offer.domain, offer.url),
+    url: offer.url,
+    source: 'channel3',
+    imageUrl,
+    flatShot: ['flat_lay', 'hero'].includes(main?.shot_type ?? ''),
+    // Kandidaten für die Foto-Prüfung: keine Model-Fotos, keine Rückansichten
+    gallery: rankedImages(p.images, query.slot === 'shoes')
+      .filter((i) => !MODEL_SHOTS.includes(i.shot_type ?? '') && !BACK_VIEW.test(i.alt_text ?? ''))
+      .map((i) => i.cleaned_url || i.url)
+      .filter((u, n, all): u is string => !!u && all.indexOf(u) === n)
+      .slice(0, query.slot === 'shoes' ? SHOE_GALLERY_MAX : GALLERY_MAX),
+  };
+}
+
+export function channel3Provider(config: Channel3Config): ProductProvider {
+  const country = config.country ?? 'DE';
+  const currency = config.currency ?? 'EUR';
+  const language = config.language ?? 'de';
+  const doFetch = config.fetchImpl ?? fetch;
+  const endpoint = config.endpoint ?? DEFAULT_ENDPOINT;
+  const cache = new Map<string, { at: number; products: C3Product[] }>();
+
+  async function rawSearch(body: Record<string, unknown>): Promise<C3Product[]> {
+    const key = JSON.stringify(body);
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at < CACHE_MS) return hit.products;
+
+    const send = () => {
+      if (!takeSubrequest('search')) throw new Error('subrequest budget used up');
+      return doFetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': config.apiKey,
+        },
+        body: JSON.stringify(body),
+      });
+    };
+    let res: Response;
+    try {
+      res = await send();
+      // zu viele Suchen gleichzeitig → kurz warten und einmal neu versuchen (jeder Versuch zählt als Abruf)
+      for (let attempt = 1; res.status === 429 && attempt <= 1; attempt++) {
+        await new Promise((r) => setTimeout(r, (config.retryDelayMs ?? 1500) * attempt));
+        res = await send();
+      }
+    } catch (error) {
+      throw new ProductSourceError('network', `Channel3 not reachable: ${String(error)}`);
+    }
+    if (res.status === 401 || res.status === 403) throw new ProductSourceError('auth', 'Channel3 key invalid');
+    if (res.status === 402) throw new ProductSourceError('credits', 'Channel3 credits used up');
+    if (res.status === 429) throw new ProductSourceError('rate', 'Channel3 rate limit');
+    if (!res.ok) throw new ProductSourceError('http', `Channel3 HTTP ${res.status}`);
+    const data = (await res.json()) as { products?: C3Product[] };
+    const products = Array.isArray(data.products) ? data.products : [];
+    cache.set(key, { at: Date.now(), products });
+    return products;
+  }
+
+  return {
+    id: 'channel3',
+    async search(query: ProductQuery) {
+      const filters: Record<string, unknown> = {
+        availability: ['InStock'],
+        conditions: ['new'],
+      };
+      // Kleidung streng nach Damen/Herren filtern; Mützen/Taschen gibt es oft als Unisex
+      if (query.slot !== 'accessory' && query.slot !== 'head') {
+        filters.gender = query.gender === 'men' ? 'male' : 'female';
+      }
+      const step = query.maxPrice && query.maxPrice > 0 ? priceStep(query.maxPrice) : null;
+      if (step) filters.price = { max_price: step };
+      const body = {
+        query: query.text || query.type || query.slot,
+        limit: Math.min(30, query.limit ?? 12),
+        filters,
+        config: { country, currency, language },
+      };
+      const raw = await rawSearch(body);
+      // Davin will nur das Teil selbst sehen, nie eine Person: Produkte mit Model-Foto fliegen raus,
+      // sicher flach/frontal fotografierte Teile kommen zuerst
+      const sure = (p: C3Product) => ['flat_lay', 'hero'].includes(bestImage(p.images)?.shot_type ?? '');
+      const flat = raw.filter((p) => !onlyModelPhotos(p) && !isKidsItem(p));
+      const picked = [...flat.filter(sure), ...flat.filter((p) => !sure(p))];
+      return picked
+        .map((p) => toProduct(p, query, currency))
+        .filter((p): p is Product => !!p && (!query.maxPrice || p.price <= query.maxPrice));
+    },
+  };
+}
+
+export function channel3FromEnv(): ProductProvider | null {
+  const apiKey = channel3Key();
+  if (!apiKey) return null;
+  const provider = channel3Provider({
+    apiKey,
+    country: process.env.CHANNEL3_COUNTRY || 'DE',
+    currency: process.env.CHANNEL3_CURRENCY || 'EUR',
+    language: process.env.CHANNEL3_LANGUAGE || 'de',
+    endpoint: process.env.CHANNEL3_API_URL || undefined,
+  });
+  // Mit Gemini-Schlüssel: Shop-Fotos prüfen (nur das Teil, ausgelegt, Schuhe als Paar)
+  return hasPhotoCheck() ? { ...provider, pickPhotos } : provider;
+}

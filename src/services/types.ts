@@ -1,0 +1,291 @@
+/**
+ * Gemeinsame Datentypen der App.
+ * Alles, was zwischen App, KI und Produkt-Quellen ausgetauscht wird, steht hier.
+ */
+
+export type Locale = 'de' | 'en';
+export type Localized = Record<Locale, string>;
+
+export type Gender = 'women' | 'men' | 'unisex';
+/** Für wen das Outfit ist. Damen = Damen-Outfit, Herren = Herren-Outfit – nie gemischt. */
+export type Audience = 'women' | 'men';
+
+/** Wo ein Teil am Körper sitzt – bestimmt die Reihenfolge im Flat-Lay. */
+export type Slot = 'head' | 'outer' | 'top' | 'bottom' | 'shoes' | 'accessory';
+
+export type GarmentType =
+  | 'cap'
+  | 'beanie'
+  | 'bucket'
+  | 'tshirt'
+  | 'shirt'
+  | 'sweater'
+  | 'hoodie'
+  | 'blazer'
+  | 'jacket'
+  | 'coat'
+  | 'trousers'
+  | 'jeans'
+  | 'shorts'
+  | 'skirt'
+  | 'sneakers'
+  | 'boots'
+  | 'loafers'
+  | 'heels'
+  | 'bag'
+  | 'scarf';
+
+export type StyleId = 'oldmoney' | 'minimal' | 'streetwear' | 'smartcasual' | 'sporty' | 'classic' | 'boho' | 'avantgarde';
+
+export type OccasionId = 'everyday' | 'office' | 'date' | 'party' | 'wedding' | 'sport' | 'travel' | 'interview';
+
+export type PriceTier = 'budget' | 'mid' | 'premium' | 'luxury';
+
+export type FabricId = 'cotton' | 'linen' | 'wool' | 'cashmere' | 'silk' | 'denim' | 'leather' | 'technical' | 'suede';
+
+/** Woher ein Teil kommt. */
+export type ProductSource = 'demo' | 'channel3' | 'affiliate' | 'own';
+
+/** Ein kaufbares Produkt (Demo-Katalog, echte Shopping-Suche) oder ein eigenes Teil aus dem Schrank. */
+export interface Product {
+  id: string;
+  name: Localized;
+  brand: string;
+  slot: Slot;
+  type: GarmentType;
+  gender: Gender;
+  colorName: Localized;
+  colorHex: string;
+  fabrics: FabricId[];
+  /** 1 = sehr leicht, 5 = sehr warm */
+  warmth: 1 | 2 | 3 | 4 | 5;
+  /** 1 = sehr lässig, 5 = sehr formell */
+  formality: 1 | 2 | 3 | 4 | 5;
+  styles: StyleId[];
+  occasions: OccasionId[];
+  price: number;
+  /** alter Preis, wenn der Shop das Teil gerade reduziert hat (durchgestrichen) */
+  originalPrice?: number;
+  /** in so vielen Shops verglichen; der Link führt zum preiswertesten (Davin, 16.12. 22:18) */
+  shopCount?: number;
+  /** für dieses Outfit gesucht (Herren/Damen): die Foto-Prüfung lehnt Teile fürs andere Geschlecht ab, auch wenn der Shop „unisex“ sagt */
+  forGender?: Audience;
+  /** wann der Preis im Shop geprüft wurde (JJJJ-MM-TT) */
+  priceCheckedAt?: string;
+  /** ISO-Währung, z. B. "EUR" */
+  currency: string;
+  tier: PriceTier;
+  shop: string;
+  /** Direkter Link zur Produktseite im Shop (bei Demo-Produkten: eine Suche). */
+  url: string;
+  /** Woher das Produkt kommt – wichtig für Transparenz (z. B. "Anzeige"). */
+  source: ProductSource;
+  /** Echtes Produktfoto aus dem Shop (bei eigenen Teilen: dein Foto). */
+  imageUrl?: string;
+  /** weitere Shop-Fotos desselben Teils (ohne Model), bestes zuerst – daraus sucht die Foto-Prüfung das passendste aus */
+  gallery?: string[];
+  /** true = die Foto-Prüfung hat ein passendes Foto (nur das Teil, ausgelegt) gefunden */
+  photoOk?: boolean;
+  /** Shop sagt: Hauptfoto ist flach ausgelegt / reines Produktfoto (Ersatz, wenn die Foto-Prüfung nicht läuft) */
+  flatShot?: boolean;
+  /** Demo-Teile: freigestelltes Produktfoto, das fest in der App liegt (Schlüssel in data/packshots.ts) */
+  packshot?: string;
+}
+
+/** Was die Person auf der Startseite einstellt. */
+export type ClothingSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | '3XL';
+
+export interface OutfitRequest {
+  gender: Audience;
+  /** Alter in Jahren – die KI passt den Stil an (siehe data/age.ts) */
+  age?: number | null;
+  /** Konfektionsgröße */
+  size?: ClothingSize | null;
+  occasion: OccasionId | null;
+  styles: StyleId[];
+  /** Preisniveau als Stil-Hinweis (z. B. aus dem Chat: "edler", "günstiger"). Die €-Grenzen gehen immer vor. */
+  budget: PriceTier | null;
+  /** Harte Obergrenze in € fürs ganze Outfit */
+  maxBudget: number | null;
+  /** Harte Obergrenze in € für ein einzelnes Teil */
+  maxItemPrice: number | null;
+  /** Temperatur in °C, manuell eingegeben */
+  temperature: number | null;
+  rain: boolean;
+  fabrics: FabricId[];
+  /** Wunschfarben (Farb-IDs aus dem Katalog), z. B. aus dem Chat */
+  colors?: string[];
+  /** Freitext, z. B. aus dem Chat oder einer Inspiration */
+  note?: string;
+  /** Name einer Inspiration aus dem Feed */
+  inspirationId?: string;
+  /** Eigene Teile aus dem Schrank, die in jedes Outfit sollen */
+  ownItemIds?: string[];
+  /** Welche Teile die Person braucht (leer = passend zu Wetter und Anlass) */
+  slots?: Slot[];
+  /** Eigene Vorlieben aus den Einstellungen (gelten immer) */
+  preferences?: Preferences | null;
+}
+
+/** Eigene Vorlieben aus den Einstellungen – gelten für jede Anfrage. */
+export interface Preferences {
+  /** Freitext, z. B. "Ich mag erdige Töne, keine Röcke, lieber weite Hosen" */
+  notes: string;
+  /** Farb-IDs aus dem Katalog */
+  likeColors: string[];
+  avoidColors: string[];
+  /** Teile, die jemand gern trägt (z. B. Sneaker, Loafer) */
+  likeTypes?: GarmentType[];
+  /** Teile, die jemand nie tragen will (z. B. Pumps, Röcke) */
+  avoidTypes?: GarmentType[];
+  /** Lieblingsmarken */
+  likeBrands?: string[];
+}
+
+export function emptyPreferences(): Preferences {
+  return { notes: '', likeColors: [], avoidColors: [], likeTypes: [], avoidTypes: [], likeBrands: [] };
+}
+
+/** Ergebnis der Budget-Prüfung eines Outfits. */
+export interface BudgetCheck {
+  max: number;
+  total: number;
+  ok: boolean;
+}
+
+export interface Outfit {
+  id: string;
+  title: string;
+  description: string;
+  /** Produkt-IDs in Flat-Lay-Reihenfolge */
+  items: Product[];
+  createdAt: number;
+  request: OutfitRequest;
+  /** Wer das Outfit gebaut hat – echte KI oder Demo-Logik */
+  generatedBy: 'claude' | 'gemini' | 'demo';
+  /** Weitere passende Treffer pro Körperbereich – für "Tauschen" */
+  options?: Partial<Record<Slot, Product[]>>;
+  budget?: BudgetCheck;
+  /** Outfit nur aus dem eigenen Schrank, mit Ideen, was man dazu kaufen könnte */
+  closet?: { ideas: BuyIdea[] };
+}
+
+/** Kaufempfehlung zu einem Schrank-Outfit: wird beim Anschauen als echtes Shop-Teil gesucht */
+export interface BuyIdea {
+  slot: Slot;
+  type: GarmentType;
+  /** Farb-ID aus dem Katalog */
+  color: string;
+  /** Suchtext für die Shops, z. B. "Herren Chelsea Boots braun" */
+  query: string;
+  /** warum es passt (in der Sprache der App) */
+  why: Localized;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  /** lokale Bild-URIs (nur zur Anzeige in der App) */
+  imageUris?: string[];
+  /** IDs der Outfits, die zu dieser Antwort gehören */
+  outfitIds?: string[];
+  /** Antwort-Vorschläge zum Antippen */
+  suggestions?: string[];
+  createdAt: number;
+}
+
+/** Ein Referenzbild, wie es an die KI geschickt wird. */
+export interface ReferenceImage {
+  uri: string;
+  base64?: string;
+  mimeType?: string;
+}
+
+/** Ein eigenes Kleidungsstück. Das Foto liegt als kleines JPEG (data:-URI) auf dem Gerät. */
+export type Fit = 'slim' | 'regular' | 'relaxed' | 'oversized';
+
+export type WardrobeItem = Product & {
+  source: 'own';
+  imageUrl: string;
+  addedAt: number;
+  fit: Fit;
+  /** eigene Notiz, z. B. "Lieblingsjacke, sitzt etwas kurz" */
+  note?: string;
+};
+
+export interface User {
+  id: string;
+  name: string;
+  email?: string;
+  provider: 'apple' | 'google' | 'demo';
+}
+
+/** Gelernter Geschmack: positive Werte = mag die Person, negative = eher nicht. */
+export interface TasteProfile {
+  styles: Partial<Record<StyleId, number>>;
+  colors: Record<string, number>;
+  types: Partial<Record<GarmentType, number>>;
+  brands: Record<string, number>;
+  tiers: Partial<Record<PriceTier, number>>;
+  events: number;
+}
+
+export const emptyTaste = (): TasteProfile => ({
+  styles: {},
+  colors: {},
+  types: {},
+  brands: {},
+  tiers: {},
+  events: 0,
+});
+
+export const defaultRequest = (): OutfitRequest => ({
+  gender: 'women',
+  age: null,
+  size: null,
+  occasion: null,
+  styles: [],
+  budget: null,
+  maxBudget: null,
+  maxItemPrice: null,
+  temperature: null,
+  rain: false,
+  fabrics: [],
+  ownItemIds: [],
+});
+
+/** Ältere gespeicherte Anfragen (z. B. mit "unisex") in die aktuelle Form bringen. */
+export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): OutfitRequest {
+  const base = defaultRequest();
+  const merged = { ...base, ...(r ?? {}) } as OutfitRequest;
+  if (merged.gender !== 'women' && merged.gender !== 'men') merged.gender = 'women';
+  if (typeof merged.maxBudget !== 'number' || !(merged.maxBudget > 0)) merged.maxBudget = null;
+  if (typeof merged.maxItemPrice !== 'number' || !(merged.maxItemPrice > 0)) merged.maxItemPrice = null;
+  if (typeof merged.age !== 'number' || !(merged.age >= 10 && merged.age <= 100)) merged.age = null;
+  if (!['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].includes(merged.size as string)) merged.size = null;
+  merged.styles = merged.styles ?? [];
+  merged.fabrics = merged.fabrics ?? [];
+  merged.ownItemIds = merged.ownItemIds ?? [];
+  const allSlots: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
+  merged.slots = Array.isArray(merged.slots) ? allSlots.filter((s) => merged.slots!.includes(s)) : [];
+  const p = merged.preferences;
+  merged.preferences =
+    p &&
+    (p.notes?.trim() ||
+      p.likeColors?.length ||
+      p.avoidColors?.length ||
+      p.likeTypes?.length ||
+      p.avoidTypes?.length ||
+      p.likeBrands?.length)
+      ? {
+          notes: String(p.notes ?? '').slice(0, 600),
+          likeColors: Array.isArray(p.likeColors) ? p.likeColors.slice(0, 12) : [],
+          avoidColors: Array.isArray(p.avoidColors) ? p.avoidColors.slice(0, 12) : [],
+          likeTypes: Array.isArray(p.likeTypes) ? p.likeTypes.slice(0, 20) : [],
+          avoidTypes: Array.isArray(p.avoidTypes) ? p.avoidTypes.slice(0, 20) : [],
+          likeBrands: Array.isArray(p.likeBrands) ? p.likeBrands.map(String).slice(0, 20) : [],
+        }
+      : null;
+  return merged;
+}

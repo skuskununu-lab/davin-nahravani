@@ -1,0 +1,76 @@
+import type { Audience, GarmentType, PriceTier, Product, Slot, StyleId } from '@/services/types';
+
+export interface ProductQuery {
+  /** Damen- oder Herren-Outfit – wird streng eingehalten */
+  gender: Audience;
+  slot: Slot;
+  /** gewünschte Art, z. B. "coat" */
+  type?: GarmentType;
+  /** Suchtext, z. B. "Herren Kaschmirpullover camel Rundhals" */
+  text?: string;
+  /** Höchstpreis in € für dieses Teil */
+  maxPrice?: number | null;
+  /** Preisniveau als Hinweis */
+  tier?: PriceTier | null;
+  styles?: StyleId[];
+  limit?: number;
+}
+
+/**
+ * Eine Produkt-Quelle.
+ *  - `demo`: erfundener Beispiel-Katalog (läuft ohne Schlüssel)
+ *  - `channel3`: echte Produkte aus Online-Shops mit Foto und direktem
+ *    Produktlink (braucht CHANNEL3_API_KEY, läuft nur auf dem Server)
+ *
+ * Später können Affiliate-Netzwerke (Awin, CJ, Rakuten …) dazukommen.
+ * Quellen mit Schlüssel laufen immer auf dem Server, nie in der App.
+ */
+export interface ProductProvider {
+  id: 'demo' | 'channel3';
+  search(query: ProductQuery): Promise<Product[]>;
+  /** Foto-Prüfung (nur Server): passendes Foto pro Produkt-ID oder null = kein Foto passt; null = keine Prüfung möglich */
+  pickPhotos?(products: Product[]): Promise<Map<string, string | null> | null>;
+  /** true = nur planen, die Teile sucht danach die App (siehe StylistRequestBody.deferProducts) */
+  defer?: boolean;
+}
+
+export class ProductSourceError extends Error {
+  constructor(
+    public readonly reason: 'auth' | 'credits' | 'rate' | 'network' | 'http',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ProductSourceError';
+  }
+}
+
+/**
+ * Schuh-Foto nur „schräg von der Seite“ (3/4-Ansicht, ein Schuh halb vor dem anderen). Davin (16.12. 22:05):
+ * nicht gewünscht, nur als Notlösung, wenn es kein Paar-Foto von vorne gibt. Die Foto-Prüfung hängt diese
+ * Markierung an die Foto-Adresse; die Outfits nehmen solche Schuhe nur, wenn kein Paar von vorne da ist.
+ */
+export const ANGLED_FALLBACK = '#schraeg';
+/** Davin (16.12. 22:18): „je weiter von vorne, desto besser“ → jedes Schuh-Foto trägt seine Drehung in Grad, z. B. „#turn-10“ */
+const MARK = /#(schraeg|turn)(?:-(\d+))?$/;
+export const markShoe = (url: string, fallback: boolean, turn?: number): string =>
+  `${url}${fallback ? ANGLED_FALLBACK : '#turn'}${typeof turn === 'number' ? `-${Math.max(0, Math.round(turn))}` : ''}`;
+export const isAngledFallback = (url: string | null | undefined): boolean => MARK.exec(url ?? '')?.[1] === 'schraeg';
+/** Drehung weg von „genau von vorne“ in Grad (unbekannt: von vorne 25, Notlösung 45) */
+export const turnOf = (url: string | null | undefined): number => {
+  const m = MARK.exec(url ?? '');
+  if (!m) return 25;
+  return m[2] ? Number(m[2]) : m[1] === 'schraeg' ? 45 : 25;
+};
+export const withoutMark = (url: string): string => url.replace(MARK, '');
+
+/**
+ * Foto-Prüfung nur einmal pro Teil (spart Gemini-Guthaben, Davin 16.12. 23:08): das Ergebnis wird gespeichert –
+ * auf dem Handy und (wenn eingerichtet) auf dem Server für alle. Ändern sich die Prüf-Regeln, hier hochzählen,
+ * dann werden alle Teile neu geprüft.
+ */
+export const PHOTO_RULES_VERSION = 'r2';
+export const photoVerdictKey = (p: Pick<Product, 'id' | 'gender' | 'slot' | 'forGender'>): string =>
+  `${PHOTO_RULES_VERSION}|${p.id}|${p.forGender ?? p.gender}|${p.slot}`;
+
+/** Platzhalter beim Tauschen: es wird ein Teil HINZUGEFÜGT (z. B. Schuhe, wenn das Outfit noch keine hat) */
+export const ADD_ITEM_ID = '__add__';

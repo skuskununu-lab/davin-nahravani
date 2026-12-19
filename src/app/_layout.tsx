@@ -1,0 +1,91 @@
+import '@/i18n';
+
+import {
+  PlayfairDisplay_500Medium_Italic,
+  PlayfairDisplay_600SemiBold,
+  PlayfairDisplay_700Bold,
+  useFonts,
+} from '@expo-google-fonts/playfair-display';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useMemo } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
+
+import { AppProvider, useApp } from '@/state/AppState';
+import { AppThemeProvider, useTheme } from '@/theme';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function RootNavigator() {
+  const { ready, user, onboarded } = useApp();
+  const { colors, scheme } = useTheme();
+  const navTheme = useMemo(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        background: colors.background,
+        card: colors.background,
+        text: colors.ink,
+        primary: colors.accent,
+        border: colors.line,
+      },
+    };
+  }, [colors, scheme]);
+  // Schrift laden; bei einem Fehler geht es mit der Ersatzschrift weiter.
+  const [fontsLoaded, fontError] = useFonts({
+    PlayfairDisplay_500Medium_Italic,
+    PlayfairDisplay_600SemiBold,
+    PlayfairDisplay_700Bold,
+  });
+  const done = ready && (fontsLoaded || !!fontError);
+
+  useEffect(() => {
+    if (done) SplashScreen.hideAsync().catch(() => {});
+  }, [done]);
+
+  if (!done) return null;
+
+  return (
+    <ThemeProvider value={navTheme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Protected guard={!user}>
+          <Stack.Screen name="login" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!user && !onboarded}>
+          <Stack.Screen name="onboarding" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!user && onboarded}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="wardrobe-add" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="results" />
+          <Stack.Screen name="outfit/[id]" />
+        </Stack.Protected>
+      </Stack>
+    </ThemeProvider>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <KeyboardProvider>
+        <AppThemeProvider>
+          <AppProvider>
+            <RootNavigator />
+          </AppProvider>
+        </AppThemeProvider>
+      </KeyboardProvider>
+    </GestureHandlerRootView>
+  );
+}

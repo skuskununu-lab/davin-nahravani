@@ -1,0 +1,795 @@
+/**
+ * Startseite:
+ *  - Hero-Karte mit Foto ("Dein KI-Stylist")
+ *  - Schnellstart: ein Tipp auf einen Anlass = sofort 3 Outfits
+ *  - Formular (Für, Anlass, Style, Budget-Regler, Wetter, Stoffe, eigene Teile)
+ *  - Ideen-Feed mit Fotos
+ *  - Knopf "Outfits erstellen" bleibt unten immer sichtbar
+ * Der KI-Chat hat einen eigenen Tab.
+ */
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { Image } from 'expo-image';
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { useTranslation } from 'react-i18next';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { InspirationCard } from '@/components/InspirationCard';
+import { Logo } from '@/components/Logo';
+import { ProductImage } from '@/components/ProductImage';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+
+import { AdSlot } from '@/components/AdSlot';
+import { MiniLook } from '@/components/MiniLook';
+import { RefPhotos } from '@/components/RefPhotos';
+import { AGE_STOPS, BUDGET_STOPS, SIZE_STOPS, STYLES } from '@/data/options';
+import { StepSlider } from '@/components/StepSlider';
+import { Stepper } from '@/components/Stepper';
+import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
+import { CLOTHING_SIZES } from '@/data/age';
+import { INSPIRATIONS } from '@/data/inspiration';
+import { MOOD_PHOTOS } from '@/data/photos';
+import { liveDailyOutfit } from '@/services/daily';
+import { outfitTotal } from '@/services/products/budget';
+import type { Audience, FabricId, OccasionId, Outfit, Slot } from '@/services/types';
+import { isRealAi, useApp } from '@/state/AppState';
+import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
+
+const GENDERS: Audience[] = ['women', 'men'];
+const OCCASIONS: OccasionId[] = ['everyday', 'office', 'date', 'party', 'wedding', 'travel', 'sport', 'interview'];
+const MAX_OWN = 3;
+
+/** Feste Schritte für die Budget-Regler; ganz rechts = kein Limit */
+
+/** Feste Cremetöne (hell und dunkel gleich) – wirkt ruhig und hochwertig wie ein Modemagazin (Davin 17.12.) */
+const CREAM = {
+  card: '#F4EEE4',
+  espresso: '#2B241E',
+  espressoSoft: '#5C5045',
+  taupe: '#8C7A66',
+  rule: '#D8CCBA',
+};
+
+const QUICK: {
+  occasion: OccasionId;
+  icon: keyof typeof Ionicons.glyphMap;
+  bg: string;
+  fg: string;
+}[] = [
+  // verschiedene Cremetöne (Vanille, Salbei, Rosé, Lavendel, Elfenbein, Puderblau, Aprikose) – Davin 17.12.
+  { occasion: 'everyday', icon: 'cafe-outline', bg: '#F5EBD3', fg: CREAM.espresso },
+  { occasion: 'office', icon: 'briefcase-outline', bg: '#E5E8DA', fg: CREAM.espresso },
+  { occasion: 'date', icon: 'wine-outline', bg: '#F3E2DB', fg: CREAM.espresso },
+  { occasion: 'party', icon: 'sparkles-outline', bg: '#E9E2EC', fg: CREAM.espresso },
+  { occasion: 'wedding', icon: 'heart-outline', bg: '#F6F1E6', fg: CREAM.espresso },
+  { occasion: 'travel', icon: 'airplane-outline', bg: '#E0E8EA', fg: CREAM.espresso },
+  { occasion: 'sport', icon: 'barbell-outline', bg: '#F4E4D0', fg: CREAM.espresso },
+];
+
+const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
+const FABRICS: FabricId[] = ['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical'];
+const PIECE_SLOTS: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
+
+function toggle<T>(list: T[], value: T, max = 99): T[] {
+  if (list.includes(value)) return list.filter((v) => v !== value);
+  return [...list, value].slice(-max);
+}
+
+function Section({ label, icon, children }: { label: string; icon: keyof typeof Ionicons.glyphMap; children: React.ReactNode }) {
+  const styles = useStyles();
+  const colors = useColors();
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHead}>
+        <View style={styles.sectionIcon}>
+          <Ionicons name={icon} size={14} color={colors.accent} />
+        </View>
+        <T variant="label" style={{ color: colors.inkSoft }}>
+          {label}
+        </T>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** Während die KI arbeitet: wechselnde Texte statt nur eines Kreisels. */
+function LoadingCard() {
+  const styles = useStyles();
+  const colors = useColors();
+  const { t } = useTranslation();
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setI((n) => (n + 1) % LOADING_KEYS.length), 1400);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <Animated.View entering={FadeIn.duration(200)} style={styles.loading}>
+      <Ionicons name="sparkles" size={18} color={colors.white} />
+      <Animated.Text key={i} entering={FadeInDown.duration(250)} style={styles.loadingText}>
+        {t(LOADING_KEYS[i])}
+      </Animated.Text>
+    </Animated.View>
+  );
+}
+
+export default function HomeScreen() {
+  const styles = useStyles();
+  const colors = useColors();
+  const { t, i18n } = useTranslation();
+  const {
+    user,
+    request,
+    updateRequest,
+    resetRequest,
+    createOutfits,
+    sendInspiration,
+    showOutfits,
+    busy,
+    aiMode,
+    productMode,
+    wardrobe,
+    lastNotice,
+    formRefs,
+    addFormRefs,
+    removeFormRef,
+    saved,
+  } = useApp();
+  const [failed, setFailed] = useState(false);
+  const ownIds = request.ownItemIds ?? [];
+
+  const onCreate = async (override?: { occasion: OccasionId }) => {
+    setFailed(false);
+    if (override) updateRequest(override);
+    const ok = await createOutfits(override);
+    if (ok) router.push('/results');
+    else setFailed(true);
+  };
+  const money = (v: number | null) => (v === null ? t('home.budgetNone') : formatPrice(v, locale).replace(/,00/, ''));
+
+  const firstName = user?.name?.split(' ')[0] ?? '';
+  const locale = i18n.language === 'en' ? 'en' : 'de';
+
+  // Während ein Regler geschoben wird, darf die Seite nicht scrollen.
+  const [sliding, setSliding] = useState(false);
+
+  // Outfit des Tages: jeden Tag ein anderer Look aus echten Teilen (Live-Suche, Schuhe nur als geprüftes Paar).
+  // Ohne Live-Suche oder ohne Paar-Foto gibt es heute keins (keine alten Beispiel-Fotos mit einzelnem Schuh).
+  const today = new Date().toISOString().slice(0, 10);
+  const [daily, setDaily] = useState<Outfit | null>(null);
+  useEffect(() => {
+    if (productMode !== 'channel3') return;
+    let alive = true;
+    liveDailyOutfit(
+      {
+        ...request,
+        occasion: null,
+        styles: [],
+        maxBudget: null,
+        maxItemPrice: null,
+        fabrics: [],
+        ownItemIds: [],
+        slots: [],
+      },
+      locale,
+      today,
+      saved,
+    ).then((o) => alive && setDaily(o));
+    return () => {
+      alive = false;
+    };
+    // nur Geschlecht, Alter und Tag zählen – sonst ändert sich der Look bei jedem Tippen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [today, request.gender, request.age, locale, productMode]);
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={24}
+        scrollEnabled={!sliding}
+      >
+        <View style={styles.inner}>
+          <View style={styles.topBar}>
+            <Logo size={24} />
+            {/* Davin 17.12. (F6): Test-Hinweise nur beim Entwickeln, nicht für Nutzer */}
+            {__DEV__ && (
+              <View style={styles.badges}>
+                {aiMode !== 'unknown' && (
+                  <Badge label={t(`home.aiMode_${aiMode}`)} tone={isRealAi(aiMode) ? 'accent' : 'muted'} />
+                )}
+                <Badge label={t(`home.products_${productMode}`)} tone={productMode === 'channel3' ? 'gold' : 'muted'} />
+              </View>
+            )}
+          </View>
+
+          {/* Hero wie ein Modemagazin: Creme, Serifen, edles Label (Davin 17.12.: hochwertiger, nicht billig) */}
+          <Animated.View entering={FadeInDown.duration(450)} style={[styles.hero, shadowStrong]}>
+            <View style={styles.heroTop}>
+              <View style={styles.heroText}>
+                <View style={styles.kickerRow}>
+                  <View style={styles.kickerRule} />
+                  <T style={styles.kicker}>{t('home.heroLabel')}</T>
+                </View>
+                <T style={styles.heroGreeting}>{t('home.greeting', { name: firstName })}</T>
+                <T style={styles.heroTitle}>
+                  {t('home.titleStart')} <T style={styles.heroTitleItalic}>{t('home.titleItalic')}</T> {t('home.titleEnd')}
+                </T>
+              </View>
+              <View style={styles.heroArch}>
+                <Image
+                  source={{ uri: MOOD_PHOTOS.homeHero }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  transition={300}
+                />
+              </View>
+            </View>
+
+            {/* edler Hinweis auf „Outfits aus meinem Schrank“ */}
+            <View style={styles.heroRule} />
+            <Pressable
+              onPress={() => {
+                tap();
+                router.navigate('/wardrobe');
+              }}
+              accessibilityRole="link"
+              accessibilityLabel={`${t('home.closetTitle')} ${t('home.closetLink')}`}
+              style={({ pressed }) => [styles.closetPromo, pressed && { opacity: 0.7 }]}
+            >
+              <T style={styles.kicker}>{t('home.closetLabel')}</T>
+              <T style={styles.closetTitle}>{t('home.closetTitle')}</T>
+              <T style={styles.closetText}>{t('home.closetText')}</T>
+              <View style={styles.closetLinkRow}>
+                <T style={styles.closetLink}>{t('home.closetLink')}</T>
+                <Ionicons name="arrow-forward" size={14} color={CREAM.espresso} />
+              </View>
+            </Pressable>
+          </Animated.View>
+
+          <View style={styles.quickHead}>
+            <T variant="title" style={{ fontSize: 21 }}>
+              {t('home.quickStart')}
+            </T>
+            <T variant="small">{t('home.quickHint')}</T>
+          </View>
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
+          {QUICK.map((q, i) => (
+            <Animated.View key={q.occasion} entering={FadeInDown.delay(80 + i * 50).duration(350)}>
+              <Pressable
+                disabled={busy}
+                onPress={() => {
+                  tap();
+                  onCreate({ occasion: q.occasion });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.quickStart')}: ${t(`occasions.${q.occasion}`)}`}
+                style={({ pressed }) => [styles.quick, { backgroundColor: q.bg }, pressed && { transform: [{ scale: 0.96 }] }]}
+              >
+                <View style={styles.quickIcon}>
+                  <Ionicons name={q.icon} size={20} color={q.fg} />
+                </View>
+                <T style={[styles.quickText, { color: q.fg }]}>{t(`occasions.${q.occasion}`)}</T>
+              </Pressable>
+            </Animated.View>
+          ))}
+        </ScrollView>
+
+        <View style={styles.inner}>
+          {daily && (
+            <Animated.View entering={FadeInDown.delay(150).duration(400)}>
+              <Pressable
+                onPress={() => {
+                  tap();
+                  showOutfits([daily]);
+                  router.push('/results');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.dailyTitle')}: ${daily.title}`}
+                style={({ pressed }) => [styles.daily, shadowStrong, pressed && { transform: [{ scale: 0.99 }] }]}
+              >
+                <MiniLook items={daily.items} width={112} height={150} max={4} />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <View style={styles.dailyPill}>
+                    <Ionicons name="sunny" size={12} color={colors.gold} />
+                    <T style={styles.dailyPillText}>{t('home.dailyTitle')}</T>
+                  </View>
+                  <T variant="title" style={{ fontSize: 20, lineHeight: 25 }} numberOfLines={2}>
+                    {daily.title}
+                  </T>
+                  <T variant="small">{t('home.dailySubtitle')}</T>
+                  <View style={styles.dailyBottom}>
+                    <T style={styles.dailyPrice}>{formatPrice(outfitTotal(daily.items), locale)}</T>
+                    <View style={styles.dailyCta}>
+                      <T style={styles.dailyCtaText}>{t('home.dailyCta')}</T>
+                      <Ionicons name="arrow-forward" size={13} color={colors.onInk} />
+                    </View>
+                  </View>
+                </View>
+              </Pressable>
+            </Animated.View>
+          )}
+
+          <View style={{ marginTop: spacing.lg }}>
+            <AdSlot
+              brand="Casa Vellani"
+              title={t('ads.homeTitle')}
+              subtitle={t('ads.homeSubtitle')}
+              cta={t('ads.cta')}
+              photo={MOOD_PHOTOS.adAutumn}
+              onPress={() => onCreate({ occasion: 'everyday' })}
+            />
+          </View>
+
+          <View style={styles.wishesHead}>
+            <T variant="title" style={{ fontSize: 21 }}>
+              {t('home.wishes')}
+            </T>
+          </View>
+
+          <Card style={[styles.form, shadowStrong]}>
+            <Section label={t('home.forWhom')} icon="person-outline">
+              <ChipRow>
+                {GENDERS.map((g) => (
+                  <Chip
+                    key={g}
+                    label={t(`gender.${g}`)}
+                    selected={request.gender === g}
+                    onPress={() => updateRequest({ gender: g })}
+                  />
+                ))}
+              </ChipRow>
+            </Section>
+
+            <Section label={t('refs.title')} icon="images-outline">
+              <RefPhotos photos={formRefs} onAdd={addFormRefs} onRemove={removeFormRef} size={84} />
+              <T variant="small">{isRealAi(aiMode) ? t('refs.hintClaude') : t('refs.hintDemo')}</T>
+            </Section>
+
+            <Section label={t('home.aboutYou')} icon="happy-outline">
+              <View style={styles.budgetItem}>
+                <T variant="small" style={styles.budgetLabel}>
+                  {t('home.age')}
+                </T>
+                <StepSlider
+                  onSlidingChange={setSliding}
+                  stops={AGE_STOPS}
+                  fineStep={1}
+                  value={request.age ?? null}
+                  onChange={(v) => updateRequest({ age: v })}
+                  format={(v) => (v === null ? t('home.any') : v === 80 ? '80+' : t('home.years', { n: v }))}
+                  accessibilityLabel={t('home.ageLabel')}
+                />
+              </View>
+              <View style={styles.budgetItem}>
+                <T variant="small" style={styles.budgetLabel}>
+                  {t('home.size')}
+                </T>
+                <StepSlider
+                  onSlidingChange={setSliding}
+                  stops={SIZE_STOPS}
+                  value={request.size ? CLOTHING_SIZES.indexOf(request.size) : null}
+                  onChange={(v) =>
+                    updateRequest({
+                      size: v === null ? null : CLOTHING_SIZES[v],
+                    })
+                  }
+                  format={(v) => (v === null ? t('home.any') : CLOTHING_SIZES[v])}
+                  accessibilityLabel={t('home.sizeLabel')}
+                />
+              </View>
+            </Section>
+
+            <Section label={t('home.occasion')} icon="calendar-outline">
+              <ChipRow>
+                {OCCASIONS.map((o) => (
+                  <Chip
+                    key={o}
+                    label={t(`occasions.${o}`)}
+                    selected={request.occasion === o}
+                    onPress={() =>
+                      updateRequest({
+                        occasion: request.occasion === o ? null : o,
+                      })
+                    }
+                  />
+                ))}
+              </ChipRow>
+            </Section>
+
+            <Section label={t('home.style')} icon="color-palette-outline">
+              <ChipRow>
+                {STYLES.map((s) => (
+                  <Chip
+                    key={s}
+                    label={t(`styles.${s}`)}
+                    selected={request.styles.includes(s)}
+                    onPress={() => updateRequest({ styles: toggle(request.styles, s, 3) })}
+                  />
+                ))}
+              </ChipRow>
+            </Section>
+
+            <Section label={t('home.pieces')} icon="shirt-outline">
+              <ChipRow>
+                {PIECE_SLOTS.map((s) => (
+                  <Chip
+                    key={s}
+                    label={t(s === 'bottom' && request.gender === 'men' ? 'pieceChoice.bottom_men' : `pieceChoice.${s}`)}
+                    selected={(request.slots ?? []).includes(s)}
+                    onPress={() => updateRequest({ slots: toggle(request.slots ?? [], s) })}
+                  />
+                ))}
+              </ChipRow>
+              <T variant="small">{t('home.piecesHint')}</T>
+            </Section>
+
+            <Section label={t('home.budget')} icon="wallet-outline">
+              <StepSlider
+                onSlidingChange={setSliding}
+                stops={BUDGET_STOPS}
+                fineStep={1}
+                value={request.maxBudget}
+                onChange={(v) => updateRequest({ maxBudget: v, maxItemPrice: null })}
+                format={money}
+                accessibilityLabel={t('home.budgetOutfitLabel')}
+              />
+              <T variant="small">{t('home.budgetHint')}</T>
+            </Section>
+
+            <Section label={t('home.weather')} icon="partly-sunny-outline">
+              <View style={styles.weatherRow}>
+                <Stepper
+                  value={request.temperature}
+                  onChange={(v) => updateRequest({ temperature: v })}
+                  step={() => 1}
+                  min={-30}
+                  max={45}
+                  start={15}
+                  unit="°C"
+                  allowNegative
+                  accessibilityLabel={t('home.temperature')}
+                  decreaseLabel={t('home.colder')}
+                  increaseLabel={t('home.warmer')}
+                  inputWidth={44}
+                />
+                <Chip
+                  label={t('home.rain')}
+                  selected={request.rain}
+                  onPress={() => updateRequest({ rain: !request.rain })}
+                  leading={<Ionicons name="rainy-outline" size={15} color={request.rain ? colors.onInk : colors.inkSoft} />}
+                />
+              </View>
+            </Section>
+
+            <Section label={t('home.fabrics')} icon="layers-outline">
+              <ChipRow>
+                {FABRICS.map((f) => (
+                  <Chip
+                    key={f}
+                    label={t(`fabrics.${f}`)}
+                    selected={request.fabrics.includes(f)}
+                    onPress={() => updateRequest({ fabrics: toggle(request.fabrics, f) })}
+                  />
+                ))}
+              </ChipRow>
+            </Section>
+
+            <Section label={t('home.own')} icon="shirt-outline">
+              {wardrobe.length ? (
+                <>
+                  <T variant="small">{t('home.ownHint')}</T>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ownRow}>
+                    {wardrobe.map((item) => {
+                      const selected = ownIds.includes(item.id);
+                      return (
+                        <Pressable
+                          key={item.id}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          accessibilityLabel={item.name[locale]}
+                          onPress={() =>
+                            updateRequest({
+                              ownItemIds: selected ? ownIds.filter((x) => x !== item.id) : [...ownIds, item.id].slice(-MAX_OWN),
+                            })
+                          }
+                          style={[styles.ownTile, selected && styles.ownTileSelected]}
+                        >
+                          <ProductImage product={item} artSize={40} style={StyleSheet.absoluteFill} />
+                          {selected && (
+                            <View style={styles.ownCheck}>
+                              <Ionicons name="checkmark" size={14} color={colors.onInk} />
+                            </View>
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              ) : (
+                <Pressable onPress={() => router.navigate('/wardrobe')} style={styles.ownEmpty}>
+                  <Ionicons name="shirt-outline" size={20} color={colors.inkSoft} />
+                  <T variant="small" style={{ flex: 1 }}>
+                    {t('home.ownEmpty')}
+                  </T>
+                  <T style={styles.link}>{t('home.ownOpen')}</T>
+                </Pressable>
+              )}
+            </Section>
+
+            <Button
+              title={t('home.reset')}
+              variant="ghost"
+              small
+              onPress={() => {
+                resetRequest();
+              }}
+            />
+          </Card>
+
+          <View style={styles.feedHeader}>
+            <T variant="title">{t('home.feedTitle')}</T>
+            <T variant="small">{t('home.feedSubtitle')}</T>
+          </View>
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.feed}>
+          {INSPIRATIONS.map((item) => (
+            <InspirationCard
+              key={item.id}
+              item={item}
+              onSend={() => {
+                router.navigate('/chat');
+                sendInspiration(item);
+              }}
+            />
+          ))}
+        </ScrollView>
+      </KeyboardAwareScrollView>
+
+      <View style={styles.ctaBar} pointerEvents="box-none">
+        {/* Davin 17.12. (F5): Meldung direkt über dem Knopf – weiter unten sah es aus, als passiert nichts */}
+        {failed && !busy && (
+          <Animated.View entering={FadeInDown.duration(250)} style={[styles.notice, styles.ctaNotice, shadowStrong]}>
+            {/* antippen = ausblenden */}
+            <Pressable onPress={() => setFailed(false)} accessibilityRole="button">
+              <T variant="small" style={{ color: colors.ink }}>
+                {lastNotice ?? t('home.nothingFound')}
+              </T>
+            </Pressable>
+          </Animated.View>
+        )}
+        {busy ? (
+          <LoadingCard />
+        ) : (
+          <Button
+            title={t('home.create')}
+            variant="accent"
+            icon={<Ionicons name="sparkles" size={18} color={colors.onAccent} />}
+            onPress={() => onCreate()}
+            style={[styles.cta, shadowStrong]}
+          />
+        )}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingBottom: 110 },
+    inner: {
+      paddingHorizontal: spacing.lg,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: spacing.sm,
+    },
+    hero: {
+      borderRadius: radius.lg + 6,
+      overflow: 'hidden',
+      marginTop: spacing.md,
+      backgroundColor: CREAM.card,
+      padding: spacing.xl,
+      gap: spacing.md,
+    },
+    heroTop: { flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-end' },
+    heroText: { flex: 1, gap: spacing.sm },
+    kickerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    kickerRule: { width: 18, height: 1, backgroundColor: CREAM.taupe },
+    kicker: { fontSize: 11, fontWeight: '600', letterSpacing: 2.4, textTransform: 'uppercase', color: CREAM.taupe },
+    heroGreeting: { fontFamily: fonts.serifItalic, fontSize: 16, color: CREAM.espressoSoft },
+    heroTitle: { fontFamily: fonts.serifBold, fontSize: 34, lineHeight: 39, letterSpacing: -0.6, color: CREAM.espresso },
+    heroTitleItalic: { fontFamily: fonts.serifItalic, fontSize: 34, lineHeight: 39, color: CREAM.espresso },
+    heroArch: {
+      width: 112,
+      height: 158,
+      borderTopLeftRadius: 56,
+      borderTopRightRadius: 56,
+      borderBottomLeftRadius: 6,
+      borderBottomRightRadius: 6,
+      overflow: 'hidden',
+      backgroundColor: '#E6DCCC',
+    },
+    heroRule: { height: StyleSheet.hairlineWidth * 2, backgroundColor: CREAM.rule, marginVertical: spacing.xs },
+    closetPromo: { gap: 6 },
+    closetTitle: { fontFamily: fonts.serifItalic, fontSize: 21, lineHeight: 27, color: CREAM.espresso },
+    closetText: { fontSize: 14, lineHeight: 20, color: CREAM.espressoSoft },
+    closetLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+    closetLink: {
+      fontSize: 12,
+      fontWeight: '700',
+      letterSpacing: 1.8,
+      textTransform: 'uppercase',
+      color: CREAM.espresso,
+      textDecorationLine: 'underline',
+    },
+    quickHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
+    quickRow: {
+      paddingHorizontal: spacing.lg,
+      gap: spacing.sm,
+      paddingBottom: 4,
+    },
+    quick: {
+      width: 96,
+      height: 104,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      justifyContent: 'space-between',
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      borderColor: CREAM.rule,
+    },
+    quickIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: 'rgba(255,255,255,0.7)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    quickText: { fontFamily: fonts.serif, fontSize: 15 },
+    wishesHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
+    daily: {
+      marginTop: spacing.xl,
+      flexDirection: 'row',
+      gap: spacing.lg,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.md,
+      alignItems: 'center',
+    },
+    dailyPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      alignSelf: 'flex-start',
+      backgroundColor: colors.goldSoft,
+      borderRadius: radius.pill,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+    },
+    dailyPillText: {
+      color: colors.gold,
+      fontSize: 11,
+      fontWeight: '800',
+      letterSpacing: 0.4,
+    },
+    dailyBottom: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginTop: spacing.sm,
+    },
+    dailyPrice: { fontSize: 16, fontWeight: '800', color: colors.ink },
+    dailyCta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: colors.ink,
+      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    dailyCtaText: { color: colors.onInk, fontSize: 12, fontWeight: '700' },
+    form: { gap: spacing.xl, padding: spacing.xl, borderWidth: 0 },
+    section: { gap: spacing.md },
+    sectionHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    sectionIcon: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      backgroundColor: colors.accentSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    budgetLabel: { color: colors.inkSoft, fontWeight: '600' },
+    ctaBar: {
+      position: 'absolute',
+      left: spacing.lg,
+      right: spacing.lg,
+      bottom: spacing.md,
+      alignItems: 'center',
+    },
+    cta: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2 },
+    ctaNotice: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2, marginBottom: spacing.sm },
+    loading: {
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2,
+      minHeight: 52,
+      borderRadius: radius.pill,
+      backgroundColor: colors.night,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.xl,
+    },
+    loadingText: { color: colors.white, fontSize: 15, fontWeight: '600' },
+    badges: {
+      flexDirection: 'row',
+      gap: 6,
+      flexShrink: 1,
+      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
+    },
+    weatherRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      flexWrap: 'wrap',
+    },
+    budgetItem: { gap: 2 },
+    ownRow: { gap: spacing.sm, paddingVertical: 2 },
+    ownTile: {
+      width: 72,
+      height: 88,
+      borderRadius: radius.sm,
+      overflow: 'hidden',
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    ownTileSelected: { borderColor: colors.ink },
+    ownCheck: {
+      position: 'absolute',
+      top: 4,
+      right: 4,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.ink,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    ownEmpty: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radius.md,
+      backgroundColor: colors.surfaceMuted,
+    },
+    link: { color: colors.accent, fontWeight: '700', fontSize: 14 },
+    notice: {
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.md,
+      padding: spacing.md,
+    },
+    feedHeader: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
+    feed: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  }),
+);

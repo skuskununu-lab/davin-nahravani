@@ -1,0 +1,161 @@
+/** Ergebnis: drei Looks zum Durchschalten. */
+import { router } from 'expo-router';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Ionicons } from '@expo/vector-icons';
+
+import { MiniLook } from '@/components/MiniLook';
+import { OutfitView } from '@/components/OutfitView';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button, T, formatPrice, tap } from '@/components/ui';
+import { budgetMiss } from '@/services/products/budget';
+import { useApp } from '@/state/AppState';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
+
+export default function ResultsScreen() {
+  const styles = useStyles();
+  const colors = useColors();
+  const { t, i18n } = useTranslation();
+  const { outfits, lastNotice, shuffleOutfits, busy, createOutfits, updateRequest, createClosetOutfits } = useApp();
+  const locale = i18n.language === 'en' ? 'en' : 'de';
+  const [selected, setSelected] = useState(0);
+  const index = Math.min(selected, Math.max(0, outfits.length - 1));
+  const outfit = outfits[index];
+  // Reicht das Budget für kein ganzes Outfit? Dann sagen wir das klar.
+  const miss = budgetMiss(outfits, outfit?.request?.maxBudget);
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScreenHeader title={t('results.title')} />
+      {!outfit ? (
+        <View style={styles.empty}>
+          <T variant="body" style={{ textAlign: 'center' }}>
+            {t('results.empty')}
+          </T>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={styles.inner}>
+            {lastNotice && (
+              <View style={styles.notice}>
+                <T variant="small" style={{ color: colors.inkSoft }}>
+                  {lastNotice}
+                </T>
+              </View>
+            )}
+            {miss && (
+              <View style={styles.miss}>
+                <View style={styles.missHead}>
+                  <Ionicons name="alert-circle" size={20} color={colors.accent} />
+                  <T variant="heading" style={{ flex: 1 }}>
+                    {t('results.budgetMissTitle', { max: formatPrice(miss.max, locale) })}
+                  </T>
+                </View>
+                <T variant="small">
+                  {miss.cheapest
+                    ? t('results.budgetMissText', { cheapest: formatPrice(miss.cheapest, locale) })
+                    : t('results.budgetMissNone')}
+                </T>
+                {miss.suggest && (
+                  <Button
+                    small
+                    variant="accent"
+                    title={t('results.budgetMissRetry', { n: formatPrice(miss.suggest, locale) })}
+                    loading={busy}
+                    onPress={async () => {
+                      updateRequest({ maxBudget: miss.suggest });
+                      if (await createOutfits({ maxBudget: miss.suggest })) setSelected(0);
+                    }}
+                  />
+                )}
+              </View>
+            )}
+            <View style={styles.looks}>
+              {outfits.map((o, i) => (
+                <Pressable
+                  key={o.id}
+                  onPress={() => {
+                    tap();
+                    setSelected(i);
+                  }}
+                  style={[styles.look, i === index && styles.lookActive]}
+                >
+                  <MiniLook items={o.items} width={64} height={84} max={3} />
+                  <T numberOfLines={1} style={[styles.lookText, i === index && styles.lookTextActive]}>
+                    {t('results.look', { n: i + 1 })}
+                  </T>
+                </Pressable>
+              ))}
+            </View>
+            <OutfitView
+              key={outfit.id}
+              outfit={outfit}
+              // Schrank-Outfits: neu mischen = andere Kombis aus dem Schrank (nicht im Shop suchen)
+              onRefine={outfit.closet ? undefined : () => router.push('/chat')}
+              shuffling={busy}
+              onShuffle={async () => {
+                if (outfit.closet ? (await createClosetOutfits(outfits)).ok : await shuffleOutfits()) setSelected(0);
+              }}
+            />
+          </View>
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingBottom: spacing.xxl * 2 },
+    inner: {
+      paddingHorizontal: spacing.lg,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+      gap: spacing.lg,
+    },
+    empty: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: spacing.xxl,
+    },
+    notice: {
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.md,
+      padding: spacing.md,
+    },
+    looks: { flexDirection: 'row', gap: spacing.sm },
+    miss: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      gap: spacing.sm,
+      borderWidth: 1.5,
+      borderColor: colors.accent,
+    },
+    missHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    look: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 6,
+      padding: 8,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: colors.surface,
+    },
+    lookActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+    lookText: {
+      fontWeight: '700',
+      fontSize: 14,
+      color: colors.inkSoft,
+      flexShrink: 1,
+    },
+    lookTextActive: { color: colors.onInk },
+  }),
+);

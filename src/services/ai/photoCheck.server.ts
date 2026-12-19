@@ -1,0 +1,343 @@
+/**
+ * Foto-Prüfung für die Ansicht „Ausgelegt“ (läuft NUR auf dem Server, mit dem kostenlosen Gemini-Schlüssel).
+ * Gemini schaut sich die Shop-Fotos jedes Teils an und sucht das eine aus, das nur das Teil zeigt:
+ * flach ausgelegt bzw. als sauberes Produktfoto, von vorne, ganz zu sehen – kein Model, nichts gefaltet.
+ * Schuhe: immer beide Schuhe auf dem Foto. Passt kein Foto, fliegt das Teil raus (das nächste kommt dran).
+ */
+import { loadVerdicts, saveVerdicts } from '@/services/photoStore.server';
+import { markShoe, photoVerdictKey } from '@/services/products/types';
+import type { Product } from '@/services/types';
+
+import { generate, thinking } from './gemini-stylist.server';
+
+// Stärkere Modelle erkennen Blickwinkel (Schuhe von vorne / von oben) zuverlässiger → zuerst.
+// Jedes Modell hat im Gratis-Tarif sein eigenes Tageslimit: ist eins aufgebraucht, kommt das nächste dran.
+// Die kleinen „lite“-Modelle zuletzt (sie lehnen im Zweifel ab – dann lieber ohne Schuhe als Schuhe von oben).
+const MODELS = [
+  ...(process.env.GEMINI_PHOTO_MODEL ? [process.env.GEMINI_PHOTO_MODEL] : []),
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+];
+/** günstiger (0,50 $ statt 0,75 $ je 1 Mio. Bausteine), reicht für „Model ja/nein, ganz zu sehen“ */
+const CLOTHES_MODEL = 'gemini-3-flash-preview';
+// Modelle mit aufgebrauchtem Limit (429) oder ohne Zugang (404) eine Weile überspringen
+const pausedUntil = new Map<string, number>();
+const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 403: 60 * 60_000 };
+
+/** Letzter Fehler der Foto-Prüfung (nur zur Fehlersuche, kommt in die Server-Antwort) */
+export const photoCheckDiag: { error: string | null; model?: string; raw?: unknown } = { error: null };
+// ein Modell, das länger braucht, ist meist überlastet → nach 15 s das nächste (Davin: keine Minuten warten)
+const TIMEOUT_MS = 15_000;
+const PHOTOS_PER_PRODUCT = 2;
+/** Schuhe: mehr Fotos als bei Kleidung (das Paar von vorne/schräg vorne ist oft nicht das erste) */
+const SHOE_PHOTOS = 4;
+
+/**
+ * Jedes Foto nur einmal prüfen (Kosten, Davin 16.12.: ca. 5 ct pro Anfrage): Ergebnis pro Teil merken,
+ * solange dieser Server läuft. Gleiche Teile kommen bei Tauschen, Neu-Mischen und anderen Nutzern immer wieder.
+ */
+const verdictCache = new Map<string, string | null>();
+const CACHE_MAX = 5000;
+const cacheKey = photoVerdictKey;
+export function clearPhotoCache(): void {
+  verdictCache.clear();
+}
+
+export const PHOTO_PROMPT = `You check shop photos for an outfit board where every piece is shown on its own, laid out like a flat lay.
+For each product you get a few photos. Pick the ONE photo that best shows only the product itself:
+- the whole item, seen from the front, laid flat or as a clean product shot on a plain background;
+- NO person, no body parts, no mannequin, no model wearing it;
+- not folded (folded trousers or sweaters do not count), no back view, no close-up detail, no packaging, no second product;
+- neat and smooth: NOT crumpled, crushed, twisted or casually thrown down (wrinkled mood/editorial shots with hard sunlight or shadow patterns on the item do not count);
+- the WHOLE item is inside the photo with some background around it: no part of it is cut off by the photo edge (e.g. a trouser leg running out of the picture);
+- shoes: the photo must show BOTH shoes of the pair (two shoes), never a single shoe;
+- shoes: seen from the front, or slightly angled from the front (three-quarter front view: the toes point towards the camera at an angle, you see the toe and a bit of one side), camera at about shoe height, both shoes side by side and both clearly visible – NEVER from above (top-down, or looking down into the shoe / at the insole), never a pure side profile, never from behind, never only the soles;
+- shoes: if several photos fit, pick the one where the shoes are seen MOST from the front (toe caps pointing straight at the camera); a three-quarter view only if there is no more frontal photo;
+- the photo must really show the kind of product in brackets: a (shoes) product must be shoes – gloves, socks or anything else is -1.
+If none of the photos fits, answer -1 for that product.
+For every product also say from which side the chosen photo shows it ("view"): front, top, side, back, angled or other.
+Shoes – how to tell the view:
+- front = the camera is low, straight in front of the toes; the toe caps point at you and the shoes look SHORT; you can NOT see the whole length from toe to heel.
+- top = the camera looks down from above; you see the whole length of each shoe from toe to heel (long, like a footprint) and often the insole or the opening.
+- side = pure profile: you see one long side of the shoe from toe to heel and the toes point left or right, not at you.
+- angled = three-quarter front: between front and side, the toes point towards the camera at an angle, you see the toe and one side.
+Also answer "toeToHeel": true if the whole length of a shoe from toe to heel is visible in the chosen photo (top, side and angled views), else false.
+Also answer "fromAbove": true if the camera clearly looks down on the shoes (you see into the opening, the insole or the whole top of the shoe), else false. And "toesToCamera": true if the toe caps point at the camera or at it at an angle (front or three-quarter front), false for side, back or top views.
+Also answer "turn": for shoes, how many degrees the shoes are turned away from a straight front view, 0 = toe caps point straight at the camera, 45 = three-quarter, 90 = pure side profile; 0 for all other products.
+Also answer "shoeBoxes": for shoes, the bounding box of EACH single shoe visible in the chosen photo as [ymin, xmin, ymax, xmax], normalized to 0-1000; for all other products an empty list.
+Also answer "audience": who the product is made for, judged from the photo (cut, proportions, size of the piece) and the title: "kids" for children's or baby clothes and shoes, "women" for women's wear, "men" for men's wear, "unisex" if adults of both genders would wear it or you are not sure. Bags: handbags, shoulder bags with a short strap, hobo bags, clutches, purses and other bags with a feminine shape are "women".
+Answer only with JSON.`;
+
+/**
+ * Nachmessen statt nur glauben: die KI sagt manchmal „von vorne“, obwohl das Foto von oben ist.
+ * Von vorne ist jeder Schuh ungefähr so hoch wie breit (man sieht nur die Spitze);
+ * von oben ist er lang (Spitze bis Ferse), von der Seite flach und breit.
+ * Erlaubt: genau 2 Schuhe, nebeneinander, jeder nicht viel höher als breit und nicht flach.
+ * (Kästen in 0–1000 je Achse; Shop-Fotos sind quadratisch oder hochkant, daher etwas Spielraum.)
+ */
+export function frontPair(boxes: number[][] | undefined): boolean {
+  if (!boxes || boxes.length !== 2) return false;
+  const shoes = boxes.map(([y0, x0, y1, x1]) => ({ x0, x1, h: y1 - y0, w: x1 - x0, cy: (y0 + y1) / 2 }));
+  if (shoes.some((b) => !(b.w > 0 && b.h > 0))) return false;
+  if (shoes.some((b) => b.h / b.w > 1.6 || b.h / b.w < 0.45)) return false;
+  const [a, b] = shoes[0].x0 <= shoes[1].x0 ? shoes : [shoes[1], shoes[0]];
+  // nebeneinander: kaum Überlappung links/rechts, etwa gleiche Höhe im Bild
+  const overlap = Math.max(0, a.x1 - b.x0);
+  if (overlap > 0.25 * Math.min(a.w, b.w)) return false;
+  return Math.abs(a.cy - b.cy) < 0.35 * Math.max(a.h, b.h);
+}
+
+/**
+ * Leicht schräg von vorne (Davin, 16.12. 20:49: „Auch schräg von vorne erlauben“): 2 Schuhe, beide gut sichtbar
+ * (keiner viel kleiner oder fast verdeckt), nicht übereinander gestapelt. Schräg ist jeder Schuh breiter als hoch,
+ * aber nicht flach wie ein Seitenprofil von oben.
+ */
+export function anglePair(boxes: number[][] | undefined): boolean {
+  if (!boxes || boxes.length !== 2) return false;
+  const shoes = boxes.map(([y0, x0, y1, x1]) => ({ x0, x1, h: y1 - y0, w: x1 - x0, cy: (y0 + y1) / 2 }));
+  if (shoes.some((b) => !(b.w > 0 && b.h > 0))) return false;
+  if (shoes.some((b) => b.h / b.w > 1.6 || b.h / b.w < 0.25)) return false;
+  const [a, b] = shoes[0].x0 <= shoes[1].x0 ? shoes : [shoes[1], shoes[0]];
+  const area = (s: { w: number; h: number }) => s.w * s.h;
+  if (Math.min(area(a), area(b)) < 0.35 * Math.max(area(a), area(b))) return false;
+  const overlap = Math.max(0, a.x1 - b.x0);
+  if (overlap > 0.5 * Math.min(a.w, b.w)) return false;
+  return Math.abs(a.cy - b.cy) < 0.6 * Math.max(a.h, b.h);
+}
+
+/**
+ * Notlösung (Davin, 16.12. 22:05: „wenn es uns wirklich einschränkt, dann kannst du auch diese Bilder nehmen“):
+ * 3/4-Ansicht, ein Schuh steht halb vor dem anderen. Beide Schuhe müssen trotzdem gut zu sehen sein
+ * (keiner fast verdeckt), nie von oben, nie reine Seite.
+ */
+export function angledFallbackPair(boxes: number[][] | undefined): boolean {
+  if (!boxes || boxes.length !== 2) return false;
+  const shoes = boxes.map(([y0, x0, y1, x1]) => ({ x0, x1, h: y1 - y0, w: x1 - x0, cy: (y0 + y1) / 2 }));
+  if (shoes.some((b) => !(b.w > 0 && b.h > 0))) return false;
+  if (shoes.some((b) => b.h / b.w > 1.6 || b.h / b.w < 0.25)) return false;
+  const [a, b] = shoes[0].x0 <= shoes[1].x0 ? shoes : [shoes[1], shoes[0]];
+  const area = (s: { w: number; h: number }) => s.w * s.h;
+  if (Math.min(area(a), area(b)) < 0.35 * Math.max(area(a), area(b))) return false;
+  // nicht genau hintereinander: der hintere Schuh muss seitlich noch ein gutes Stück herausschauen
+  const overlap = Math.max(0, Math.min(a.x1, b.x1) - b.x0);
+  if (overlap > 0.9 * Math.min(a.w, b.w)) return false;
+  return Math.abs(a.cy - b.cy) < 0.8 * Math.max(a.h, b.h);
+}
+
+/** Drehung weg von „genau von vorne“: bis hier gilt es als von vorne / leicht schräg, bis TURN_FALLBACK als Notlösung */
+const TURN_OK = 30;
+const TURN_FALLBACK = 50;
+
+/** Schuh-Foto erlaubt? Paar von vorne oder leicht schräg von vorne, nie von oben, nie von der Seite (Regeln 6b/6e/6j/6k) */
+export function shoeViewOk(r: {
+  view?: string;
+  toeToHeel?: boolean;
+  fromAbove?: boolean;
+  toesToCamera?: boolean;
+  shoeBoxes?: number[][];
+  turn?: number;
+}): boolean {
+  if (r.fromAbove === true || r.toesToCamera === false) return false;
+  // deutlich gedreht (Davin 22:05: so ein 3/4-Foto ist „zu weit von der Seite“) → höchstens Notlösung
+  if (typeof r.turn === 'number' && r.turn > TURN_OK) return false;
+  if (r.view === 'front') return r.toeToHeel === false && frontPair(r.shoeBoxes);
+  if (r.view === 'angled') return r.fromAbove === false && r.toesToCamera === true && anglePair(r.shoeBoxes);
+  return false;
+}
+
+/** Wie gut passt das Schuh-Foto? 'ok' = von vorne / leicht schräg, 'fallback' = nur Notlösung (3/4), null = nie */
+export function shoeTier(r: Parameters<typeof shoeViewOk>[0]): 'ok' | 'fallback' | null {
+  if (shoeViewOk(r)) return 'ok';
+  // mehr als ca. 50° gedreht ist schon fast die Seite (Regel 6j: nie von der Seite), auch nicht als Notlösung
+  if (typeof r.turn === 'number' && r.turn > TURN_FALLBACK) return null;
+  if (r.view === 'angled' && r.fromAbove === false && r.toesToCamera === true && angledFallbackPair(r.shoeBoxes))
+    return 'fallback';
+  return null;
+}
+
+export function hasPhotoCheck(): boolean {
+  return Boolean(process.env.GEMINI_API_KEY);
+}
+
+/**
+ * Ergebnis pro Produkt-ID: das passende Foto (URL) oder null (kein Foto passt).
+ * Fehlt ein Produkt im Ergebnis, wurde es nicht geprüft. Klappt die Prüfung gar nicht → null.
+ */
+export async function pickPhotos(products: Product[]): Promise<Map<string, string | null> | null> {
+  if (!hasPhotoCheck() || !products.length) return null;
+  const cached = new Map<string, string | null>();
+  products.forEach((p) => verdictCache.has(cacheKey(p)) && cached.set(p.id, verdictCache.get(cacheKey(p)) ?? null));
+  const remember = (p: Product, url: string | null) => {
+    if (verdictCache.size >= CACHE_MAX) verdictCache.delete(verdictCache.keys().next().value as string);
+    verdictCache.set(cacheKey(p), url);
+    cached.set(p.id, url);
+  };
+  // dauerhaft gespeicherte Prüfungen (für alle Nutzer): diese Teile kosten kein Gemini mehr
+  const open = products.filter((p) => !cached.has(p.id));
+  const stored = await loadVerdicts(open.map(cacheKey));
+  open.forEach((p) => stored.has(cacheKey(p)) && remember(p, stored.get(cacheKey(p)) ?? null));
+  const fresh = open.filter((p) => !cached.has(p.id));
+  if (!fresh.length) return cached;
+  const found = await checkPhotos(fresh);
+  if (!found) return cached.size ? cached : null;
+  const toSave: [string, string | null][] = [];
+  fresh.forEach((p) => {
+    if (!found.has(p.id)) return;
+    remember(p, found.get(p.id) ?? null);
+    toSave.push([cacheKey(p), found.get(p.id) ?? null]);
+  });
+  await saveVerdicts(toSave);
+  cached.forEach((url, id) => found.set(id, url));
+  return found;
+}
+
+async function checkPhotos(products: Product[]): Promise<Map<string, string | null> | null> {
+  // Die Fotos lädt Gemini selbst über ihre Adresse: der Server darf pro Anfrage nur wenige Abrufe machen
+  // (EAS Hosting / Cloudflare: „Too many subrequests“), die braucht er für die Produktsuche.
+  const loaded = products.map((p) => ({
+    product: p,
+    // Schuhe: alle Fotos ansehen – das Paar-Foto ist oft nicht das erste
+    photos: (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []).slice(
+      0,
+      p.slot === 'shoes' ? SHOE_PHOTOS : PHOTOS_PER_PRODUCT,
+    ),
+  }));
+  type Part = { text: string } | { file_data: { mime_type: string; file_uri: string } };
+  const parts: Part[] = [];
+  loaded.forEach(({ product, photos }, i) => {
+    if (!photos.length) return;
+    parts.push({ text: `Product ${i} – ${product.type} (${product.slot}), sold as ${product.gender}: ${product.name.de}` });
+    photos.forEach((url, j) => {
+      parts.push({ text: `Product ${i}, photo ${j}:` });
+      parts.push({ file_data: { mime_type: 'image/webp', file_uri: url } });
+    });
+  });
+  if (!parts.length) {
+    photoCheckDiag.error = `no photos (${loaded.length} products)`;
+    return null;
+  }
+  photoCheckDiag.error = null;
+
+  const request = (model: string, timeoutMs: number) =>
+    generate(
+      model,
+      {
+        systemInstruction: { parts: [{ text: PHOTO_PROMPT }] },
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseJsonSchema: {
+            type: 'object',
+            properties: {
+              results: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    product: { type: 'integer' },
+                    photo: { type: 'integer' },
+                    view: { type: 'string', enum: ['front', 'top', 'side', 'back', 'angled', 'other'] },
+                    toeToHeel: { type: 'boolean' },
+                    shoeBoxes: { type: 'array', items: { type: 'array', items: { type: 'integer' } } },
+                    audience: { type: 'string', enum: ['men', 'women', 'kids', 'unisex'] },
+                    fromAbove: { type: 'boolean' },
+                    toesToCamera: { type: 'boolean' },
+                    turn: { type: 'integer' },
+                  },
+                  required: [
+                    'product',
+                    'photo',
+                    'view',
+                    'toeToHeel',
+                    'shoeBoxes',
+                    'audience',
+                    'fromAbove',
+                    'toesToCamera',
+                    'turn',
+                  ],
+                },
+              },
+            },
+            required: ['results'],
+          },
+          // Kleidung (Model ja/nein, ganz zu sehen) braucht kaum Nachdenken → spart Antwort-Bausteine;
+          // Schuhe (Blickwinkel) behalten das normale Nachdenken
+          thinkingConfig: products.every((p) => p.slot === 'shoes') ? thinking(model, 0) : { thinkingLevel: 'minimal' },
+          // Volle Auflösung kostet 1120 Bausteine je Foto, niedrige 280 – für „nur das Teil, kein Model,
+          // Paar von vorne“ reicht die niedrige (4× billiger und schneller; Davin: ca. 5 ct pro Anfrage)
+          mediaResolution: 'MEDIA_RESOLUTION_LOW',
+        },
+      },
+      timeoutMs,
+    );
+  try {
+    // Limit aufgebraucht / überlastet? Nächstes Modell (max. 4 Versuche: der Server hat nur wenige Abrufe pro Anfrage)
+    let text: string | null = null;
+    let lastError: unknown = null;
+    const now = Date.now();
+    // die App wartet höchstens 30 s auf die Antwort
+    const deadline = now + 27_000;
+    // Kleidung (Model ja/nein) schafft auch das günstigere Modell sicher (Lauf u) → zuerst; Schuhe (Blickwinkel) das stärkste
+    const order = products.some((p) => p.slot === 'shoes') ? MODELS : [CLOTHES_MODEL, ...MODELS];
+    for (const model of order.filter((m, i) => order.indexOf(m) === i && (pausedUntil.get(m) ?? 0) <= now).slice(0, 4)) {
+      const left = deadline - Date.now();
+      if (left < 5_000) break;
+      try {
+        text = await request(model, Math.min(TIMEOUT_MS, left));
+        photoCheckDiag.model = model;
+        break;
+      } catch (error) {
+        lastError = error;
+        const status = (error as { status?: number }).status;
+        if (status && PAUSE_MS[status]) pausedUntil.set(model, Date.now() + PAUSE_MS[status]);
+        photoCheckDiag.error = `${photoCheckDiag.error ?? ''} | ${error instanceof Error ? error.message.slice(0, 160) : String(error)}`;
+      }
+    }
+    if (text === null) throw lastError ?? new Error('no photo-check model available');
+    const raw = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+    const parsed = JSON.parse(raw) as {
+      results?: {
+        product?: number;
+        photo?: number;
+        view?: string;
+        toeToHeel?: boolean;
+        shoeBoxes?: number[][];
+        audience?: string;
+        fromAbove?: boolean;
+        toesToCamera?: boolean;
+        turn?: number;
+      }[];
+    };
+    photoCheckDiag.raw = parsed.results;
+    const out = new Map<string, string | null>();
+    (parsed.results ?? []).forEach((r) => {
+      const entry = typeof r.product === 'number' ? loaded[r.product] : undefined;
+      if (!entry || !entry.photos.length) return;
+      const photo = typeof r.photo === 'number' && r.photo >= 0 ? entry.photos[r.photo] : undefined;
+      // Schuhe nur von vorne oder leicht schräg von vorne (Regeln 6j/6k): von oben oder von der Seite passt das Foto nicht
+      const tier = entry.product.slot === 'shoes' ? shoeTier(r) : 'ok';
+      const wrongView = tier === null;
+      // keine Kinderartikel (Regel 6h) und nie Damen/Herren mischen: die KI sieht es am Schnitt, auch wenn der Titel schweigt
+      // forGender = für welches Outfit gesucht wurde (Shops nennen z. B. Damentaschen oft „unisex“)
+      const g = entry.product.forGender ?? entry.product.gender;
+      const wrongAudience =
+        r.audience === 'kids' || (g === 'men' && r.audience === 'women') || (g === 'women' && r.audience === 'men');
+      // 3/4-Notlösung markieren: die Outfits nehmen sie nur, wenn kein Paar von vorne da ist
+      // und jedes Schuh-Foto mit seiner Drehung: je weiter von vorne, desto weiter vorne in der Auswahl (Regel 6l)
+      const url = photo && entry.product.slot === 'shoes' ? markShoe(photo, tier === 'fallback', r.turn) : photo;
+      out.set(entry.product.id, wrongView || wrongAudience ? null : (url ?? null));
+    });
+    // Teile ganz ohne Foto → „passt nicht“
+    loaded.forEach(({ product, photos }) => {
+      if (!photos.length) out.set(product.id, null);
+    });
+    return out;
+  } catch (error) {
+    console.warn('[photo-check] failed, showing photos unchecked', error);
+    photoCheckDiag.error = `${photoCheckDiag.error ?? ''} | ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
+    return null;
+  }
+}

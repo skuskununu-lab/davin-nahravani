@@ -1,0 +1,294 @@
+/**
+ * Die Outfit-Übersicht: alle Teile freigestellt an einem "unsichtbaren Körper"
+ * (Plätze und echte Größen: siehe bodyLayout.ts):
+ *   Mütze oben · Oberteil · Jacke offen darüber (Oberteil schaut in der Mitte raus)
+ *   · Hose darunter (Oberteil liegt knapp über dem Bund) · Schuhe unten · Tasche daneben.
+ *
+ * Freigestellte Bilder: Channel3-Shopfotos werden auf dem Gerät freigestellt (keyCutout.ts), Demo-Fotos über /api/cutout.
+ * Klappt das Freistellen nicht, liegt das Foto als kleiner Abzug auf der Fläche.
+ * Jedes Teil hat eine Nummer – darunter steht die Liste mit denselben Nummern.
+ */
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View, type ImageStyle, type ViewStyle } from 'react-native';
+import Animated, { FadeIn, LinearTransition, ZoomIn } from 'react-native-reanimated';
+import { useTranslation } from 'react-i18next';
+
+import type { Product } from '@/services/types';
+import { makeStyles, radius, useColors } from '@/theme';
+import { packshotOf } from '@/data/photos';
+import { cutoutUri } from '@/utils/api';
+import { needsKeying } from '@/utils/keyCutout';
+import { keyedImageUri } from '@/utils/keyedImage';
+
+import { bodyLayout } from './bodyLayout';
+import { sortHeadToToe } from './pieces';
+import { ProductImage } from './ProductImage';
+import { T } from './ui';
+
+const dropShadow: ViewStyle = Platform.select({
+  web: { filter: 'drop-shadow(0px 6px 8px rgba(40,30,20,0.22))' } as ViewStyle,
+  default: {
+    // iOS: Schatten folgt der Form des freigestellten Teils
+    shadowColor: '#2A1E14',
+    shadowOpacity: 0.24,
+    shadowRadius: 7,
+    shadowOffset: { width: 0, height: 5 },
+  },
+}) as ViewStyle;
+
+/** Platz einer Nummer (Kreis ca. 24 px + Abstand) */
+const BADGE = 28;
+
+export function OutfitBoard({
+  items,
+  width,
+  height: fixedHeight,
+  numbered = true,
+  compact = false,
+}: {
+  items: Product[];
+  width: number;
+  height?: number;
+  numbered?: boolean;
+  /** kleine Vorschau (ohne Animation, ohne Hinweise) */
+  compact?: boolean;
+}) {
+  const styles = useStyles();
+  const colors = useColors();
+  const { t } = useTranslation();
+  const height = fixedHeight ?? Math.round(width * 1.3);
+  const sorted = sortHeadToToe(items);
+  const [aspects, setAspects] = useState<Record<string, number>>({});
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  // Packshots liegen fest in der App (Größe bekannt), sonst wird übers Netz freigestellt.
+  const cutSource = (p: Product) => (packshotOf(p) ? 'local' : cutoutUri(p) ? 'server' : null);
+  const known: Record<string, number> = { ...aspects };
+  sorted.forEach((p) => {
+    const ps = packshotOf(p);
+    if (ps) known[p.id] = ps.aspect;
+  });
+  const photos = new Set(sorted.filter((p) => !cutSource(p) || failed[p.id]).map((p) => p.id));
+  const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, known, photos);
+  const waiting = sorted.some((p) => cutSource(p) === 'server' && !failed[p.id] && !aspects[p.id]);
+  // Nummern-Plätze: liegt eine Nummer auf einer anderen, rutscht sie nach unten (Regel 6g)
+  const badges: { id: string; left: number; top: number }[] = [];
+  sorted.forEach((p) => {
+    const pp = placed.find((x) => x.product.id === p.id);
+    if (!pp) return;
+    // Oberteil unter der offenen Jacke: Nummer mitten auf den sichtbaren Streifen, nicht neben die Jacke
+    // (Davin 17.12.: „2“ saß links neben der „1“ bzw. auf einem Rest neben dem Mantel)
+    const underOpen = p.slot === 'top' && placed.some((x) => x.product.slot === 'outer' && x.open > 0);
+    const left = Math.max(4, Math.min(width - 28, underOpen ? pp.x + pp.w / 2 - BADGE / 2 : pp.x - pp.open - 8));
+    let top = Math.max(4, Math.min(height - 28, underOpen ? pp.y + pp.h * 0.12 : pp.y - 6));
+    while (badges.some((b) => Math.abs(b.left - left) < BADGE && Math.abs(b.top - top) < BADGE) && top < height - 28) {
+      top = Math.min(height - 28, top + BADGE);
+    }
+    badges.push({ id: p.id, left, top });
+  });
+
+  return (
+    <Animated.View
+      entering={compact ? undefined : FadeIn.duration(300)}
+      style={[styles.board, compact && styles.boardCompact, { width, height }]}
+    >
+      <LinearGradient colors={[colors.board, colors.boardShade]} style={StyleSheet.absoluteFill} />
+      <LinearGradient
+        colors={['rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
+        start={{ x: 0.2, y: 0 }}
+        end={{ x: 0.8, y: 0.7 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {placed.map((pp, i) => {
+        // Oberteil unter offener Jacke: nur so breit wie die Jacke zeigen (der Rest liegt darunter)
+        const inset = pp.clip > 0 && pp.clip < pp.w ? (pp.w - pp.clip) / 2 : 0;
+        const piece = (
+          <Piece
+            product={pp.product}
+            w={pp.w}
+            h={pp.h}
+            open={photos.has(pp.product.id) ? 0 : pp.open}
+            asPhoto={photos.has(pp.product.id)}
+            onSize={(aspect) => setAspects((a) => (a[pp.product.id] === aspect ? a : { ...a, [pp.product.id]: aspect }))}
+            onFail={() => setFailed((f) => (f[pp.product.id] ? f : { ...f, [pp.product.id]: true }))}
+          />
+        );
+        return (
+          // Außen: Einblenden und weiches Verschieben, sobald die echte Bildgröße bekannt ist.
+          <Animated.View
+            key={pp.product.id}
+            entering={compact ? undefined : ZoomIn.delay(80 + i * 70).duration(320)}
+            layout={compact ? undefined : LinearTransition.duration(250)}
+            style={[
+              styles.piece,
+              { left: pp.x + inset, top: pp.y, width: pp.w - inset * 2, height: pp.h },
+              inset > 0 && styles.clipped,
+            ]}
+          >
+            {inset > 0 ? (
+              <View style={{ position: 'absolute', left: -inset, top: 0, width: pp.w, height: pp.h }}>{piece}</View>
+            ) : (
+              piece
+            )}
+          </Animated.View>
+        );
+      })}
+      {/* Nummern liegen über allen Teilen, damit keine verdeckt wird. */}
+      {numbered &&
+        sorted.map((p, i) => {
+          const badge = badges.find((b) => b.id === p.id);
+          if (!badge) return null;
+          return (
+            <Animated.View
+              key={`n-${p.id}`}
+              entering={FadeIn.delay(400 + i * 60)}
+              layout={LinearTransition.duration(250)}
+              style={[styles.number, { left: badge.left, top: badge.top }]}
+            >
+              <T style={styles.numberText}>{i + 1}</T>
+            </Animated.View>
+          );
+        })}
+      {waiting && !compact && (
+        <View style={styles.status} pointerEvents="none">
+          <T style={styles.statusText}>{t('results.cutting')}</T>
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
+function Piece({
+  product,
+  w,
+  h,
+  open,
+  asPhoto,
+  onSize,
+  onFail,
+}: {
+  product: Product;
+  w: number;
+  h: number;
+  /** offene Jacke: so weit gehen die Hälften auseinander (px) */
+  open: number;
+  asPhoto: boolean;
+  onSize(aspect: number): void;
+  onFail(): void;
+}) {
+  const styles = useStyles();
+  const packshot = packshotOf(product);
+  const uri = packshot ? null : cutoutUri(product);
+  // Live-Shopfotos liegen auf grauem Grund → auf dem Gerät freistellen
+  const live = !!uri && needsKeying(product.source);
+  const keyed = useKeyed(live ? uri : null, product.slot === 'shoes');
+  const keyFailed = live && keyed !== null && !keyed.uri;
+  useEffect(() => {
+    if (keyFailed) onFail();
+  }, [keyFailed, onFail]);
+
+  // Kein Freisteller möglich → normales Foto als kleiner Abzug
+  if ((!packshot && !uri) || asPhoto) {
+    return (
+      <View style={[StyleSheet.absoluteFill, styles.print]}>
+        <ProductImage product={product} artSize={Math.round(Math.min(w, h) * 0.8)} fit="cover" style={styles.printImage} />
+      </View>
+    );
+  }
+
+  // wird noch freigestellt
+  if (live && !keyed?.uri) return null;
+
+  const image = (style: ImageStyle) => (
+    <Image
+      source={packshot ? packshot.source : { uri: live ? keyed!.uri! : uri! }}
+      style={style}
+      contentFit="contain"
+      transition={packshot ? 0 : 250}
+      recyclingKey={`${product.id}-cut`}
+      onLoad={(e) => {
+        const { width: iw, height: ih } = e.source;
+        if (iw > 0 && ih > 0) onSize(Math.round((ih / iw) * 100) / 100);
+      }}
+      onError={onFail}
+      accessibilityLabel={product.name.de}
+    />
+  );
+
+  if (open > 0) {
+    // Offene Jacke: linke und rechte Hälfte etwas auseinander, das Oberteil schaut in der Mitte raus.
+    const half = w / 2;
+    return (
+      <>
+        <View style={[styles.half, dropShadow, { left: -open, width: half, height: h }]}>
+          <View style={styles.clip}>{image({ position: 'absolute', left: 0, top: 0, width: w, height: h })}</View>
+        </View>
+        <View style={[styles.half, dropShadow, { left: half + open, width: half, height: h }]}>
+          <View style={styles.clip}>{image({ position: 'absolute', left: -half, top: 0, width: w, height: h })}</View>
+        </View>
+      </>
+    );
+  }
+
+  return <View style={[StyleSheet.absoluteFill, dropShadow]}>{image(StyleSheet.absoluteFill as ImageStyle)}</View>;
+}
+
+/** Freigestelltes Live-Foto: null = wird noch gemacht, { uri: null } = klappt nicht. */
+function useKeyed(url: string | null, shoes: boolean): { uri: string | null } | null {
+  const [result, setResult] = useState<{ url: string; uri: string | null } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let alive = true;
+    keyedImageUri(url, shoes).then((uri) => {
+      if (alive) setResult({ url, uri });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [url, shoes]);
+  return url && result?.url === url ? result : null;
+}
+
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    board: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.board },
+    boardCompact: { borderRadius: radius.md },
+    piece: { position: 'absolute' },
+    half: { position: 'absolute', top: 0 },
+    clip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' },
+    clipped: { overflow: 'hidden' },
+    print: {
+      backgroundColor: colors.white,
+      borderRadius: 14,
+      shadowColor: '#000',
+      shadowOpacity: 0.18,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 5,
+    },
+    printImage: { position: 'absolute', top: 5, left: 5, right: 5, bottom: 5, borderRadius: 10 },
+    number: {
+      position: 'absolute',
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: colors.ink,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: colors.surface,
+    },
+    numberText: { color: colors.onInk, fontSize: 12, fontWeight: '800' },
+    status: {
+      position: 'absolute',
+      bottom: 10,
+      alignSelf: 'center',
+      backgroundColor: 'rgba(22,21,26,0.6)',
+      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+    },
+    statusText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+  }),
+);
