@@ -214,3 +214,9 @@ describe('früheres gutes Outfit wiederverwenden', () => {
     });
   });
 });
+
+it('Tag nach Handy-Uhr, nicht UTC (Berlin 00:30 = schon der neue Tag)', () => {
+  const { localDay } = jest.requireActual('@/services/daily') as typeof import('@/services/daily');
+  expect(localDay(new Date(2026, 11, 21, 0, 30))).toBe('2026-12-21');
+  expect(localDay(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+});

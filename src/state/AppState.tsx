@@ -22,7 +22,7 @@ import { appleCodeForDeletion } from '@/services/auth';
 import { ownedTypes } from '@/services/ai/intent';
 import { buildClosetOutfits } from '@/services/closet';
 import { forgetBuys } from '@/services/closetBuys';
-import { rememberForDaily } from '@/services/daily';
+import { localDay, rememberForDaily } from '@/services/daily';
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { forgetTryOns } from '@/services/tryon/tryonCache';
@@ -475,7 +475,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lastWish.current = wishItems;
         // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden
         if (result.products === 'channel3')
-          rememberForDaily(withOwnPhotos, new Date().toISOString().slice(0, 10)).catch(() => {});
+          rememberForDaily(withOwnPhotos, localDay()).catch(() => {});
       }
       setLastNotice(result.notice ?? null);
       if (result.notice && result.mode === 'demo') setAiMode((m) => (isRealAi(m) ? m : 'offline'));

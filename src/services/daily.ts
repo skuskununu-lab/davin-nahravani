@@ -17,6 +17,12 @@ import { harmonyScore } from '@/utils/colorHarmony';
 
 // v3: Schuhe nur von vorne (Regel 6j) – ältere gespeicherte Outfits des Tages nicht mehr zeigen
 // v4: mit Wetter-Stufe (Davin 20.12.)
+/** Heutiges Datum nach der Uhr des Handys (nicht UTC: sonst wechselt das Outfit des Tages in Berlin erst um 1 Uhr) */
+export function localDay(d = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 const key = (day: string, gender: string) => `ob.daily.v4.${day}.${gender}`;
 const poolKey = (gender: string) => `ob.daily.pool.v1.${gender}`;
 const shownKey = (gender: string) => `ob.daily.shown.v1.${gender}`;

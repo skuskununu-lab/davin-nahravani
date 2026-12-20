@@ -31,7 +31,7 @@ import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/compo
 import { CLOTHING_SIZES } from '@/data/age';
 import { inspirationsFor } from '@/data/inspiration';
 import { MOOD_PHOTOS } from '@/data/photos';
-import { liveDailyOutfit, weatherBucket } from '@/services/daily';
+import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import type { Audience, FabricId, OccasionId, Outfit, Slot } from '@/services/types';
 import { localWeather, locationState, type LocalWeather } from '@/services/weather';
@@ -152,7 +152,7 @@ export default function HomeScreen() {
     if (ok) router.push('/results');
     else setFailed(true);
   };
-  const money = (v: number | null) => (v === null ? t('home.budgetNone') : formatPrice(v, locale).replace(/,00/, ''));
+  const money = (v: number | null) => (v === null ? t('home.budgetNone') : formatPrice(v, locale).replace(/[.,]00(?!\d)/, ''));
 
   // ohne echten Namen (Gast) nur „Hallo“
   const firstName = user?.provider === 'demo' ? '' : (user?.name?.split(' ')[0] ?? '');
@@ -179,7 +179,7 @@ export default function HomeScreen() {
 
   // Outfit des Tages: jeden Tag ein anderer Look aus echten Teilen (Live-Suche, Schuhe nur als geprüftes Paar).
   // Ohne Live-Suche oder ohne Paar-Foto gibt es heute keins (keine alten Beispiel-Fotos mit einzelnem Schuh).
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   const [daily, setDaily] = useState<Outfit | null>(null);
 
   // Davin 20.12.: echtes Wetter am Ort (nur mit Erlaubnis; sonst wie bisher der Wert aus dem Formular)
