@@ -126,6 +126,17 @@ const en: Translation = {
     text2: 'Optional – for style and fit.',
     laterHint: 'Favourite shoes, no-gos, brands and look photos can be added later in Settings and on the home screen.',
   },
+  share: {
+    title: 'Share as image',
+    format_story: 'Story 9:16',
+    format_post: 'Post 4:5',
+    total: 'Total {{price}}',
+    madeWith: 'Put together with Outfitbuilder',
+    shareImage: 'Share image',
+    shareText: 'Share as text with links instead',
+    dialogTitle: 'Share outfit',
+    failed: 'The image could not be shared right now. You can share the outfit as text.',
+  },
   settings: {
     title: 'Settings',
     rowHint: 'Design, preferences, language, data',

@@ -13,6 +13,7 @@ import { alternativesFor, cheaperTwin } from '@/services/ai/engine';
 import { outfitTotal } from '@/services/products/budget';
 import { deviceVerdicts, knownVerdict } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID, withoutMark } from '@/services/products/types';
+import { canShareImage } from '@/utils/shareImage';
 import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -23,6 +24,7 @@ import { AdSlot } from './AdSlot';
 import { ClosetBuys } from './ClosetBuys';
 import { OutfitBoard } from './OutfitBoard';
 import { PieceList } from './PieceList';
+import { ShareSheet } from './ShareSheet';
 import { SwapSheet } from './SwapSheet';
 import { TryOnView } from './TryOnView';
 import { Badge, Button, T, formatPrice, tap } from './ui';
@@ -143,6 +145,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const hasLive = outfit.items.some((p) => p.source === 'channel3' || p.source === 'affiliate');
   const budget = outfit.budget;
 
+  // Davin 20.12.: Teilen als Bild (Handy); im Browser wie bisher als Text
+  const [sharing, setSharing] = useState(false);
   const share = async () => {
     const lines = outfit.items.map((p) =>
       p.source === 'own'
@@ -222,7 +226,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         <Pressable
           onPress={() => {
             tap();
-            share();
+            if (canShareImage) setSharing(true);
+            else share();
           }}
           accessibilityRole="button"
           accessibilityLabel={t('results.share')}
@@ -231,6 +236,17 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           <Ionicons name="share-outline" size={20} color={colors.ink} />
         </Pressable>
       </View>
+      {sharing && (
+        <ShareSheet
+          outfit={outfit}
+          visible={sharing}
+          onClose={() => setSharing(false)}
+          onShareText={() => {
+            setSharing(false);
+            share();
+          }}
+        />
+      )}
 
       <View style={styles.sectionHead}>
         <T variant="title" style={{ fontSize: 21 }}>

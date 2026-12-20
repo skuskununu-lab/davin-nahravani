@@ -124,6 +124,17 @@ const de = {
     text2: 'Freiwillig – für Stil und Passform.',
     laterHint: 'Lieblingsschuhe, No-Gos, Marken und Look-Fotos kannst du später in den Einstellungen und auf der Startseite angeben.',
   },
+  share: {
+    title: 'Als Bild teilen',
+    format_story: 'Story 9:16',
+    format_post: 'Post 4:5',
+    total: 'Gesamt {{price}}',
+    madeWith: 'Zusammengestellt mit Outfitbuilder',
+    shareImage: 'Bild teilen',
+    shareText: 'Lieber als Text mit Links teilen',
+    dialogTitle: 'Outfit teilen',
+    failed: 'Das Bild ließ sich gerade nicht teilen. Du kannst das Outfit als Text teilen.',
+  },
   settings: {
     title: 'Einstellungen',
     rowHint: 'Design, Vorlieben, Sprache, Daten',
