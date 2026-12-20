@@ -223,7 +223,6 @@ export function photoFor(templateName: string, audience: Audience | 'unisex', co
 export const MOOD_PHOTOS = {
   quietLuxury: unsplashUrl('1539533113208-f6df8cc8b543', 700),
   cityStreet: unsplashUrl('1556821840-3a63f95609a7', 700),
-  autumn: unsplashUrl('1589400445193-c881a4b0b38a', 700),
   dateNight: unsplashUrl('1708363390847-b4af54f45273', 700),
   officeSharp: unsplashUrl('1617137984095-74e4e5e3613f', 700),
   summerLinen: unsplashUrl('1789110853687-71692f0e86be', 700),
@@ -232,6 +231,4 @@ export const MOOD_PHOTOS = {
   heroMen: unsplashUrl('1559582798-678dfc71ccd8', 900),
   /** Startseite: gestapelte Strickpullover im Licht- und Schattenspiel (Storiès, Unsplash) */
   homeHero: unsplashUrl('1641642231157-0849081598a2', 600),
-  adBag: unsplashUrl('1613482184972-f9c1022d0928', 900),
-  adAutumn: unsplashUrl('1592327877233-90b9bfd92e48', 900),
 } as const;

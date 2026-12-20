@@ -587,8 +587,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const sendInspiration = useCallback(
     async (insp: Inspiration) => {
       const loc = latest.current.locale;
-      setTaste((t) => learnFromStyles(t, insp.styles));
       const base = latest.current.chatRequest ?? latest.current.request;
+      // Idee für das andere Geschlecht nie an die KI geben (die Startseite zeigt sie auch nicht)
+      if (insp.gender !== 'unisex' && insp.gender !== latest.current.request.gender) return;
+      setTaste((t) => learnFromStyles(t, insp.styles));
       const next: OutfitRequest = {
         ...base,
         styles: insp.styles,

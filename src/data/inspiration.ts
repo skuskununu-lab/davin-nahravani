@@ -1,8 +1,6 @@
 /**
  * Ideen-Feed auf der Startseite.
  * Jede Idee kann man an die KI schicken ("So etwas will ich").
- * `sponsored` zeigt, wie später bezahlte Platzierungen von Marken aussehen
- * (immer klar als "Anzeige" markiert).
  */
 import type { Gender, GarmentType, Localized, OccasionId, StyleId } from '@/services/types';
 
@@ -20,7 +18,6 @@ export interface Inspiration {
   background: string;
   /** Stimmungsfoto (frei nutzbar, Unsplash) */
   photo: string;
-  sponsored?: { brand: string };
 }
 
 export const INSPIRATIONS: Inspiration[] = [
@@ -57,25 +54,6 @@ export const INSPIRATIONS: Inspiration[] = [
       { type: 'sneakers', color: '#F7F5F0' },
     ],
     background: '#E4E7EC',
-  },
-  {
-    id: 'insp-sponsored',
-    photo: MOOD_PHOTOS.autumn,
-    title: { de: 'Herbst-Kollektion', en: 'Autumn collection' },
-    subtitle: {
-      de: 'Beispiel für eine Marken-Platzierung',
-      en: 'Example of a brand placement',
-    },
-    gender: 'unisex',
-    styles: ['classic'],
-    occasion: 'everyday',
-    pieces: [
-      { type: 'coat', color: '#C29B6C' },
-      { type: 'trousers', color: '#3C3C40' },
-      { type: 'boots', color: '#6E4B36' },
-    ],
-    background: '#EFE3D3',
-    sponsored: { brand: 'Haus Ellery' },
   },
   {
     id: 'insp-date-night',
@@ -147,3 +125,11 @@ export const INSPIRATIONS: Inspiration[] = [
     background: '#E5E1DD',
   },
 ];
+
+/**
+ * Ideen für Damen oder Herren (Davin 20.12.: Herren dürfen nie Seidenbluse, Midirock oder Pumps sehen).
+ * Zuordnung über das Feld `gender` der Idee, nicht über Titel oder Texte.
+ */
+export function inspirationsFor(gender: Gender): Inspiration[] {
+  return INSPIRATIONS.filter((i) => i.gender === 'unisex' || i.gender === gender);
+}

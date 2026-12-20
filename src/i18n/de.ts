@@ -6,7 +6,6 @@ const de = {
     close: 'Schließen',
     back: 'Zurück',
     demoBadge: 'Demo',
-    ad: 'Anzeige',
     loading: 'Einen Moment …',
     error: 'Etwas ist schiefgelaufen.',
   },
@@ -27,13 +26,6 @@ const de = {
     appleNotAvailable: 'Apple-Login gibt es nur auf dem iPhone/iPad.',
     failed: 'Anmeldung hat nicht geklappt. Bitte nochmal versuchen.',
     legal: 'Deine Daten bleiben auf diesem Gerät.',
-  },
-  ads: {
-    homeTitle: 'Die Herbst-Edit',
-    homeSubtitle: 'Mäntel und Kaschmir für kühle Tage – jetzt entdecken.',
-    resultsTitle: 'Die perfekte Tasche dazu',
-    resultsSubtitle: 'Handgemachtes Leder, das zu jedem Look passt.',
-    cta: 'Entdecken',
   },
   home: {
     aboutYou: 'Über dich',

@@ -21,7 +21,6 @@ import { Logo } from '@/components/Logo';
 import { ProductImage } from '@/components/ProductImage';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
-import { AdSlot } from '@/components/AdSlot';
 import { MiniLook } from '@/components/MiniLook';
 import { RefPhotos } from '@/components/RefPhotos';
 import { AGE_STOPS, BUDGET_STOPS, SIZE_STOPS, STYLES } from '@/data/options';
@@ -29,7 +28,7 @@ import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
-import { INSPIRATIONS } from '@/data/inspiration';
+import { inspirationsFor } from '@/data/inspiration';
 import { MOOD_PHOTOS } from '@/data/photos';
 import { liveDailyOutfit, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
@@ -400,17 +399,6 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-          <View style={{ marginTop: spacing.lg }}>
-            <AdSlot
-              brand="Casa Vellani"
-              title={t('ads.homeTitle')}
-              subtitle={t('ads.homeSubtitle')}
-              cta={t('ads.cta')}
-              photo={MOOD_PHOTOS.adAutumn}
-              onPress={() => onCreate({ occasion: 'everyday' })}
-            />
-          </View>
-
           <View style={styles.wishesHead}>
             <T variant="title" style={{ fontSize: 21 }}>
               {t('home.wishes')}
@@ -658,7 +646,7 @@ export default function HomeScreen() {
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.feed}>
           {/* nur Ideen für die gewählte Seite (Damen/Herren) und für alle */}
-          {INSPIRATIONS.filter((i) => i.gender === 'unisex' || i.gender === request.gender).map((item) => (
+          {inspirationsFor(request.gender).map((item) => (
             <InspirationCard
               key={item.id}
               item={item}

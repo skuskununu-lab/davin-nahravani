@@ -18,9 +18,7 @@ import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
-import { MOOD_PHOTOS } from '@/data/photos';
 
-import { AdSlot } from './AdSlot';
 import { ClosetBuys } from './ClosetBuys';
 import { OutfitBoard } from './OutfitBoard';
 import { PieceList } from './PieceList';
@@ -312,13 +310,6 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           onPress={onRefine}
         />
       )}
-      <AdSlot
-        brand="Maison Aurelle"
-        title={t('ads.resultsTitle')}
-        subtitle={t('ads.resultsSubtitle')}
-        cta={t('ads.cta')}
-        photo={MOOD_PHOTOS.adBag}
-      />
       {hasLive && (
         <T variant="small" style={styles.disclaimer}>
           {t('results.affiliate')}

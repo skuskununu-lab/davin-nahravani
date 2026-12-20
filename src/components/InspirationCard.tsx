@@ -10,7 +10,7 @@ import type { Inspiration } from '@/data/inspiration';
 import type { Locale } from '@/services/types';
 import { lightColors, makeStyles, radius, shadow, spacing } from '@/theme';
 
-import { Badge, T, tap } from './ui';
+import { T, tap } from './ui';
 
 export function InspirationCard({ item, onSend }: { item: Inspiration; onSend(): void }) {
   const styles = useStyles();
@@ -33,11 +33,6 @@ export function InspirationCard({ item, onSend }: { item: Inspiration; onSend():
         locations={[0.35, 0.6, 1]}
         style={StyleSheet.absoluteFill}
       />
-      {item.sponsored && (
-        <View style={styles.sponsored}>
-          <Badge label={`${t('common.ad')} · ${item.sponsored.brand}`} tone="gold" />
-        </View>
-      )}
       <View style={styles.body}>
         <T style={styles.title} numberOfLines={2}>
           {item.title[locale]}
@@ -64,7 +59,6 @@ const useStyles = makeStyles((colors) =>
       backgroundColor: colors.surfaceMuted,
       justifyContent: 'flex-end',
     },
-    sponsored: { position: 'absolute', top: 10, left: 10 },
     body: { padding: spacing.md, gap: 3 },
     title: {
       fontFamily: 'PlayfairDisplay_700Bold',

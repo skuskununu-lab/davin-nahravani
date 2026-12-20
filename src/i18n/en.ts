@@ -8,7 +8,6 @@ const en: Translation = {
     close: 'Close',
     back: 'Back',
     demoBadge: 'Demo',
-    ad: 'Sponsored',
     loading: 'One moment …',
     error: 'Something went wrong.',
   },
@@ -29,13 +28,6 @@ const en: Translation = {
     appleNotAvailable: 'Apple sign-in is only available on iPhone/iPad.',
     failed: 'Sign-in failed. Please try again.',
     legal: 'Your data stays on this device.',
-  },
-  ads: {
-    homeTitle: 'The autumn edit',
-    homeSubtitle: 'Coats and cashmere for cool days – discover now.',
-    resultsTitle: 'The perfect bag for it',
-    resultsSubtitle: 'Handmade leather that goes with every look.',
-    cta: 'Discover',
   },
   home: {
     aboutYou: 'About you',
