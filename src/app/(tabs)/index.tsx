@@ -151,7 +151,8 @@ export default function HomeScreen() {
   };
   const money = (v: number | null) => (v === null ? t('home.budgetNone') : formatPrice(v, locale).replace(/,00/, ''));
 
-  const firstName = user?.name?.split(' ')[0] ?? '';
+  // ohne echten Namen (Gast) nur „Hallo“
+  const firstName = user?.provider === 'demo' ? '' : (user?.name?.split(' ')[0] ?? '');
   const locale = i18n.language === 'en' ? 'en' : 'de';
 
   // Kurze Zeile unter „Mehr Wünsche“: was dort gerade eingestellt ist
@@ -283,7 +284,7 @@ export default function HomeScreen() {
           <Animated.View entering={FadeInDown.duration(450)} style={[styles.hero, shadowStrong]}>
             <View style={styles.heroTop}>
               <View style={styles.heroText}>
-                <T style={styles.heroGreeting}>{t('home.greeting', { name: firstName })}</T>
+                <T style={styles.heroGreeting}>{firstName ? t('home.greeting', { name: firstName }) : t('home.hello')}</T>
                 <T style={styles.heroTitle}>
                   {t('home.titleStart')} <T style={styles.heroTitleItalic}>{t('home.titleItalic')}</T> {t('home.titleEnd')}
                 </T>
@@ -656,7 +657,8 @@ export default function HomeScreen() {
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.feed}>
-          {INSPIRATIONS.map((item) => (
+          {/* nur Ideen für die gewählte Seite (Damen/Herren) und für alle */}
+          {INSPIRATIONS.filter((i) => i.gender === 'unisex' || i.gender === request.gender).map((item) => (
             <InspirationCard
               key={item.id}
               item={item}

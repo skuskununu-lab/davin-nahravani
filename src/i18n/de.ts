@@ -71,6 +71,7 @@ const de = {
     loading3: 'Prüfe dein Budget …',
     loading4: 'Fast fertig – lege die Looks zurecht …',
     greeting: 'Hallo {{name}}',
+    hello: 'Hallo',
     forWhom: 'Für',
     occasion: 'Anlass',
     style: 'Stil',

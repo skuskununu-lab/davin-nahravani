@@ -73,6 +73,7 @@ const en: Translation = {
     loading3: 'Checking your budget …',
     loading4: 'Almost done – laying out your looks …',
     greeting: 'Hi {{name}}',
+    hello: 'Hello',
     forWhom: 'For',
     occasion: 'Occasion',
     style: 'Style',
