@@ -122,7 +122,8 @@ const de = {
     text1: 'Wähle bis zu 3 Stile und deine Lieblingsfarben.',
     title2: 'Damit es passt',
     text2: 'Freiwillig – für Stil und Passform.',
-    laterHint: 'Lieblingsschuhe, No-Gos, Marken und Look-Fotos kannst du später in den Einstellungen und auf der Startseite angeben.',
+    laterHint:
+      'Lieblingsschuhe, No-Gos, Marken und Look-Fotos kannst du später in den Einstellungen und auf der Startseite angeben.',
   },
   share: {
     title: 'Als Bild teilen',
@@ -294,9 +295,21 @@ const de = {
     },
   },
   saved: {
-    title: 'Gespeicherte Outfits',
+    title: 'Gespeichert',
     empty: 'Noch nichts gespeichert. Tippe bei einem Outfit auf „Speichern“.',
+    emptyCta: 'Outfits entdecken',
     remove: 'Entfernen',
+    tab_outfits: 'Outfits ({{n}})',
+    tab_pieces: 'Teile ({{n}})',
+  },
+  wishlist: {
+    add: 'Teil merken',
+    remove: 'Von der Merkliste nehmen',
+    empty: 'Noch keine Teile gemerkt. Tippe bei einem Teil im Outfit auf das Herz.',
+    all: 'Alle ({{n}})',
+    since: 'gemerkt {{date}}',
+    build: '3 Outfits damit',
+    failed: 'Das hat gerade nicht geklappt. Bitte versuch es gleich noch einmal.',
   },
   closet: {
     cardTitle: 'Was machst du heute daraus?',

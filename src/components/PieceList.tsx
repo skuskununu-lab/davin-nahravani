@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { ClothingSize, Locale, Product } from '@/services/types';
+import { useApp } from '@/state/AppState';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
 import { vintedSearchUrl } from '@/utils/vinted';
 
@@ -64,7 +65,9 @@ function PieceRow({
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
+  const { toggleWish, isWished } = useApp();
   const own = product.source === 'own';
+  const wished = !own && isWished(product.id);
   const live = product.source === 'channel3' || product.source === 'affiliate';
   const fabric = product.fabrics.map((f) => t(`fabrics.${f}`)).join(', ');
   const details = [t(`slots.${product.slot}`), live ? null : product.colorName[locale], fabric].filter(Boolean).join(' · ');
@@ -91,6 +94,22 @@ function PieceRow({
             {own ? t('results.ownItem') : product.brand}
           </T>
           {!own && product.tier === 'luxury' && <Badge label={t('tiers.luxury')} tone="gold" />}
+          {/* Merkliste (Davin 20.12.): Teil merken, später wiederfinden und Outfits damit bauen */}
+          {!own && (
+            <Pressable
+              onPress={() => {
+                tap();
+                toggleWish(product);
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityState={{ selected: wished }}
+              accessibilityLabel={wished ? t('wishlist.remove') : t('wishlist.add')}
+              style={({ pressed }) => [styles.heart, pressed && { transform: [{ scale: 0.9 }] }]}
+            >
+              <Ionicons name={wished ? 'heart' : 'heart-outline'} size={20} color={wished ? colors.accent : colors.muted} />
+            </Pressable>
+          )}
         </View>
         <T variant="heading" style={{ fontSize: 16 }} numberOfLines={2}>
           {product.name[locale]}
@@ -201,6 +220,7 @@ const useStyles = makeStyles((colors) =>
     thumb: { width: 92, height: 112, borderRadius: radius.md },
     info: { flex: 1, gap: 2 },
     brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    heart: { marginLeft: 'auto', paddingLeft: spacing.xs },
     bottomRow: {
       flexDirection: 'row',
       alignItems: 'center',

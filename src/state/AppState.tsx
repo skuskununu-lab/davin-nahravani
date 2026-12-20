@@ -22,6 +22,7 @@ import { rememberForDaily } from '@/services/daily';
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { forgetTryOns } from '@/services/tryon/tryonCache';
+import { restoreOwnAndWished, toggleWishList, wishPayload, type WishItem } from '@/services/wishlist';
 import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
 import {
   defaultRequest,
@@ -58,6 +59,8 @@ export interface AppSettings {
   haptics: boolean;
 }
 
+export type { WishItem };
+
 interface AppState {
   ready: boolean;
   user: User | null;
@@ -69,6 +72,8 @@ interface AppState {
   outfits: Outfit[];
   messages: ChatMessage[];
   saved: Outfit[];
+  /** Merkliste: einzelne Teile aus Outfits (Davin 20.12.) */
+  wishlist: WishItem[];
   wardrobe: WardrobeItem[];
   /** aktive Referenzfotos im Chat – gehen bei jeder Nachricht mit */
   chatRefs: ReferenceImage[];
@@ -109,6 +114,11 @@ interface AppState {
   saveOutfit(outfit: Outfit): void;
   removeSaved(outfitId: string): void;
   isSaved(outfitId: string): boolean;
+  /** Teil auf die Merkliste setzen oder wieder herunternehmen */
+  toggleWish(product: Product): void;
+  isWished(productId: string): boolean;
+  /** 3 neue Outfits rund um ein Teil von der Merkliste */
+  outfitsWithPiece(product: Product): Promise<boolean>;
   /** tauscht ein Teil; gibt bei Erfolg null zurück, sonst den Grund (z. B. kein Paar-Foto) */
   swapItem(outfitId: string, oldItem: Product, newItem: Product): Promise<string | null>;
   findOutfit(outfitId: string): Outfit | undefined;
@@ -219,6 +229,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [outfits, setOutfits] = useState<Outfit[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMessage()]);
   const [saved, setSaved] = useState<Outfit[]>([]);
+  const [wishlist, setWishlist] = useState<WishItem[]>([]);
   const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
   const [chatRefs, setChatRefs] = useState<ReferenceImage[]>([]);
   const [chatOwnIds, setChatOwnIds] = useState<string[]>([]);
@@ -288,6 +299,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   async function loadUserData(u: User) {
     setSaved(await loadJsonSplit<Outfit[]>(keys.saved(u.id), []));
+    setWishlist(await loadJson<WishItem[]>(keys.wishlist(u.id), []));
     setTaste(await loadJson<TasteProfile>(keys.taste(u.id), emptyTaste()));
     setWardrobe(await loadJsonSplit<WardrobeItem[]>(keys.wardrobe(u.id), []));
     setPreferencesState({ ...emptyPreferences(), ...(await loadJson<Partial<Preferences>>(keys.prefs(u.id), {})) });
@@ -305,6 +317,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (ready && user) saveJsonSplit(keys.saved(user.id), saved.map(slimOutfit));
   }, [saved, user, ready]);
+  useEffect(() => {
+    if (ready && user) saveJson(keys.wishlist(user.id), wishlist);
+  }, [wishlist, user, ready]);
   useEffect(() => {
     if (ready && user) saveJson(keys.taste(user.id), taste);
   }, [taste, user, ready]);
@@ -341,6 +356,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await removeKey(keys.user);
     setUser(null);
     setSaved([]);
+    setWishlist([]);
     setWardrobe([]);
     setTaste(emptyTaste());
     setOutfits([]);
@@ -374,6 +390,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       images?: ReferenceImage[];
       ownIds?: string[];
       askFirst?: boolean;
+      /** Teil von der Merkliste, um das die Outfits gebaut werden */
+      wishItems?: Product[];
     }): Promise<StylistResponseBody> => {
       const { messages: msgs, taste: tst, locale: loc, wardrobe: wr, preferences: prefs } = latest.current;
       const history = msgs.filter((m) => m.id !== 'welcome').map((m) => ({ role: m.role, text: m.text }));
@@ -385,22 +403,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
       const ownIds = opts.ownIds ?? opts.request.ownItemIds ?? [];
       const ownItems = wr.filter((w) => ownIds.includes(w.id));
+      const wishItems = opts.wishItems ?? [];
       const result = await askStylist({
         locale: loc,
-        request: { ...opts.request, ownItemIds: ownItems.map((w) => w.id), preferences: prefs },
+        request: {
+          ...opts.request,
+          ownItemIds: [...ownItems.map((w) => w.id), ...wishItems.map((p) => p.id)],
+          preferences: prefs,
+        },
         message: opts.message,
         history,
         images,
-        ownItems: ownItems.map(toPayload),
+        ownItems: [...ownItems.map(toPayload), ...wishItems.map(wishPayload)],
         askFirst: opts.askFirst,
         taste: tst,
         seed: Date.now(),
       });
       // Eigene Teile kommen ohne Foto zurück – das Foto liegt ja auf dem Handy
-      const withOwnPhotos = result.outfits.map((o) => ({
-        ...o,
-        items: o.items.map((p) => (p.source === 'own' ? (wr.find((w) => w.id === p.id) ?? p) : p)),
-      }));
+      // Teile von der Merkliste wieder als echtes Shop-Teil einsetzen (Foto, Link, Preis) und Preis neu rechnen
+      const withOwnPhotos = restoreOwnAndWished(result.outfits, wr, wishItems);
       if (withOwnPhotos.length) {
         setOutfits(withOwnPhotos);
         lastRequest.current = result.request;
@@ -634,6 +655,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const isSaved = useCallback((outfitId: string) => saved.some((o) => o.id === outfitId), [saved]);
 
+  const toggleWish = useCallback((product: Product) => {
+    setWishlist((prev) => toggleWishList(prev, product));
+  }, []);
+
+  const isWished = useCallback((productId: string) => wishlist.some((w) => w.id === productId), [wishlist]);
+
+  const outfitsWithPiece = useCallback(
+    async (product: Product) => {
+      setBusy(true);
+      try {
+        const base = latest.current.request;
+        const req = normalizeRequest({
+          ...base,
+          gender: product.forGender ?? base.gender,
+          // nur dieses eine Teil fest; Rest wie im Formular
+          ownItemIds: [],
+          slots: [],
+        });
+        const result = await runStylist({ request: req, images: latest.current.formRefs, wishItems: [product] });
+        return result.outfits.length > 0;
+      } catch {
+        setLastNotice(i18n.t('common.error'));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [runStylist],
+  );
+
   const swapItem = useCallback(async (outfitId: string, oldItem: Product, picked: Product) => {
     // Ungeprüftes Live-Teil: erst das passende Foto suchen lassen (nur das Teil, ausgelegt, Schuhe als Paar)
     let newItem = picked;
@@ -743,6 +794,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       outfits,
       messages,
       saved,
+      wishlist,
       wardrobe,
       chatRefs,
       chatOwnIds,
@@ -774,6 +826,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saveOutfit,
       removeSaved,
       isSaved,
+      toggleWish,
+      isWished,
+      outfitsWithPiece,
       swapItem,
       findOutfit,
       resetTaste,
@@ -802,6 +857,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       outfits,
       messages,
       saved,
+      wishlist,
       wardrobe,
       chatRefs,
       chatOwnIds,
@@ -833,6 +889,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saveOutfit,
       removeSaved,
       isSaved,
+      toggleWish,
+      isWished,
+      outfitsWithPiece,
       swapItem,
       findOutfit,
       resetTaste,

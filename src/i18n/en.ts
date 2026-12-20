@@ -294,9 +294,21 @@ const en: Translation = {
     },
   },
   saved: {
-    title: 'Saved outfits',
-    empty: 'Nothing saved yet. Tap "Save" on an outfit.',
+    title: 'Saved',
+    empty: 'Nothing saved yet. Tap “Save” on an outfit.',
+    emptyCta: 'Discover outfits',
     remove: 'Remove',
+    tab_outfits: 'Outfits ({{n}})',
+    tab_pieces: 'Pieces ({{n}})',
+  },
+  wishlist: {
+    add: 'Save piece',
+    remove: 'Remove from wishlist',
+    empty: 'No pieces saved yet. Tap the heart on a piece in an outfit.',
+    all: 'All ({{n}})',
+    since: 'saved {{date}}',
+    build: '3 outfits with it',
+    failed: 'That didn’t work just now. Please try again in a moment.',
   },
   closet: {
     cardTitle: 'What will you make of it today?',
