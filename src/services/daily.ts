@@ -2,8 +2,12 @@
  * „Outfit des Tages“ auf der Startseite: aus der Live-Suche (echte Teile, flach, Schuhe nur als geprüftes Paar).
  * Wird einmal pro Tag festgelegt und auf dem Handy gespeichert.
  * Zuerst wird ein gutes früheres Outfit wiederverwendet (gespeichert oder vor Kurzem gebaut) – das kostet nichts.
- * Nur wenn keins gut genug ist, wird ein neues gebaut (wenige Suchen).
+ * Nur wenn keins gut genug ist, wird ein neues gebaut (wenige Suchen) – höchstens einmal pro Tag.
+ * Davin 20.12.: passend zum echten Wetter am Ort (Temperatur, Regen) und zum Stil des Nutzers.
+ * Ändert sich das Wetter im Lauf des Tages deutlich, wird ein früheres passendes Outfit gesucht (kostenlos);
+ * ein zweites Mal gebaut wird am selben Tag nicht.
  */
+import { GARMENTS } from '@/data/garments';
 import { trendPlan } from '@/services/ai/plan';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { remoteProvider } from '@/services/products/remote';
@@ -12,10 +16,18 @@ import { loadJson, saveJson } from '@/state/storage';
 import { harmonyScore } from '@/utils/colorHarmony';
 
 // v3: Schuhe nur von vorne (Regel 6j) – ältere gespeicherte Outfits des Tages nicht mehr zeigen
-const key = (day: string, gender: string) => `ob.daily.v3.${day}.${gender}`;
+// v4: mit Wetter-Stufe (Davin 20.12.)
+const key = (day: string, gender: string) => `ob.daily.v4.${day}.${gender}`;
 const poolKey = (gender: string) => `ob.daily.pool.v1.${gender}`;
 const shownKey = (gender: string) => `ob.daily.shown.v1.${gender}`;
 
+interface DayEntry {
+  /** Wetter-Stufe, für die das Outfit gewählt wurde */
+  ctx: string;
+  outfit: Outfit;
+  /** heute schon einmal neu gebaut? (dann nicht noch einmal) */
+  built: boolean;
+}
 interface PoolEntry {
   day: string;
   outfit: Outfit;
@@ -66,6 +78,50 @@ export function dailyScore(o: Outfit): number | null {
   const hits = items.filter((p) => TREND_WORDS.test(`${p.name.de} ${p.name.en}`)).length;
   s += Math.min(hits, 3) * 0.2;
   return s;
+}
+
+/** Wetter-Stufe: kalt / kühl / mild / warm + nass. Kleine Änderungen (8 → 9 °C) ändern nichts. */
+export function weatherBucket(temperature: number | null, rain: boolean): string {
+  const t =
+    temperature === null ? 'x' : temperature < 5 ? 'cold' : temperature < 12 ? 'cool' : temperature < 19 ? 'mild' : 'warm';
+  return `${t}${rain ? '-wet' : ''}`;
+}
+
+const RAIN_BAD_SHOES = /wildleder|suede|canvas|leinen|espadrille|sandal|ballerina|ballet|slipper/i;
+
+/**
+ * Passt das Outfit zum Wetter? null = gar nicht (z. B. ohne Jacke bei Frost, Wintermantel bei 25 °C).
+ * Die Wärme kommt von der Art des Teils (Mantel, Pullover …), nicht vom Shop.
+ */
+export function weatherFit(o: Outfit, temperature: number | null, rain: boolean): number | null {
+  if (temperature === null) return 0;
+  const warmth = (p: Outfit['items'][number]) => GARMENTS[p.type]?.warmth ?? p.warmth;
+  const outer = o.items.filter((p) => p.slot === 'outer');
+  const outerWarmth = Math.max(0, ...outer.map(warmth));
+  const rest = o.items.filter((p) => p.slot !== 'shoes' && p.slot !== 'outer');
+  const restWarmth = rest.length ? rest.reduce((a, p) => a + warmth(p), 0) / rest.length : 3;
+  let s = 0;
+  if (temperature < 8) {
+    if (!outer.length) return null;
+    s += outerWarmth >= 3 ? 0.3 : -0.5;
+  } else if (temperature < 15) {
+    s += outer.length ? 0.2 : -0.4;
+  } else if (temperature < 21) {
+    if (outerWarmth >= 4) s -= 0.5;
+  } else {
+    if (outerWarmth >= 3) return null;
+    if (outer.length) s -= 0.3;
+    if (restWarmth >= 3.5) s -= 0.5;
+  }
+  if (rain && o.items.some((p) => p.slot === 'shoes' && RAIN_BAD_SHOES.test(`${p.name.de} ${p.name.en}`))) s -= 0.4;
+  return s;
+}
+
+/** Passt das Outfit zum Stil des Nutzers (Stile aus dem Einstieg / Formular)? */
+export function styleFit(o: Outfit, styles: string[]): number {
+  if (!styles.length) return 0;
+  const own = new Set<string>([...(o.request.styles ?? []), ...o.items.flatMap((p) => p.styles ?? [])]);
+  return styles.some((s) => own.has(s)) ? 0.3 : 0;
 }
 
 /** Gute Live-Outfits merken – daraus kann später ein Outfit des Tages werden (kostet dann nichts). */
@@ -119,22 +175,37 @@ export async function liveDailyOutfit(
   day: string,
   saved: Outfit[] = [],
 ): Promise<Outfit | null> {
-  const cached = await loadJson<Outfit | null>(key(day, request.gender), null);
-  if (cached) return cached;
+  const ctx = weatherBucket(request.temperature, request.rain);
+  const cached = await loadJson<DayEntry | null>(key(day, request.gender), null);
+  if (cached && cached.ctx === ctx) return cached.outfit;
 
-  // 1. gutes früheres Outfit wiederverwenden (gespeicherte zählen etwas mehr – die mag der Nutzer)
+  // 1. gutes früheres Outfit wiederverwenden (gespeicherte zählen etwas mehr – die mag der Nutzer),
+  //    dazu Wetter und Stil des Nutzers
   const pool = await loadJson<PoolEntry[]>(poolKey(request.gender), []);
   const shown = await loadJson<Shown[]>(shownKey(request.gender), []);
   const fromPool = pool.filter((e) => daysBetween(e.day, day) <= POOL_DAYS).map((e) => e.outfit);
   const fromSaved = saved.filter((o) => o.request.gender === request.gender);
   const savedIds = new Set(fromSaved.map((o) => o.id));
   const candidates = [...fromSaved, ...fromPool.filter((o) => !savedIds.has(o.id))];
-  const earlier = pickEarlier(candidates, shown, day, (o) => (savedIds.has(o.id) ? 0.3 : 0));
+  const bonus = (o: Outfit) => {
+    const fit = weatherFit(o, request.temperature, request.rain);
+    if (fit === null) return -99;
+    return fit + styleFit(o, request.styles) + (savedIds.has(o.id) ? 0.3 : 0);
+  };
+  // das Outfit von vorhin (anderes Wetter) nicht als „neues“ nehmen
+  const earlier = pickEarlier(
+    candidates.filter((o) => o.id !== cached?.outfit.id),
+    shown,
+    day,
+    bonus,
+  );
   if (earlier) {
-    await saveJson(key(day, request.gender), earlier);
+    await saveJson(key(day, request.gender), { ctx, outfit: earlier, built: cached?.built ?? false });
     await markShown(request.gender, day, earlier);
     return earlier;
   }
+  // heute schon gebaut: nicht noch einmal (Kosten) – dann bleibt das Outfit von vorhin
+  if (cached?.built) return cached.outfit;
 
   // 2. sonst ein neues bauen
   const seed = Number(day.replace(/-/g, '')) + (request.gender === 'men' ? 7 : 0);
@@ -149,12 +220,12 @@ export async function liveDailyOutfit(
       extraShoes: false,
     });
     // nur mit echtem Paar-Foto bei den Schuhen (Regeln 6e, 6i)
-    if (!outfit || !outfit.items.some((p) => p.slot === 'shoes' && p.photoOk)) return null;
-    await saveJson(key(day, request.gender), outfit);
+    if (!outfit || !outfit.items.some((p) => p.slot === 'shoes' && p.photoOk)) return cached?.outfit ?? null;
+    await saveJson(key(day, request.gender), { ctx, outfit, built: true });
     await markShown(request.gender, day, outfit);
     await rememberForDaily([outfit], day);
     return outfit;
   } catch {
-    return null;
+    return cached?.outfit ?? null;
   }
 }

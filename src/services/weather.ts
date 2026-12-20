@@ -1,0 +1,127 @@
+/**
+ * Echtes Wetter am Ort des Nutzers (für das Outfit des Tages, Davin 20.12.).
+ * Quelle: Bright Sky (api.brightsky.dev) = offene Daten des Deutschen Wetterdienstes, kostenlos, ohne Schlüssel.
+ * Der Ort wird nur ungefähr verwendet (auf ~10 km gerundet) und nur, wenn der Nutzer es erlaubt hat.
+ * Das Ergebnis wird 3 Stunden auf dem Handy gespeichert – so gibt es kaum Abfragen.
+ * Außerhalb von Deutschland (keine Station in der Nähe) gibt es kein Wetter → die App nimmt wie bisher den Wert aus dem Formular.
+ */
+import * as Location from 'expo-location';
+import { Platform } from 'react-native';
+
+import { loadJson, saveJson } from '@/state/storage';
+
+export type WeatherKind = 'dry' | 'rain' | 'snow';
+
+export interface LocalWeather {
+  /** gerundete Durchschnitts-Temperatur für den Rest des Tages (bis 21 Uhr) */
+  temperature: number;
+  min: number;
+  max: number;
+  kind: WeatherKind;
+  /** Ortsname, wenn das Handy ihn kennt (z. B. „Hamburg“) */
+  place?: string;
+  /** Zeitpunkt der Abfrage (ms) */
+  at: number;
+}
+
+interface BrightSkyHour {
+  timestamp: string;
+  temperature: number | null;
+  precipitation: number | null;
+  precipitation_probability?: number | null;
+  condition: string | null;
+}
+
+const CACHE_KEY = 'ob.weather.v1';
+const CACHE_MS = 3 * 60 * 60 * 1000;
+const WET = new Set(['rain', 'sleet', 'hail', 'thunderstorm']);
+
+/** Stunde (0–23) aus einem Zeitstempel wie „2026-12-20T14:00:00+01:00“ (Ortszeit der Abfrage) */
+function hourOf(ts: string): number {
+  return Number(ts.slice(11, 13));
+}
+
+/**
+ * Fasst die Stundenwerte von heute zusammen: Temperatur für den Tag (ab jetzt, 7–21 Uhr) und ob es nass wird.
+ * Reine Funktion (getestet).
+ */
+export function summarizeWeather(hours: BrightSkyHour[], nowHour: number, at = Date.now()): LocalWeather | null {
+  const from = Math.min(Math.max(nowHour, 7), 21);
+  const day = hours.filter((h) => {
+    const hr = hourOf(h.timestamp);
+    return hr >= from && hr <= 21 && typeof h.temperature === 'number';
+  });
+  if (!day.length) return null;
+  const temps = day.map((h) => h.temperature as number);
+  const avg = temps.reduce((a, b) => a + b, 0) / temps.length;
+  const snowy = day.filter((h) => h.condition === 'snow').length;
+  const wetHours = day.filter(
+    (h) => WET.has(h.condition ?? '') || (h.precipitation ?? 0) >= 0.3 || (h.precipitation_probability ?? 0) >= 50,
+  ).length;
+  const kind: WeatherKind = snowy >= 2 ? 'snow' : wetHours >= 2 ? 'rain' : 'dry';
+  return {
+    temperature: Math.round(avg),
+    min: Math.round(Math.min(...temps)),
+    max: Math.round(Math.max(...temps)),
+    kind,
+    at,
+  };
+}
+
+/** Hat der Nutzer den Ort schon erlaubt? 'granted' | 'ask' (noch nicht gefragt) | 'denied' */
+export async function locationState(): Promise<'granted' | 'ask' | 'denied'> {
+  try {
+    const p = await Location.getForegroundPermissionsAsync();
+    if (p.granted) return 'granted';
+    return p.canAskAgain ? 'ask' : 'denied';
+  } catch {
+    return 'denied';
+  }
+}
+
+function today(at: number) {
+  return new Date(at).toISOString().slice(0, 10);
+}
+
+/**
+ * Wetter am Ort. ask = true fragt nach der Erlaubnis (nur nach einem Tipp des Nutzers).
+ * Gibt null zurück, wenn es keine Erlaubnis, kein Netz oder keine Wetterstation in der Nähe gibt.
+ */
+export async function localWeather(ask = false): Promise<LocalWeather | null> {
+  const cached = await loadJson<LocalWeather | null>(CACHE_KEY, null);
+  const now = Date.now();
+  if (!ask && cached && now - cached.at < CACHE_MS && today(cached.at) === today(now)) return cached;
+  try {
+    const perm = ask ? await Location.requestForegroundPermissionsAsync() : await Location.getForegroundPermissionsAsync();
+    if (!perm.granted) return null;
+    const pos =
+      (await Location.getLastKnownPositionAsync({ maxAge: 60 * 60 * 1000 })) ??
+      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+    if (!pos) return null;
+    // nur ungefähr: auf 0,1 Grad gerundet (~10 km) – genauer braucht das Wetter nicht
+    const lat = Math.round(pos.coords.latitude * 10) / 10;
+    const lon = Math.round(pos.coords.longitude * 10) / 10;
+    const date = today(now);
+    const res = await fetch(`https://api.brightsky.dev/weather?lat=${lat}&lon=${lon}&date=${date}&tz=Europe/Berlin`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { weather?: BrightSkyHour[] };
+    // Handy-Uhrzeit = Ortszeit (die Wetterdaten kommen in deutscher Zeit)
+    const hourNow = new Date(now).getHours();
+    const summary = summarizeWeather(data.weather ?? [], hourNow, now);
+    if (!summary) return null;
+    // Ortsname vom Handy (Apple/Google auf dem Gerät, kostenlos); im Browser nicht verfügbar
+    if (Platform.OS !== 'web') {
+      try {
+        const [place] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lon });
+        const name = place?.city ?? place?.subregion ?? place?.district ?? undefined;
+        if (name) summary.place = name;
+      } catch {
+        // ohne Ortsname weiter
+      }
+    }
+    await saveJson(CACHE_KEY, summary);
+    return summary;
+  } catch {
+    return null;
+  }
+}

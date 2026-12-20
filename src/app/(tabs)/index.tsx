@@ -31,9 +31,10 @@ import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/compo
 import { CLOTHING_SIZES } from '@/data/age';
 import { INSPIRATIONS } from '@/data/inspiration';
 import { MOOD_PHOTOS } from '@/data/photos';
-import { liveDailyOutfit } from '@/services/daily';
+import { liveDailyOutfit, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import type { Audience, FabricId, OccasionId, Outfit, Slot } from '@/services/types';
+import { localWeather, locationState, type LocalWeather } from '@/services/weather';
 import { isRealAi, useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
@@ -173,14 +174,50 @@ export default function HomeScreen() {
   // Ohne Live-Suche oder ohne Paar-Foto gibt es heute keins (keine alten Beispiel-Fotos mit einzelnem Schuh).
   const today = new Date().toISOString().slice(0, 10);
   const [daily, setDaily] = useState<Outfit | null>(null);
+
+  // Davin 20.12.: echtes Wetter am Ort (nur mit Erlaubnis; sonst wie bisher der Wert aus dem Formular)
+  const [weather, setWeather] = useState<LocalWeather | null>(null);
+  const [locState, setLocState] = useState<'granted' | 'ask' | 'denied' | 'unknown'>('unknown');
+  const [weatherReady, setWeatherReady] = useState(false);
   useEffect(() => {
-    if (productMode !== 'channel3') return;
+    let alive = true;
+    (async () => {
+      const state = await locationState();
+      if (!alive) return;
+      setLocState(state);
+      if (state === 'granted') {
+        const w = await localWeather();
+        if (alive) setWeather(w);
+      }
+      if (alive) setWeatherReady(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const askLocation = async (fillForm = false) => {
+    tap();
+    const w = await localWeather(true);
+    setLocState(await locationState());
+    if (!w) return;
+    setWeather(w);
+    if (fillForm) updateRequest({ temperature: w.temperature, rain: w.kind !== 'dry' });
+  };
+  const dailyTemperature = weather ? weather.temperature : request.temperature;
+  const dailyRain = weather ? weather.kind !== 'dry' : request.rain;
+  const dailyWeatherKey = weatherBucket(dailyTemperature, dailyRain);
+
+  useEffect(() => {
+    if (productMode !== 'channel3' || !weatherReady) return;
     let alive = true;
     liveDailyOutfit(
       {
         ...request,
         occasion: null,
-        styles: [],
+        // Davin 20.12.: passend zum Stil des Nutzers (Stile aus dem Einstieg) und zum Wetter
+        styles: request.styles,
+        temperature: dailyTemperature,
+        rain: dailyRain,
         maxBudget: null,
         maxItemPrice: null,
         fabrics: [],
@@ -194,9 +231,28 @@ export default function HomeScreen() {
     return () => {
       alive = false;
     };
-    // nur Geschlecht, Alter und Tag zählen – sonst ändert sich der Look bei jedem Tippen
+    // nur Geschlecht, Alter, Tag und Wetter-Stufe zählen – sonst ändert sich der Look bei jedem Tippen
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [today, request.gender, request.age, locale, productMode]);
+  }, [today, request.gender, request.age, locale, productMode, weatherReady, dailyWeatherKey]);
+
+  const weatherLine = weather
+    ? [
+        t('home.dailyToday', { temp: weather.temperature }),
+        weather.kind !== 'dry' ? t(`home.weather_${weather.kind}`) : null,
+        weather.place ?? null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
+  const weatherIcon: keyof typeof Ionicons.glyphMap = !weather
+    ? 'sunny'
+    : weather.kind === 'snow'
+      ? 'snow'
+      : weather.kind === 'rain'
+        ? 'rainy'
+        : weather.temperature >= 18
+          ? 'sunny'
+          : 'partly-sunny';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -310,13 +366,32 @@ export default function HomeScreen() {
                 <MiniLook items={daily.items} width={112} height={150} max={4} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <View style={styles.dailyPill}>
-                    <Ionicons name="sunny" size={12} color={colors.gold} />
+                    <Ionicons name={weatherIcon} size={12} color={colors.gold} />
                     <T style={styles.dailyPillText}>{t('home.dailyTitle')}</T>
                   </View>
                   <T variant="title" style={{ fontSize: 20, lineHeight: 25 }} numberOfLines={2}>
                     {daily.title}
                   </T>
-                  <T variant="small">{t('home.dailySubtitle')}</T>
+                  {weatherLine ? (
+                    <View>
+                      <T variant="small" style={styles.dailyWeather}>
+                        {weatherLine}
+                      </T>
+                      <T style={styles.dailySource}>{t('home.weatherSource')}</T>
+                    </View>
+                  ) : locState === 'ask' ? (
+                    <Pressable
+                      onPress={() => askLocation()}
+                      accessibilityRole="button"
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.locChip, pressed && { opacity: 0.7 }]}
+                    >
+                      <Ionicons name="location-outline" size={13} color={colors.ink} />
+                      <T style={styles.locChipText}>{t('home.useLocation')}</T>
+                    </Pressable>
+                  ) : (
+                    <T variant="small">{t('home.dailySubtitle')}</T>
+                  )}
                   <View style={styles.dailyBottom}>
                     <T style={styles.dailyPrice}>{formatPrice(outfitTotal(daily.items), locale)}</T>
                     <View style={styles.dailyCta}>
@@ -406,6 +481,16 @@ export default function HomeScreen() {
                   increaseLabel={t('home.warmer')}
                   inputWidth={44}
                 />
+                {locState !== 'denied' && locState !== 'unknown' && (
+                  <Chip
+                    label={t('home.weatherHere')}
+                    selected={
+                      !!weather && request.temperature === weather.temperature && request.rain === (weather.kind !== 'dry')
+                    }
+                    onPress={() => askLocation(true)}
+                    leading={<Ionicons name="location-outline" size={15} color={colors.inkSoft} />}
+                  />
+                )}
                 <Chip
                   label={t('home.rain')}
                   selected={request.rain}
@@ -719,6 +804,20 @@ const useStyles = makeStyles((colors) =>
       paddingHorizontal: 8,
       paddingVertical: 3,
     },
+    dailyWeather: { color: colors.inkSoft, fontWeight: '600' },
+    dailySource: { fontSize: 10, lineHeight: 13, color: colors.muted, marginTop: 1 },
+    locChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    locChipText: { fontSize: 12, fontWeight: '600', color: colors.ink },
     dailyPillText: {
       color: colors.gold,
       fontSize: 11,

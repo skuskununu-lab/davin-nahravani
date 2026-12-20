@@ -52,6 +52,12 @@
           "microphonePermission": false
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Outfitbuilder nutzt deinen ungefähren Ort nur, um das heutige Wetter für dein Outfit des Tages zu finden."
+        }
+      ],
       "expo-localization",
       "expo-web-browser",
       "./plugins/withAsyncStorageSize"

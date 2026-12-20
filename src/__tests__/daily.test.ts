@@ -1,7 +1,15 @@
 /**
  * Outfit des Tages aus der Live-Suche: Schuhe nur mit geprüftem Paar-Foto, einmal pro Tag gebaut.
  */
-import { dailyScore, GOOD_ENOUGH, liveDailyOutfit, rememberForDaily } from '@/services/daily';
+import {
+  dailyScore,
+  GOOD_ENOUGH,
+  liveDailyOutfit,
+  rememberForDaily,
+  styleFit,
+  weatherBucket,
+  weatherFit,
+} from '@/services/daily';
 import { toProduct } from '@/services/products/channel3.server';
 import type { ProductQuery } from '@/services/products/types';
 import { defaultRequest } from '@/services/types';
@@ -133,5 +141,54 @@ describe('früheres gutes Outfit wiederverwenden', () => {
     const day = await liveDailyOutfit(request, 'de', '2026-12-23');
     expect(day?.id).toBe('zweites');
     expect(calls.search).toBe(0);
+  });
+
+  describe('Wetter und Stil (Davin 20.12.)', () => {
+    const coat = item('outer', 'Herren Wollmantel camel', '#C19A6B', 'mantel');
+    const withCoat = outfit('mantel', [coat, ...good.items]);
+
+    it('ohne Jacke bei Kälte gar nicht, Wintermantel bei Hitze gar nicht', () => {
+      // Typ „sweater“ im Test ist auch die Jacke → Wärme kommt aus der Art des Teils
+      expect(weatherFit(good, 2, false)).toBeNull();
+      expect(weatherFit(withCoat, 2, false)).not.toBeNull();
+      expect(weatherFit(withCoat, 26, false)).toBeNull();
+      expect(weatherFit(good, 26, false)).not.toBeNull();
+      expect(weatherFit(good, null, false)).toBe(0);
+    });
+
+    it('bei Regen keine Wildleder-Schuhe bevorzugen', () => {
+      expect(weatherFit(withCoat, 10, true)!).toBeLessThan(weatherFit(withCoat, 10, false)!);
+    });
+
+    it('Wetter-Stufen ändern sich nur bei deutlichem Unterschied', () => {
+      expect(weatherBucket(8, false)).toBe(weatherBucket(9, false));
+      expect(weatherBucket(3, false)).not.toBe(weatherBucket(15, false));
+      expect(weatherBucket(9, true)).not.toBe(weatherBucket(9, false));
+    });
+
+    it('Stil des Nutzers zählt', () => {
+      const classic = { ...withCoat, request: { ...withCoat.request, styles: ['classic' as const] } };
+      expect(styleFit(classic, ['classic'])).toBeGreaterThan(0);
+      expect(styleFit(classic, ['streetwear'])).toBe(0);
+      expect(styleFit(classic, [])).toBe(0);
+    });
+
+    it('nimmt bei Frost kein Outfit ohne Jacke und baut höchstens einmal am Tag', async () => {
+      const calls = mockServer(true);
+      const cold = { ...defaultRequest(), gender: 'men' as const, temperature: 1, rain: false };
+      const first = await liveDailyOutfit(cold, 'de', '2026-12-24', [good]);
+      // „good“ hat keine Jacke → wird bei 1 °C nicht genommen, stattdessen neu gebaut
+      expect(first?.id).not.toBe('gut');
+      const built = calls.search;
+      expect(built).toBeGreaterThan(0);
+      // Wetter ändert sich am selben Tag: kein zweiter Bau
+      const warm = { ...cold, temperature: 24 };
+      await liveDailyOutfit(warm, 'de', '2026-12-24', [good]);
+      expect(calls.search).toBe(built);
+      // gleiche Wetter-Stufe: aus dem Speicher
+      const again = await liveDailyOutfit({ ...cold, temperature: 2 }, 'de', '2026-12-24', [good]);
+      expect(calls.search).toBe(built);
+      expect(again).not.toBeNull();
+    });
   });
 });
