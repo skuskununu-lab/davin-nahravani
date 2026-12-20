@@ -283,10 +283,6 @@ export default function HomeScreen() {
           <Animated.View entering={FadeInDown.duration(450)} style={[styles.hero, shadowStrong]}>
             <View style={styles.heroTop}>
               <View style={styles.heroText}>
-                <View style={styles.kickerRow}>
-                  <View style={styles.kickerRule} />
-                  <T style={styles.kicker}>{t('home.heroLabel')}</T>
-                </View>
                 <T style={styles.heroGreeting}>{t('home.greeting', { name: firstName })}</T>
                 <T style={styles.heroTitle}>
                   {t('home.titleStart')} <T style={styles.heroTitleItalic}>{t('home.titleItalic')}</T> {t('home.titleEnd')}
@@ -310,12 +306,9 @@ export default function HomeScreen() {
                 router.navigate('/wardrobe');
               }}
               accessibilityRole="link"
-              accessibilityLabel={`${t('home.closetTitle')} ${t('home.closetLink')}`}
+              accessibilityLabel={t('home.closetLink')}
               style={({ pressed }) => [styles.closetPromo, pressed && { opacity: 0.7 }]}
             >
-              <T style={styles.kicker}>{t('home.closetLabel')}</T>
-              <T style={styles.closetTitle}>{t('home.closetTitle')}</T>
-              <T style={styles.closetText}>{t('home.closetText')}</T>
               <View style={styles.closetLinkRow}>
                 <T style={styles.closetLink}>{t('home.closetLink')}</T>
                 <Ionicons name="arrow-forward" size={14} color={CREAM.espresso} />
@@ -327,7 +320,6 @@ export default function HomeScreen() {
             <T variant="title" style={{ fontSize: 21 }}>
               {t('home.quickStart')}
             </T>
-            <T variant="small">{t('home.quickHint')}</T>
           </View>
         </View>
 
@@ -465,7 +457,6 @@ export default function HomeScreen() {
                 format={money}
                 accessibilityLabel={t('home.budgetOutfitLabel')}
               />
-              <T variant="small">{t('home.budgetHint')}</T>
             </Section>
 
             <Section label={t('home.weather')} icon="partly-sunny-outline">
@@ -588,7 +579,6 @@ export default function HomeScreen() {
                       />
                     ))}
                   </ChipRow>
-                  <T variant="small">{t('home.piecesHint')}</T>
                 </Section>
 
                 <Section label={t('home.fabrics')} icon="layers-outline">
@@ -662,7 +652,6 @@ export default function HomeScreen() {
 
           <View style={styles.feedHeader}>
             <T variant="title">{t('home.feedTitle')}</T>
-            <T variant="small">{t('home.feedSubtitle')}</T>
           </View>
         </View>
 
@@ -734,9 +723,6 @@ const useStyles = makeStyles((colors) =>
     },
     heroTop: { flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-end' },
     heroText: { flex: 1, gap: spacing.sm },
-    kickerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    kickerRule: { width: 18, height: 1, backgroundColor: CREAM.taupe },
-    kicker: { fontSize: 11, fontWeight: '600', letterSpacing: 2.4, textTransform: 'uppercase', color: CREAM.taupe },
     heroGreeting: { fontFamily: fonts.serifItalic, fontSize: 16, color: CREAM.espressoSoft },
     heroTitle: { fontFamily: fonts.serifBold, fontSize: 34, lineHeight: 39, letterSpacing: -0.6, color: CREAM.espresso },
     heroTitleItalic: { fontFamily: fonts.serifItalic, fontSize: 34, lineHeight: 39, color: CREAM.espresso },
@@ -752,8 +738,6 @@ const useStyles = makeStyles((colors) =>
     },
     heroRule: { height: StyleSheet.hairlineWidth * 2, backgroundColor: CREAM.rule, marginVertical: spacing.xs },
     closetPromo: { gap: 6 },
-    closetTitle: { fontFamily: fonts.serifItalic, fontSize: 21, lineHeight: 27, color: CREAM.espresso },
-    closetText: { fontSize: 14, lineHeight: 20, color: CREAM.espressoSoft },
     closetLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
     closetLink: {
       fontSize: 12,
@@ -831,6 +815,8 @@ const useStyles = makeStyles((colors) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: 6,
       marginTop: spacing.sm,
     },
     dailyPrice: { fontSize: 16, fontWeight: '800', color: colors.ink },
