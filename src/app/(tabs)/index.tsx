@@ -156,6 +156,9 @@ export default function HomeScreen() {
 
   // ohne echten Namen (Gast) nur „Hallo“
   const firstName = user?.provider === 'demo' ? '' : (user?.name?.split(' ')[0] ?? '');
+  // Begrüßung nach Tageszeit (Davin 20.12.: freundlicher, auch für Gäste)
+  const [hour] = useState(() => new Date().getHours());
+  const dayPart = hour >= 5 && hour < 11 ? 'morning' : hour >= 17 && hour < 23 ? 'evening' : 'day';
   const locale = i18n.language === 'en' ? 'en' : 'de';
 
   // Kurze Zeile unter „Mehr Wünsche“: was dort gerade eingestellt ist
@@ -287,7 +290,7 @@ export default function HomeScreen() {
           <Animated.View entering={FadeInDown.duration(450)} style={[styles.hero, shadowStrong]}>
             <View style={styles.heroTop}>
               <View style={styles.heroText}>
-                <T style={styles.heroGreeting}>{firstName ? t('home.greeting', { name: firstName }) : t('home.hello')}</T>
+                <T style={styles.heroGreeting}>{firstName ? t(`home.greeting_${dayPart}`, { name: firstName }) : t(`home.hello_${dayPart}`)}</T>
                 <T style={styles.heroTitle}>
                   {t('home.titleStart')} <T style={styles.heroTitleItalic}>{t('home.titleItalic')}</T> {t('home.titleEnd')}
                 </T>
