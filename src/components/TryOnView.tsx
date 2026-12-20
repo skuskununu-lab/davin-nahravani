@@ -6,16 +6,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useEffect, useReducer, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { requestTryOn } from '@/services/ai';
-import { getTryOn, knownTryOn, savedTryOn, tryOnKey, tryOnRunning } from '@/services/tryon/tryonCache';
+import { sendTryOnReport } from '@/services/report';
+import type { ReportReason } from '@/services/reportReasons';
+import { dropTryOn, getTryOn, knownTryOn, savedTryOn, tryOnKey, tryOnRunning } from '@/services/tryon/tryonCache';
 import type { Outfit } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { Button, T } from './ui';
+import { ReportSheet } from './ReportSheet';
+import { Button, T, tap } from './ui';
 
 export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) {
   const styles = useStyles();
@@ -26,6 +29,8 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
   // Foto und „entsteht gerade“ kommen aus dem Speicher (tryonCache) – hier nur neu zeichnen
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const [reportedKey, setReportedKey] = useState<string | null>(null);
   const image = knownTryOn(key);
   const running = tryOnRunning(key);
   useEffect(() => {
@@ -54,8 +59,44 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
 
   const height = Math.round(width * 1.33);
 
+  // Bild melden (Apple 1.2 / Google Play KI-Inhalte): Meldung an den Posteingang, Bild danach weg vom Handy
+  const report = async (reason: ReportReason, note: string): Promise<boolean> => {
+    if (!image) return false;
+    const ok = await sendTryOnReport({
+      reason,
+      note: note || undefined,
+      image,
+      gender: outfit.request?.gender === 'men' ? 'men' : 'women',
+      items: outfit.items.map((p) => ({ name: p.name.de, brand: p.brand, url: p.url })),
+    });
+    if (ok) {
+      await dropTryOn(key);
+      setReportedKey(key);
+      redraw();
+    }
+    return ok;
+  };
+
   if (image) {
-    return <Image source={{ uri: image }} style={[styles.frame, { width, height }]} contentFit="cover" transition={250} />;
+    return (
+      <View style={{ width, height, alignSelf: 'center' }}>
+        <Image source={{ uri: image }} style={[styles.frame, { width, height }]} contentFit="cover" transition={250} />
+        <Pressable
+          onPress={() => {
+            tap();
+            setReporting(true);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={t('report.button')}
+          hitSlop={8}
+          style={({ pressed }) => [styles.flag, pressed && { opacity: 0.7 }]}
+        >
+          <Ionicons name="flag-outline" size={13} color="#FFFFFF" />
+          <T style={styles.flagText}>{t('report.button')}</T>
+        </Pressable>
+        <ReportSheet visible={reporting} onClose={() => setReporting(false)} onSend={report} />
+      </View>
+    );
   }
 
   return (
@@ -80,7 +121,7 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
       ) : (
         <>
           <T variant="small" style={styles.center}>
-            {state === 'error' ? t('tryon.error') : t('tryon.text')}
+            {reportedKey === key ? t('report.thanks') : state === 'error' ? t('tryon.error') : t('tryon.text')}
           </T>
           <Button
             title={t('tryon.start')}
@@ -99,5 +140,18 @@ const useStyles = makeStyles((colors) =>
     frame: { borderRadius: radius.lg, backgroundColor: colors.board, overflow: 'hidden', alignSelf: 'center' },
     empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
     center: { textAlign: 'center' },
+    flag: {
+      position: 'absolute',
+      right: spacing.sm,
+      bottom: spacing.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 999,
+      backgroundColor: 'rgba(0,0,0,0.45)',
+    },
+    flagText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
   }),
 );

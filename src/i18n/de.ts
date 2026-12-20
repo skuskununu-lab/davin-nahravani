@@ -216,6 +216,21 @@ const de = {
     offText:
       'Dafür braucht der Server einen Gemini-Schlüssel (ein paar Cent pro Bild). Bis dahin siehst du die ausgelegte Ansicht.',
   },
+  report: {
+    button: 'Melden',
+    title: 'Bild melden',
+    text: 'Was stimmt mit diesem KI-Bild nicht? Wir sehen uns jede Meldung an. Das Bild wird danach auf deinem Handy ausgeblendet.',
+    reason_sexual: 'Sexuell oder anzüglich',
+    reason_offensive: 'Beleidigend oder diskriminierend',
+    reason_disturbing: 'Verstörend oder gewalttätig',
+    reason_wrong: 'Kleidung oder Körper falsch dargestellt',
+    reason_other: 'Etwas anderes',
+    notePlaceholder: 'Optional: Was genau ist dir aufgefallen?',
+    send: 'Meldung senden',
+    failed: 'Senden hat nicht geklappt. Bitte prüf dein Internet und versuch es nochmal.',
+    privacy: 'Mit der Meldung schicken wir das Bild, deinen Grund und die Teile des Outfits an uns. Keine Namen, keine E-Mail.',
+    thanks: 'Danke für deine Meldung. Wir sehen sie uns an. Das Bild ist ausgeblendet.',
+  },
   results: {
     cutting: 'Teile werden freigestellt …',
     budgetMissTitle: 'Ein ganzes Outfit für {{max}} gibt es leider nicht',

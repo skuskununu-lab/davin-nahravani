@@ -9,7 +9,15 @@
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
 import { takeSubrequest } from '@/services/subrequests.server';
 
-export type GuardedRoute = 'stylist' | 'search' | 'photo-check' | 'closet' | 'tryon' | 'wardrobe-detect';
+export type GuardedRoute =
+  | 'stylist'
+  | 'search'
+  | 'photo-check'
+  | 'closet'
+  | 'tryon'
+  | 'wardrobe-detect'
+  | 'report'
+  | 'feedback';
 
 /** Anfragen pro Gerät und Tag. Großzügig: eine Outfit-Anfrage braucht ca. 16 Suchen und 10–15 Foto-Prüfungen. */
 export const DAILY_LIMITS: Record<GuardedRoute, number> = {
@@ -19,6 +27,9 @@ export const DAILY_LIMITS: Record<GuardedRoute, number> = {
   'photo-check': 400,
   tryon: 15,
   'wardrobe-detect': 60,
+  // Meldungen und Feedback: kostenlos, aber gegen Spam begrenzt
+  report: 20,
+  feedback: 10,
 };
 /** mehrere Handys hinter einem WLAN teilen sich eine IP → mehr erlaubt */
 const IP_FACTOR = 5;

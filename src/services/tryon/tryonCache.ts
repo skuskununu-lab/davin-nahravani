@@ -78,3 +78,14 @@ export function getTryOn(key: string, make: () => Promise<string | null>): Promi
 export function forgetTryOns(): void {
   memory.clear();
 }
+
+/** gemeldetes Foto (Bild melden): sofort und dauerhaft vom Handy entfernen */
+export async function dropTryOn(key: string): Promise<void> {
+  memory.delete(key);
+  await removeKey(imageKey(key));
+  const index = await loadJson<string[]>(INDEX, []);
+  await saveJson(
+    INDEX,
+    index.filter((k) => k !== key),
+  );
+}
