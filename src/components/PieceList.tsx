@@ -7,7 +7,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import type { ClothingSize, Locale, Product } from '@/services/types';
+import { sizeForBrand, type ClothingSize, type Locale, type Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
 import { vintedSearchUrl } from '@/utils/vinted';
@@ -65,7 +65,8 @@ function PieceRow({
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { toggleWish, isWished } = useApp();
+  const { toggleWish, isWished, preferences } = useApp();
+  const buySize = sizeForBrand(product.brand, preferences, size);
   const own = product.source === 'own';
   const wished = !own && isWished(product.id);
   const live = product.source === 'channel3' || product.source === 'affiliate';
@@ -131,7 +132,7 @@ function PieceRow({
         {!own && (
           <View style={styles.actions}>
             <View style={styles.shopBtn}>
-              <T style={styles.shopText}>{size ? t('results.pickSize', { size }) : t('results.buy')}</T>
+              <T style={styles.shopText}>{buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}</T>
               <Ionicons name="arrow-forward" size={13} color={colors.onAccent} />
             </View>
             {onSwap && (

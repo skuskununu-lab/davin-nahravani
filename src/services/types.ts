@@ -140,6 +140,14 @@ export interface Preferences {
   avoidTypes?: GarmentType[];
   /** Lieblingsmarken */
   likeBrands?: string[];
+  /** Größe je Marke (Davin 20.12.), Schlüssel = Marke klein geschrieben, z. B. { zara: 'M', cos: 'S' } */
+  brandSizes?: Record<string, ClothingSize>;
+}
+
+/** Größe für ein Teil: eigene Größe bei dieser Marke, sonst die allgemeine Größe */
+export function sizeForBrand(brand: string | undefined, prefs: Pick<Preferences, 'brandSizes'>, fallback?: ClothingSize | null) {
+  const own = brand ? prefs.brandSizes?.[brand.trim().toLowerCase()] : undefined;
+  return own ?? fallback ?? null;
 }
 
 export function emptyPreferences(): Preferences {

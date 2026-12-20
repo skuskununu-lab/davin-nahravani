@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { BrandSizes } from '@/components/BrandSizes';
 import { TastePicker } from '@/components/TastePicker';
 import { Button, Card, Chip, ChipRow, T, tap } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
@@ -34,8 +35,19 @@ export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const loc = i18n.language === 'en' ? 'en' : 'de';
   const { pref, setPref } = useTheme();
-  const { locale, setLocale, preferences, setPreferences, settings, updateSettings, resetTaste, deleteAllData, deleteAccount, user, request } =
-    useApp();
+  const {
+    locale,
+    setLocale,
+    preferences,
+    setPreferences,
+    settings,
+    updateSettings,
+    resetTaste,
+    deleteAllData,
+    deleteAccount,
+    user,
+    request,
+  } = useApp();
   const [notes, setNotes] = useState(preferences.notes);
   const [colorMode, setColorMode] = useState<ColorMode>('like');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -176,6 +188,10 @@ export default function SettingsScreen() {
             <View style={{ marginTop: spacing.md }}>
               <TastePicker gender={request.gender} value={preferences} onChange={setPreferences} />
             </View>
+          </Card>
+
+          <Card style={styles.section}>
+            <BrandSizes value={preferences.brandSizes} onChange={(brandSizes) => setPreferences({ brandSizes })} />
           </Card>
 
           <Card style={styles.section}>

@@ -16,7 +16,7 @@ import { ProductImage } from '@/components/ProductImage';
 import { openShop } from '@/components/ProductRow';
 import { Button, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
-import type { Locale, Slot } from '@/services/types';
+import { sizeForBrand, type Locale, type Slot } from '@/services/types';
 import { useApp, type WishItem } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
@@ -160,7 +160,8 @@ function WishRow({ item }: { item: WishItem }) {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { toggleWish, outfitsWithPiece, busy, request } = useApp();
+  const { toggleWish, outfitsWithPiece, busy, request, preferences } = useApp();
+  const buySize = sizeForBrand(item.brand, preferences, request.size);
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
   const date = new Date(item.wishedAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'de-DE', {
@@ -228,7 +229,7 @@ function WishRow({ item }: { item: WishItem }) {
             onPress={build}
           />
           <Button
-            title={request.size ? t('results.pickSize', { size: request.size }) : t('results.buy')}
+            title={buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}
             variant="secondary"
             small
             onPress={() => openShop(item.url)}

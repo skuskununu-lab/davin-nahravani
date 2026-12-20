@@ -9,7 +9,8 @@ import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-n
 import { useTranslation } from 'react-i18next';
 
 import { checkMorePhotos } from '@/services/ai';
-import { alternativesFor, cheaperTwin } from '@/services/ai/engine';
+import { alternativesFor } from '@/services/ai/engine';
+import { similarCheaper } from '@/services/cheaper';
 import { outfitTotal } from '@/services/products/budget';
 import { deviceVerdicts, knownVerdict } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID, withoutMark } from '@/services/products/types';
@@ -117,7 +118,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   };
   // Spar-Tipp bei Live-Schuhen nur mit geprüftem Paar-Foto (sonst wartet man, und dann klappt es nicht)
   const twinFor = (p: Product) =>
-    cheaperTwin(p, outfit, taste, (q) => {
+    similarCheaper(p, outfit, taste, (q) => {
       if (p.slot !== 'shoes' || p.source !== 'channel3') return q;
       const c = checkedVersion(q);
       return c?.photoOk ? c : null;
