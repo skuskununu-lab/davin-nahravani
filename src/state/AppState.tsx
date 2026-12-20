@@ -23,6 +23,7 @@ import { ownedTypes } from '@/services/ai/intent';
 import { buildClosetOutfits } from '@/services/closet';
 import { forgetBuys } from '@/services/closetBuys';
 import { localDay, rememberForDaily } from '@/services/daily';
+import { track } from '@/services/stats';
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { forgetTryOns } from '@/services/tryon/tryonCache';
@@ -289,6 +290,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // ---- Start: gespeicherte Daten laden ----
   useEffect(() => {
+    track('app_open');
     (async () => {
       const storedLocale = await loadJson<Locale | null>(keys.locale, null);
       if (storedLocale) {
@@ -376,6 +378,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const known = await loadJson<User | null>(keys.user, null);
     const user = !u.name && known?.id === u.id ? { ...u, name: known.name } : u;
     await saveJson(keys.user, user);
+    track(user.provider === 'apple' ? 'login_apple' : user.provider === 'google' ? 'login_google' : 'login_guest');
     const synced = user.provider !== 'demo' ? await syncAccount(user.id) : null;
     await loadUserData(user);
     // „Als Gast“ startet immer mit den Startfragen
@@ -474,8 +477,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : result.request;
         lastWish.current = wishItems;
         // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden
-        if (result.products === 'channel3')
-          rememberForDaily(withOwnPhotos, localDay()).catch(() => {});
+        if (result.products === 'channel3') rememberForDaily(withOwnPhotos, localDay()).catch(() => {});
       }
       setLastNotice(result.notice ?? null);
       if (result.notice && result.mode === 'demo') setAiMode((m) => (isRealAi(m) ? m : 'offline'));
@@ -518,6 +520,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         // Referenzfotos von der Startseite gehen mit (die echte KI sucht dann im selben Stil)
         const result = await runStylist({ request: req, images: latest.current.formRefs });
+        track(result.outfits.length > 0 ? 'outfits_created' : 'outfits_failed');
         return result.outfits.length > 0;
       } catch {
         setLastNotice(i18n.t('common.error'));
@@ -598,6 +601,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setChatRefs(refs);
         latest.current.chatRefs = refs;
       }
+      track('chat_message');
       await chatTurn({
         text,
         images: refs,
@@ -676,7 +680,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Anlass, Style, Wetter und Budget kommen von der Startseite
         const req = normalizeRequest({ ...form, ownItemIds: [], preferences: prefs });
         const res = await buildClosetOutfits(wr, req, { locale: loc, taste: tst, previous });
-        if (res.outfits.length) showOutfits(res.outfits);
+        if (res.outfits.length) {
+          showOutfits(res.outfits);
+          track('closet_outfits');
+        }
         return { ok: res.outfits.length > 0, missing: res.missing };
       } finally {
         setBusy(false);
@@ -691,6 +698,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const saveOutfit = useCallback((outfit: Outfit) => {
+    track('outfit_saved');
     setSaved((prev) => (prev.some((o) => o.id === outfit.id) ? prev : [outfit, ...prev]));
     setTaste((t) =>
       learnFromSave(
@@ -725,6 +733,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           slots: [],
         });
         const result = await runStylist({ request: req, images: latest.current.formRefs, wishItems: [product] });
+        if (result.outfits.length) track('wish_outfits');
         return result.outfits.length > 0;
       } catch {
         setLastNotice(i18n.t('common.error'));
@@ -863,6 +872,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!code) return 'cancelled';
     }
     if (!(await deleteAccountRemote(code))) return 'failed';
+    track('account_deleted');
     await deleteAllData();
     return 'ok';
   }, [deleteAllData]);

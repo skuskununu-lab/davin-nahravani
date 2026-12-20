@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FEEDBACK_MAX, feedbackInfo, sendFeedback } from '@/services/feedback';
+import { track } from '@/services/stats';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
 import { Button, T, tap } from './ui';
@@ -27,6 +28,7 @@ export function FeedbackSheet({ visible, onClose }: { visible: boolean; onClose:
     tap();
     setState('sending');
     const ok = await sendFeedback(message.trim(), i18n.language === 'en' ? 'en' : 'de');
+    if (ok) track('feedback_sent');
     setState(ok ? 'sent' : 'failed');
   };
 

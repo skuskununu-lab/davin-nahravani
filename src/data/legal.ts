@@ -72,6 +72,13 @@ export const PRIVACY: LegalSection[] = [
     },
   },
   {
+    title: { de: 'Anonyme Nutzungsstatistik', en: 'Anonymous usage statistics' },
+    body: {
+      de: 'Damit wir sehen, welche Funktionen genutzt werden, zählen wir einzelne Aktionen (z. B. „Outfits erstellt“, „Outfit gespeichert“) als reine Tages-Summen, dazu bei „App geöffnet“ das System (iOS, Android, Web). Dabei speichern wir keine Geräte-Nummer, keine IP-Adresse, keinen Namen und nichts, womit man dich erkennen könnte, und auf deinem Gerät wird dafür nichts gespeichert. Die Summen liegen bei Upstash und werden nach 400 Tagen gelöscht. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (App verbessern).',
+      en: 'To see which features are used, we count individual actions (e.g. “outfits created”, “outfit saved”) as plain daily totals, plus the system (iOS, Android, web) for “app opened”. We store no device number, no IP address, no name and nothing that could identify you, and nothing is stored on your device for this. The totals are kept at Upstash and deleted after 400 days. Legal basis: Art. 6(1)(f) GDPR (improving the app).',
+    },
+  },
+  {
     title: { de: 'Bild melden und Feedback', en: 'Reporting images and feedback' },
     body: {
       de: 'Wenn du ein KI-Bild meldest, speichern wir das Bild, deinen Grund, deine Notiz und die Teile des Outfits, um die Meldung zu prüfen. Wenn du Feedback schickst, speichern wir deine Nachricht mit App-Version, System und Gerätemodell. Gespeichert wird ohne Namen und ohne E-Mail bei Upstash, wir behalten jeweils höchstens die letzten 500 Einträge. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (Meldungen bearbeiten, App verbessern).',

@@ -14,6 +14,7 @@ import { sendTryOnReport } from '@/services/report';
 import type { ReportReason } from '@/services/reportReasons';
 import { dropTryOn, getTryOn, knownTryOn, savedTryOn, tryOnKey, tryOnRunning } from '@/services/tryon/tryonCache';
 import type { Outfit } from '@/services/types';
+import { track } from '@/services/stats';
 import { useApp } from '@/state/AppState';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
 
@@ -45,6 +46,7 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
   const state: 'idle' | 'loading' | 'error' = running ? 'loading' : failedKey === key ? 'error' : 'idle';
 
   const start = async () => {
+    track('tryon_opened');
     setFailedKey(null);
     // Shop-Fotos als Adresse, eigene Teile aus dem Kleiderschrank als kleines Foto vom Handy (data:-Adresse)
     const items = outfit.items
@@ -70,6 +72,7 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
       items: outfit.items.map((p) => ({ name: p.name.de, brand: p.brand, url: p.url })),
     });
     if (ok) {
+      track('report_sent');
       await dropTryOn(key);
       setReportedKey(key);
       redraw();

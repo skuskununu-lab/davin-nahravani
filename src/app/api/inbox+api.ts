@@ -2,7 +2,8 @@
  * GET /api/inbox?token=… – Davins Posteingang: gemeldete KI-Bilder und Feedback, neueste zuerst.
  * Nur mit dem geheimen INBOX_TOKEN (steht nur auf expo.dev). Im Browser öffnen.
  */
-import { hasInboxStore, listInbox, type InboxEntry } from '@/services/inbox.server';
+import { hasInboxStore, listInbox, pipeline, type InboxEntry } from '@/services/inbox.server';
+import { STAT_EVENTS, statsKey } from '@/services/stats.shared';
 import { resetSubrequests } from '@/services/subrequests.server';
 
 const esc = (v: unknown) =>
@@ -38,20 +39,39 @@ function entryHtml(e: InboxEntry): string {
   return `<article><time>${esc(e.at)}</time>${fields}${items}${img ? `<img src="${esc(img)}" alt="">` : ''}</article>`;
 }
 
+/** anonyme Tages-Summen der letzten 14 Tage als Tabelle */
+async function statsHtml(): Promise<string> {
+  const days = Array.from({ length: 14 }, (_, i) => new Date(Date.now() - i * 86400_000).toISOString().slice(0, 10));
+  const result = await pipeline(days.map((d) => ['HGETALL', statsKey(d)]));
+  if (!result) return '<p>Keine Statistik (Upstash nicht erreichbar oder nicht eingerichtet).</p>';
+  const rows = result.map((r) => {
+    const list = Array.isArray(r) ? (r as string[]) : [];
+    const map: Record<string, string> = {};
+    for (let i = 0; i + 1 < list.length; i += 2) map[list[i]] = list[i + 1];
+    return map;
+  });
+  const cols = [...STAT_EVENTS, 'app_open:ios', 'app_open:android', 'app_open:web'];
+  const head = `<tr><th>Tag</th>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr>`;
+  const body = days
+    .map((d, i) => `<tr><td>${esc(d)}</td>${cols.map((c) => `<td>${esc(rows[i]?.[c] ?? '')}</td>`).join('')}</tr>`)
+    .join('');
+  return `<div style="overflow-x:auto"><table>${head}${body}</table></div>`;
+}
+
 export async function GET(request: Request): Promise<Response> {
   const expected = process.env.INBOX_TOKEN ?? '';
   const token = new URL(request.url).searchParams.get('token') ?? '';
   if (expected.length < 16 || !sameText(token, expected)) return new Response('Not found', { status: 404 });
   resetSubrequests();
-  const [reports, feedback] = await Promise.all([listInbox('report'), listInbox('feedback')]);
+  const [reports, feedback, stats] = await Promise.all([listInbox('report'), listInbox('feedback'), statsHtml()]);
   const section = (title: string, list: InboxEntry[] | null) =>
     `<h2>${title} (${list?.length ?? 0})</h2>${list?.length ? list.map(entryHtml).join('') : '<p>Nichts da.</p>'}`;
   const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Outfitbuilder – Posteingang</title>
 <style>body{font-family:-apple-system,system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#F6F3EE;color:#1F1E22}
-article{background:#fff;border-radius:12px;padding:14px;margin:12px 0}time{color:#888;font-size:13px}img{max-width:100%;border-radius:8px;margin-top:8px}</style></head>
+article{background:#fff;border-radius:12px;padding:14px;margin:12px 0}time{color:#888;font-size:13px}table{border-collapse:collapse;font-size:12px;background:#fff}td,th{border:1px solid #ddd;padding:4px 6px;text-align:right}img{max-width:100%;border-radius:8px;margin-top:8px}</style></head>
 <body><h1>Posteingang</h1>${hasInboxStore() ? '' : '<p><b>Upstash ist nicht eingerichtet:</b> Meldungen stehen nur in den Server-Logs auf expo.dev.</p>'}
-${section('Gemeldete KI-Bilder', reports)}${section('Feedback', feedback)}</body></html>`;
+${section('Gemeldete KI-Bilder', reports)}${section('Feedback', feedback)}<h2>Nutzung (anonym, Tages-Summen)</h2>${stats}</body></html>`;
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
   });

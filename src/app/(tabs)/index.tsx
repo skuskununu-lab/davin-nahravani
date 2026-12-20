@@ -35,6 +35,7 @@ import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import type { Audience, FabricId, OccasionId, Outfit, Slot } from '@/services/types';
 import { localWeather, locationState, type LocalWeather } from '@/services/weather';
+import { track } from '@/services/stats';
 import { isRealAi, useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
@@ -290,7 +291,9 @@ export default function HomeScreen() {
           <Animated.View entering={FadeInDown.duration(450)} style={[styles.hero, shadowStrong]}>
             <View style={styles.heroTop}>
               <View style={styles.heroText}>
-                <T style={styles.heroGreeting}>{firstName ? t(`home.greeting_${dayPart}`, { name: firstName }) : t(`home.hello_${dayPart}`)}</T>
+                <T style={styles.heroGreeting}>
+                  {firstName ? t(`home.greeting_${dayPart}`, { name: firstName }) : t(`home.hello_${dayPart}`)}
+                </T>
                 <T style={styles.heroTitle}>
                   {t('home.titleStart')} <T style={styles.heroTitleItalic}>{t('home.titleItalic')}</T> {t('home.titleEnd')}
                 </T>
@@ -373,6 +376,7 @@ export default function HomeScreen() {
               <Pressable
                 onPress={() => {
                   tap();
+                  track('daily_opened');
                   showOutfits([daily]);
                   router.push('/results');
                 }}

@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { packshotOf } from '@/data/photos';
 import { outfitTotal } from '@/services/products/budget';
 import type { Outfit } from '@/services/types';
+import { track } from '@/services/stats';
 import { fonts, makeStyles, spacing, useColors } from '@/theme';
 import { cutoutUri } from '@/utils/api';
 import { needsKeying } from '@/utils/keyCutout';
@@ -51,6 +52,9 @@ export function ShareSheet({
   // Erst fotografieren, wenn die Ausgelegt-Ansicht fertig ist: alle Freisteller da (dieselben wie im
   // Ergebnis, nichts wird doppelt gemacht) und die Teile eingeblendet (~1 s). Gilt auch nach Story/Post.
   const [readyFor, setReadyFor] = useState<Format | null>(null);
+  useEffect(() => {
+    if (visible) track('share_opened');
+  }, [visible]);
   useEffect(() => {
     if (!visible) return;
     let alive = true;

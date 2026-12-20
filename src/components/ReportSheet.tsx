@@ -82,12 +82,7 @@ export function ReportSheet({
                 {t('report.failed')}
               </T>
             )}
-            <Button
-              title={t('report.send')}
-              onPress={send}
-              disabled={!reason}
-              loading={state === 'sending'}
-            />
+            <Button title={t('report.send')} onPress={send} disabled={!reason} loading={state === 'sending'} />
             <T variant="small" style={styles.privacy}>
               {t('report.privacy')}
             </T>

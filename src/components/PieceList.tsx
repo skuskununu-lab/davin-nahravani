@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { sizeForBrand, type ClothingSize, type Locale, type Product } from '@/services/types';
+import { track } from '@/services/stats';
 import { useApp } from '@/state/AppState';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
 import { vintedSearchUrl } from '@/utils/vinted';
@@ -100,6 +101,7 @@ function PieceRow({
             <Pressable
               onPress={() => {
                 tap();
+                if (!wished) track('wish_added');
                 toggleWish(product);
               }}
               hitSlop={10}

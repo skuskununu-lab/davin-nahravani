@@ -19,7 +19,6 @@ import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
-
 import { ClosetBuys } from './ClosetBuys';
 import { OutfitBoard } from './OutfitBoard';
 import { PieceList } from './PieceList';
