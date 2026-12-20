@@ -49,7 +49,7 @@ const de = {
     dailyToday: 'Heute {{temp}} °C',
     weather_rain: 'Regen',
     weather_snow: 'Schnee',
-    weatherSource: 'Wetterdaten: Deutscher Wetterdienst',
+    weatherSource: 'Datenbasis: Deutscher Wetterdienst, gemittelt',
     useLocation: 'Wetter an deinem Ort nutzen',
     weatherHere: 'Wetter hier',
     titleStart: 'Was ziehst du',

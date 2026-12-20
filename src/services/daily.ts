@@ -169,15 +169,30 @@ async function markShown(gender: string, day: string, outfit: Outfit) {
   await saveJson(shownKey(gender), [{ day, id: outfit.id, itemIds: outfit.items.map((p) => p.id) }, ...keep]);
 }
 
-export async function liveDailyOutfit(
+/** pro Tag + Geschlecht nacheinander arbeiten – zwei schnelle Aufrufe (z. B. Wetter kommt kurz danach) bauen nie doppelt */
+const queue = new Map<string, Promise<unknown>>();
+
+export function liveDailyOutfit(
   request: OutfitRequest,
   locale: Locale,
   day: string,
   saved: Outfit[] = [],
 ): Promise<Outfit | null> {
+  const k = `${day}|${request.gender}`;
+  const next = (queue.get(k) ?? Promise.resolve()).catch(() => null).then(() => dailyFor(request, locale, day, saved));
+  queue.set(k, next);
+  return next;
+}
+
+async function dailyFor(request: OutfitRequest, locale: Locale, day: string, saved: Outfit[]): Promise<Outfit | null> {
   const ctx = weatherBucket(request.temperature, request.rain);
   const cached = await loadJson<DayEntry | null>(key(day, request.gender), null);
   if (cached && cached.ctx === ctx) return cached.outfit;
+  // Wetter hat sich geändert, aber das Outfit von vorhin passt immer noch → bleibt (kein unnötiges Springen)
+  if (cached && weatherFit(cached.outfit, request.temperature, request.rain) !== null) {
+    await saveJson(key(day, request.gender), { ...cached, ctx });
+    return cached.outfit;
+  }
 
   // 1. gutes früheres Outfit wiederverwenden (gespeicherte zählen etwas mehr – die mag der Nutzer),
   //    dazu Wetter und Stil des Nutzers

@@ -181,6 +181,8 @@ export default function HomeScreen() {
   const [weatherReady, setWeatherReady] = useState(false);
   useEffect(() => {
     let alive = true;
+    // höchstens kurz aufs Wetter warten, dann kommt das Outfit des Tages auch ohne (z. B. kein Netz)
+    const fallback = setTimeout(() => alive && setWeatherReady(true), 6000);
     (async () => {
       const state = await locationState();
       if (!alive) return;
@@ -193,6 +195,7 @@ export default function HomeScreen() {
     })();
     return () => {
       alive = false;
+      clearTimeout(fallback);
     };
   }, []);
   const askLocation = async (fillForm = false) => {

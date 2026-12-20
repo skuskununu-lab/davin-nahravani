@@ -1,12 +1,21 @@
 /**
  * Wetter am Ort (Bright Sky / DWD): Zusammenfassung der Stundenwerte für das Outfit des Tages.
  */
-import { summarizeWeather } from '@/services/weather';
+import * as Location from 'expo-location';
+
+import { localWeather, summarizeWeather } from '@/services/weather';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('expo-location', () => ({}));
+jest.mock('expo-location', () => ({
+  Accuracy: { Low: 2 },
+  getForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
+  requestForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
+  getLastKnownPositionAsync: jest.fn(async () => ({ coords: { latitude: 53.5511, longitude: 9.9937 } })),
+  getCurrentPositionAsync: jest.fn(async () => null),
+  reverseGeocodeAsync: jest.fn(async () => [{ city: 'Hamburg' }]),
+}));
 
 const hour = (h: number, temperature: number, condition = 'dry', precipitation = 0, prob: number | null = null) => ({
   timestamp: `2026-12-20T${String(h).padStart(2, '0')}:00:00+01:00`,
@@ -40,4 +49,41 @@ it('erkennt Regen und Schnee erst ab zwei nassen Stunden', () => {
 
 it('ohne Werte kein Wetter', () => {
   expect(summarizeWeather([], 12)).toBeNull();
+});
+
+describe('Wetter am Ort holen', () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage');
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    global.fetch = jest.fn(async (url: string) => {
+      const date = new URL(url).searchParams.get('date');
+      const weather = Array.from({ length: 24 }, (_, h) => ({
+        timestamp: `${date}T${String(h).padStart(2, '0')}:00:00+01:00`,
+        temperature: 3,
+        precipitation: 0,
+        condition: 'dry',
+      }));
+      return new Response(JSON.stringify({ weather }));
+    }) as unknown as typeof fetch;
+  });
+
+  it('schickt nur den ungefähren Ort (gerundet) und merkt sich das Wetter 3 Stunden', async () => {
+    const w = await localWeather();
+    expect(w?.temperature).toBe(3);
+    const url = (global.fetch as jest.Mock).mock.calls[0][0] as string;
+    expect(url).toContain('lat=53.6');
+    expect(url).toContain('lon=10');
+    expect(url).not.toContain('9.99');
+    await localWeather();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('ohne Erlaubnis, ohne Netz oder außerhalb Deutschlands: kein Wetter (App nimmt das Formular)', async () => {
+    (Location.getForegroundPermissionsAsync as jest.Mock).mockResolvedValueOnce({ granted: false, canAskAgain: false });
+    expect(await localWeather()).toBeNull();
+    (global.fetch as jest.Mock).mockResolvedValueOnce(new Response('{}', { status: 404 }));
+    expect(await localWeather()).toBeNull();
+    (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+    expect(await localWeather()).toBeNull();
+  });
 });

@@ -79,9 +79,17 @@ export async function locationState(): Promise<'granted' | 'ask' | 'denied'> {
   }
 }
 
+/** Datum in Ortszeit (nicht UTC – sonst wäre zwischen 0 und 1 Uhr nachts noch „gestern“) */
 function today(at: number) {
-  return new Date(at).toISOString().slice(0, 10);
+  const d = new Date(at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** Nie ewig warten (z. B. kein GPS im Keller, langsames Netz): nach `ms` aufgeben */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+}
+const STEP_MS = 8000;
 
 /**
  * Wetter am Ort. ask = true fragt nach der Erlaubnis (nur nach einem Tipp des Nutzers).
@@ -95,14 +103,18 @@ export async function localWeather(ask = false): Promise<LocalWeather | null> {
     const perm = ask ? await Location.requestForegroundPermissionsAsync() : await Location.getForegroundPermissionsAsync();
     if (!perm.granted) return null;
     const pos =
-      (await Location.getLastKnownPositionAsync({ maxAge: 60 * 60 * 1000 })) ??
-      (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+      (await withTimeout(Location.getLastKnownPositionAsync({ maxAge: 60 * 60 * 1000 }), STEP_MS)) ??
+      (await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }), STEP_MS));
     if (!pos) return null;
     // nur ungefähr: auf 0,1 Grad gerundet (~10 km) – genauer braucht das Wetter nicht
     const lat = Math.round(pos.coords.latitude * 10) / 10;
     const lon = Math.round(pos.coords.longitude * 10) / 10;
     const date = today(now);
-    const res = await fetch(`https://api.brightsky.dev/weather?lat=${lat}&lon=${lon}&date=${date}&tz=Europe/Berlin`);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), STEP_MS);
+    const res = await fetch(`https://api.brightsky.dev/weather?lat=${lat}&lon=${lon}&date=${date}&tz=Europe/Berlin`, {
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
     if (!res.ok) return null;
     const data = (await res.json()) as { weather?: BrightSkyHour[] };
     // Handy-Uhrzeit = Ortszeit (die Wetterdaten kommen in deutscher Zeit)
@@ -112,7 +124,12 @@ export async function localWeather(ask = false): Promise<LocalWeather | null> {
     // Ortsname vom Handy (Apple/Google auf dem Gerät, kostenlos); im Browser nicht verfügbar
     if (Platform.OS !== 'web') {
       try {
-        const [place] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lon });
+        // genauer Ort nur für den Namen (bleibt bei Apple/Google auf dem Handy, geht nicht an uns oder den Wetterdienst)
+        const places = await withTimeout(
+          Location.reverseGeocodeAsync({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+          STEP_MS,
+        );
+        const place = places?.[0];
         const name = place?.city ?? place?.subregion ?? place?.district ?? undefined;
         if (name) summary.place = name;
       } catch {

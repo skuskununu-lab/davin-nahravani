@@ -190,5 +190,27 @@ describe('früheres gutes Outfit wiederverwenden', () => {
       expect(calls.search).toBe(built);
       expect(again).not.toBeNull();
     });
+    it('zwei Aufrufe gleichzeitig bauen nur einmal', async () => {
+      const calls = mockServer(true);
+      const req = { ...defaultRequest(), gender: 'men' as const, temperature: 10, rain: false };
+      const [a, b] = await Promise.all([
+        liveDailyOutfit(req, 'de', '2026-12-26'),
+        liveDailyOutfit({ ...req, temperature: 11 }, 'de', '2026-12-26'),
+      ]);
+      expect(a?.id).toBe(b?.id);
+      const once = calls.search;
+      await liveDailyOutfit(req, 'de', '2026-12-26');
+      expect(calls.search).toBe(once);
+    });
+
+    it('bleibt beim Outfit von vorhin, wenn es zum neuen Wetter noch passt', async () => {
+      mockServer(true);
+      const mild = { ...defaultRequest(), gender: 'men' as const, temperature: 16, rain: false };
+      const first = await liveDailyOutfit(mild, 'de', '2026-12-27', [withCoat]);
+      expect(first?.id).toBe('mantel');
+      // kühler (anderes Wetter-Stufe), Mantel passt immer noch → gleiches Outfit
+      const cooler = await liveDailyOutfit({ ...mild, temperature: 9 }, 'de', '2026-12-27', [withCoat]);
+      expect(cooler?.id).toBe('mantel');
+    });
   });
 });

@@ -51,7 +51,7 @@ const en: Translation = {
     dailyToday: 'Today {{temp}} °C',
     weather_rain: 'Rain',
     weather_snow: 'Snow',
-    weatherSource: 'Weather data: Deutscher Wetterdienst',
+    weatherSource: 'Data basis: Deutscher Wetterdienst, averaged',
     useLocation: 'Use the weather where you are',
     weatherHere: 'Weather here',
     titleStart: 'What are you',
