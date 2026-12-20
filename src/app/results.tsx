@@ -73,23 +73,26 @@ export default function ResultsScreen() {
                 )}
               </View>
             )}
-            <View style={styles.looks}>
-              {outfits.map((o, i) => (
-                <Pressable
-                  key={o.id}
-                  onPress={() => {
-                    tap();
-                    setSelected(i);
-                  }}
-                  style={[styles.look, i === index && styles.lookActive]}
-                >
-                  <MiniLook items={o.items} width={64} height={84} max={3} />
-                  <T numberOfLines={1} style={[styles.lookText, i === index && styles.lookTextActive]}>
-                    {t('results.look', { n: i + 1 })}
-                  </T>
-                </Pressable>
-              ))}
-            </View>
+            {/* Nur ein Look (z. B. Outfit des Tages): keine Auswahl-Leiste (Davin 20.12.) */}
+            {outfits.length > 1 && (
+              <View style={styles.looks}>
+                {outfits.map((o, i) => (
+                  <Pressable
+                    key={o.id}
+                    onPress={() => {
+                      tap();
+                      setSelected(i);
+                    }}
+                    style={[styles.look, i === index && styles.lookActive]}
+                  >
+                    <MiniLook items={o.items} width={64} height={84} max={3} />
+                    <T numberOfLines={1} style={[styles.lookText, i === index && styles.lookTextActive]}>
+                      {t('results.look', { n: i + 1 })}
+                    </T>
+                  </Pressable>
+                ))}
+              </View>
+            )}
             <OutfitView
               key={outfit.id}
               outfit={outfit}
