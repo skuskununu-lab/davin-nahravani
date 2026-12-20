@@ -73,6 +73,8 @@ export default function OnboardingScreen() {
                   onPress={() => {
                     tap();
                     setGender(g);
+                    // Davin 20.12. (kürzer): ein Tipp auf Damen/Herren reicht, es geht gleich weiter
+                    setTimeout(() => setStep((st) => (st === 0 ? 1 : st)), 260);
                   }}
                   style={[styles.genderCard, gender === g && styles.genderCardOn]}
                   accessibilityRole="button"
