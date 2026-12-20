@@ -158,7 +158,7 @@ const en: Translation = {
   refs: {
     title: 'Looks you like (optional)',
     add: 'Photo',
-    hintClaude: 'Up to 3 photos – the AI finds pieces in the same style.',
+    hintClaude: 'Up to 3 photos or screenshots (e.g. from Instagram or Pinterest) – the AI finds pieces in the same style.',
     hintDemo:
       'Up to 3 photos. Once the real AI is active, it finds pieces in the same style. Demo mode does not analyse photos yet.',
   },

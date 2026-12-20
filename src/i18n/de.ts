@@ -157,7 +157,7 @@ const de = {
   refs: {
     title: 'Looks, die du magst (optional)',
     add: 'Foto',
-    hintClaude: 'Bis zu 3 Fotos – die KI sucht Teile im selben Stil.',
+    hintClaude: 'Bis zu 3 Fotos oder Screenshots (z. B. aus Instagram oder Pinterest) – die KI sucht Teile im selben Stil.',
     hintDemo:
       'Bis zu 3 Fotos. Sobald die echte KI aktiv ist, sucht sie Teile im selben Stil. Im Demo-Modus werden die Fotos noch nicht ausgewertet.',
   },
