@@ -1,7 +1,7 @@
 /**
- * Stil-Quiz beim ersten Start: in 5 kurzen Schritten lernt die App dich kennen
- * (für wen, Alter/Größe, Lieblingsstile + Farben, Lieblingsschuhe/No-Gos/Marken, optional Referenzfotos).
- * Alles lässt sich später auf der Startseite und in den Einstellungen ändern.
+ * Stil-Quiz beim ersten Start: in 3 kurzen Schritten lernt die App dich kennen
+ * (für wen, Lieblingsstile + Farben, Alter/Größe). Lieblingsschuhe, No-Gos, Marken und Look-Fotos
+ * gibt es weiter in den Einstellungen und auf der Startseite.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -12,19 +12,17 @@ import Animated, { FadeInRight } from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { RefPhotos } from '@/components/RefPhotos';
 import { StepSlider } from '@/components/StepSlider';
-import { TastePicker } from '@/components/TastePicker';
 import { Button, Chip, ChipRow, T, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
 import { COLORS } from '@/data/catalog';
 import { AGE_STOPS, PREF_COLORS, SIZE_STOPS, STYLES } from '@/data/options';
 import { MOOD_PHOTOS } from '@/data/photos';
-import type { Audience, ClothingSize, Preferences, ReferenceImage, StyleId } from '@/services/types';
+import type { Audience, ClothingSize, StyleId } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
-const STEPS = 5;
+const STEPS = 3;
 
 export default function OnboardingScreen() {
   const styles = useStyles();
@@ -38,13 +36,11 @@ export default function OnboardingScreen() {
   const [size, setSize] = useState<ClothingSize | null>(request.size ?? null);
   const [styleIds, setStyleIds] = useState<StyleId[]>(request.styles);
   const [likeColors, setLikeColors] = useState<string[]>([]);
-  const [picks, setPicks] = useState<Pick<Preferences, 'likeTypes' | 'avoidTypes' | 'likeBrands'>>({});
-  const [refs, setRefs] = useState<ReferenceImage[]>([]);
   const [sliding, setSliding] = useState(false);
 
   const finish = () => {
     tap();
-    completeOnboarding({ gender, age, size, styles: styleIds }, { likeColors, ...picks }, refs);
+    completeOnboarding({ gender, age, size, styles: styleIds }, { likeColors }, []);
   };
   const next = () => (step < STEPS - 1 ? setStep(step + 1) : finish());
 
@@ -97,7 +93,7 @@ export default function OnboardingScreen() {
             </View>
           )}
 
-          {step === 1 && (
+          {step === 2 && (
             <View style={styles.block}>
               <T variant="small" style={styles.sliderLabel}>
                 {t('home.age')}
@@ -122,10 +118,13 @@ export default function OnboardingScreen() {
                 format={(v) => (v === null ? t('home.any') : CLOTHING_SIZES[v])}
                 accessibilityLabel={t('home.sizeLabel')}
               />
+              <T variant="small" style={styles.later}>
+                {t('onboarding.laterHint')}
+              </T>
             </View>
           )}
 
-          {step === 2 && (
+          {step === 1 && (
             <View style={styles.block}>
               <T variant="label">{t('home.style')}</T>
               <ChipRow>
@@ -168,24 +167,6 @@ export default function OnboardingScreen() {
                   );
                 })}
               </View>
-            </View>
-          )}
-
-          {step === 3 && (
-            <View style={styles.block}>
-              <TastePicker gender={gender} value={picks} onChange={setPicks} />
-            </View>
-          )}
-
-          {step === 4 && (
-            <View style={styles.block}>
-              <RefPhotos
-                photos={refs}
-                onAdd={(add) => setRefs((prev) => [...prev, ...add].slice(0, 3))}
-                onRemove={(uri) => setRefs((prev) => prev.filter((r) => r.uri !== uri))}
-                size={96}
-              />
-              <T variant="small">{t('onboarding.refsHint')}</T>
             </View>
           )}
         </Animated.View>
@@ -232,6 +213,7 @@ const useStyles = makeStyles((colors) =>
       alignSelf: 'center',
     },
     block: { gap: spacing.sm, marginTop: spacing.md },
+    later: { color: colors.muted, marginTop: spacing.lg },
     sliderLabel: { fontWeight: '700', color: colors.inkSoft, marginTop: spacing.sm },
     genderRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
     genderCard: {

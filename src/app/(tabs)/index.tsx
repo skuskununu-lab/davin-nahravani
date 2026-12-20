@@ -138,6 +138,7 @@ export default function HomeScreen() {
     saved,
   } = useApp();
   const [failed, setFailed] = useState(false);
+  const [more, setMore] = useState(false);
   const ownIds = request.ownItemIds ?? [];
 
   const onCreate = async (override?: { occasion: OccasionId }) => {
@@ -151,6 +152,19 @@ export default function HomeScreen() {
 
   const firstName = user?.name?.split(' ')[0] ?? '';
   const locale = i18n.language === 'en' ? 'en' : 'de';
+
+  // Kurze Zeile unter „Mehr Wünsche“: was dort gerade eingestellt ist
+  const moreSummary = [
+    t(`gender.${request.gender}`),
+    formRefs.length ? t('home.moreRefs', { count: formRefs.length }) : null,
+    request.age ? t('home.years', { n: request.age }) : null,
+    request.size ?? null,
+    (request.slots ?? []).length ? t('home.morePieces', { count: (request.slots ?? []).length }) : null,
+    ...request.fabrics.map((f) => t(`fabrics.${f}`)),
+    ownIds.length ? t('home.moreOwn', { count: ownIds.length }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   // Während ein Regler geschoben wird, darf die Seite nicht scrollen.
   const [sliding, setSliding] = useState(false);
@@ -333,58 +347,6 @@ export default function HomeScreen() {
           </View>
 
           <Card style={[styles.form, shadowStrong]}>
-            <Section label={t('home.forWhom')} icon="person-outline">
-              <ChipRow>
-                {GENDERS.map((g) => (
-                  <Chip
-                    key={g}
-                    label={t(`gender.${g}`)}
-                    selected={request.gender === g}
-                    onPress={() => updateRequest({ gender: g })}
-                  />
-                ))}
-              </ChipRow>
-            </Section>
-
-            <Section label={t('refs.title')} icon="images-outline">
-              <RefPhotos photos={formRefs} onAdd={addFormRefs} onRemove={removeFormRef} size={84} />
-              <T variant="small">{isRealAi(aiMode) ? t('refs.hintClaude') : t('refs.hintDemo')}</T>
-            </Section>
-
-            <Section label={t('home.aboutYou')} icon="happy-outline">
-              <View style={styles.budgetItem}>
-                <T variant="small" style={styles.budgetLabel}>
-                  {t('home.age')}
-                </T>
-                <StepSlider
-                  onSlidingChange={setSliding}
-                  stops={AGE_STOPS}
-                  fineStep={1}
-                  value={request.age ?? null}
-                  onChange={(v) => updateRequest({ age: v })}
-                  format={(v) => (v === null ? t('home.any') : v === 80 ? '80+' : t('home.years', { n: v }))}
-                  accessibilityLabel={t('home.ageLabel')}
-                />
-              </View>
-              <View style={styles.budgetItem}>
-                <T variant="small" style={styles.budgetLabel}>
-                  {t('home.size')}
-                </T>
-                <StepSlider
-                  onSlidingChange={setSliding}
-                  stops={SIZE_STOPS}
-                  value={request.size ? CLOTHING_SIZES.indexOf(request.size) : null}
-                  onChange={(v) =>
-                    updateRequest({
-                      size: v === null ? null : CLOTHING_SIZES[v],
-                    })
-                  }
-                  format={(v) => (v === null ? t('home.any') : CLOTHING_SIZES[v])}
-                  accessibilityLabel={t('home.sizeLabel')}
-                />
-              </View>
-            </Section>
-
             <Section label={t('home.occasion')} icon="calendar-outline">
               <ChipRow>
                 {OCCASIONS.map((o) => (
@@ -413,20 +375,6 @@ export default function HomeScreen() {
                   />
                 ))}
               </ChipRow>
-            </Section>
-
-            <Section label={t('home.pieces')} icon="shirt-outline">
-              <ChipRow>
-                {PIECE_SLOTS.map((s) => (
-                  <Chip
-                    key={s}
-                    label={t(s === 'bottom' && request.gender === 'men' ? 'pieceChoice.bottom_men' : `pieceChoice.${s}`)}
-                    selected={(request.slots ?? []).includes(s)}
-                    onPress={() => updateRequest({ slots: toggle(request.slots ?? [], s) })}
-                  />
-                ))}
-              </ChipRow>
-              <T variant="small">{t('home.piecesHint')}</T>
             </Section>
 
             <Section label={t('home.budget')} icon="wallet-outline">
@@ -467,60 +415,152 @@ export default function HomeScreen() {
               </View>
             </Section>
 
-            <Section label={t('home.fabrics')} icon="layers-outline">
-              <ChipRow>
-                {FABRICS.map((f) => (
-                  <Chip
-                    key={f}
-                    label={t(`fabrics.${f}`)}
-                    selected={request.fabrics.includes(f)}
-                    onPress={() => updateRequest({ fabrics: toggle(request.fabrics, f) })}
-                  />
-                ))}
-              </ChipRow>
-            </Section>
+            {/* Davin 20.12.: Formular ruhiger – Anlass, Stil, Budget und Wetter sofort sichtbar,
+                alles andere unter „Mehr Wünsche“ (nichts entfernt, nur eingeklappt). */}
+            <Pressable
+              onPress={() => {
+                tap();
+                setMore((m) => !m);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: more }}
+              style={({ pressed }) => [styles.moreRow, pressed && { opacity: 0.7 }]}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <T style={styles.moreTitle}>{t('home.more')}</T>
+                <T variant="small" numberOfLines={2}>
+                  {moreSummary}
+                </T>
+              </View>
+              <Ionicons name={more ? 'chevron-up' : 'chevron-down'} size={20} color={colors.inkSoft} />
+            </Pressable>
 
-            <Section label={t('home.own')} icon="shirt-outline">
-              {wardrobe.length ? (
-                <>
-                  <T variant="small">{t('home.ownHint')}</T>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ownRow}>
-                    {wardrobe.map((item) => {
-                      const selected = ownIds.includes(item.id);
-                      return (
-                        <Pressable
-                          key={item.id}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected }}
-                          accessibilityLabel={item.name[locale]}
-                          onPress={() =>
-                            updateRequest({
-                              ownItemIds: selected ? ownIds.filter((x) => x !== item.id) : [...ownIds, item.id].slice(-MAX_OWN),
-                            })
-                          }
-                          style={[styles.ownTile, selected && styles.ownTileSelected]}
-                        >
-                          <ProductImage product={item} artSize={40} style={StyleSheet.absoluteFill} />
-                          {selected && (
-                            <View style={styles.ownCheck}>
-                              <Ionicons name="checkmark" size={14} color={colors.onInk} />
-                            </View>
-                          )}
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                </>
-              ) : (
-                <Pressable onPress={() => router.navigate('/wardrobe')} style={styles.ownEmpty}>
-                  <Ionicons name="shirt-outline" size={20} color={colors.inkSoft} />
-                  <T variant="small" style={{ flex: 1 }}>
-                    {t('home.ownEmpty')}
-                  </T>
-                  <T style={styles.link}>{t('home.ownOpen')}</T>
-                </Pressable>
-              )}
-            </Section>
+            {more && (
+              <Animated.View entering={FadeInDown.duration(220)} style={styles.moreBody}>
+                <Section label={t('home.forWhom')} icon="person-outline">
+                  <ChipRow>
+                    {GENDERS.map((g) => (
+                      <Chip
+                        key={g}
+                        label={t(`gender.${g}`)}
+                        selected={request.gender === g}
+                        onPress={() => updateRequest({ gender: g })}
+                      />
+                    ))}
+                  </ChipRow>
+                </Section>
+
+                <Section label={t('refs.title')} icon="images-outline">
+                  <RefPhotos photos={formRefs} onAdd={addFormRefs} onRemove={removeFormRef} size={84} />
+                  <T variant="small">{isRealAi(aiMode) ? t('refs.hintClaude') : t('refs.hintDemo')}</T>
+                </Section>
+
+                <Section label={t('home.aboutYou')} icon="happy-outline">
+                  <View style={styles.budgetItem}>
+                    <T variant="small" style={styles.budgetLabel}>
+                      {t('home.age')}
+                    </T>
+                    <StepSlider
+                      onSlidingChange={setSliding}
+                      stops={AGE_STOPS}
+                      fineStep={1}
+                      value={request.age ?? null}
+                      onChange={(v) => updateRequest({ age: v })}
+                      format={(v) => (v === null ? t('home.any') : v === 80 ? '80+' : t('home.years', { n: v }))}
+                      accessibilityLabel={t('home.ageLabel')}
+                    />
+                  </View>
+                  <View style={styles.budgetItem}>
+                    <T variant="small" style={styles.budgetLabel}>
+                      {t('home.size')}
+                    </T>
+                    <StepSlider
+                      onSlidingChange={setSliding}
+                      stops={SIZE_STOPS}
+                      value={request.size ? CLOTHING_SIZES.indexOf(request.size) : null}
+                      onChange={(v) =>
+                        updateRequest({
+                          size: v === null ? null : CLOTHING_SIZES[v],
+                        })
+                      }
+                      format={(v) => (v === null ? t('home.any') : CLOTHING_SIZES[v])}
+                      accessibilityLabel={t('home.sizeLabel')}
+                    />
+                  </View>
+                </Section>
+
+                <Section label={t('home.pieces')} icon="shirt-outline">
+                  <ChipRow>
+                    {PIECE_SLOTS.map((s) => (
+                      <Chip
+                        key={s}
+                        label={t(s === 'bottom' && request.gender === 'men' ? 'pieceChoice.bottom_men' : `pieceChoice.${s}`)}
+                        selected={(request.slots ?? []).includes(s)}
+                        onPress={() => updateRequest({ slots: toggle(request.slots ?? [], s) })}
+                      />
+                    ))}
+                  </ChipRow>
+                  <T variant="small">{t('home.piecesHint')}</T>
+                </Section>
+
+                <Section label={t('home.fabrics')} icon="layers-outline">
+                  <ChipRow>
+                    {FABRICS.map((f) => (
+                      <Chip
+                        key={f}
+                        label={t(`fabrics.${f}`)}
+                        selected={request.fabrics.includes(f)}
+                        onPress={() => updateRequest({ fabrics: toggle(request.fabrics, f) })}
+                      />
+                    ))}
+                  </ChipRow>
+                </Section>
+
+                <Section label={t('home.own')} icon="shirt-outline">
+                  {wardrobe.length ? (
+                    <>
+                      <T variant="small">{t('home.ownHint')}</T>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ownRow}>
+                        {wardrobe.map((item) => {
+                          const selected = ownIds.includes(item.id);
+                          return (
+                            <Pressable
+                              key={item.id}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
+                              accessibilityLabel={item.name[locale]}
+                              onPress={() =>
+                                updateRequest({
+                                  ownItemIds: selected
+                                    ? ownIds.filter((x) => x !== item.id)
+                                    : [...ownIds, item.id].slice(-MAX_OWN),
+                                })
+                              }
+                              style={[styles.ownTile, selected && styles.ownTileSelected]}
+                            >
+                              <ProductImage product={item} artSize={40} style={StyleSheet.absoluteFill} />
+                              {selected && (
+                                <View style={styles.ownCheck}>
+                                  <Ionicons name="checkmark" size={14} color={colors.onInk} />
+                                </View>
+                              )}
+                            </Pressable>
+                          );
+                        })}
+                      </ScrollView>
+                    </>
+                  ) : (
+                    <Pressable onPress={() => router.navigate('/wardrobe')} style={styles.ownEmpty}>
+                      <Ionicons name="shirt-outline" size={20} color={colors.inkSoft} />
+                      <T variant="small" style={{ flex: 1 }}>
+                        {t('home.ownEmpty')}
+                      </T>
+                      <T style={styles.link}>{t('home.ownOpen')}</T>
+                    </Pressable>
+                  )}
+                </Section>
+              </Animated.View>
+            )}
 
             <Button
               title={t('home.reset')}
@@ -704,6 +744,16 @@ const useStyles = makeStyles((colors) =>
     dailyCtaText: { color: colors.onInk, fontSize: 12, fontWeight: '700' },
     form: { gap: spacing.xl, padding: spacing.xl, borderWidth: 0 },
     section: { gap: spacing.md },
+    moreRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingTop: spacing.lg,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.line,
+    },
+    moreTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
+    moreBody: { gap: spacing.xl },
     sectionHead: {
       flexDirection: 'row',
       alignItems: 'center',
