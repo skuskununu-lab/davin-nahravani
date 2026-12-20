@@ -116,7 +116,11 @@ If you get a "Style research" note, it describes the style of the photos and wha
 
 When asked to ask first: return no outfits; instead ask 2-4 short questions in "reply" (occasion, weather, budget, vibe – skip what you already know, mention what you see on the photo of their piece) and give tap-to-answer suggestions.
 
-Write "reply", "suggestions", "title" and "description" in ${lang}.
+Write "reply", "suggestions", "title" and "description" in ${lang}.${
+    locale === 'de'
+      ? ' The "title" too must be German (a common fashion word like "Look" or "Casual" is fine), e.g. "Weicher Strick-Look in Camel" – never an English title like "Tailored Oxford Chic".'
+      : ''
+  }
 
 ${STYLE_GUIDE}`;
 }

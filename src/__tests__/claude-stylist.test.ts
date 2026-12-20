@@ -324,3 +324,8 @@ describe('Stylisten-Wissen im Prompt', () => {
     expect(RESEARCH_PROMPT).toMatch(/proportions/);
   });
 });
+
+it('verlangt deutsche Outfit-Titel, wenn die App auf Deutsch ist (Davin 20.12.)', () => {
+  expect(buildSystemPrompt('de', 'channel3')).toContain('The "title" too must be German');
+  expect(buildSystemPrompt('en', 'channel3')).not.toContain('must be German');
+});
