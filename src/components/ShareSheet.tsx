@@ -6,19 +6,23 @@
  * Es wird nichts neu erzeugt – kein KI-Aufruf.
  */
 import { Ionicons } from '@expo/vector-icons';
-import React, { type ComponentRef, useRef, useState } from 'react';
+import React, { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { packshotOf } from '@/data/photos';
 import { outfitTotal } from '@/services/products/budget';
 import type { Outfit } from '@/services/types';
 import { fonts, makeStyles, spacing, useColors } from '@/theme';
+import { cutoutUri } from '@/utils/api';
+import { needsKeying } from '@/utils/keyCutout';
+import { keyedImageUri } from '@/utils/keyedImage';
 import { shareImage } from '@/utils/shareImage';
 
 import { Logo } from './Logo';
 import { OutfitBoard } from './OutfitBoard';
-import { Button, Chip, ChipRow, T, formatPrice, tap } from './ui';
+import { Button, Chip, ChipRow, T, formatPrice } from './ui';
 
 type Format = 'story' | 'post';
 const RATIO: Record<Format, number> = { story: 16 / 9, post: 5 / 4 };
@@ -44,6 +48,28 @@ export function ShareSheet({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const card = useRef<ComponentRef<typeof View>>(null);
+  // Erst fotografieren, wenn die Ausgelegt-Ansicht fertig ist: alle Freisteller da (dieselben wie im
+  // Ergebnis, nichts wird doppelt gemacht) und die Teile eingeblendet (~1 s). Gilt auch nach Story/Post.
+  const [readyFor, setReadyFor] = useState<Format | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    let id: ReturnType<typeof setTimeout> | undefined;
+    const cuts = outfit.items.flatMap((p) => {
+      const uri = packshotOf(p) ? null : cutoutUri(p);
+      return uri && needsKeying(p.source) ? [keyedImageUri(uri, p.slot === 'shoes')] : [];
+    });
+    const slow = new Promise((r) => setTimeout(r, 8000)); // nie ewig warten
+    void Promise.race([Promise.all(cuts), slow]).then(() => {
+      if (alive) id = setTimeout(() => setReadyFor(format), 1200);
+    });
+    return () => {
+      alive = false;
+      if (id) clearTimeout(id);
+      setReadyFor(null);
+    };
+  }, [visible, format, outfit.items]);
+  const ready = visible && readyFor === format;
 
   // Die Karte hat immer dieselbe Größe (360 Punkte breit = 1080 Pixel auf den meisten Handys, scharf für Stories)
   // und wird für die Vorschau nur kleiner angezeigt – so sieht das Bild auf jedem Handy gleich aus.
@@ -64,7 +90,6 @@ export function ShareSheet({
   const total = outfitTotal(outfit.items);
 
   const onShare = async () => {
-    tap();
     setBusy(true);
     setFailed(false);
     const ok = await shareImage(card, t('share.dialogTitle'));
@@ -89,7 +114,15 @@ export function ShareSheet({
         <View style={styles.formats}>
           <ChipRow>
             {(['story', 'post'] as Format[]).map((f) => (
-              <Chip key={f} label={t(`share.format_${f}`)} selected={format === f} onPress={() => setFormat(f)} />
+              <Chip
+                key={f}
+                label={t(`share.format_${f}`)}
+                selected={format === f}
+                onPress={() => {
+                  setFormat(f);
+                  setFailed(false);
+                }}
+              />
             ))}
           </ChipRow>
         </View>
@@ -144,7 +177,7 @@ export function ShareSheet({
           <Button
             title={t('share.shareImage')}
             variant="accent"
-            loading={busy}
+            loading={busy || !ready}
             icon={<Ionicons name="share-outline" size={18} color={colors.onAccent} />}
             onPress={onShare}
           />
