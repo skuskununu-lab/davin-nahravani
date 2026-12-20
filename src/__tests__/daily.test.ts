@@ -32,10 +32,15 @@ const product = (q: ProductQuery) =>
     q,
   );
 
-function mockServer(pairShoes: boolean) {
-  const calls = { search: 0, photo: 0 };
+function mockServer(pairShoes: boolean, sharedPool: unknown[] = []) {
+  const calls = { search: 0, photo: 0, poolGet: 0, poolPost: 0 };
   global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
+    if (url.startsWith('/api/daily-pool')) {
+      if (init?.method === 'POST') calls.poolPost++;
+      else calls.poolGet++;
+      return new Response(JSON.stringify({ outfits: sharedPool, ok: true }));
+    }
     if (url === '/api/search') {
       calls.search++;
       return new Response(JSON.stringify({ products: [1, 2, 3].map(() => product(body.query)) }));
@@ -219,4 +224,23 @@ it('Tag nach Handy-Uhr, nicht UTC (Berlin 00:30 = schon der neue Tag)', () => {
   const { localDay } = jest.requireActual('@/services/daily') as typeof import('@/services/daily');
   expect(localDay(new Date(2026, 11, 21, 0, 30))).toBe('2026-12-21');
   expect(localDay(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+});
+
+it('gemeinsamer Vorrat: fertiges Outfit eines anderen Handys wird genommen, nichts wird neu gesucht', async () => {
+  const AsyncStorage = require('@react-native-async-storage/async-storage');
+  // Handy A baut und stellt es in den Vorrat
+  await AsyncStorage.clear();
+  const a = mockServer(true);
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  const built = await liveDailyOutfit(request, 'de', '2027-01-03');
+  expect(built).not.toBeNull();
+  expect(a.poolPost).toBe(1);
+  // Handy B (leerer Speicher) bekommt es aus dem Vorrat
+  await AsyncStorage.clear();
+  const b = mockServer(true, [built]);
+  const outfit = await liveDailyOutfit(request, 'de', '2027-01-03');
+  expect(outfit?.id).toBe(built!.id);
+  expect(b.search).toBe(0);
+  expect(b.photo).toBe(0);
+  expect(b.poolPost).toBe(0);
 });

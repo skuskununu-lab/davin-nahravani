@@ -18,7 +18,8 @@ export type GuardedRoute =
   | 'wardrobe-detect'
   | 'report'
   | 'feedback'
-  | 'account';
+  | 'account'
+  | 'daily-pool';
 
 /** Anfragen pro Gerät und Tag. Großzügig: eine Outfit-Anfrage braucht ca. 16 Suchen und 10–15 Foto-Prüfungen. */
 export const DAILY_LIMITS: Record<GuardedRoute, number> = {
@@ -33,6 +34,8 @@ export const DAILY_LIMITS: Record<GuardedRoute, number> = {
   feedback: 10,
   // Anmelden und Konto-Daten sichern (jede Änderung = 1 Speichern)
   account: 300,
+  // gemeinsamer Vorrat für „Outfit des Tages“ (holen + einstellen, ein paar Mal am Tag)
+  'daily-pool': 60,
 };
 /** mehrere Handys hinter einem WLAN teilen sich eine IP → mehr erlaubt */
 const IP_FACTOR = 5;

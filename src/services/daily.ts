@@ -11,6 +11,9 @@ import { GARMENTS } from '@/data/garments';
 import { trendPlan } from '@/services/ai/plan';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { remoteProvider } from '@/services/products/remote';
+import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
+import { api, getDeviceId, postApi } from '@/services/api';
+import { shareableOutfit } from '@/services/dailyPool.shared';
 import type { Locale, Outfit, OutfitRequest } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 import { harmonyScore } from '@/utils/colorHarmony';
@@ -175,6 +178,42 @@ async function markShown(gender: string, day: string, outfit: Outfit) {
   await saveJson(shownKey(gender), [{ day, id: outfit.id, itemIds: outfit.items.map((p) => p.id) }, ...keep]);
 }
 
+// ---- gemeinsamer Vorrat (Davin 20.12.): fertige Tages-Outfits anderer Handys mitbenutzen → weniger Kosten ----
+const SHARED_TIMEOUT_MS = 4_000;
+
+/** Outfits aus dem gemeinsamen Vorrat (leer, wenn der Server nicht erreichbar oder nichts da ist) */
+export async function fetchSharedPool(gender: string, bucket: string): Promise<Outfit[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SHARED_TIMEOUT_MS);
+  try {
+    const res = await fetch(api(`/api/daily-pool?gender=${encodeURIComponent(gender)}&bucket=${encodeURIComponent(bucket)}`), {
+      headers: { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: await getDeviceId() },
+      signal: controller.signal,
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { outfits?: Outfit[] };
+    // Schuhe nur als geprüftes Paar-Foto (Regeln 6e, 6i)
+    return (data.outfits ?? []).filter(
+      (o) => o?.request?.gender === gender && o.items?.some((p) => p.slot === 'shoes' && p.photoOk),
+    );
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** selbst gebautes Tages-Outfit in den Vorrat stellen (nur Shop-Teile, nichts Persönliches) */
+export async function shareToPool(gender: string, bucket: string, outfit: Outfit): Promise<void> {
+  const shared = shareableOutfit(outfit);
+  if (!shared) return;
+  try {
+    await postApi('/api/daily-pool', { gender, bucket, outfit: shared });
+  } catch {
+    // egal: dann baut das nächste Handy selbst
+  }
+}
+
 /** pro Tag + Geschlecht nacheinander arbeiten – zwei schnelle Aufrufe (z. B. Wetter kommt kurz danach) bauen nie doppelt */
 const queue = new Map<string, Promise<unknown>>();
 
@@ -225,6 +264,18 @@ async function dailyFor(request: OutfitRequest, locale: Locale, day: string, sav
     await markShown(request.gender, day, earlier);
     return earlier;
   }
+  // 1b. fertiges Outfit aus dem gemeinsamen Vorrat (gleiches Geschlecht + Wetter), passend zum Stil
+  const known = new Set([...candidates.map((o) => o.id), cached?.outfit.id]);
+  const shared = (await fetchSharedPool(request.gender, ctx)).filter((o) => !known.has(o.id));
+  // Ein Vorrats-Outfit ist genauso gebaut wie ein neues → es muss nur zum Wetter passen (keine höhere Hürde)
+  const fromShared = pickEarlier(shared, shown, day, (o) => bonus(o) + GOOD_ENOUGH - (dailyScore(o) ?? 0));
+  if (fromShared) {
+    await saveJson(key(day, request.gender), { ctx, outfit: fromShared, built: cached?.built ?? false });
+    await markShown(request.gender, day, fromShared);
+    await rememberForDaily([fromShared], day);
+    return fromShared;
+  }
+
   // heute schon gebaut: nicht noch einmal (Kosten) – dann bleibt das Outfit von vorhin
   if (cached?.built) return cached.outfit;
 
@@ -245,6 +296,7 @@ async function dailyFor(request: OutfitRequest, locale: Locale, day: string, sav
     await saveJson(key(day, request.gender), { ctx, outfit, built: true });
     await markShown(request.gender, day, outfit);
     await rememberForDaily([outfit], day);
+    void shareToPool(request.gender, ctx, outfit);
     return outfit;
   } catch {
     return cached?.outfit ?? null;

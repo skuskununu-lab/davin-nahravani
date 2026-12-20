@@ -19,7 +19,8 @@ export function hasInboxStore(): boolean {
   return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
 }
 
-async function pipeline(commands: string[][]): Promise<unknown[] | null> {
+/** mehrere Upstash-Befehle in einem Abruf (auch für den gemeinsamen Outfit-Vorrat) */
+export async function pipeline(commands: string[][]): Promise<unknown[] | null> {
   if (!hasInboxStore() || !takeSubrequest('ai')) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
