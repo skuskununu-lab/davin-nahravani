@@ -1,7 +1,8 @@
 /**
  * Startseite:
  *  - Hero-Karte mit Foto ("Dein KI-Stylist")
- *  - Schnellstart: ein Tipp auf einen Anlass = sofort 3 Outfits
+ *  - Anlass (Davin 20.12.: Schnellstart + Anlass zusammengelegt): ein Tipp auf eine Kachel = Anlass wählen und
+ *    sofort 3 Outfits mit allen Wünschen darunter; der gewählte Anlass bleibt markiert und gilt auch für „Outfits erstellen“
  *  - Formular (Für, Anlass, Style, Budget-Regler, Wetter, Stoffe, eigene Teile)
  *  - Ideen-Feed mit Fotos
  *  - Knopf "Outfits erstellen" bleibt unten immer sichtbar
@@ -11,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -38,7 +39,6 @@ import { isRealAi, useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
 const GENDERS: Audience[] = ['women', 'men'];
-const OCCASIONS: OccasionId[] = ['everyday', 'office', 'date', 'party', 'wedding', 'travel', 'sport', 'interview'];
 const MAX_OWN = 3;
 
 /** Feste Schritte für die Budget-Regler; ganz rechts = kein Limit */
@@ -66,6 +66,7 @@ const QUICK: {
   { occasion: 'wedding', icon: 'heart-outline', bg: '#F6F1E6', fg: CREAM.espresso },
   { occasion: 'travel', icon: 'airplane-outline', bg: '#E0E8EA', fg: CREAM.espresso },
   { occasion: 'sport', icon: 'barbell-outline', bg: '#F4E4D0', fg: CREAM.espresso },
+  { occasion: 'interview', icon: 'ribbon-outline', bg: '#E6E3DA', fg: CREAM.espresso },
 ];
 
 const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
@@ -140,6 +141,9 @@ export default function HomeScreen() {
   const [failed, setFailed] = useState(false);
   const [more, setMore] = useState(false);
   const ownIds = request.ownItemIds ?? [];
+  // Anlass-Kacheln auf dem iPad/Tablet bündig mit der Spalte darüber
+  const { width } = useWindowDimensions();
+  const rowPad = Math.max(spacing.lg, (width - MAX_CONTENT_WIDTH) / 2 + spacing.lg);
 
   const onCreate = async (override?: { occasion: OccasionId }) => {
     setFailed(false);
@@ -318,12 +322,16 @@ export default function HomeScreen() {
 
           <View style={styles.quickHead}>
             <T variant="title" style={{ fontSize: 21 }}>
-              {t('home.quickStart')}
+              {t('home.occasion')}
             </T>
           </View>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.quickRow, { paddingHorizontal: rowPad }]}
+        >
           {QUICK.map((q, i) => (
             <Animated.View key={q.occasion} entering={FadeInDown.delay(80 + i * 50).duration(350)}>
               <Pressable
@@ -333,13 +341,24 @@ export default function HomeScreen() {
                   onCreate({ occasion: q.occasion });
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={`${t('home.quickStart')}: ${t(`occasions.${q.occasion}`)}`}
-                style={({ pressed }) => [styles.quick, { backgroundColor: q.bg }, pressed && { transform: [{ scale: 0.96 }] }]}
+                accessibilityLabel={t('home.occasionStart', { occasion: t(`occasions.${q.occasion}`) })}
+                accessibilityState={{ selected: request.occasion === q.occasion }}
+                style={({ pressed }) => [
+                  styles.quick,
+                  { backgroundColor: q.bg },
+                  request.occasion === q.occasion && styles.quickActive,
+                  pressed && { transform: [{ scale: 0.96 }] },
+                ]}
               >
                 <View style={styles.quickIcon}>
                   <Ionicons name={q.icon} size={20} color={q.fg} />
                 </View>
-                <T style={[styles.quickText, { color: q.fg }]}>{t(`occasions.${q.occasion}`)}</T>
+                <T
+                  style={[styles.quickText, { color: q.fg }, t(`occasions.${q.occasion}`).length > 8 && styles.quickTextLong]}
+                  numberOfLines={1}
+                >
+                  {t(`occasions.${q.occasion}`)}
+                </T>
               </Pressable>
             </Animated.View>
           ))}
@@ -406,23 +425,6 @@ export default function HomeScreen() {
           </View>
 
           <Card style={[styles.form, shadowStrong]}>
-            <Section label={t('home.occasion')} icon="calendar-outline">
-              <ChipRow>
-                {OCCASIONS.map((o) => (
-                  <Chip
-                    key={o}
-                    label={t(`occasions.${o}`)}
-                    selected={request.occasion === o}
-                    onPress={() =>
-                      updateRequest({
-                        occasion: request.occasion === o ? null : o,
-                      })
-                    }
-                  />
-                ))}
-              </ChipRow>
-            </Section>
-
             <Section label={t('home.style')} icon="color-palette-outline">
               <ChipRow>
                 {STYLES.map((s) => (
@@ -760,7 +762,9 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    quickActive: { borderColor: colors.ink, borderWidth: 2 },
     quickText: { fontFamily: fonts.serif, fontSize: 15 },
+    quickTextLong: { fontSize: 13 },
     wishesHead: { marginTop: spacing.xxl, marginBottom: spacing.md, gap: 2 },
     daily: {
       marginTop: spacing.xl,

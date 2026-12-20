@@ -48,7 +48,7 @@ const en: Translation = {
     titleItalic: 'wearing',
     titleEnd: 'today?',
     closetLink: 'Style my wardrobe',
-    quickStart: 'Quick start',
+    occasionStart: '{{occasion}}: create 3 outfits now',
     wishes: 'Your wishes',
     more: 'More wishes',
     moreRefs_one: '{{count}} look photo',

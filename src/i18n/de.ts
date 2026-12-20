@@ -46,7 +46,7 @@ const de = {
     titleItalic: 'heute',
     titleEnd: 'an?',
     closetLink: 'Meinen Schrank stylen',
-    quickStart: 'Schnellstart',
+    occasionStart: '{{occasion}}: sofort 3 Outfits erstellen',
     wishes: 'Deine Wünsche',
     more: 'Mehr Wünsche',
     moreRefs_one: '{{count}} Look-Foto',
