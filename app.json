@@ -7,12 +7,18 @@
     "icon": "./assets/images/icon.png",
     "scheme": "outfitbuilder",
     "userInterfaceStyle": "automatic",
+    "locales": {
+      "de": "./languages/de.json",
+      "en": "./languages/en.json"
+    },
     "ios": {
       "icon": "./assets/images/icon.png",
       "supportsTablet": true,
       "usesAppleSignIn": true,
       "bundleIdentifier": "com.outfitbuilder.app",
-      "infoPlist": {}
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -47,15 +53,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Outfitbuilder braucht Zugriff auf deine Fotos, damit du der KI Referenz-Looks und deine eigene Kleidung zeigen kannst.",
-          "cameraPermission": "Outfitbuilder braucht die Kamera, damit du deine eigene Kleidung fotografieren kannst.",
+          "photosPermission": "Outfitbuilder needs access to your photos so you can show the AI reference looks and your own clothes.",
+          "cameraPermission": "Outfitbuilder needs the camera so you can photograph your own clothes.",
           "microphonePermission": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Outfitbuilder nutzt deinen ungefähren Ort nur, um das heutige Wetter für dein Outfit des Tages zu finden."
+          "locationWhenInUsePermission": "Outfitbuilder uses your approximate location only to find today's weather for your outfit of the day."
         }
       ],
       "expo-localization",
