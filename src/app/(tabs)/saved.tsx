@@ -9,6 +9,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GuestReminder } from '@/components/GuestReminder';
 import { MiniLook } from '@/components/MiniLook';
 import { PriceTag } from '@/components/PriceTag';
 import { ProductImage } from '@/components/ProductImage';
@@ -37,6 +38,7 @@ export default function SavedScreen() {
           <T variant="display" style={{ marginBottom: spacing.md }}>
             {t('saved.title')}
           </T>
+          <GuestReminder />
           <View style={styles.toggle}>
             {(['outfits', 'pieces'] as Tab[]).map((v) => (
               <Pressable

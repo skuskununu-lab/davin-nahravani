@@ -1,4 +1,8 @@
 /** GET /api/health – sagt der App, ob die echte KI und echte Produkte eingerichtet sind. */
+import { hasAppleWebLogin } from '@/services/account/apple.server';
+import { hasGoogleLogin } from '@/services/account/google.server';
+import { hasAuthSecret } from '@/services/account/session.server';
+import { hasAccountStore } from '@/services/account/store.server';
 import { hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import { hasPhotoStore } from '@/services/photoStore.server';
@@ -6,7 +10,7 @@ import { hasChannel3Key } from '@/services/products/channel3.server';
 import { hasTryOnKey } from '@/services/tryon/tryon.server';
 
 // Zum Nachprüfen, welche Server-Version wirklich online ist (bei jeder Server-Änderung hochzählen)
-const BUILD = '2026-12-20-verbesserung-1';
+const BUILD = '2026-12-21-auftrag-1';
 
 /** Fehlersuche: ?probe=N macht N kleine Abrufe nach draußen und meldet, ab wann der Server „Too many subrequests“ sagt. */
 async function probe(n: number): Promise<{ ok: number; error: string | null }> {
@@ -31,5 +35,12 @@ export async function GET(request: Request): Promise<Response> {
     tryon: hasTryOnKey() || hasGeminiKey(),
     // dauerhafter Speicher der Foto-Prüfungen (Upstash) eingerichtet?
     photoStore: hasPhotoStore(),
+    // Konten (Davin 20.12.): was ist auf expo.dev eingerichtet? (nur ja/nein, nie die Werte)
+    login: {
+      session: hasAuthSecret(),
+      accounts: hasAccountStore(),
+      google: hasGoogleLogin(),
+      appleWeb: hasAppleWebLogin(),
+    },
   });
 }

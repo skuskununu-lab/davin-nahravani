@@ -42,6 +42,7 @@ export const keys = {
   formRefs: (userId: string) => `ob.formRefs.${userId}`,
   onboarded: (userId: string) => `ob.onboarded.${userId}`,
   settings: 'ob.settings',
+  guestReminder: 'ob.guestReminder.v1',
 };
 
 /*

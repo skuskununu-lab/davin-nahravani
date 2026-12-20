@@ -17,7 +17,8 @@ export type GuardedRoute =
   | 'tryon'
   | 'wardrobe-detect'
   | 'report'
-  | 'feedback';
+  | 'feedback'
+  | 'account';
 
 /** Anfragen pro Gerät und Tag. Großzügig: eine Outfit-Anfrage braucht ca. 16 Suchen und 10–15 Foto-Prüfungen. */
 export const DAILY_LIMITS: Record<GuardedRoute, number> = {
@@ -30,6 +31,8 @@ export const DAILY_LIMITS: Record<GuardedRoute, number> = {
   // Meldungen und Feedback: kostenlos, aber gegen Spam begrenzt
   report: 20,
   feedback: 10,
+  // Anmelden und Konto-Daten sichern (jede Änderung = 1 Speichern)
+  account: 300,
 };
 /** mehrere Handys hinter einem WLAN teilen sich eine IP → mehr erlaubt */
 const IP_FACTOR = 5;

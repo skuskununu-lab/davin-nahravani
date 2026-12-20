@@ -22,12 +22,10 @@ const en: Translation = {
     tagline: 'Your AI builds outfits for you – from real pieces you can buy.',
     apple: 'Sign in with Apple',
     google: 'Sign in with Google',
-    demo: 'Try without an account',
-    googleNotReady:
-      'Google sign-in needs its own app build (development build) and Google credentials. See the README. Until then: Apple or no account.',
-    appleNotAvailable: 'Apple sign-in is only available on iPhone/iPad.',
+    guest: 'Continue as guest',
+    notReady: "This sign-in isn't switched on yet. Feel free to continue as a guest – you can sign in later without losing anything.",
     failed: 'Sign-in failed. Please try again.',
-    legal: 'Your data stays on this device.',
+    legal: 'As a guest everything stays on this device. With an account your outfits are also backed up.',
   },
   home: {
     aboutYou: 'About you',
@@ -144,6 +142,9 @@ const en: Translation = {
     deleteTitle: 'Really delete everything?',
     deleteText: 'Saved outfits, your wardrobe, preferences and style profile will be deleted from this phone.',
     deleteConfirm: 'Delete',
+    deleteTextAccount:
+      'Your account and everything in it (saved outfits, wishlist, preferences) will be deleted – on this phone and on our server.',
+    deleteFailed: "Deleting didn't work. Please try again with an internet connection.",
     about: 'About',
     affiliate:
       'Shop links may be partner links: if you buy through them, the app may earn a small commission. Your price stays the same.',
@@ -395,12 +396,21 @@ const en: Translation = {
     relaxed: 'Relaxed',
     oversized: 'Oversized',
   },
+  account: {
+    title: 'Create account',
+    text: 'With an account your outfits, wishlist and style are backed up – even if you switch phones.',
+    keep: 'Everything you saved as a guest comes along. It is free.',
+    reminderTitle: 'Back up your outfits?',
+    reminderText: "You're using the app as a guest. With Apple or Google your favourite looks are safe – nothing gets lost.",
+    create: 'Create account',
+    later: 'Later',
+  },
   profile: {
     title: 'Profile',
     signedInWith: 'Signed in with {{provider}}',
     provider_apple: 'Apple',
     provider_google: 'Google',
-    provider_demo: 'demo account',
+    guest: "You're using the app as a guest",
     taste: 'Your style profile',
     tasteEmpty: 'Save or swap a few pieces – then the app learns what you like.',
     tasteStyles: 'Favourite styles',

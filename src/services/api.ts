@@ -14,7 +14,7 @@ const DEVICE_KEY = 'ob.device.v1';
 let deviceId: Promise<string> | null = null;
 
 /** zufällige Nummer dieses Geräts (kein Name, keine Daten) – nur für das Tageslimit auf dem Server */
-function getDeviceId(): Promise<string> {
+export function getDeviceId(): Promise<string> {
   deviceId ??= (async () => {
     try {
       const saved = await AsyncStorage.getItem(DEVICE_KEY);

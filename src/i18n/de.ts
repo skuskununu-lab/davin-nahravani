@@ -20,12 +20,10 @@ const de = {
     tagline: 'Deine KI baut dir Outfits – aus echten Teilen, die du kaufen kannst.',
     apple: 'Mit Apple anmelden',
     google: 'Mit Google anmelden',
-    demo: 'Ohne Konto ausprobieren',
-    googleNotReady:
-      'Google-Login braucht eine eigene App-Version (Development Build) und Google-Zugangsdaten. Das ist im README erklärt. Bis dahin: Apple oder ohne Konto.',
-    appleNotAvailable: 'Apple-Login gibt es nur auf dem iPhone/iPad.',
+    guest: 'Als Gast weitermachen',
+    notReady: 'Diese Anmeldung ist gerade noch nicht freigeschaltet. Mach gern als Gast weiter – du kannst dich später anmelden, ohne etwas zu verlieren.',
     failed: 'Anmeldung hat nicht geklappt. Bitte nochmal versuchen.',
-    legal: 'Deine Daten bleiben auf diesem Gerät.',
+    legal: 'Als Gast bleibt alles auf diesem Gerät. Mit Konto sind deine Outfits zusätzlich gesichert.',
   },
   home: {
     aboutYou: 'Über dich',
@@ -143,6 +141,9 @@ const de = {
     deleteTitle: 'Wirklich alles löschen?',
     deleteText: 'Gespeicherte Outfits, dein Schrank, Vorlieben und Stil-Profil werden von diesem Handy gelöscht.',
     deleteConfirm: 'Löschen',
+    deleteTextAccount:
+      'Dein Konto und alles darin (gespeicherte Outfits, Merkliste, Vorlieben) wird gelöscht – auf diesem Handy und auf unserem Server.',
+    deleteFailed: 'Löschen hat nicht geklappt. Bitte mit Internet nochmal versuchen.',
     about: 'Über die App',
     affiliate:
       'Shop-Links können Partner-Links sein: Kaufst du darüber, bekommt die App evtl. eine kleine Provision. Für dich ändert sich der Preis nicht.',
@@ -396,12 +397,21 @@ const de = {
     relaxed: 'Locker',
     oversized: 'Oversized',
   },
+  account: {
+    title: 'Konto anlegen',
+    text: 'Mit einem Konto sind deine Outfits, deine Merkliste und dein Stil gesichert – auch wenn du das Handy wechselst.',
+    keep: 'Alles, was du als Gast gespeichert hast, kommt mit. Es kostet nichts.',
+    reminderTitle: 'Deine Outfits sichern?',
+    reminderText: 'Du bist als Gast unterwegs. Mit Apple oder Google sind deine Lieblings-Looks sicher – nichts geht verloren.',
+    create: 'Konto anlegen',
+    later: 'Später',
+  },
   profile: {
     title: 'Profil',
     signedInWith: 'Angemeldet mit {{provider}}',
     provider_apple: 'Apple',
     provider_google: 'Google',
-    provider_demo: 'Demo-Konto',
+    guest: 'Du nutzt die App als Gast',
     taste: 'Dein Stil-Profil',
     tasteEmpty: 'Speichere oder tausche ein paar Teile – dann lernt die App, was du magst.',
     tasteStyles: 'Lieblings-Stile',

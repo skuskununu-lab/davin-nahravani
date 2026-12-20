@@ -34,7 +34,7 @@ export default function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const loc = i18n.language === 'en' ? 'en' : 'de';
   const { pref, setPref } = useTheme();
-  const { locale, setLocale, preferences, setPreferences, settings, updateSettings, resetTaste, deleteAllData, request } =
+  const { locale, setLocale, preferences, setPreferences, settings, updateSettings, resetTaste, deleteAllData, deleteAccount, user, request } =
     useApp();
   const [notes, setNotes] = useState(preferences.notes);
   const [colorMode, setColorMode] = useState<ColorMode>('like');
@@ -49,15 +49,24 @@ export default function SettingsScreen() {
     setPreferences({ likeColors: like, avoidColors: avoid });
   };
 
+  const hasAccount = !!user && user.provider !== 'demo';
   const confirmDelete = () => {
-    const run = () => {
-      deleteAllData();
+    const run = async () => {
+      if (!hasAccount) {
+        await deleteAllData();
+        return;
+      }
+      // Konto: erst in der Cloud löschen (bei Apple auch die Anmeldung widerrufen), dann auf dem Handy
+      const result = await deleteAccount();
+      if (result === 'failed') {
+        Alert.alert(t('settings.deleteFailed'));
+      }
     };
     if (Platform.OS === 'web') {
       run();
       return;
     }
-    Alert.alert(t('settings.deleteTitle'), t('settings.deleteText'), [
+    Alert.alert(t('settings.deleteTitle'), t(hasAccount ? 'settings.deleteTextAccount' : 'settings.deleteText'), [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('settings.deleteConfirm'), style: 'destructive', onPress: run },
     ]);

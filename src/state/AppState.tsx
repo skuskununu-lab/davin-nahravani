@@ -7,6 +7,7 @@
  *  - Der Chat startet mit deinen Formular-Angaben, aber was du im Chat
  *    sagst, gilt vor dem Formular – und das Formular bleibt unverändert.
  */
+import { Platform } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { COLORS } from '@/data/catalog';
@@ -15,6 +16,9 @@ import type { Inspiration } from '@/data/inspiration';
 import i18n, { deviceLocale } from '@/i18n';
 import { askStylist, checkPhoto, fetchServerStatus, type OwnItemPayload, type StylistResponseBody } from '@/services/ai';
 import { newId } from '@/services/ai/engine';
+import { adoptGuestData, deleteAccountRemote, mergeById, pushAccount, syncAccount, toBlob } from '@/services/account/sync';
+import { clearSessionToken } from '@/services/account/token';
+import { appleCodeForDeletion } from '@/services/auth';
 import { ownedTypes } from '@/services/ai/intent';
 import { buildClosetOutfits } from '@/services/closet';
 import { forgetBuys } from '@/services/closetBuys';
@@ -134,6 +138,8 @@ interface AppState {
   updateSettings(patch: Partial<AppSettings>): void;
   /** Konto und alle Daten auf diesem Gerät löschen */
   deleteAllData(): Promise<void>;
+  /** Apple-/Google-Konto ganz löschen (Cloud + Gerät). 'cancelled' = Apple-Bestätigung abgebrochen */
+  deleteAccount(): Promise<'ok' | 'failed' | 'cancelled'>;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -243,6 +249,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [onboarded, setOnboarded] = useState(true);
   const [formRefs, setFormRefs] = useState<ReferenceImage[]>([]);
   const [settings, setSettings] = useState<AppSettings>({ haptics: true });
+  // Konto: erst nach dem ersten Abgleich mit der Cloud wird hochgeladen (sonst überschreibt ein leeres Handy die Cloud)
+  const [cloudReady, setCloudReady] = useState(false);
+  const userRef = useRef<User | null>(null);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   // Immer die aktuellen Werte in async-Funktionen benutzen
   const lastRequest = useRef<OutfitRequest | null>(null);
@@ -291,6 +303,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser(storedUser);
       setMessages([welcomeMessage()]);
       setReady(true);
+      // Konto: im Hintergrund mit der Cloud abgleichen (neue Outfits von einem anderen Handy dazunehmen)
+      if (storedUser && storedUser.provider !== 'demo') {
+        const merged = await syncAccount(storedUser.id);
+        if (merged && userRef.current?.id === storedUser.id) {
+          setSaved((prev) => mergeById(prev, merged.saved));
+          setWishlist((prev) => mergeById(prev, merged.wishlist));
+          if (merged.onboarded) setOnboarded(true);
+          setCloudReady(true);
+        }
+      }
     })();
     fetchServerStatus().then((s) => {
       setAiMode(s.ai);
@@ -347,15 +369,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signIn = useCallback(async (u: User) => {
-    await saveJson(keys.user, u);
-    await loadUserData(u);
-    // „Ohne Konto ausprobieren“ startet immer mit den Startfragen
-    if (u.provider === 'demo') setOnboarded(false);
-    setUser(u);
+    // Gast → Konto: alles vom Gast übernehmen (Outfits, Merkliste, Schrank, Vorlieben), nichts geht verloren.
+    // Ohne Gast-Daten passiert nichts.
+    if (u.provider !== 'demo') await adoptGuestData(u.id);
+    // Name vom ersten Apple-Login behalten (Apple schickt ihn nur einmal)
+    const known = await loadJson<User | null>(keys.user, null);
+    const user = !u.name && known?.id === u.id ? { ...u, name: known.name } : u;
+    await saveJson(keys.user, user);
+    const synced = user.provider !== 'demo' ? await syncAccount(user.id) : null;
+    await loadUserData(user);
+    // „Als Gast“ startet immer mit den Startfragen
+    if (user.provider === 'demo') setOnboarded(false);
+    setCloudReady(!!synced);
+    setUser(user);
   }, []);
 
   const signOut = useCallback(async () => {
     await removeKey(keys.user);
+    await clearSessionToken();
+    setCloudReady(false);
     setUser(null);
     setSaved([]);
     setWishlist([]);
@@ -803,6 +835,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     forgetBuys();
   }, [signOut]);
 
+  // Konto: Änderungen nach kurzer Pause in die Cloud sichern
+  useEffect(() => {
+    if (!ready || !user || user.provider === 'demo' || !cloudReady) return;
+    const timer = setTimeout(() => {
+      pushAccount(
+        toBlob({
+          saved: saved.map(slimOutfit),
+          wishlist,
+          taste,
+          prefs: preferences,
+          form: { ...request, ownItemIds: [] },
+          onboarded,
+        }),
+      );
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [ready, user, cloudReady, saved, wishlist, taste, preferences, request, onboarded]);
+
+  const deleteAccount = useCallback(async (): Promise<'ok' | 'failed' | 'cancelled'> => {
+    const u = userRef.current;
+    if (!u || u.provider === 'demo') return 'failed';
+    // Apple verlangt beim Löschen das Widerrufen der Anmeldung → kurz mit Face ID bestätigen
+    let code: string | null = null;
+    if (u.provider === 'apple' && Platform.OS === 'ios') {
+      code = await appleCodeForDeletion();
+      if (!code) return 'cancelled';
+    }
+    if (!(await deleteAccountRemote(code))) return 'failed';
+    await deleteAllData();
+    return 'ok';
+  }, [deleteAllData]);
+
   const value = useMemo<AppState>(
     () => ({
       ready,
@@ -860,6 +924,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeFormRef,
       updateSettings,
       deleteAllData,
+      deleteAccount,
     }),
     [
       setPreferences,
@@ -868,6 +933,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeFormRef,
       updateSettings,
       deleteAllData,
+      deleteAccount,
       ready,
       user,
       locale,

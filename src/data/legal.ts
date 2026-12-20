@@ -65,6 +65,13 @@ export const PRIVACY: LegalSection[] = [
     },
   },
   {
+    title: { de: 'Konto (Apple oder Google)', en: 'Account (Apple or Google)' },
+    body: {
+      de: 'Ein Konto ist freiwillig, als Gast bleibt alles auf deinem Gerät. Wenn du dich mit Apple oder Google anmeldest, bekommen wir von dort eine Konto-Nummer und, falls du zustimmst, deinen Vornamen und deine E-Mail-Adresse. Name und E-Mail bleiben auf deinem Gerät. Auf unserem Server (Speicher bei Upstash) liegen unter der Konto-Nummer deine gespeicherten Outfits, deine Merkliste, deine Vorlieben und dein Stil-Profil, damit sie gesichert sind. Fotos aus deinem Schrank bleiben auf dem Gerät. In den Einstellungen kannst du dein Konto jederzeit löschen, dann löschen wir diese Daten sofort. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Konto bereitstellen).',
+      en: 'An account is optional; as a guest everything stays on your device. When you sign in with Apple or Google we receive an account number from them and, if you agree, your first name and email address. Name and email stay on your device. On our server (storage at Upstash) we keep your saved outfits, wishlist, preferences and style profile under the account number so they are backed up. Photos from your wardrobe stay on the device. You can delete your account at any time in Settings; we then delete this data immediately. Legal basis: Art. 6(1)(b) GDPR (providing the account).',
+    },
+  },
+  {
     title: { de: 'Bild melden und Feedback', en: 'Reporting images and feedback' },
     body: {
       de: 'Wenn du ein KI-Bild meldest, speichern wir das Bild, deinen Grund, deine Notiz und die Teile des Outfits, um die Meldung zu prüfen. Wenn du Feedback schickst, speichern wir deine Nachricht mit App-Version, System und Gerätemodell. Gespeichert wird ohne Namen und ohne E-Mail bei Upstash, wir behalten jeweils höchstens die letzten 500 Einträge. Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO (Meldungen bearbeiten, App verbessern).',

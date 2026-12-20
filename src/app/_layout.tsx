@@ -58,8 +58,6 @@ function RootNavigator() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        {/* Datenschutz und Impressum: immer erreichbar (auch vor dem Login und im Web) */}
-        <Stack.Screen name="legal/[doc]" />
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" />
         </Stack.Protected>
@@ -73,6 +71,10 @@ function RootNavigator() {
           <Stack.Screen name="results" />
           <Stack.Screen name="outfit/[id]" />
         </Stack.Protected>
+        {/* Immer erreichbar (auch vor dem Login und im Web): Datenschutz/Impressum und der Rücksprung nach dem Login.
+            Hinter den geschützten Bereichen, damit die App beim Start nicht hier landet. */}
+        <Stack.Screen name="legal/[doc]" />
+        <Stack.Screen name="sso-return" />
       </Stack>
     </ThemeProvider>
   );

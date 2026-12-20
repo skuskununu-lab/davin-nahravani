@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AccountSheet } from '@/components/AccountSheet';
 import { Badge, Button, Card, ChipRow, T } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
 import { topPreferences } from '@/services/taste';
@@ -19,6 +20,8 @@ export default function ProfileScreen() {
   const prefs = topPreferences(taste, 4);
   const hasTaste = prefs.styles.length > 0 || prefs.colors.length > 0;
   const loc = i18n.language === 'en' ? 'en' : 'de';
+  const isGuest = !user || user.provider === 'demo';
+  const [accountOpen, setAccountOpen] = useState(false);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -34,12 +37,21 @@ export default function ProfileScreen() {
               <T variant="heading">{user?.name}</T>
               {!!user?.email && <T variant="small">{user.email}</T>}
               <T variant="small">
-                {t('profile.signedInWith', {
-                  provider: t(`profile.provider_${user?.provider ?? 'demo'}`),
-                })}
+                {isGuest
+                  ? t('profile.guest')
+                  : t('profile.signedInWith', { provider: t(`profile.provider_${user?.provider}`) })}
               </T>
             </View>
           </Card>
+
+          {isGuest && (
+            <Card style={styles.section}>
+              <T variant="heading">{t('account.reminderTitle')}</T>
+              <T variant="small">{t('account.reminderText')}</T>
+              <Button title={t('account.create')} variant="primary" onPress={() => setAccountOpen(true)} />
+              <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
+            </Card>
+          )}
 
           <Card style={styles.section}>
             <T variant="label">{t('profile.taste')}</T>
@@ -102,7 +114,7 @@ export default function ProfileScreen() {
             </Card>
           </Pressable>
 
-          <Button title={t('profile.logout')} variant="secondary" onPress={signOut} />
+          {!isGuest && <Button title={t('profile.logout')} variant="secondary" onPress={signOut} />}
         </View>
       </ScrollView>
     </SafeAreaView>
