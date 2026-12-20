@@ -27,19 +27,41 @@ export function wishPayload(p: Product): OwnItemPayload {
   return { ...rest, note: WISH_NOTE };
 }
 
+/** Kleinster Rest fürs übrige Outfit, wenn das gemerkte Teil fast das ganze Budget braucht */
+export const MIN_REST_BUDGET = 30;
+
+/**
+ * Budget für die übrigen Teile: Der Stylist zählt das gemerkte Teil nicht mit (wie eigene Kleidung),
+ * es kostet aber Geld. Also bekommt er nur den Rest, damit das ganze Outfit im Budget bleibt.
+ */
+export function restBudget(max: number | null | undefined, wished: Product[]): number | null {
+  if (!max) return max ?? null;
+  const rest = max - wished.reduce((sum, p) => sum + p.price, 0);
+  return Math.max(MIN_REST_BUDGET, Math.floor(rest));
+}
+
 /** Gesamtpreis/Budget neu rechnen (wie beim Tauschen) – eigene Teile zählen nicht mit */
 export function withBudget(o: Outfit): Outfit {
   const total = o.items.filter((p) => p.source !== 'own').reduce((sum, p) => sum + p.price, 0);
   return o.request.maxBudget ? { ...o, budget: { max: o.request.maxBudget, total, ok: total <= o.request.maxBudget } } : o;
 }
 
-/** Eigene Teile bekommen ihr Foto vom Handy zurück, gemerkte Teile werden wieder echte Shop-Teile. */
-export function restoreOwnAndWished(outfits: Outfit[], wardrobe: Product[], wished: Product[]): Outfit[] {
+/**
+ * Eigene Teile bekommen ihr Foto vom Handy zurück, gemerkte Teile werden wieder echte Shop-Teile.
+ * maxBudget: das echte Budget aus dem Formular (der Stylist hat nur den Rest bekommen).
+ */
+export function restoreOwnAndWished(
+  outfits: Outfit[],
+  wardrobe: Product[],
+  wished: Product[],
+  maxBudget?: number | null,
+): Outfit[] {
   return outfits.map((o) => {
     const items = o.items.map((p) =>
       p.source === 'own' ? (wardrobe.find((w) => w.id === p.id) ?? wished.find((w) => w.id === p.id) ?? p) : p,
     );
-    const next = { ...o, items };
-    return wished.some((w) => items.some((p) => p.id === w.id)) ? withBudget(next) : next;
+    if (!wished.some((w) => items.some((p) => p.id === w.id))) return { ...o, items };
+    const request = maxBudget === undefined ? o.request : { ...o.request, maxBudget };
+    return withBudget({ ...o, items, request });
   });
 }

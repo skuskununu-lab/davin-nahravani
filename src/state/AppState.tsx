@@ -22,7 +22,7 @@ import { rememberForDaily } from '@/services/daily';
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { forgetTryOns } from '@/services/tryon/tryonCache';
-import { restoreOwnAndWished, toggleWishList, wishPayload, type WishItem } from '@/services/wishlist';
+import { restBudget, restoreOwnAndWished, toggleWishList, wishPayload, type WishItem } from '@/services/wishlist';
 import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
 import {
   defaultRequest,
@@ -246,6 +246,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Immer die aktuellen Werte in async-Funktionen benutzen
   const lastRequest = useRef<OutfitRequest | null>(null);
+  // Teil von der Merkliste der letzten Anfrage: bleibt beim „Neu mischen“ drin
+  const lastWish = useRef<Product[]>([]);
   const latest = useRef({
     request,
     chatRequest,
@@ -408,6 +410,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         locale: loc,
         request: {
           ...opts.request,
+          // gemerktes Teil kostet Geld → der Stylist bekommt nur den Rest des Budgets
+          ...(wishItems.length ? { maxBudget: restBudget(opts.request.maxBudget, wishItems) } : {}),
           ownItemIds: [...ownItems.map((w) => w.id), ...wishItems.map((p) => p.id)],
           preferences: prefs,
         },
@@ -421,10 +425,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       // Eigene Teile kommen ohne Foto zurück – das Foto liegt ja auf dem Handy
       // Teile von der Merkliste wieder als echtes Shop-Teil einsetzen (Foto, Link, Preis) und Preis neu rechnen
-      const withOwnPhotos = restoreOwnAndWished(result.outfits, wr, wishItems);
+      const withOwnPhotos = restoreOwnAndWished(
+        result.outfits,
+        wr,
+        wishItems,
+        wishItems.length ? opts.request.maxBudget : undefined,
+      );
       if (withOwnPhotos.length) {
         setOutfits(withOwnPhotos);
-        lastRequest.current = result.request;
+        lastRequest.current = wishItems.length
+          ? {
+              ...result.request,
+              maxBudget: opts.request.maxBudget,
+              ownItemIds: (result.request.ownItemIds ?? []).filter((id) => !wishItems.some((w) => w.id === id)),
+            }
+          : result.request;
+        lastWish.current = wishItems;
         // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden
         if (result.products === 'channel3')
           rememberForDaily(withOwnPhotos, new Date().toISOString().slice(0, 10)).catch(() => {});
@@ -442,6 +458,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setOutfits(list);
     setLastNotice(null);
     lastRequest.current = list[0]?.request ?? null;
+    lastWish.current = [];
   }, []);
 
   const shuffleOutfits = useCallback(async () => {
@@ -449,7 +466,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const req = normalizeRequest(lastRequest.current ?? latest.current.request);
       // Neu mischen mit denselben Style-Fotos, sonst kommt ein ganz anderer Style
-      const result = await runStylist({ request: req, images: latest.current.formRefs });
+      const result = await runStylist({ request: req, images: latest.current.formRefs, wishItems: lastWish.current });
       return result.outfits.length > 0;
     } catch {
       setLastNotice(i18n.t('common.error'));

@@ -3,7 +3,7 @@
  */
 import type { Outfit, Product } from '@/services/types';
 import { defaultRequest } from '@/services/types';
-import { restoreOwnAndWished, toggleWishList, WISH_NOTE, wishPayload } from '@/services/wishlist';
+import { MIN_REST_BUDGET, restBudget, restoreOwnAndWished, toggleWishList, WISH_NOTE, wishPayload } from '@/services/wishlist';
 
 const product = (id: string, slot: Product['slot'], price: number, extra: Partial<Product> = {}): Product => ({
   id,
@@ -69,4 +69,29 @@ it('setzt das gemerkte Teil wieder als Shop-Teil ein und rechnet den Preis neu',
   expect(o.budget).toEqual({ max: 250, total: 260, ok: false });
   // ohne gemerkte Teile bleibt alles, wie es war
   expect(restoreOwnAndWished([outfit], [], [])[0]).toEqual(outfit);
+});
+
+it('gibt dem Stylisten nur den Rest des Budgets, damit das ganze Outfit darin bleibt', () => {
+  const pants = product('p', 'bottom', 120);
+  expect(restBudget(300, [pants])).toBe(180);
+  expect(restBudget(130, [pants])).toBe(MIN_REST_BUDGET); // Teil braucht fast alles
+  expect(restBudget(null, [pants])).toBeNull(); // kein Limit bleibt kein Limit
+  expect(restBudget(undefined, [pants])).toBeNull();
+});
+
+it('zeigt danach wieder das echte Budget aus dem Formular, nicht den Rest', () => {
+  const wished = product('w', 'bottom', 120);
+  const outfit: Outfit = {
+    id: 'o1',
+    title: 'T',
+    description: '',
+    items: [{ ...wished, source: 'own' as const, imageUrl: undefined }, product('t', 'top', 70), product('s', 'shoes', 90)],
+    createdAt: 0,
+    request: { ...defaultRequest(), maxBudget: 180 }, // so hat der Stylist gerechnet (300 − 120)
+    generatedBy: 'gemini',
+    budget: { max: 180, total: 160, ok: true },
+  };
+  const [o] = restoreOwnAndWished([outfit], [], [wished], 300);
+  expect(o.request.maxBudget).toBe(300);
+  expect(o.budget).toEqual({ max: 300, total: 280, ok: true });
 });

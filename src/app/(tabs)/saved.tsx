@@ -167,7 +167,6 @@ function WishRow({ item }: { item: WishItem }) {
   });
 
   const build = async () => {
-    tap();
     setFailed(false);
     setWorking(true);
     const ok = await outfitsWithPiece(item);
@@ -230,10 +229,7 @@ function WishRow({ item }: { item: WishItem }) {
             title={request.size ? t('results.pickSize', { size: request.size }) : t('results.buy')}
             variant="secondary"
             small
-            onPress={() => {
-              tap();
-              openShop(item.url);
-            }}
+            onPress={() => openShop(item.url)}
           />
         </View>
         {failed && (
