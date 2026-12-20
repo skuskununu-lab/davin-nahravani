@@ -122,6 +122,7 @@ const de = {
     failed: 'Das Bild ließ sich gerade nicht teilen. Du kannst das Outfit als Text teilen.',
   },
   settings: {
+    help: 'Hilfe & Rechtliches',
     title: 'Einstellungen',
     rowHint: 'Design, Vorlieben, Sprache, Daten',
     appearance: 'Aussehen',
@@ -215,6 +216,26 @@ const de = {
     offTitle: 'Bald: dein Outfit am Model',
     offText:
       'Dafür braucht der Server einen Gemini-Schlüssel (ein paar Cent pro Bild). Bis dahin siehst du die ausgelegte Ansicht.',
+  },
+  feedback: {
+    open: 'Feedback senden',
+    title: 'Feedback',
+    text: 'Was gefällt dir, was stört dich, was fehlt? Jede Nachricht wird gelesen.',
+    placeholder: 'Deine Nachricht …',
+    attached: 'Wird mitgeschickt, damit wir Fehler finden: {{details}}. Keine Namen, keine E-Mail.',
+    send: 'Senden',
+    failed: 'Senden hat nicht geklappt. Bitte prüf dein Internet und versuch es nochmal.',
+    thanks: 'Danke für dein Feedback! Es ist angekommen.',
+  },
+  legal: {
+    privacy: 'Datenschutz',
+    imprint: 'Impressum',
+    controller: 'Verantwortlich',
+    imprintBy: 'Angaben gemäß § 5 DDG',
+    imprintNote: 'Outfitbuilder zeigt Produkte aus Online-Shops. Für Preise, Verfügbarkeit und Inhalte der Shops sind die Shops verantwortlich.',
+    email: 'E-Mail: {{email}}',
+    missing: 'Angabe folgt',
+    updated: 'Stand: {{date}}',
   },
   report: {
     button: 'Melden',

@@ -58,6 +58,8 @@ function RootNavigator() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
+        {/* Datenschutz und Impressum: immer erreichbar (auch vor dem Login und im Web) */}
+        <Stack.Screen name="legal/[doc]" />
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" />
         </Stack.Protected>

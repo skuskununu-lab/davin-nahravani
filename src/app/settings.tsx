@@ -4,11 +4,13 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { TastePicker } from '@/components/TastePicker';
 import { Button, Card, Chip, ChipRow, T, tap } from '@/components/ui';
@@ -36,6 +38,7 @@ export default function SettingsScreen() {
     useApp();
   const [notes, setNotes] = useState(preferences.notes);
   const [colorMode, setColorMode] = useState<ColorMode>('like');
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   const toggleColor = (c: string) => {
     tap();
@@ -65,6 +68,21 @@ export default function SettingsScreen() {
       <ScreenHeader title={t('settings.title')} />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
+          <Card style={styles.section}>
+            <T variant="label">{t('settings.help')}</T>
+            <Button
+              title={t('feedback.open')}
+              variant="secondary"
+              small
+              icon={<Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.ink} />}
+              onPress={() => setFeedbackOpen(true)}
+            />
+            <View style={styles.legalRow}>
+              <Button title={t('legal.privacy')} variant="ghost" small onPress={() => router.push('/legal/privacy')} />
+              <Button title={t('legal.imprint')} variant="ghost" small onPress={() => router.push('/legal/imprint')} />
+            </View>
+          </Card>
+
           <Card style={styles.section}>
             <T variant="label">{t('settings.appearance')}</T>
             <View style={styles.themeRow}>
@@ -186,6 +204,7 @@ export default function SettingsScreen() {
           </Card>
         </View>
       </ScrollView>
+      <FeedbackSheet visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </SafeAreaView>
   );
 }
@@ -234,5 +253,6 @@ const useStyles = makeStyles((colors) =>
     swatchText: { fontSize: 11, color: colors.muted, textAlign: 'center' },
     switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     danger: { borderColor: colors.danger },
+    legalRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   }),
 );

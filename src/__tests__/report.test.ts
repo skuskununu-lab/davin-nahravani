@@ -2,6 +2,7 @@
  * Bild melden (Davin 20.12., Apple 1.2 / Google Play KI-Inhalte): echte Meldung an den Posteingang.
  * @jest-environment node
  */
+import { POST as feedback } from '@/app/api/feedback+api';
 import { GET } from '@/app/api/inbox+api';
 import { POST as report } from '@/app/api/report+api';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
@@ -71,4 +72,22 @@ test('Posteingang nur mit geheimem Schlüssel, Texte werden entschärft', async 
   expect(html).not.toContain('<script>');
   expect(html).not.toContain('javascript:');
   delete process.env.INBOX_TOKEN;
+});
+
+test('Feedback: Nachricht + Version/System/Modell, sonst nichts', async () => {
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  const send = (body: unknown) =>
+    feedback(
+      new Request('http://x/api/feedback', {
+        method: 'POST',
+        headers: { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: 'device-aaaa-1' },
+        body: JSON.stringify(body),
+      }),
+    );
+  expect((await send({ message: ' ' })).status).toBe(400);
+  const res = await send({ message: 'Super App', appVersion: '1.0.0', os: 'iOS 26.1', model: 'iPhone 16', email: 'x@y.de' });
+  expect(await res.json()).toEqual({ ok: true, stored: false });
+  const logged = String((console.log as jest.Mock).mock.calls.at(-1)?.[1]);
+  expect(logged).toContain('Super App');
+  expect(logged).not.toContain('x@y.de');
 });

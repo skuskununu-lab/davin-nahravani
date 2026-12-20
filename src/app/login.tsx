@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
@@ -112,6 +113,14 @@ export default function LoginScreen() {
           <T variant="small" style={styles.legal}>
             {t('login.legal')}
           </T>
+          <View style={styles.legalLinks}>
+            <T variant="small" style={styles.link} onPress={() => router.push('/legal/privacy')} accessibilityRole="link">
+              {t('legal.privacy')}
+            </T>
+            <T variant="small" style={styles.link} onPress={() => router.push('/legal/imprint')} accessibilityRole="link">
+              {t('legal.imprint')}
+            </T>
+          </View>
         </View>
       </View>
     </SafeAreaView>
@@ -156,5 +165,7 @@ const useStyles = makeStyles((colors) =>
       borderRadius: 12,
     },
     legal: { textAlign: 'center' },
+    legalLinks: { flexDirection: 'row', justifyContent: 'center', gap: spacing.lg },
+    link: { textDecorationLine: 'underline' },
   }),
 );
