@@ -43,6 +43,21 @@ describe('keyOutBackground', () => {
     return n;
   };
 
+  it('entfernt den hellen Spot-Licht-Fleck hinter einer grauen Hose (Davin 21.12.: weißes Oval)', () => {
+    // Grund am Rand 228, in der Mitte bis 242 heller (Spot-Licht); graue Hose 30..69 × 10..89
+    const img = image(100, 100, (x, y) => {
+      if (x >= 30 && x < 70 && y >= 10 && y < 90) return [95, 95, 95];
+      const r2 = ((x - 50) / 42) ** 2 + ((y - 50) / 45) ** 2;
+      const v = Math.round(228 + 14 * Math.exp(-r2 * 1.6));
+      return [v, v, v - 1];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut).not.toBeNull();
+    // nur die Hose bleibt (36×76 nach der 2-px-Kante), kein heller Rest daneben
+    expect(cut.width).toBe(40);
+    expect(opaque(cut)).toBe(36 * 76);
+  });
+
   it('schneidet eine fast weiße Hose auf gleichmäßigem Hellgrau nicht an (Regel 6c)', () => {
     // Hose (221,215,211) auf (219,217,216) – so wie die Off-White-Chino im Test
     const img = image(100, 100, (x, y) => (x >= 30 && x < 70 && y >= 10 && y < 90 ? [221, 215, 211] : [219, 217, 216]));

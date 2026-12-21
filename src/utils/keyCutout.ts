@@ -547,6 +547,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
         ? MEDIUM
         : Math.min(tol, Math.max(MEDIUM, Math.ceil(noise * 2.5)));
   const isBg = floodBackground(w, h, edge, diff, used);
+  growSpotlight(data, w, h, isBg, bgPlane, diff);
   const clearItem = itemContrast(w * h, isBg, diff) >= CLEAR_CONTRAST;
   // Schuhe ohne den schwachen Rest-Schatten: weiße Sohlen im Halbschatten sehen genauso aus (die Schuh-Regel unten
   // nimmt den Schatten unter der Sohle stattdessen spaltenweise weg)
@@ -585,6 +586,57 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
   )
     return softKey(data, w, h, edge, bgPlane);
   return finish(data, w, h, isBg, bgPlane);
+}
+
+/** Spot-Licht auf dem Grund: so viel ändert sich der (leicht geglättete) Grund höchstens von Pixel zu Pixel */
+const SPOT_STEP = 1;
+/** …so farblos ist er (wie PEEL_TONE gemessen), und so viel heller / dunkler als der vom Rand geschätzte Grund */
+const SPOT_TONE = 4;
+const SPOT_LIGHTER = 30;
+const SPOT_DARKER = 4;
+
+/**
+ * Davin 21.12.: großes weißes Oval hinter einer grauen Hose, weiße eckige Fetzen um schwarze Stiefel. Manche Shops
+ * fotografieren mit einem Spot-Licht: die Mitte des Grunds ist heller als sein Rand. Der vom Rand geschätzte Verlauf
+ * trifft die Mitte darum nicht, und das knappe Füllen bleibt dort stehen. Darum vom Grund aus weiterfüllen, solange
+ * es ganz glatt weitergeht (kein Sprung von Pixel zu Pixel – eine Kante des Teils ist nie so sanft) und die Farbe
+ * farblos und nah am Grund bleibt. Nur wenn danach ein klar andersfarbiges Teil übrig bleibt: bei einem weißen Teil
+ * auf hellem Grund bleibt alles wie vorher (Regel 6c).
+ */
+function growSpotlight(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array, diff: (i: number) => number): void {
+  // zweimal glätten (5×5): JPEG-Rauschen im Grund verschwindet, ein echter Sprung bleibt
+  const blur1 = boxBlur(data, w, h);
+  const soft = boxBlur(Uint8Array.from(blur1, (v) => Math.round(v)), w, h);
+  const ok = (i: number) => {
+    const dr = soft[i * 4] - plane[i * 3];
+    const dg = soft[i * 4 + 1] - plane[i * 3 + 1];
+    const db = soft[i * 4 + 2] - plane[i * 3 + 2];
+    const m = (dr + dg + db) / 3;
+    const tone = Math.max(Math.abs(dr - m), Math.abs(dg - m), Math.abs(db - m));
+    return tone <= SPOT_TONE && m <= SPOT_LIGHTER && m >= -SPOT_DARKER;
+  };
+  const step = (a: number, b: number) =>
+    Math.max(
+      Math.abs(soft[a * 4] - soft[b * 4]),
+      Math.abs(soft[a * 4 + 1] - soft[b * 4 + 1]),
+      Math.abs(soft[a * 4 + 2] - soft[b * 4 + 2]),
+    );
+  const grown = new Uint8Array(isBg);
+  const stack: number[] = [];
+  for (let i = 0; i < w * h; i++) if (isBg[i]) stack.push(i);
+  let added = 0;
+  while (stack.length) {
+    const i = stack.pop()!;
+    const x = i % w;
+    for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+      if (n < 0 || n >= w * h || grown[n] || step(i, n) > SPOT_STEP || !ok(n)) continue;
+      grown[n] = 1;
+      added++;
+      stack.push(n);
+    }
+  }
+  if (!added || itemContrast(w * h, grown, diff) < CLEAR_CONTRAST) return;
+  isBg.set(grown);
 }
 
 /** Kante weich machen, Saum entfernen und auf das Teil zuschneiden (gemeinsam für beide Freisteller) */
