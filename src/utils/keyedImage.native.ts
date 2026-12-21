@@ -6,9 +6,26 @@ import { AlphaType, ColorType, ImageFormat, Skia } from '@shopify/react-native-s
 
 import { noteCutout } from '@/services/timing';
 
+import { cleanCutouts, readCutout, writeCutout } from './cutoutDisk';
+import { cutoutKey, isPinned, onPinned, pinnedKeys, pinsReady } from './cutoutPins';
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
+
+/**
+ * Gespeicherte Outfits + Outfit des Tages (cutoutPins.ts): fertiges Bild auf dem Handy ablegen (Davin 21.12.).
+ * Es wird genau dieselbe data-URI gespeichert und wieder geliefert → Aussehen unverändert.
+ * Einmal pro Start (30 s nachdem die gespeicherten Outfits gemeldet sind) wird aufgeräumt.
+ */
+let cleanTimer: ReturnType<typeof setTimeout> | null = null;
+onPinned((added) => {
+  added.forEach((key) =>
+    cache.get(key)?.then((uri) => {
+      if (uri) void writeCutout(key, uri);
+    }),
+  );
+  if (!cleanTimer && pinsReady()) cleanTimer = setTimeout(() => void cleanCutouts(pinnedKeys()), 30_000);
+});
 
 /**
  * Shop-Server (z. B. H&M) lehnen viele gleichzeitige Abrufe manchmal ab. Dann kam früher sofort „klappt nicht“
@@ -78,20 +95,24 @@ async function make(url: string, shoes: boolean): Promise<string | null> {
 
 /** Freigestelltes Bild als data-URI, oder null (dann normales Foto zeigen). Schuhe: auch harte Schatten unter der Sohle weg. */
 export function keyedImageUri(url: string, shoes = false): Promise<string | null> {
-  const key = `${shoes ? 'shoes:' : ''}${url}`;
+  const key = cutoutKey(url, shoes);
   let job = cache.get(key);
   if (!job) {
-    const started = Date.now();
-    job = make(url, shoes)
-      .catch((e) => {
-        // nicht geladen: nicht merken, beim nächsten Anzeigen neu versuchen
-        if (e instanceof LoadFailed) cache.delete(key);
-        return null;
-      })
-      .then((uri) => {
-        noteCutout(Date.now() - started, !!uri); // Zeitmessung (timing.ts), ändert das Bild nicht
-        return uri;
-      });
+    job = readCutout(key).then((stored) => {
+      if (stored) return stored;
+      const started = Date.now();
+      return make(url, shoes)
+        .catch((e) => {
+          // nicht geladen: nicht merken, beim nächsten Anzeigen neu versuchen
+          if (e instanceof LoadFailed) cache.delete(key);
+          return null;
+        })
+        .then((uri) => {
+          noteCutout(Date.now() - started, !!uri); // Zeitmessung (timing.ts), ändert das Bild nicht
+          if (uri && isPinned(key)) void writeCutout(key, uri);
+          return uri;
+        });
+    });
     cache.set(key, job);
   }
   return job;

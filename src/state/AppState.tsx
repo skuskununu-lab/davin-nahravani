@@ -66,6 +66,7 @@ import {
   type WardrobeItem,
 } from '@/services/types';
 import { setHapticsEnabled } from '@/components/ui';
+import { cutoutKeysOf, pinCutouts } from '@/utils/cutoutPins';
 import { base64FromDataUri } from '@/utils/images';
 
 import { keys, loadJson, loadJsonSplit, removeAllAppData, removeKey, saveJson, saveJsonSplit } from './storage';
@@ -385,6 +386,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (ready && user) saveJsonSplit(keys.saved(user.id), saved.map(slimOutfit));
   }, [saved, user, ready]);
+  // freigestellte Bilder gespeicherter Outfits auf dem Handy behalten (keyedImage.native.ts)
+  useEffect(() => {
+    if (ready) pinCutouts('saved', cutoutKeysOf(saved.flatMap((o) => o.items)));
+  }, [saved, ready]);
   useEffect(() => {
     if (ready && user) saveJson(keys.wishlist(user.id), wishlist);
   }, [wishlist, user, ready]);

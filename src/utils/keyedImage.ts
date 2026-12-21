@@ -4,6 +4,7 @@
  */
 import { noteCutout } from '@/services/timing';
 
+import { cutoutKey } from './cutoutPins';
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
@@ -47,7 +48,7 @@ function make(url: string, shoes: boolean, attempt = 0): Promise<string | null> 
 
 /** Freigestelltes Bild als data-URI, oder null (dann normales Foto zeigen). Schuhe: auch harte Schatten unter der Sohle weg. */
 export function keyedImageUri(url: string, shoes = false): Promise<string | null> {
-  const key = `${shoes ? 'shoes:' : ''}${url}`;
+  const key = cutoutKey(url, shoes);
   let job = cache.get(key);
   if (!job) {
     const started = Date.now();

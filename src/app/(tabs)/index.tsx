@@ -40,6 +40,7 @@ import { quotaHit, useQuota } from '@/services/quota';
 import { track } from '@/services/stats';
 import { isRealAi, useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
+import { cutoutKeysOf, pinCutouts } from '@/utils/cutoutPins';
 
 const GENDERS: Audience[] = ['women', 'men'];
 const MAX_OWN = 3;
@@ -193,6 +194,10 @@ export default function HomeScreen() {
   const [dailyBase, setDaily] = useState<Outfit | null>(null);
   // Teile im Outfit des Tages getauscht (Davin 21.12.) → die Karte zeigt gleich die neue Fassung
   const daily = (dailyBase && outfits.find((o) => o.id === dailyBase.id)) || dailyBase;
+  // freigestellte Bilder des Outfits des Tages auf dem Handy behalten (nach Neustart sofort da, gleiches Bild)
+  useEffect(() => {
+    if (daily) pinCutouts('daily', cutoutKeysOf(daily.items));
+  }, [daily]);
 
   // Davin 20.12.: echtes Wetter am Ort (nur mit Erlaubnis; sonst wie bisher der Wert aus dem Formular)
   const [weather, setWeather] = useState<LocalWeather | null>(null);
