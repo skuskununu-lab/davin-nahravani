@@ -113,7 +113,8 @@ Strict rules – never break them:
 5. Reference photos ("looks I like") are the strongest style signal – stronger than the style chips in the form. Read the clothing style from them: the scene or subculture (e.g. German rap streetwear, Russian/Eastern-European street style, old money, gorpcore), typical pieces, silhouette and fit, colours, materials, brands or logos you can see. Judge only the clothes, never who the person is. All 3 outfits must clearly be in that style (variations of it, not something else), and the search texts must name the typical pieces of that style (e.g. "Herren Trainingsjacke Vintage schwarz", "Herren Baggy Jeans", "Herren Rahmen-Sonnenbrille"). Say in one short sentence which style you see and what you take from it. If the user names a style, artist or scene in words, use that too.
 6. If the form lists onlyThesePieces (body areas: head, outer, top, bottom, shoes, accessory), plan exactly those areas and nothing else – the user does not need the others.
 
-If you get a "Style research" note, it describes the style of the photos and what is popular in it right now – follow it.
+If you get a "Style research" note, it describes the style of the photos and what is popular in it right now – follow it closely (palette, cuts, fit, materials, how the pieces are combined).
+If brands were seen on the photos, put a seen brand into the search text of the matching piece (e.g. "Herren Stone Island Overshirt oliv"), and use the similar cheaper brands for other pieces or when the budget is tight – the EUR budget always wins over a brand.
 
 When asked to ask first: return no outfits; instead ask 2-4 short questions in "reply" (occasion, weather, budget, vibe – skip what you already know, mention what you see on the photo of their piece) and give tap-to-answer suggestions.
 
@@ -221,9 +222,10 @@ const IMAGE_TYPES: ImageType[] = ['image/jpeg', 'image/png', 'image/webp', 'imag
 export const RESEARCH_PROMPT = `You are a fashion researcher for a styling app. Look at the reference photos (clothes only – never identify people) and the user's words.
 1. Name the style precisely (scene/subculture/era, e.g. "German rap streetwear", "Russian/Eastern-European street style", "old money", "gorpcore").
 2. Use web search (1-2 searches) to check what is popular in exactly this style right now: key pieces, cuts, colours, materials, typical brands – and what is out.
-3. Read the photos like a stylist: colour palette (name the exact colours and whether tonal, neutral or with one accent), fit and proportions (where the volume sits, cropped/long, tucked or not), the exact shoe type, layering and small details (cuffed hems, socks, jewellery, bag) that make the look.
-4. If several photos differ, keep what they have in common.
-5. Answer in English, max 150 words, as a compact brief: style name; palette; silhouette; must-have pieces (with cut/colour/material); shoes; typical brands; avoid. No links, no intro.`;
+3. Read the photos like a stylist: colour palette (name the exact colours and whether tonal, neutral or with one accent), fit and proportions (where the volume sits, cropped/long, tucked or not), cuts, materials and textures, how the pieces are combined, the exact shoe type, layering and small details (cuffed hems, socks, jewellery, bag) that make the look.
+4. Brands: name every brand you can recognise on the photos (logo, label, signature design) – only if you are fairly sure – plus 2-3 similar brands that are usually cheaper.
+5. If several photos differ, keep what they have in common.
+6. Answer in English, max 180 words, as a compact brief: style name; palette; silhouette and fit; must-have pieces (with cut/colour/material); shoes; brands seen; similar cheaper brands; avoid. No links, no intro.`;
 
 /** Style aus Fotos und Nachricht erkennen und im Netz nachsehen, was darin gerade angesagt ist. */
 async function researchStyle(

@@ -170,7 +170,6 @@ export default function HomeScreen() {
   // Kurze Zeile unter „Mehr Wünsche“: was dort gerade eingestellt ist
   const moreSummary = [
     t(`gender.${request.gender}`),
-    formRefs.length ? t('home.moreRefs', { count: formRefs.length }) : null,
     request.age ? t('home.years', { n: request.age }) : null,
     request.size ?? null,
     (request.slots ?? []).length ? t('home.morePieces', { count: (request.slots ?? []).length }) : null,
@@ -459,6 +458,12 @@ export default function HomeScreen() {
               </ChipRow>
             </Section>
 
+            {/* Davin 21.12. abends: „Looks, die dir gefallen“ ist eins der wichtigsten Felder → direkt sichtbar, nicht eingeklappt */}
+            <Section label={t('refs.title')} icon="images-outline">
+              <RefPhotos photos={formRefs} onAdd={addFormRefs} onRemove={removeFormRef} size={84} />
+              <T variant="small">{isRealAi(aiMode) ? t('refs.hintClaude') : t('refs.hintDemo')}</T>
+            </Section>
+
             <Section label={t('home.budget')} icon="wallet-outline">
               <StepSlider
                 onSlidingChange={setSliding}
@@ -539,11 +544,6 @@ export default function HomeScreen() {
                       />
                     ))}
                   </ChipRow>
-                </Section>
-
-                <Section label={t('refs.title')} icon="images-outline">
-                  <RefPhotos photos={formRefs} onAdd={addFormRefs} onRemove={removeFormRef} size={84} />
-                  <T variant="small">{isRealAi(aiMode) ? t('refs.hintClaude') : t('refs.hintDemo')}</T>
                 </Section>
 
                 <Section label={t('home.aboutYou')} icon="happy-outline">
