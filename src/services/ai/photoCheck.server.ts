@@ -194,17 +194,58 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
   return found;
 }
 
+/**
+ * Schuhe: Fotos der Reihe nach (Davin 21.12. abends, S3): zuerst nur das beste Foto jedes Schuhs. Ist es klar
+ * (Paar von vorne / kaum gedreht), fertig. Sonst werden die weiteren Fotos dieses Schuhs angesehen.
+ * Spart bei den meisten Schuhen 3 von 4 Fotos; die Regeln (Paar, von vorne, nie Seite/oben) bleiben gleich streng.
+ */
+const CLEAR_TURN = 20;
+
+type Entry = { product: Product; photos: string[] };
+export type Verdict = { url: string | null; tier: 'ok' | 'fallback' | null; turn: number; final: boolean };
+
+const galleryOf = (p: Product) => (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []);
+
 async function checkPhotos(products: Product[]): Promise<Map<string, string | null> | null> {
-  // Die Fotos lädt Gemini selbst über ihre Adresse: der Server darf pro Anfrage nur wenige Abrufe machen
-  // (EAS Hosting / Cloudflare: „Too many subrequests“), die braucht er für die Produktsuche.
-  const loaded = products.map((p) => ({
+  // die App wartet höchstens 30 s auf die Antwort
+  const deadline = Date.now() + 27_000;
+  const first: Entry[] = products.map((p) => ({
     product: p,
-    // Schuhe: alle Fotos ansehen – das Paar-Foto ist oft nicht das erste
-    photos: (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []).slice(
-      0,
-      p.slot === 'shoes' ? SHOE_PHOTOS : PHOTOS_PER_PRODUCT,
-    ),
+    photos: galleryOf(p).slice(0, p.slot === 'shoes' ? 1 : PHOTOS_PER_PRODUCT),
   }));
+  const one = await judge(first, deadline, 4);
+  if (!one) return null;
+  const out = new Map<string, string | null>();
+  const unclear: Entry[] = [];
+  first.forEach(({ product }) => {
+    const v = one.get(product.id);
+    if (!v) return; // keine Antwort zu diesem Teil → bleibt ungeprüft
+    const rest = galleryOf(product).slice(1, SHOE_PHOTOS);
+    if (product.slot !== 'shoes' || v.final || !rest.length) out.set(product.id, v.url);
+    else unclear.push({ product, photos: rest });
+  });
+  // weitere Fotos nur, wenn noch genug Zeit ist; sonst bleiben diese Schuhe ungeprüft (nicht „passt nicht“ speichern)
+  if (unclear.length && deadline - Date.now() > 8_000) {
+    const two = await judge(unclear, deadline, 2);
+    if (two)
+      unclear.forEach(({ product }) => {
+        const a = one.get(product.id)!;
+        const b = two.get(product.id);
+        out.set(product.id, b ? better(a, b).url : a.url);
+      });
+  }
+  return out;
+}
+
+/** besseres Schuh-Foto: von vorne / leicht schräg vor der 3/4-Notlösung, dann das weniger gedrehte */
+export function better(a: Verdict, b: Verdict): Verdict {
+  const rank = (v: Verdict) => (v.tier === 'ok' ? 0 : v.tier === 'fallback' ? 1 : 2);
+  const diff = rank(a) - rank(b) || a.turn - b.turn;
+  return diff <= 0 ? a : b;
+}
+
+/** Eine Gemini-Anfrage für diese Teile und Fotos. null = Prüfung lief nicht. */
+async function judge(loaded: Entry[], deadline: number, maxModels: number): Promise<Map<string, Verdict> | null> {
   type Part = { text: string } | { file_data: { mime_type: string; file_uri: string } };
   const parts: Part[] = [];
   loaded.forEach(({ product, photos }, i) => {
@@ -265,7 +306,7 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
           },
           // Kleidung (Model ja/nein, ganz zu sehen) braucht kaum Nachdenken → spart Antwort-Bausteine;
           // Schuhe (Blickwinkel) behalten das normale Nachdenken
-          thinkingConfig: products.every((p) => p.slot === 'shoes') ? thinking(model, 0) : { thinkingLevel: 'minimal' },
+          thinkingConfig: loaded.every((e) => e.product.slot === 'shoes') ? thinking(model, 0) : { thinkingLevel: 'minimal' },
           // Volle Auflösung kostet 1120 Bausteine je Foto, niedrige 280 – für „nur das Teil, kein Model,
           // Paar von vorne“ reicht die niedrige (4× billiger und schneller; Davin: ca. 5 ct pro Anfrage)
           mediaResolution: 'MEDIA_RESOLUTION_LOW',
@@ -278,11 +319,9 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
     let text: string | null = null;
     let lastError: unknown = null;
     const now = Date.now();
-    // die App wartet höchstens 30 s auf die Antwort
-    const deadline = now + 27_000;
     // Kleidung (Model ja/nein) schafft auch das günstigere Modell sicher (Lauf u) → zuerst; Schuhe (Blickwinkel) das stärkste
-    const order = products.some((p) => p.slot === 'shoes') ? MODELS : [CLOTHES_MODEL, ...MODELS];
-    for (const model of order.filter((m, i) => order.indexOf(m) === i && (pausedUntil.get(m) ?? 0) <= now).slice(0, 4)) {
+    const order = loaded.some((e) => e.product.slot === 'shoes') ? MODELS : [CLOTHES_MODEL, ...MODELS];
+    for (const model of order.filter((m, i) => order.indexOf(m) === i && (pausedUntil.get(m) ?? 0) <= now).slice(0, maxModels)) {
       const left = deadline - Date.now();
       if (left < 5_000) break;
       try {
@@ -312,7 +351,7 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
       }[];
     };
     photoCheckDiag.raw = parsed.results;
-    const out = new Map<string, string | null>();
+    const out = new Map<string, Verdict>();
     (parsed.results ?? []).forEach((r) => {
       const entry = typeof r.product === 'number' ? loaded[r.product] : undefined;
       if (!entry || !entry.photos.length) return;
@@ -328,11 +367,20 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
       // 3/4-Notlösung markieren: die Outfits nehmen sie nur, wenn kein Paar von vorne da ist
       // und jedes Schuh-Foto mit seiner Drehung: je weiter von vorne, desto weiter vorne in der Auswahl (Regel 6l)
       const url = photo && entry.product.slot === 'shoes' ? markShoe(photo, tier === 'fallback', r.turn) : photo;
-      out.set(entry.product.id, wrongView || wrongAudience ? null : (url ?? null));
+      const ok = !wrongView && !wrongAudience && !!url;
+      const turn = typeof r.turn === 'number' ? r.turn : 90;
+      out.set(entry.product.id, {
+        url: ok ? url! : null,
+        tier: ok ? (entry.product.slot === 'shoes' ? tier : 'ok') : null,
+        turn: ok ? turn : 90,
+        // klar: Kleidung immer; Schuhe, wenn das Paar von vorne kaum gedreht ist oder der Schuh gar nicht passt
+        // (Kinder / anderes Geschlecht – das ändert auch ein anderes Foto nicht)
+        final: entry.product.slot !== 'shoes' || wrongAudience || (ok && tier === 'ok' && turn <= CLEAR_TURN),
+      });
     });
     // Teile ganz ohne Foto → „passt nicht“
     loaded.forEach(({ product, photos }) => {
-      if (!photos.length) out.set(product.id, null);
+      if (!photos.length) out.set(product.id, { url: null, tier: null, turn: 90, final: true });
     });
     return out;
   } catch (error) {

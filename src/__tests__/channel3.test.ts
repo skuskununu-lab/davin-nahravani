@@ -504,14 +504,10 @@ describe('fulfillPlans', () => {
     };
     const request = { ...defaultRequest(), gender: 'men' as const };
     const outfits = await fulfillPlans([plan('a'), plan('b')], { request, provider, locale: 'de', generatedBy: 'demo' });
-    expect(texts.filter((t) => t.startsWith('Herren '))).toEqual([
-      'Herren Sneaker',
-      'Herren Chelsea Boots',
-      'Herren Loafer',
-      'Herren Retro Sneaker Wildleder',
-    ]);
+    // Davin 21.12. abends: weniger Suchen → 2 statt 4 zusätzliche Schuh-Suchen
+    expect(texts.filter((t) => t.startsWith('Herren '))).toEqual(['Herren Sneaker', 'Herren Chelsea Boots']);
     const shoes = outfits[0].options?.shoes ?? [];
-    expect(new Set(shoes.map((p) => p.type))).toEqual(new Set(['sneakers', 'boots', 'loafers']));
+    expect(new Set(shoes.map((p) => p.type))).toEqual(new Set(['sneakers', 'boots']));
     expect(shoes.some((p) => p.id.includes('schuh-b'))).toBe(true);
     expect(new Set(shoes.map((p) => p.id)).size).toBe(shoes.length);
     expect(outfits[0].options?.top?.every((p) => p.id.includes('-a-'))).toBe(true);
@@ -661,7 +657,7 @@ describe('Abruf-Grenze (EAS Hosting)', () => {
   });
 });
 
-it('prüft vorab alle Schuhe der Schuh-Suchen: beim Tauschen stehen viele Schuhe mit Paar-Foto von vorne zur Wahl', async () => {
+it('prüft erst 8 Schuhe und nur bei Bedarf automatisch mehr (Davin 21.12., S1) – jedes Outfit bekommt ein geprüftes Paar', async () => {
   const plans = ['a', 'b', 'c'].map((q) => ({
     title: q,
     description: '',
@@ -671,6 +667,7 @@ it('prüft vorab alle Schuhe der Schuh-Suchen: beim Tauschen stehen viele Schuhe
       { slot: 'shoes' as const, type: 'sneakers' as const, query: `schuh-${q}`, maxPrice: null },
     ],
   }));
+  const checkedShoes: string[] = [];
   const provider: ProductProvider = {
     id: 'channel3',
     async search(q) {
@@ -678,6 +675,7 @@ it('prüft vorab alle Schuhe der Schuh-Suchen: beim Tauschen stehen viele Schuhe
     },
     // nur jeder dritte Schuh hat ein Paar-Foto von vorne
     async pickPhotos(products) {
+      checkedShoes.push(...products.filter((p) => p.slot === 'shoes').map((p) => p.id));
       return new Map(
         products.map((p) => [p.id, p.slot === 'shoes' && Number(p.id.split('-').pop()) % 3 !== 0 ? null : `${p.id}.jpg`]),
       );
@@ -686,12 +684,16 @@ it('prüft vorab alle Schuhe der Schuh-Suchen: beim Tauschen stehen viele Schuhe
   const request = { ...defaultRequest(), gender: 'men' as const };
   const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
   expect(outfits).toHaveLength(3);
+  // jedes Outfit hat ein eigenes geprüftes Paar
+  outfits.forEach((o) => expect(o.items.find((p) => p.slot === 'shoes')?.photoOk).toBe(true));
+  expect(new Set(outfits.map((o) => o.items.find((p) => p.slot === 'shoes')?.id)).size).toBe(3);
+  // statt bis zu 24 Schuhen nur so viele wie nötig (8 + Runden zu 4), jeder höchstens einmal
+  expect(checkedShoes.length).toBeLessThanOrEqual(16);
+  expect(new Set(checkedShoes).size).toBe(checkedShoes.length);
   outfits.forEach((o) => {
     const shoes = o.options?.shoes ?? [];
-    // 16 Schuhe vorab geprüft (Kosten), davon jeder dritte passend → mind. 4 sofort zur Wahl, geprüfte zuerst;
-    // die übrigen stehen ungeprüft dahinter und werden beim Tauschen geprüft
+    // geprüfte zuerst, die übrigen stehen ungeprüft dahinter und werden beim Tauschen geprüft
     const ok = shoes.filter((p) => p.photoOk).length;
-    expect(ok).toBeGreaterThanOrEqual(4);
     expect(shoes.slice(0, ok).every((p) => p.photoOk)).toBe(true);
   });
 });
@@ -878,7 +880,7 @@ it('Schuh-Vorlauf: schon gesuchte und geprüfte Schuhe werden nicht noch einmal 
   checked.length = 0;
 
   const pre = await prefetchShoes(request, provider);
-  expect(pre?.searches).toHaveLength(4);
+  expect(pre?.searches).toHaveLength(2);
   const preSearched = [...searched];
   const preChecked = new Set(checked);
   expect(preChecked.size).toBeGreaterThan(0);
@@ -891,8 +893,8 @@ it('Schuh-Vorlauf: schon gesuchte und geprüfte Schuhe werden nicht noch einmal 
     generatedBy: 'demo',
     prefetchedShoes: Promise.resolve(pre),
   });
-  // die 4 Vorlauf-Suchen fallen nach dem Plan weg, und kein vorab geprüfter Schuh wird noch einmal geprüft
-  expect(searched.length).toBe(before - 4);
+  // die 2 Vorlauf-Suchen fallen nach dem Plan weg, und kein vorab geprüfter Schuh wird noch einmal geprüft
+  expect(searched.length).toBe(before - 2);
   expect(searched.some((t) => preSearched.includes(t))).toBe(false);
   expect(checked.some((id) => preChecked.has(id))).toBe(false);
   expect(outfits).toHaveLength(3);

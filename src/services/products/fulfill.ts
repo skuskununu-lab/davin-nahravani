@@ -50,15 +50,36 @@ const SHOE_SEARCHES: Record<'men' | 'women', [GarmentType, string][]> = {
     ['sneakers', 'Plateau Sneaker'],
   ],
 };
-const EXTRA_SHOE_SEARCHES = 4;
+// Davin 21.12. abends: weniger Suchen (ca. 10 statt 13) → 2 statt 4 zusätzliche Schuh-Suchen
+const EXTRA_SHOE_SEARCHES = 2;
 const SHOE_OPTIONS = 150;
-// so viele Schuhe werden pro Anfrage vorab auf ein Paar-Foto von vorne geprüft (in Paketen zu 4, gleichzeitig)
-// Kosten (Davin: ca. 5 ct pro Anfrage): seit „schräg von vorne“ erlaubt ist, hat fast jeder Schuh ein passendes Foto,
-// darum reichen weniger vorab geprüfte Schuhe; die übrigen werden beim Tauschen geprüft.
-const SHOE_SWEEP = 12;
-/** fehlen danach noch Paare: höchstens so viele weitere Runden mit je so vielen Schuhen */
-const SHOE_MORE_ROUNDS = 1;
-const SHOE_ROUND = 12;
+/**
+ * Schuhe zuerst prüfen (Davin 21.12. abends, S1): 8 Schuhe – 4 aus dem Vorlauf, 4 aus den Schuh-Suchen des Plans.
+ * Vorher waren es bis zu 24 Schuhe mit je 4 Fotos (≈ 80 % der Kosten einer Anfrage), gebraucht werden nur 3 Paare.
+ */
+const FIRST_SHOES = 8;
+const PREFETCH_SHOES = 4;
+/** fehlen danach noch Paare: automatisch weitere Runden mit je so vielen Schuhen (nie ein schlechtes Paar nehmen) */
+const SHOE_MORE_ROUNDS = 4;
+const SHOE_ROUND = 4;
+/** Outfit des Tages: fehlen Schuhe, so viele auf einmal nachprüfen */
+const DAILY_SHOES = 8;
+
+/** Schuh-Arten für die zusätzlichen Suchen: zum Anlass passend zuerst (Büro/Hochzeit → Loafer, Sport → Sneaker) */
+export function shoeKinds(request: Pick<OutfitRequest, 'gender' | 'occasion'>): [GarmentType, string][] {
+  const all = SHOE_SEARCHES[request.gender];
+  const formal = ['office', 'wedding', 'interview'].includes(request.occasion ?? '');
+  const first = formal ? all.filter(([t]) => t === 'loafers' || t === 'heels') : [];
+  return [...first, ...all.filter((k) => !first.includes(k))];
+}
+
+/** Listen abwechselnd zusammenführen (1. aus jeder Liste, dann 2. …), ohne doppelte Teile */
+function interleave(lists: Product[][]): Product[] {
+  const out: Product[] = [];
+  for (let i = 0; lists.some((l) => l[i]); i++)
+    lists.forEach((l) => l[i] && !out.some((p) => p.id === l[i].id) && out.push(l[i]));
+  return out;
+}
 /** nach so vielen ms Foto-Prüfung keine weitere Runde mehr anfangen (die laufende darf fertig werden) */
 const PHOTO_BUDGET_MS = 20_000;
 
@@ -100,7 +121,7 @@ export async function prefetchShoes(request: OutfitRequest, provider: ProductPro
   try {
     const prefix = request.gender === 'men' ? 'Herren' : 'Damen';
     const cap = slotCap('shoes', ['top', 'bottom', 'shoes'], request);
-    const kinds = SHOE_SEARCHES[request.gender].slice(0, EXTRA_SHOE_SEARCHES);
+    const kinds = shoeKinds(request).slice(0, EXTRA_SHOE_SEARCHES);
     const searches = await Promise.all(
       kinds.map(async ([type, text]) => ({
         type,
@@ -121,12 +142,7 @@ export async function prefetchShoes(request: OutfitRequest, provider: ProductPro
     );
     const shaped = searches.map((s) => ({ ...s, products: shapeFound(s.products, 'shoes', s.type, request, cap) }));
     // die ersten Schuhe jeder Art abwechselnd prüfen (verschiedene Arten zur Auswahl)
-    const pool: Product[] = [];
-    for (let i = 0; pool.length < SHOE_SWEEP && shaped.some((s) => s.products[i]); i++)
-      shaped.forEach(
-        (s) =>
-          s.products[i] && pool.length < SHOE_SWEEP && !pool.some((p) => p.id === s.products[i].id) && pool.push(s.products[i]),
-      );
+    const pool = interleave(shaped.map((s) => s.products)).slice(0, PREFETCH_SHOES);
     // Prüfung läuft weiter, die Suche ist schon fertig: die Kleidung muss nicht auf die Schuh-Fotos warten
     const verdicts = (pool.length && provider.pickPhotos ? provider.pickPhotos(pool) : Promise.resolve(null))
       .catch(() => null)
@@ -254,7 +270,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const planned = new Set(shoePieces.map((p) => p.query.trim().toLowerCase()));
   const extraTypes =
     shoePieces.length && ctx.extraShoes !== false
-      ? SHOE_SEARCHES[request.gender]
+      ? shoeKinds(request)
           .filter(([, text]) => !planned.has(`${prefix} ${text}`.toLowerCase()))
           .slice(0, EXTRA_SHOE_SEARCHES)
       : [];
@@ -274,7 +290,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       : await search({ slot: 'shoes', type, query: '', maxPrice: extraCap, ownItemId: null }, `${prefix} ${text}`);
   });
   await runPooled([...mainSearches, ...extraSearches], PARALLEL_SEARCHES);
-  extraShoes.push(...extraFound.flat());
+  extraShoes.push(...interleave(extraFound));
   const pre = prePromise ? await prePromise : null;
   const preUsed = pre?.gender === request.gender ? pre : null;
 
@@ -325,9 +341,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const found = await provider.pickPhotos!(todo);
       found?.forEach((url, id) => verdict.set(id, url));
     };
+    // Schuhe der Plan-Suchen zuerst (passen zum Stil des Outfits), abwechselnd aus jeder Suche, dann die Zusatz-Suchen
     const allShoes = () => {
       const all = [
-        ...[...unique.keys()].filter((k) => slotOf(k) === 'shoes').flatMap((k) => results.get(k) ?? []),
+        ...interleave([...unique.keys()].filter((k) => slotOf(k) === 'shoes').map((k) => results.get(k) ?? [])),
         ...extraShoes,
       ];
       return all.filter((p, i) => all.findIndex((q) => q.id === p.id) === i);
@@ -366,11 +383,15 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // Zeitgrenze (Davin 22:48: in Sekunden fertig, nie Minuten): weitere Prüf-Runden nur, solange Zeit ist
     const photoStart = Date.now();
     const timeLeft = () => Date.now() - photoStart < PHOTO_BUDGET_MS;
-    await Promise.all([round(1, clothesKeys), sweep ? checkShoes(SHOE_SWEEP) : null, preDone]);
+    await Promise.all([
+      round(1, clothesKeys),
+      sweep ? checkShoes(Math.max(0, FIRST_SHOES - preChecking.size)) : null,
+      preDone,
+    ]);
     if (timeLeft()) await Promise.all([round(2, clothesKeys), distinctRound()]);
     // Jedes Outfit braucht Schuhe (Regel 6i): fehlen noch Schuhe mit Paar-Foto, weitere Schuhe prüfen
     const missingShoes = () => [...needed.keys()].filter((k) => slotOf(k) === 'shoes' && okCount(k) < needed.get(k)!);
-    if (missingShoes().length && !sweep && timeLeft()) await checkShoes(SHOE_SWEEP);
+    if (missingShoes().length && !sweep && timeLeft()) await checkShoes(DAILY_SHOES);
     // Paar-Fotos von vorne sind selten (Davin: nie von der Seite/oben/hinten): so lange weitere Schuhe prüfen,
     // bis jedes Outfit ein eigenes Paar hat – in Runden, damit nur so viel geprüft wird wie nötig (Kosten)
     if (sweep) {

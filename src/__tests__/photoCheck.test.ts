@@ -97,17 +97,26 @@ it('ohne Antwort von Gemini: keine Prüfung (null), damit trotzdem Outfits komme
   expect(await pickPhotos([product('a', ['https://img/a1'])])).toBeNull();
 });
 
+/** Schuhe werden in zwei Schritten geprüft (erstes Foto, dann die übrigen): je Gemini-Aufruf die nächste Antwort */
+const stages = (...answers: unknown[][]) => {
+  let n = 0;
+  return async (url: string) =>
+    url.includes('generativelanguage') ? gemini(answers[Math.min(n++, answers.length - 1)]) : image();
+};
+
 it('Schuhe nur von vorne: ein Foto von oben oder von der Seite passt nicht (Regeln 6j/6k)', async () => {
-  fetchMock.mockImplementation(async (url: string) =>
-    url.includes('generativelanguage')
-      ? gemini([
-          { product: 0, photo: 0, view: 'top', toeToHeel: true, shoeBoxes: FRONT },
-          { product: 1, photo: 0, view: 'front', toeToHeel: true, shoeBoxes: FRONT }, // „von vorne“, aber ganze Länge zu sehen → von oben
-          { product: 2, photo: 1, view: 'front', toeToHeel: false, shoeBoxes: FRONT },
-          // KI sagt „von vorne“, aber die Schuhe sind lang (Spitze bis Ferse) → in Wahrheit von oben (Umbro, Lauf o)
-          { product: 3, photo: 0, view: 'front', toeToHeel: false, shoeBoxes: TOP },
-        ])
-      : image(),
+  // 1. Schritt: erstes Foto passt bei keinem → 2. Schritt mit den weiteren Fotos (hier je eins: Foto 0 = x2)
+  fetchMock.mockImplementation(
+    stages(
+      [0, 1, 2, 3].map((product) => ({ product, photo: -1, view: 'top', toeToHeel: true, shoeBoxes: [] })),
+      [
+        { product: 0, photo: 0, view: 'top', toeToHeel: true, shoeBoxes: FRONT },
+        { product: 1, photo: 0, view: 'front', toeToHeel: true, shoeBoxes: FRONT }, // „von vorne“, aber ganze Länge zu sehen → von oben
+        { product: 2, photo: 0, view: 'front', toeToHeel: false, shoeBoxes: FRONT },
+        // KI sagt „von vorne“, aber die Schuhe sind lang (Spitze bis Ferse) → in Wahrheit von oben (Umbro, Lauf o)
+        { product: 3, photo: 0, view: 'front', toeToHeel: false, shoeBoxes: TOP },
+      ],
+    ),
   );
   const shoe = (id: string) => ({
     ...product(id, ['https://img/' + id + '1', 'https://img/' + id + '2']),
@@ -240,29 +249,90 @@ it('3/4-Paar (ein Schuh halb vor dem anderen) nur als markierte Notlösung; das 
 });
 
 it('markiert die 3/4-Notlösung in der Antwort', async () => {
-  fetchMock.mockImplementation(async (url: string) =>
-    url.includes('generativelanguage')
-      ? gemini([
-          {
-            product: 0,
-            photo: 1,
-            view: 'angled',
-            toeToHeel: true,
-            fromAbove: false,
-            toesToCamera: true,
-            audience: 'men',
-            shoeBoxes: [
-              [330, 60, 640, 620],
-              [300, 150, 600, 708],
-            ],
-          },
-        ])
-      : image(),
+  fetchMock.mockImplementation(
+    stages(
+      [{ product: 0, photo: -1, view: 'side', toeToHeel: true, shoeBoxes: [] }],
+      [
+        {
+          product: 0,
+          photo: 0,
+          view: 'angled',
+          toeToHeel: true,
+          fromAbove: false,
+          toesToCamera: true,
+          audience: 'men',
+          shoeBoxes: [
+            [330, 60, 640, 620],
+            [300, 150, 600, 708],
+          ],
+        },
+      ],
+    ),
   );
   const found = await pickPhotos([
     { ...product('q', ['https://img/q1', 'https://img/q2']), slot: 'shoes' as const, type: 'sneakers' as const },
   ]);
   expect(found?.get('q')).toBe('https://img/q2#schraeg');
+});
+
+it('Schuhe der Reihe nach (Davin 21.12., S3): ist das erste Foto klar von vorne, kein zweiter Aufruf', async () => {
+  fetchMock.mockImplementation(
+    stages([
+      { product: 0, photo: 0, view: 'front', toeToHeel: false, fromAbove: false, toesToCamera: true, turn: 5, shoeBoxes: FRONT },
+      { product: 1, photo: 0, view: 'front', toeToHeel: false, fromAbove: false, toesToCamera: true, turn: 0, shoeBoxes: FRONT },
+    ]),
+  );
+  const shoe = (id: string) => ({
+    ...product(
+      id,
+      [1, 2, 3, 4].map((n) => `https://img/${id}${n}`),
+    ),
+    slot: 'shoes' as const,
+    type: 'sneakers' as const,
+  });
+  const found = await pickPhotos([shoe('x'), shoe('y')]);
+  expect(found?.get('x')).toBe('https://img/x1#turn-5');
+  expect(found?.get('y')).toBe('https://img/y1#turn-0');
+  const calls = fetchMock.mock.calls.filter(([u]) => String(u).includes('generativelanguage'));
+  expect(calls).toHaveLength(1);
+  // je Schuh nur 1 Foto statt 4
+  const body = JSON.parse(calls[0][1].body);
+  expect(body.contents[0].parts.filter((p: { file_data?: unknown }) => p.file_data)).toHaveLength(2);
+});
+
+it('Schuhe der Reihe nach: unklares erstes Foto → weitere Fotos, das frontalere gewinnt', async () => {
+  const angled = { view: 'angled', toeToHeel: true, fromAbove: false, toesToCamera: true, audience: 'men', shoeBoxes: FRONT };
+  fetchMock.mockImplementation(
+    stages(
+      [{ product: 0, photo: 0, turn: 28, ...angled }],
+      [
+        {
+          product: 0,
+          photo: 2,
+          view: 'front',
+          toeToHeel: false,
+          fromAbove: false,
+          toesToCamera: true,
+          turn: 3,
+          shoeBoxes: FRONT,
+        },
+      ],
+    ),
+  );
+  const found = await pickPhotos([
+    {
+      ...product(
+        'z',
+        [1, 2, 3, 4].map((n) => `https://img/z${n}`),
+      ),
+      slot: 'shoes' as const,
+      type: 'sneakers' as const,
+    },
+  ]);
+  // Foto 2 der weiteren Fotos (z2, z3, z4) = z4
+  expect(found?.get('z')).toBe('https://img/z4#turn-3');
+  const calls = fetchMock.mock.calls.filter(([u]) => String(u).includes('generativelanguage'));
+  expect(calls).toHaveLength(2);
 });
 
 it('je weiter von vorne, desto besser: die Drehung steht am Foto und wird wieder entfernt (Regel 6l)', () => {

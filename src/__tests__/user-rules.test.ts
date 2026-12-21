@@ -2,7 +2,7 @@
  * Auftrag „Outfit-Suche optimieren“ (Davin 21.12. abends): No-Go-Farben hart, Stoffe verbindlich,
  * Budget nie überschreiten (Frage „+10 %?“). Alles mit Ersatz-Daten, ohne echte Suche und ohne KI-Kosten.
  */
-import { fulfillPlans } from '@/services/products/fulfill';
+import { fulfillPlans, shoeKinds } from '@/services/products/fulfill';
 import { raisedBudget, withinRaised } from '@/services/products/budget';
 import { toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
 import type { ProductProvider, ProductQuery } from '@/services/products/types';
@@ -155,5 +155,13 @@ describe('Technische Bild-Vorprüfung (kostenlos)', () => {
     expect(usableImage('https://cdn.example/a_50x50.jpg')).toBe(false);
     expect(usableImage('https://cdn.example/a.jpg?w=80')).toBe(false);
     expect(usableImage(null)).toBe(false);
+  });
+});
+
+describe('Zusätzliche Schuh-Suchen passend zum Anlass', () => {
+  it('Büro/Hochzeit/Bewerbung: Loafer zuerst, sonst Sneaker zuerst', () => {
+    expect(shoeKinds({ gender: 'men', occasion: 'office' })[0][0]).toBe('loafers');
+    expect(shoeKinds({ gender: 'men', occasion: null })[0][0]).toBe('sneakers');
+    expect(shoeKinds({ gender: 'women', occasion: 'wedding' }).slice(0, 2).map(([t]) => t)).toEqual(['loafers', 'heels']);
   });
 });

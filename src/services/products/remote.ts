@@ -17,8 +17,9 @@ const PHOTO_TIMEOUT_MS = 30_000;
  * ohne Qualität zu senken). Kostet nur den kurzen Regel-Text pro Paket zusätzlich (ca. 0,3–0,5 ct pro Anfrage).
  */
 const PHOTO_BATCH = 4;
-// Schuhe: 4 Fotos je Schuh → 2 Schuhe pro Paket
-const SHOE_BATCH = 2;
+// Schuhe: erst 1 Foto je Schuh, nur unklare bekommen weitere (Davin 21.12., S3) → 4 Schuhe pro Paket
+// (weniger Pakete = der lange Regel-Text wird seltener mitgeschickt)
+const SHOE_BATCH = 4;
 
 /** Zur Fehlersuche (Live-Test): wie viele Foto-Prüfungen liefen, wie viele scheiterten, längste Dauer */
 export const photoCheckStats = {
