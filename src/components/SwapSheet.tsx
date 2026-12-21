@@ -21,8 +21,10 @@ interface Props {
   checkingId?: string | null;
   /** warum der letzte Tausch nicht ging (z. B. kein Foto mit beiden Schuhen) */
   message?: string | null;
-  /** Schuhe: so viele sind noch ungeprüft → Knopf „Weitere Schuhe prüfen“ */
+  /** so viele Live-Teile sind noch ungeprüft → Knopf „Weitere Schuhe/Teile prüfen“ */
   moreCount?: number;
+  /** es geht um Schuhe (Text des Knopfs) */
+  shoes?: boolean;
   onMore?(): void;
   loadingMore?: boolean;
 }
@@ -36,6 +38,7 @@ export function SwapSheet({
   checkingId,
   message,
   moreCount = 0,
+  shoes = true,
   onMore,
   loadingMore,
 }: Props) {
@@ -110,12 +113,12 @@ export function SwapSheet({
           )}
           {!alternatives.length && (
             <T variant="body" style={{ textAlign: 'center', paddingVertical: spacing.xl }}>
-              {t('results.noAlternatives')}
+              {t(moreCount > 0 && onMore ? 'results.noCheckedYet' : 'results.noAlternatives')}
             </T>
           )}
           {moreCount > 0 && onMore && (
             <Button
-              title={t('results.swapMoreShoes', { n: moreCount })}
+              title={t(shoes ? 'results.swapMoreShoes' : 'results.swapMorePieces', { n: moreCount })}
               variant="secondary"
               loading={loadingMore}
               disabled={!!checkingId}

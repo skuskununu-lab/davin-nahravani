@@ -89,13 +89,15 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [swapTarget, outfit, taste, rejected, verdictTick],
   );
-  // Schuhe in der Tausch-Liste nur mit geprüftem Paar-Foto (Davin 16.12. 23:12: keine Seitenfotos, kein einzelner Schuh)
-  const shoesChecked = swapTarget?.slot === 'shoes' && swapTarget.source === 'channel3';
+  // Live-Teile in der Tausch-Liste nur mit geprüftem Foto: Schuhe seit 16.12. (nur Paar von vorne), alle anderen Teile
+  // seit Davin 21.12. („keine Produkte vorschlagen, wo es keine richtigen Bilder gibt“). Ungeprüfte erst nach „Weitere prüfen“.
+  const liveChecked = swapTarget?.source === 'channel3';
+  const swapShoes = swapTarget?.slot === 'shoes';
   // gerade neu gefundene Schuhe stehen ganz oben (sonst tauchen sie irgendwo in der Liste auf)
   const [freshIds, setFreshIds] = useState<string[]>([]);
   const fresh = (p: Product) => (freshIds.includes(p.id) ? 0 : 1);
-  const alternatives = shoesChecked ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b)) : pool;
-  const unchecked = shoesChecked ? pool.filter((p) => !p.photoOk) : [];
+  const alternatives = liveChecked ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b)) : pool;
+  const unchecked = liveChecked ? pool.filter((p) => !p.photoOk) : [];
   const checkMore = async () => {
     const batch = unchecked.slice(0, 4);
     setLoadingMore(true);
@@ -111,14 +113,15 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
     // sagen, was herauskam (vorher passierte scheinbar nichts, Davin 17.12.)
     const found = batch.filter((p) => typeof knownVerdict(p) === 'string');
     setFreshIds((ids) => [...found.map((p) => p.id), ...ids]);
+    const kind = swapShoes ? 'Shoes' : 'Pieces';
     setSwapMessage(
-      found.length ? t('results.moreShoesFound', { n: found.length }) : t('results.moreShoesNone', { n: batch.length }),
+      found.length ? t(`results.more${kind}Found`, { n: found.length }) : t(`results.more${kind}None`, { n: batch.length }),
     );
   };
-  // Spar-Tipp bei Live-Schuhen nur mit geprüftem Paar-Foto (sonst wartet man, und dann klappt es nicht)
+  // Spar-Tipp bei Live-Teilen nur mit geprüftem Foto (Schuhe: Paar von vorne) – nie ein Teil ohne richtiges Bild vorschlagen
   const twinFor = (p: Product) =>
     similarCheaper(p, outfit, taste, (q) => {
-      if (p.slot !== 'shoes' || p.source !== 'channel3') return q;
+      if (p.source !== 'channel3') return q;
       const c = checkedVersion(q);
       return c?.photoOk ? c : null;
     });
@@ -333,6 +336,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         checkingId={checkingId}
         message={swapMessage}
         moreCount={unchecked.length}
+        shoes={swapShoes}
         onMore={checkMore}
         loadingMore={loadingMore}
       />
