@@ -202,3 +202,45 @@ describe('Gemeinsamer Such-Speicher (Upstash, 24 h)', () => {
     expect(ttls).toEqual([String(24 * 60 * 60)]);
   });
 });
+
+describe('Weniger Suchen (ca. 10 statt 13)', () => {
+  it('gleicher Suchtext (Groß/Klein, Leerzeichen) und gleiche Preisstufe = eine Suche; jedes Teil hält seine Preisgrenze', async () => {
+    const texts: string[] = [];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        texts.push(`${query.text}|${query.maxPrice}`);
+        return [40, 70].map((price, i) => toProduct(c3(`${query.slot}-${i}`, {}, price), query)!);
+      },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const look = (query: string, max: number) => ({
+      title: query,
+      description: '',
+      pieces: [
+        { slot: 'top' as const, type: 'sweater' as const, query, maxPrice: max },
+        { slot: 'bottom' as const, type: 'trousers' as const, query: 'Herren Hose', maxPrice: null },
+        { slot: 'shoes' as const, type: 'sneakers' as const, query: 'Herren Sneaker', maxPrice: null },
+      ],
+    });
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const outfits = await fulfillPlans([look('Herren Pulli  Wolle', 75), look('herren pulli wolle', 60)], {
+      request,
+      provider,
+      locale: 'de',
+      generatedBy: 'demo',
+      extraShoes: false,
+      usePlanText: true,
+    });
+    // 75 € und 60 € liegen in derselben Preisstufe (80) → nur eine Pulli-Suche, mit der größeren Grenze
+    expect(texts.filter((t) => /pulli/i.test(t))).toEqual(['Herren Pulli  Wolle|75']);
+    expect(outfits).toHaveLength(2);
+    const tops = outfits.map((o) => o.items.find((p) => p.slot === 'top')!);
+    expect(tops.every((p) => p.price <= 75)).toBe(true);
+    // das 60-€-Outfit bekommt nie den 70-€-Pulli
+    const sixty = outfits.find((o) => o.title === 'herren pulli wolle');
+    expect(sixty?.items.find((p) => p.slot === 'top')?.price).toBeLessThanOrEqual(60);
+  });
+});

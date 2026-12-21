@@ -13,7 +13,7 @@ import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot } from '
 import { colorsClash } from '@/utils/colorHarmony';
 
 import { fitToBudget, hardItemCap, slotCap } from './budget';
-import { isAngledFallback, ProductSourceError, turnOf, withoutMark, type ProductProvider } from './types';
+import { isAngledFallback, priceStep, ProductSourceError, turnOf, withoutMark, type ProductProvider } from './types';
 import { breaksFabric, byFabric, hitsNoGoColor } from './userRules';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
@@ -223,10 +223,24 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     pieces: normalizePieces(plan, ctx),
   }));
 
-  // gleiche Suchen nur einmal ausführen (spart Guthaben)
-  const searchKey = (p: PlanPiece) => `${request.gender}|${p.slot}|${p.type}|${p.query}|${p.maxPrice ?? ''}`;
+  // gleiche Suchen nur einmal ausführen (spart Guthaben, Davin 21.12.: ca. 10 statt 13 Suchen):
+  // gleicher Text (ohne Groß/Klein und doppelte Leerzeichen) und gleiche Preisstufe = eine Suche
+  // (Channel3 bekommt ohnehin nur die Preisstufe; genau gefiltert wird danach je Teil)
+  const searchKey = (p: PlanPiece) =>
+    `${request.gender}|${p.slot}|${p.type}|${p.query.trim().toLowerCase().replace(/\s+/g, ' ')}|${
+      p.maxPrice ? (priceStep(p.maxPrice) ?? p.maxPrice) : ''
+    }`;
   const unique = new Map<string, PlanPiece>();
-  normalized.forEach(({ pieces }) => pieces.filter((p) => !p.ownItemId).forEach((p) => unique.set(searchKey(p), p)));
+  normalized.forEach(({ pieces }) =>
+    pieces
+      .filter((p) => !p.ownItemId)
+      .forEach((p) => {
+        const known = unique.get(searchKey(p));
+        // die großzügigste Preisgrenze der Gruppe suchen
+        const wider = !known || (known.maxPrice && (!p.maxPrice || p.maxPrice > known.maxPrice));
+        if (wider) unique.set(searchKey(p), p);
+      }),
+  );
 
   const results = new Map<string, Product[]>();
   const search = async (piece: PlanPiece, text: string) => {
@@ -489,17 +503,19 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         if (own) items.push(own);
         continue;
       }
-      let found = (results.get(searchKey(piece)) ?? []).filter((p) => !items.some((i) => i.id === p.id));
+      // eigene Preisgrenze dieses Teils (die gemeinsame Suche lief mit der großzügigsten der Gruppe)
+      const inCap = (p: Product) => !piece.maxPrice || p.price <= piece.maxPrice;
+      let found = (results.get(searchKey(piece)) ?? []).filter((p) => inCap(p) && !items.some((i) => i.id === p.id));
       // Suche leer (z. B. kurz überlastet)? Dann Treffer anderer Suchen für denselben Bereich nehmen – kostet nichts extra
       if (!found.some((p) => !strict || okIds.has(p.id)))
         found = [...found, ...slotPool(piece.slot)].filter(
-          (p, i, all) => !items.some((x) => x.id === p.id) && all.findIndex((q) => q.id === p.id) === i,
+          (p, i, all) => inCap(p) && !items.some((x) => x.id === p.id) && all.findIndex((q) => q.id === p.id) === i,
         );
       // Live-Teile: ins Outfit nur mit KI-geprüftem Foto
       const usable = strict ? found.filter((p) => okIds.has(p.id)) : found;
       // lieber ein anderes geprüftes Teil aus einer anderen Suche für denselben Bereich als dasselbe Teil zweimal
       const fresh = slotPool(piece.slot)
-        .filter((p) => (!strict || okIds.has(p.id)) && !usedIds.has(p.id) && !items.some((i) => i.id === p.id))
+        .filter((p) => inCap(p) && (!strict || okIds.has(p.id)) && !usedIds.has(p.id) && !items.some((i) => i.id === p.id))
         .sort((a, b) => Number(b.type === piece.type) - Number(a.type === piece.type));
       // Schuhe: zuerst ein Paar von vorne (auch aus einer anderen Suche), die 3/4-Notlösung nur wenn keins da ist
       // je weiter von vorne, desto besser (Regel 6l); bei ähnlichem Winkel (±10°) die eigene Suche zuerst

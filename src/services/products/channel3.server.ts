@@ -15,7 +15,7 @@ import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS, nearestColorId } from '@/data/catalog';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
-import { photoPrint, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import { photoPrint, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 import { VISIBLE_SHARE } from './userRules';
 
 const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
@@ -26,11 +26,7 @@ const CACHE_MS = 24 * 60 * 60 * 1000;
 const SEARCH_CACHE_VERSION = 's1';
 // Höchstpreis in Stufen schicken, damit ähnliche Budgets dieselbe Suche teilen.
 // Genau gefiltert wird danach hier auf dem Server.
-const PRICE_STEPS = [30, 50, 80, 120, 180, 250, 400, 600, 900, 1500, 2500];
-
-export function priceStep(max: number): number | null {
-  return PRICE_STEPS.find((s) => s >= max) ?? null;
-}
+export { priceStep } from './types';
 
 // ---- Antwort-Format von Channel3 (nur die Felder, die wir brauchen) ----
 interface C3Image {

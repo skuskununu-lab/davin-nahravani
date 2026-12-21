@@ -86,3 +86,11 @@ export function photoPrint(p: Partial<Pick<Product, 'gallery' | 'imageUrl'>>): s
 
 /** Platzhalter beim Tauschen: es wird ein Teil HINZUGEFÜGT (z. B. Schuhe, wenn das Outfit noch keine hat) */
 export const ADD_ITEM_ID = '__add__';
+
+// Höchstpreis in Stufen an Channel3 schicken, damit ähnliche Budgets dieselbe Suche teilen.
+// Genau gefiltert wird danach (Server und App).
+const PRICE_STEPS = [30, 50, 80, 120, 180, 250, 400, 600, 900, 1500, 2500];
+
+export function priceStep(max: number): number | null {
+  return PRICE_STEPS.find((s) => s >= max) ?? null;
+}
