@@ -7,7 +7,7 @@ import { raisedBudget, withinRaised } from '@/services/products/budget';
 import { channel3Provider, toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import type { ProductProvider, ProductQuery } from '@/services/products/types';
-import { breaksFabric, byFabric, hitsNoGoColor } from '@/services/products/userRules';
+import { breaksFabric, byFabric, byPlannedColor, colorsInText, hitsNoGoColor } from '@/services/products/userRules';
 import { defaultRequest, emptyPreferences, type Outfit, type Product } from '@/services/types';
 
 function c3(id: string, patch: Partial<C3Product> = {}, price = 50): C3Product {
@@ -19,7 +19,9 @@ function c3(id: string, patch: Partial<C3Product> = {}, price = 50): C3Product {
     gender: 'male',
     materials: [],
     colors: [{ hex: '#C39A6B', percentage: 90 }],
-    offers: [{ url: `https://shop.example/${id}`, domain: 'shop.example', price: { price, currency: 'EUR' }, availability: 'InStock' }],
+    offers: [
+      { url: `https://shop.example/${id}`, domain: 'shop.example', price: { price, currency: 'EUR' }, availability: 'InStock' },
+    ],
     ...patch,
   };
 }
@@ -29,8 +31,18 @@ const prod = (id: string, patch: Partial<C3Product> = {}, price = 50, slot: Prod
 
 describe('No-Go-Farben', () => {
   it('Foto-Farben: auch eine deutlich sichtbare zweite Farbe ist raus, ein kleines Logo nicht', () => {
-    const multi = prod('a', { colors: [{ hex: '#F7F5F0', percentage: 70 }, { hex: '#1F1E22', percentage: 25 }] });
-    const logo = prod('b', { colors: [{ hex: '#F7F5F0', percentage: 95 }, { hex: '#1F1E22', percentage: 4 }] });
+    const multi = prod('a', {
+      colors: [
+        { hex: '#F7F5F0', percentage: 70 },
+        { hex: '#1F1E22', percentage: 25 },
+      ],
+    });
+    const logo = prod('b', {
+      colors: [
+        { hex: '#F7F5F0', percentage: 95 },
+        { hex: '#1F1E22', percentage: 4 },
+      ],
+    });
     expect(hitsNoGoColor(multi, ['black'])).toBe(true);
     expect(hitsNoGoColor(logo, ['black'])).toBe(false);
   });
@@ -52,8 +64,8 @@ describe('No-Go-Farben', () => {
     const provider: ProductProvider = {
       id: 'channel3',
       async search(query) {
-        return hexes[query.slot].map(
-          (hex, i) => toProduct(c3(`${query.slot}-${i}`, { colors: [{ hex, percentage: 90 }] }), query)!,
+        return hexes[query.slot].map((hex, i) =>
+          toProduct(c3(`${query.slot}-${i}`, { colors: [{ hex, percentage: 90 }] }), query)!,
         );
       },
       async pickPhotos(products) {
@@ -163,7 +175,11 @@ describe('Zusätzliche Schuh-Suchen passend zum Anlass', () => {
   it('Büro/Hochzeit/Bewerbung: Loafer zuerst, sonst Sneaker zuerst', () => {
     expect(shoeKinds({ gender: 'men', occasion: 'office' })[0][0]).toBe('loafers');
     expect(shoeKinds({ gender: 'men', occasion: null })[0][0]).toBe('sneakers');
-    expect(shoeKinds({ gender: 'women', occasion: 'wedding' }).slice(0, 2).map(([t]) => t)).toEqual(['loafers', 'heels']);
+    expect(
+      shoeKinds({ gender: 'women', occasion: 'wedding' })
+        .slice(0, 2)
+        .map(([t]) => t),
+    ).toEqual(['loafers', 'heels']);
   });
 });
 
@@ -291,6 +307,39 @@ describe('Outfit 1 zuerst (Davin 21.12. abends)', () => {
     outfits.forEach((o) => expect(o.items.map((p) => p.slot).sort()).toEqual(['bottom', 'shoes', 'top']));
   });
 
+  it('fällt bei Outfit 1 ein Teil durch, wird es sofort nachgeprüft – ohne auf die anderen Outfits zu warten', async () => {
+    let releaseSlow: () => void = () => {};
+    const slow = new Promise<void>((r) => (releaseSlow = r));
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        return [0, 1, 2, 3].map((i) => toProduct(c3(`${query.slot}-${query.text}-${i}`.replace(/\s/g, '_')), query)!);
+      },
+      async pickPhotos(products) {
+        if (products.some((p) => /_[bc]-/.test(p.id))) await slow;
+        // die ersten beiden Pullis von Outfit 1 zeigen ein Model → durchgefallen
+        return new Map(products.map((p) => [p.id, /Pulli_a-[01]$/.test(p.id) ? null : (p.imageUrl ?? null)]));
+      },
+    };
+    const shown: string[][] = [];
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const done = fulfillPlans(plans, {
+      request,
+      provider,
+      locale: 'de',
+      generatedBy: 'demo',
+      usePlanText: true,
+      extraShoes: false,
+      onOutfit: (first) => shown.push(first.map((o) => o.title)),
+    });
+    for (let i = 0; i < 40 && !shown.length; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(shown).toEqual([['Look a']]);
+    releaseSlow();
+    const outfits = await done;
+    expect(outfits).toHaveLength(3);
+    expect(outfits[0].items.find((p) => p.slot === 'top')?.id).not.toMatch(/Pulli_a-[01]$/);
+  });
+
   it('ohne Rückruf (z. B. Outfit des Tages) ändert sich nichts', async () => {
     const provider: ProductProvider = {
       id: 'channel3',
@@ -304,5 +353,55 @@ describe('Outfit 1 zuerst (Davin 21.12. abends)', () => {
     const request = { ...defaultRequest(), gender: 'men' as const };
     const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo', extraShoes: false });
     expect(outfits).toHaveLength(3);
+  });
+});
+
+describe('Live-Test 21.12.: Farbe im Text passt zum echten Teil', () => {
+  const NAVY = '#1F2A44';
+  const BLACK = '#1F1E22';
+  it('erkennt Farben im Text und setzt Teile in der geplanten Farbe nach vorne', () => {
+    expect(colorsInText('Ein dunkelblaues Overshirt mit weißem T-Shirt')).toEqual(['white', 'navy']);
+    const black = prod('s', { colors: [{ hex: BLACK, percentage: 90 }] });
+    const navy = prod('n', { colors: [{ hex: NAVY, percentage: 90 }] });
+    expect(byPlannedColor([black, navy], 'Herren Overshirt dunkelblau').map((p) => p.id)).toEqual([navy.id, black.id]);
+    expect(byPlannedColor([black, navy], 'Herren Overshirt').map((p) => p.id)).toEqual([black.id, navy.id]);
+  });
+
+  const plan = {
+    title: 'Navy Smart Casual',
+    description: 'Ein dunkelblaues Overshirt mit heller Chino.',
+    pieces: [
+      { slot: 'top' as const, type: 'sweater' as const, query: 'Herren Overshirt dunkelblau', maxPrice: null },
+      { slot: 'bottom' as const, type: 'trousers' as const, query: 'Herren Chino', maxPrice: null },
+      { slot: 'shoes' as const, type: 'sneakers' as const, query: 'Herren Sneaker', maxPrice: null },
+    ],
+  };
+  const run = async (topHex: string[]) => {
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        const hexes = query.slot === 'top' ? topHex : ['#C39A6B'];
+        return hexes.map((hex, i) => toProduct(c3(`${query.slot}-${i}`, { colors: [{ hex, percentage: 90 }] }), query)!);
+      },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const [outfit] = await fulfillPlans([plan], { request, provider, locale: 'de', generatedBy: 'gemini', usePlanText: true });
+    return outfit;
+  };
+
+  it('nimmt das dunkelblaue Teil, auch wenn die Suche zuerst ein schwarzes liefert, und behält dann den Text', async () => {
+    const outfit = await run([BLACK, NAVY]);
+    expect(outfit.items.find((p) => p.slot === 'top')?.id).toMatch(/top-1$/);
+    expect(outfit.description).toBe(plan.description);
+    expect(outfit.title).toBe(plan.title);
+  });
+
+  it('gibt es nur ein schwarzes Teil, beschreibt die App die echten Teile statt „dunkelblau“ zu sagen', async () => {
+    const outfit = await run([BLACK]);
+    expect(outfit.description).not.toMatch(/dunkelblau/i);
+    expect(outfit.title).not.toMatch(/navy/i);
   });
 });

@@ -6,7 +6,7 @@ import { resetSubrequests, takeSubrequest } from '@/services/subrequests.server'
 import { demoPlan } from '@/services/ai/plan';
 import { outfitTotal } from '@/services/products/budget';
 import { channel3Provider, isKidsItem, toProduct, type C3Product } from '@/services/products/channel3.server';
-import { fulfillPlans, prefetchShoes } from '@/services/products/fulfill';
+import { fulfillPlans } from '@/services/products/fulfill';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 import { defaultRequest, type Slot } from '@/services/types';
 
@@ -479,7 +479,7 @@ describe('fulfillPlans', () => {
     expect(outfits).toHaveLength(0);
   });
 
-  it('gibt bei Schuhen viele verschiedene Schuhe zur Auswahl (alle Schuh-Suchen + 2 weitere Schuh-Arten)', async () => {
+  it('gibt bei Schuhen die Schuhe aller Schuh-Suchen zur Auswahl', async () => {
     const piece = (slot: 'top' | 'bottom' | 'shoes', type: 'sweater' | 'trousers' | 'sneakers', query: string) => ({
       slot,
       type,
@@ -504,10 +504,9 @@ describe('fulfillPlans', () => {
     };
     const request = { ...defaultRequest(), gender: 'men' as const };
     const outfits = await fulfillPlans([plan('a'), plan('b')], { request, provider, locale: 'de', generatedBy: 'demo' });
-    // Davin 21.12. abends: weniger Suchen → 2 statt 4 zusätzliche Schuh-Suchen
-    expect(texts.filter((t) => t.startsWith('Herren '))).toEqual(['Herren Sneaker', 'Herren Chelsea Boots']);
+    // Live-Test 21.12.: Zusatz-Schuh-Suchen nur, wenn die Plan-Schuhe nicht reichen – hier reichen sie
+    expect(texts.filter((t) => t.startsWith('Herren '))).toEqual([]);
     const shoes = outfits[0].options?.shoes ?? [];
-    expect(new Set(shoes.map((p) => p.type))).toEqual(new Set(['sneakers', 'boots']));
     expect(shoes.some((p) => p.id.includes('schuh-b'))).toBe(true);
     expect(new Set(shoes.map((p) => p.id)).size).toBe(shoes.length);
     expect(outfits[0].options?.top?.every((p) => p.id.includes('-a-'))).toBe(true);
@@ -797,9 +796,9 @@ it('Schuhe: das Paar am meisten von vorne kommt ins Outfit und zuerst in die Tau
   const shoe = outfit.items.find((p) => p.slot === 'shoes')!;
   expect(shoe.id).toMatch(/schuh-1$/);
   expect(shoe.imageUrl).toBe(`${shoe.id}.jpg`);
-  // (auch die Schuhe der 2 weiteren Schuh-Suchen) sortiert nach Drehung: 5°, 20°, 28°
+  // die anderen geprüften Paare sortiert nach Drehung: 20°, 28°
   const order = (outfit.options?.shoes ?? []).filter((p) => p.photoOk).map((p) => turns[Number(p.id.split('-').pop())]);
-  expect(order.length).toBeGreaterThan(2);
+  expect(order).toEqual([20, 28]);
   expect(order).toEqual([...order].sort((a, b) => a - b));
 });
 
@@ -849,7 +848,7 @@ it('Zeitgrenze: dauert die Foto-Prüfung lange, startet keine weitere Runde (Dav
   expect(calls).toBe(2);
 });
 
-it('Schuh-Vorlauf: schon gesuchte und geprüfte Schuhe werden nicht noch einmal gesucht oder geprüft', async () => {
+it('Zusatz-Schuh-Suchen nur bei Bedarf: reichen die Schuhe des Plans, wird nicht extra gesucht (Live-Test 21.12.)', async () => {
   const plans = ['a', 'b', 'c'].map((q) => ({
     title: q,
     description: '',
@@ -859,94 +858,34 @@ it('Schuh-Vorlauf: schon gesuchte und geprüfte Schuhe werden nicht noch einmal 
       { slot: 'shoes' as const, type: 'sneakers' as const, query: `schuh-${q}`, maxPrice: null },
     ],
   }));
-  const searched: string[] = [];
-  const checked: string[] = [];
-  const provider: ProductProvider = {
-    id: 'channel3',
-    async search(q) {
-      searched.push(q.text ?? '');
-      return Array.from({ length: 6 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
-    },
-    async pickPhotos(products) {
-      checked.push(...products.map((p) => p.id));
-      return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
-    },
+  const run = async (shoesOk: boolean) => {
+    const searched: string[] = [];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(q) {
+        searched.push(q.text ?? '');
+        return Array.from({ length: 6 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
+      },
+      async pickPhotos(products) {
+        // shoesOk=false: kein Schuh der Plan-Suchen hat ein Paar-Foto, nur die der Zusatz-Suchen
+        return new Map(
+          products.map((p) => [p.id, p.slot === 'shoes' && !shoesOk && p.id.includes('schuh-') ? null : (p.imageUrl ?? null)]),
+        );
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
+    return { searched, outfits };
   };
-  const request = { ...defaultRequest(), gender: 'men' as const };
-  // ohne Vorlauf: so viele Suchen wie bisher
-  await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
-  const before = searched.length;
-  searched.length = 0;
-  checked.length = 0;
-
-  const pre = await prefetchShoes(request, provider);
-  expect(pre?.searches).toHaveLength(2);
-  const preSearched = [...searched];
-  const preChecked = new Set(checked);
-  expect(preChecked.size).toBeGreaterThan(0);
-  searched.length = 0;
-  checked.length = 0;
-  const outfits = await fulfillPlans(plans, {
-    request,
-    provider,
-    locale: 'de',
-    generatedBy: 'demo',
-    prefetchedShoes: Promise.resolve(pre),
-  });
-  // die 2 Vorlauf-Suchen fallen nach dem Plan weg, und kein vorab geprüfter Schuh wird noch einmal geprüft
-  expect(searched.length).toBe(before - 2);
-  expect(searched.some((t) => preSearched.includes(t))).toBe(false);
-  expect(checked.some((id) => preChecked.has(id))).toBe(false);
-  expect(outfits).toHaveLength(3);
-  outfits.forEach((o) => expect(o.items.some((p) => p.slot === 'shoes')).toBe(true));
-});
-
-it('Schuh-Vorlauf: die Kleidung wird sofort gesucht und geprüft, auch wenn die Schuh-Prüfung noch läuft', async () => {
-  const plans = ['a', 'b', 'c'].map((q) => ({
-    title: q,
-    description: '',
-    pieces: [
-      { slot: 'top' as const, type: 'sweater' as const, query: `pulli-${q}`, maxPrice: null },
-      { slot: 'bottom' as const, type: 'trousers' as const, query: `hose-${q}`, maxPrice: null },
-      { slot: 'shoes' as const, type: 'sneakers' as const, query: `schuh-${q}`, maxPrice: null },
-    ],
-  }));
-  const searched: string[] = [];
-  const checked: string[] = [];
-  let release: () => void = () => {};
-  const slowShoes = new Promise<void>((r) => (release = r));
-  let firstCall = true;
-  const provider: ProductProvider = {
-    id: 'channel3',
-    async search(q) {
-      searched.push(q.text ?? '');
-      return Array.from({ length: 6 }, (_, i) => toProduct(c3(`${q.slot}-${q.text}-${i}`, {}, 50), q)!);
-    },
-    async pickPhotos(products) {
-      checked.push(...products.map((p) => p.id));
-      // die erste Prüfung ist die des Vorlaufs: sie dauert, bis wir sie freigeben
-      if (firstCall) {
-        firstCall = false;
-        await slowShoes;
-      }
-      return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
-    },
-  };
-  const request = { ...defaultRequest(), gender: 'men' as const };
-  const pre = prefetchShoes(request, provider);
-  const preChecked = new Set<string>();
-  const done = fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo', prefetchedShoes: pre });
-  await new Promise((r) => setTimeout(r, 20));
-  // Schuh-Prüfung des Vorlaufs hängt noch – trotzdem sind Pullover und Hosen schon gesucht und in der Prüfung
-  expect(searched).toEqual(expect.arrayContaining(['pulli-a', 'hose-c']));
-  expect(checked.some((id) => id.startsWith('c3-top-'))).toBe(true);
-  (await pre)!.checking.forEach((id) => preChecked.add(id));
-  release();
-  const outfits = await done;
-  // kein Vorlauf-Schuh wurde doppelt geprüft
-  expect(checked.filter((id) => preChecked.has(id))).toHaveLength(preChecked.size);
-  expect(outfits).toHaveLength(3);
-  outfits.forEach((o) => expect(o.items.some((p) => p.slot === 'shoes')).toBe(true));
+  const enough = await run(true);
+  // 3 Outfits × 3 Teile = 9 Suchen, keine Zusatz-Schuh-Suche
+  expect(enough.searched).toHaveLength(9);
+  expect(enough.outfits).toHaveLength(3);
+  const short = await run(false);
+  // alle Plan-Schuhe abgelehnt → erst dann die 2 Zusatz-Schuh-Suchen, und die Outfits bekommen deren Schuhe
+  expect(short.searched).toHaveLength(11);
+  expect(short.outfits.length).toBeGreaterThan(0);
+  short.outfits.forEach((o) => expect(o.items.some((p) => p.slot === 'shoes')).toBe(true));
 });
 
 describe('Farb-Harmonie beim Zusammenstellen', () => {

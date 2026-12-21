@@ -6,13 +6,13 @@
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
 import { postApi } from '@/services/api';
 import { blockedByQuota, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
-import { fulfillPlans, prefetchShoes, type PrefetchedShoes } from '@/services/products/fulfill';
+import { fulfillPlans } from '@/services/products/fulfill';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import i18n from '@/i18n';
 import { euroText, raisedBudget, withinRaised } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { photoVerdictKey, ProductSourceError, withoutMark } from '@/services/products/types';
-import { normalizeRequest, type Outfit, type Product } from '@/services/types';
+import { type Outfit, type Product } from '@/services/types';
 
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import type { StyleResearch } from './research';
@@ -23,25 +23,6 @@ const TIMEOUT_MS = 60_000;
 
 /** Stil-Recherche der letzten Anfrage: gleiche Fotos/Worte → der Server spart sich die Recherche (Neu mischen ist schneller) */
 let lastResearch: StyleResearch | null = null;
-/** Server sucht echte Produkte (Channel3)? Nur dann lohnt sich der Schuh-Vorlauf */
-let liveProducts = false;
-
-/**
- * Schuh-Vorlauf nur, wenn sicher Outfits mit gekauften Schuhen kommen: Outfits aus dem Formular (ohne Chat-Frage,
- * auch mit Style-Fotos – dort dauert die KI wegen der Foto-Recherche länger, der Vorlauf spart also besonders viel),
- * Schuhe sind gewünscht und kein eigenes Paar ist dabei. Sonst keine Suchen „auf Vorrat“ (Kosten).
- */
-function wantsShoePrefetch(body: StylistRequestBody): boolean {
-  const slots = body.request.slots ?? [];
-  return (
-    liveProducts &&
-    !body.askFirst &&
-    !body.message?.trim() &&
-    (!slots.length || slots.includes('shoes')) &&
-    !(body.ownItems ?? []).some((p) => p.slot === 'shoes')
-  );
-}
-
 /** Antwort, wenn das Tageslimit erreicht ist: keine KI, die letzten Outfits bleiben stehen */
 function limitAnswer(body: StylistRequestBody): StylistResponseBody {
   const notice =
@@ -59,8 +40,6 @@ export async function askStylist(body: StylistRequestBody, onFirst?: FirstOutfit
   if (!body.askFirst && blockedByQuota('outfits')) return limitAnswer(body);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  // läuft gleichzeitig mit der KI-Planung (Davin 17.12.: schneller, gleiche Qualität)
-  const shoes = wantsShoePrefetch(body) ? prefetchShoes(normalizeRequest(body.request), remoteProvider()) : null;
   try {
     const res = await postApi(
       '/api/stylist',
@@ -78,8 +57,7 @@ export async function askStylist(body: StylistRequestBody, onFirst?: FirstOutfit
     if (q) setQuota(q);
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
     if (data.research) lastResearch = data.research;
-    liveProducts = data.products === 'channel3';
-    return withoutDemo(data.deferred ? await completeDeferred(body, data, shoes, onFirst) : data, body.locale);
+    return withoutDemo(data.deferred ? await completeDeferred(body, data, onFirst) : data, body.locale);
   } catch (error) {
     // Davin 17.12.: nie mehr Demo-Teile (alte Beispiel-Liste, Schuhe von der Seite) – die letzten echten
     // Outfits bleiben stehen, oben steht, warum keine neuen kamen
@@ -120,7 +98,6 @@ function withoutDemo(result: StylistResponseBody, locale?: string): StylistRespo
 async function completeDeferred(
   body: StylistRequestBody,
   data: StylistResponseBody,
-  prefetchedShoes: Promise<PrefetchedShoes | null> | null,
   onFirst?: FirstOutfit,
 ): Promise<StylistResponseBody> {
   const { plans, usePlanText, replyBase, understood } = data.deferred!;
@@ -133,7 +110,6 @@ async function completeDeferred(
     locale,
     generatedBy: data.mode,
     usePlanText,
-    prefetchedShoes: prefetchedShoes ?? undefined,
     overBudget,
     onOutfit: onFirst ? (first: Outfit[]) => onFirst(first, Math.max(0, Math.min(3, plans.length) - first.length)) : undefined,
   };
@@ -204,7 +180,6 @@ export async function fetchServerStatus(): Promise<ServerStatus> {
     const res = await fetch('/api/health');
     if (!res.ok) return { ai: 'offline', products: 'demo', tryon: false };
     const data = (await res.json()) as { ai?: string; products?: string; tryon?: boolean };
-    liveProducts = data.products === 'channel3';
     return {
       ai: data.ai === 'claude' || data.ai === 'gemini' ? data.ai : 'demo',
       products: data.products === 'channel3' ? 'channel3' : 'demo',

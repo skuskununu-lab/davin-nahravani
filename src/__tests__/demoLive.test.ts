@@ -83,10 +83,11 @@ it('Demo-KI mit Live-Suche über die App: 3 Outfits mit Schuh-Auswahl, jede Such
   expect(res.products).toBe('channel3');
   expect(res.outfits).toHaveLength(3);
   expect(res.reply).toMatch(/3 Outfits/);
-  res.outfits.forEach((o) => expect(o.options?.shoes?.length).toBeGreaterThan(10));
+  // Tausch-Liste: die Schuhe aller Schuh-Suchen des Plans (hier 3 Treffer je Suche, echt bis zu 30)
+  res.outfits.forEach((o) => expect(o.options?.shoes?.length).toBeGreaterThan(5));
   res.outfits.forEach((o) => o.items.forEach((p) => expect(p.photoOk).toBe(true)));
   // jede Server-Anfrage /api/search macht genau eine Suche
-  expect(searchCalls).toBeGreaterThan(10);
+  expect(searchCalls).toBeGreaterThanOrEqual(9);
   expect(channel3Calls).toBe(searchCalls);
 });
 

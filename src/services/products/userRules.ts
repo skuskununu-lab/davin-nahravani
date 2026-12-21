@@ -48,6 +48,29 @@ export function hitsNoGoColor(p: Product & { colorIds?: string[] }, avoid?: stri
   return avoid.some((c) => COLOR_WORDS[c]?.test(title));
 }
 
+/** Farben (ids), die ein Text nennt – z. B. der Suchtext oder die Beschreibung der KI („dunkelblaues Overshirt“) */
+export function colorsInText(text: string): string[] {
+  const clean = text.replace(LOGO_WORD, ' ');
+  return Object.keys(COLOR_WORDS).filter((c) => COLOR_WORDS[c].test(clean));
+}
+
+/** true = auf dem Teil ist eine dieser Farben zu sehen (Foto-Farben oder Titel) */
+export function showsColor(p: Product & { colorIds?: string[] }, colors: string[]): boolean {
+  if (colorIdsOf(p).some((c) => colors.includes(c))) return true;
+  const title = `${p.name.de} ${p.name.en}`.replace(LOGO_WORD, ' ');
+  return colors.some((c) => COLOR_WORDS[c]?.test(title));
+}
+
+/**
+ * Teile in der Farbe, die der Plan sucht, zuerst (Live-Test 21.12.: „dunkelblaues Overshirt“ geplant, schwarzes gezeigt).
+ * Nur die Reihenfolge ändert sich, sonst bleibt alles gleich.
+ */
+export function byPlannedColor<T extends Product>(list: T[], query: string): T[] {
+  const want = colorsInText(query);
+  if (!want.length) return list;
+  return [...list.filter((p) => showsColor(p, want)), ...list.filter((p) => !showsColor(p, want))];
+}
+
 /** Stoff-Vorgabe gilt für Kleidung (Schuhe, Mützen, Taschen haben eigene Materialien) */
 const FABRIC_SLOTS: Slot[] = ['top', 'bottom', 'outer'];
 
@@ -55,10 +78,7 @@ const FABRIC_SLOTS: Slot[] = ['top', 'bottom', 'outer'];
  * Stoffe sind verbindlich (Davin 21.12.): Kleidung mit bekanntem Stoff, der keiner der gewählten ist → raus.
  * Teile ohne Stoff-Angabe bleiben (sie kommen hinter die passenden, s. byFabric).
  */
-export function breaksFabric(
-  p: Pick<Product, 'slot' | 'type' | 'fabrics' | 'source'>,
-  fabrics?: FabricId[] | null,
-): boolean {
+export function breaksFabric(p: Pick<Product, 'slot' | 'type' | 'fabrics' | 'source'>, fabrics?: FabricId[] | null): boolean {
   if (!fabrics?.length || p.source === 'own' || !FABRIC_SLOTS.includes(p.slot)) return false;
   const own = fabricsOf(p);
   return own.length > 0 && !own.some((f) => accepted(fabrics).includes(f));

@@ -14,7 +14,7 @@ import { colorsClash } from '@/utils/colorHarmony';
 
 import { fitToBudget, hardItemCap, slotCap } from './budget';
 import { isAngledFallback, priceStep, ProductSourceError, turnOf, withoutMark, type ProductProvider } from './types';
-import { breaksFabric, byFabric, hitsNoGoColor } from './userRules';
+import { breaksFabric, byFabric, byPlannedColor, colorsInText, hitsNoGoColor, showsColor } from './userRules';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
 // Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe
@@ -50,15 +50,14 @@ const SHOE_SEARCHES: Record<'men' | 'women', [GarmentType, string][]> = {
     ['sneakers', 'Plateau Sneaker'],
   ],
 };
-// Davin 21.12. abends: weniger Suchen (ca. 10 statt 13) → 2 statt 4 zusätzliche Schuh-Suchen
+// Davin 21.12. abends: weniger Suchen → 2 zusätzliche Schuh-Suchen, und die nur, wenn die Schuhe des Plans nicht reichen
 const EXTRA_SHOE_SEARCHES = 2;
 const SHOE_OPTIONS = 150;
 /**
- * Schuhe zuerst prüfen (Davin 21.12. abends, S1): 8 Schuhe – 4 aus dem Vorlauf, 4 aus den Schuh-Suchen des Plans.
+ * Schuhe zuerst prüfen (Davin 21.12. abends, S1): 8 Schuhe aus den Schuh-Suchen des Plans.
  * Vorher waren es bis zu 24 Schuhe mit je 4 Fotos (≈ 80 % der Kosten einer Anfrage), gebraucht werden nur 3 Paare.
  */
 const FIRST_SHOES = 8;
-const PREFETCH_SHOES = 4;
 /** fehlen danach noch Paare: automatisch weitere Runden mit je so vielen Schuhen (nie ein schlechtes Paar nehmen) */
 const SHOE_MORE_ROUNDS = 4;
 const SHOE_ROUND = 4;
@@ -132,59 +131,6 @@ export interface FulfillContext {
   onOutfit?: (first: Outfit[]) => void;
   /** wird gefüllt mit den Outfits, die über dem Budget lagen (nie anzeigen – nur nach „Budget +10 %?“) */
   overBudget?: Outfit[];
-  /** Schuh-Vorlauf: Schuh-Suchen und -Prüfung, die schon während der KI-Planung liefen (s. prefetchShoes) */
-  prefetchedShoes?: Promise<PrefetchedShoes | null>;
-}
-
-/** Ergebnis des Schuh-Vorlaufs */
-export interface PrefetchedShoes {
-  gender: OutfitRequest['gender'];
-  searches: { type: GarmentType; text: string; products: Product[] }[];
-  /** diese Schuhe werden im Vorlauf geprüft (nicht noch einmal prüfen) */
-  checking: string[];
-  /** Foto-Prüfung dieser Schuhe (Produkt-id → Foto oder null); kann noch laufen, wenn der Plan schon da ist */
-  verdicts: Promise<Map<string, string | null>>;
-}
-
-/**
- * Schuh-Vorlauf (Davin 17.12.: Outfits schneller, gleiche Qualität): Die zusätzlichen Schuh-Suchen hängen nicht vom
- * KI-Plan ab. Darum laufen sie samt Foto-Prüfung schon, während die KI plant – danach fehlt diese Zeit.
- * Preisgrenze: die großzügigste, die der Plan haben kann; fulfillPlans filtert danach nach der echten Grenze.
- */
-export async function prefetchShoes(request: OutfitRequest, provider: ProductProvider): Promise<PrefetchedShoes | null> {
-  try {
-    const prefix = request.gender === 'men' ? 'Herren' : 'Damen';
-    const cap = slotCap('shoes', ['top', 'bottom', 'shoes'], request);
-    const kinds = shoeKinds(request).slice(0, EXTRA_SHOE_SEARCHES);
-    const searches = await Promise.all(
-      kinds.map(async ([type, text]) => ({
-        type,
-        text: `${prefix} ${text}`,
-        products: await provider
-          .search({
-            gender: request.gender,
-            slot: 'shoes',
-            type,
-            text: `${prefix} ${text}`,
-            maxPrice: cap,
-            tier: request.budget,
-            styles: request.styles,
-            limit: 30,
-          })
-          .catch(() => [] as Product[]),
-      })),
-    );
-    const shaped = searches.map((s) => ({ ...s, products: shapeFound(s.products, 'shoes', s.type, request, cap) }));
-    // die ersten Schuhe jeder Art abwechselnd prüfen (verschiedene Arten zur Auswahl)
-    const pool = interleave(shaped.map((s) => s.products)).slice(0, PREFETCH_SHOES);
-    // Prüfung läuft weiter, die Suche ist schon fertig: die Kleidung muss nicht auf die Schuh-Fotos warten
-    const verdicts = (pool.length && provider.pickPhotos ? provider.pickPhotos(pool) : Promise.resolve(null))
-      .catch(() => null)
-      .then((found) => found ?? new Map<string, string | null>());
-    return { gender: request.gender, searches: shaped, checking: pool.map((p) => p.id), verdicts };
-  } catch {
-    return null;
-  }
 }
 
 /** Treffer einer Suche ins Outfit-Format bringen und Unpassendes aussortieren (gleich für Plan- und Vorlauf-Suchen) */
@@ -202,6 +148,15 @@ export function shapeFound(
     // Vorgaben der Person sind hart (Davin 21.12.): nie eine No-Go-Farbe, Kleidung nur aus den gewählten Stoffen
     .filter((p) => !hitsNoGoColor(p, request.preferences?.avoidColors) && !breaksFabric(p, request.fabrics));
   return byFabric(shaped, request.fabrics);
+}
+
+/**
+ * Text der KI passt zu den echten Teilen? Nennt er eine Farbe, die auf keinem Teil zu sehen ist (Live-Test 21.12.:
+ * „dunkelblaues Overshirt“, das Teil war schwarz), wird der Text aus den echten Teilen gebaut.
+ */
+function planTextFits(text: string | undefined, items: Product[]): boolean {
+  if (!text?.trim()) return false;
+  return colorsInText(text).every((c) => items.some((p) => showsColor(p, [c])));
 }
 
 /** Plan aufräumen: ein Teil pro Bereich, eigene Teile erzwingen, Preise begrenzen. */
@@ -289,7 +244,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         styles: request.styles,
         limit: 30,
       });
-      return shapeFound(found, piece.slot, piece.type, request, piece.maxPrice);
+      // gewünschter Stoff zuerst (shapeFound), darin die geplante Farbe zuerst
+      return byFabric(byPlannedColor(shapeFound(found, piece.slot, piece.type, request, piece.maxPrice), text), request.fabrics);
     } catch (error) {
       // Schlüssel falsch / Guthaben leer → ganz abbrechen, sonst nur dieses Teil leer lassen
       if (error instanceof ProductSourceError && (error.reason === 'auth' || error.reason === 'credits')) throw error;
@@ -309,8 +265,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     results.set(key, found);
   });
 
-  // Schuhe: alle Outfits hätten sonst nur ihre eine Schuh-Suche zur Auswahl → 4 weitere Schuh-Suchen dazu
-  // (verschiedene Arten/Modelle, läuft gleichzeitig mit den anderen Suchen)
+  // Schuhe: reichen die Schuhe der Plan-Suchen nicht für ein geprüftes Paar je Outfit, kommen bis zu 2 weitere
+  // Schuh-Suchen dazu (andere Arten, passend zum Anlass) – nur dann (Davin 21.12. abends: weniger Suchen)
   const shoePieces = [...unique.values()].filter((p) => p.slot === 'shoes');
   const extraShoes: Product[] = [];
   const caps = shoePieces.map((p) => p.maxPrice).filter((v): v is number => typeof v === 'number' && v > 0);
@@ -322,25 +278,22 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           .filter(([, text]) => !planned.has(`${prefix} ${text}`.toLowerCase()))
           .slice(0, EXTRA_SHOE_SEARCHES)
       : [];
-  const extraFound: Product[][] = extraTypes.map(() => []);
   const extraCap = caps.length ? Math.max(...caps) : null;
-  // Schuh-Vorlauf schon fertig gesucht? Dann dieselben Treffer nehmen (nur nach der echten Preisgrenze filtern).
-  // Nur die Schuh-Suchen warten auf den Vorlauf, die Kleidung wird sofort gesucht.
-  const prePromise = extraTypes.length && ctx.prefetchedShoes ? ctx.prefetchedShoes : null;
-  const preFor = async (text: string) => {
-    const ready = prePromise ? await prePromise : null;
-    return ready?.gender === request.gender ? ready.searches.find((s) => s.text === `${prefix} ${text}`) : undefined;
+  let extrasSearched = !extraTypes.length;
+  /** die Zusatz-Schuh-Suchen, nur bei Bedarf (einmal); true = neue Schuhe dazugekommen */
+  const searchExtraShoes = async () => {
+    if (extrasSearched) return false;
+    extrasSearched = true;
+    const found = await Promise.all(
+      extraTypes.map(([type, text]) =>
+        search({ slot: 'shoes', type, query: '', maxPrice: extraCap, ownItemId: null }, `${prefix} ${text}`),
+      ),
+    );
+    const before = extraShoes.length;
+    extraShoes.push(...interleave(found));
+    return extraShoes.length > before;
   };
-  const extraSearches = extraTypes.map(([type, text], i) => async () => {
-    const ready = await preFor(text);
-    extraFound[i] = ready
-      ? ready.products.filter((p) => !extraCap || p.price <= extraCap)
-      : await search({ slot: 'shoes', type, query: '', maxPrice: extraCap, ownItemId: null }, `${prefix} ${text}`);
-  });
-  await runPooled([...mainSearches, ...extraSearches], PARALLEL_SEARCHES);
-  extraShoes.push(...interleave(extraFound));
-  const pre = prePromise ? await prePromise : null;
-  const preUsed = pre?.gender === request.gender ? pre : null;
+  await runPooled(mainSearches, PARALLEL_SEARCHES);
 
   // Foto-Prüfung: für jede Suche so viele Treffer prüfen, wie Outfits sie brauchen (+1 Reserve).
   // Geprüfte Teile mit passendem Foto kommen nach vorne (mit genau diesem Foto), Teile ohne passendes Foto fliegen raus.
@@ -379,14 +332,6 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   let early: Outfit | null = null;
   if (provider.pickPhotos) {
     const verdict = new Map<string, string | null>();
-    // Schuhe, die der Vorlauf gerade prüft: nicht noch einmal prüfen; ihr Ergebnis kommt gleich dazu
-    const preChecking = new Set(preUsed?.checking ?? []);
-    const preDone = preUsed?.verdicts.then((found) => {
-      found.forEach((url, id) => verdict.set(id, url));
-      tryEarly();
-      // Prüfung des Vorlaufs fehlgeschlagen? Dann dürfen spätere Runden diese Schuhe prüfen
-      preChecking.clear();
-    });
     const needed = new Map<string, number>();
     normalized.forEach(({ pieces }) =>
       pieces.filter((p) => !p.ownItemId).forEach((p) => needed.set(searchKey(p), (needed.get(searchKey(p)) ?? 0) + 1)),
@@ -400,7 +345,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       env.results = new Map([...results].map(([k, list]) => [k, clean(list, true)]));
       env.extraShoes = clean(extraShoes, true);
       // Schuhe: geprüfte Paare aller Schuh-Suchen stehen jedem Schuh-Teil zur Wahl (wie unten bei fehlenden Schuhen)
-      const okExtra = env.extraShoes.filter((p) => env.okIds.has(p.id));
+      const okExtra = clean(allShoes(), true).filter((p) => env.okIds.has(p.id));
       [...unique.keys()]
         .filter((k) => slotOf(k) === 'shoes')
         .forEach((k) => {
@@ -446,7 +391,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     /** prüft bis zu `limit` noch ungeprüfte Schuhe; gibt zurück, wie viele es waren */
     const checkShoes = async (limit: number) => {
       const pool = allShoes()
-        .filter((p) => !verdict.has(p.id) && !preChecking.has(p.id))
+        .filter((p) => !verdict.has(p.id))
         .slice(0, limit);
       const found = pool.length ? await provider.pickPhotos!(pool) : null;
       found?.forEach((url, id) => verdict.set(id, url));
@@ -483,11 +428,20 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const firstKeys = new Set(
       ctx.onOutfit ? (normalized[0]?.pieces ?? []).filter((p) => !p.ownItemId).map((p) => searchKey(p)) : [],
     );
-    const firstRound = round(
-      1,
-      clothesKeys.filter((k) => firstKeys.has(k)),
-    );
+    const firstClothes = clothesKeys.filter((k) => firstKeys.has(k));
+    const okShoeCount = () => allShoes().filter((p) => typeof verdict.get(p.id) === 'string').length;
+    // Live-Test 21.12.: Outfit 1 wartete auf die zweite Prüf-Runde aller Outfits → fehlt Outfit 1 noch ein geprüftes
+    // Teil, wird es sofort nachgeprüft (diese Teile wären danach ohnehin dran: keine Extra-Kosten)
+    const firstRound = round(1, firstClothes).then(async () => {
+      if (!early && firstClothes.some((k) => okCount(k) < 1) && timeLeft()) await round(2, firstClothes);
+    });
     const firstTodo = new Set(inFlight);
+    // dasselbe bei den Schuhen: noch kein geprüftes Paar nach den ersten 8 → gleich die nächsten 4 (statt später)
+    const firstShoes = sweep
+      ? checkShoes(FIRST_SHOES).then(async () => {
+          if (!early && ctx.onOutfit && !okShoeCount() && timeLeft()) await checkShoes(SHOE_ROUND);
+        })
+      : null;
     await Promise.all([
       firstRound,
       round(
@@ -495,8 +449,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         clothesKeys.filter((k) => !firstKeys.has(k)),
         firstTodo,
       ),
-      sweep ? checkShoes(Math.max(0, FIRST_SHOES - preChecking.size)) : null,
-      preDone,
+      firstShoes,
     ]);
     if (timeLeft()) await Promise.all([round(2, clothesKeys), distinctRound()]);
     // Jedes Outfit braucht Schuhe (Regel 6i): fehlen noch Schuhe mit Paar-Foto, weitere Schuhe prüfen
@@ -508,9 +461,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const shoeNeed = [...needed.entries()].filter(([k]) => slotOf(k) === 'shoes').reduce((n, [, c]) => n + c, 0);
       // auch die 3/4-Notlösung zählt: in Lauf v hatte keiner von ~28 Shops ein Paar genau von vorne,
       // weiteres Suchen kostete nur Geld (Davin: Preis runter)
-      const okShoes = () => allShoes().filter((p) => typeof verdict.get(p.id) === 'string').length;
-      for (let r = 0; r < SHOE_MORE_ROUNDS && okShoes() < shoeNeed && timeLeft(); r++) {
-        if (!(await checkShoes(SHOE_ROUND))) break;
+      for (let r = 0; r < SHOE_MORE_ROUNDS && okShoeCount() < shoeNeed && timeLeft(); r++) {
+        // alle Schuhe der Plan-Suchen geprüft und es reicht nicht: erst jetzt die Zusatz-Schuh-Suchen
+        if (!(await checkShoes(SHOE_ROUND)) && !((await searchExtraShoes()) && (await checkShoes(SHOE_ROUND)))) break;
       }
     }
     const shoeKeys = missingShoes();
@@ -660,7 +613,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       });
 
       const fallback = describeOutfit(finalItems, request, locale);
-      let title = ctx.usePlanText ? plan.title?.trim() || fallback.title : fallback.title;
+      let title = ctx.usePlanText && planTextFits(plan.title, finalItems) ? plan.title!.trim() : fallback.title;
       // gleicher Stil zweimal? Dann das Schuhmodell dazuschreiben, z. B. "Old Money Look · Loafer"
       const shoes = finalItems.find((p) => p.slot === 'shoes');
       if (usedTitles.has(title) && shoes) title = `${title} · ${GARMENTS[shoes.type].name[locale].split(' / ')[0]}`;
@@ -668,7 +621,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       outfits.push({
         id: newId('outfit'),
         title,
-        description: ctx.usePlanText && plan.description?.trim() ? plan.description.trim() : fallback.description,
+        description:
+          ctx.usePlanText && planTextFits(plan.description, finalItems) ? plan.description!.trim() : fallback.description,
         items: finalItems,
         createdAt: Date.now(),
         request,
