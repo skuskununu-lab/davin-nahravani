@@ -11,8 +11,11 @@ import { useTranslation } from 'react-i18next';
 import { checkMorePhotos } from '@/services/ai';
 import { alternativesFor } from '@/services/ai/engine';
 import { similarCheaper } from '@/services/cheaper';
+import { keepDailyChanges } from '@/services/daily';
+import { needsSwapOptions, searchSwapOptions } from '@/services/swapOptions';
 import { outfitTotal } from '@/services/products/budget';
 import { deviceVerdicts, knownVerdict } from '@/services/products/photoVerdicts';
+import { remoteProvider } from '@/services/products/remote';
 import { ADD_ITEM_ID, withoutMark } from '@/services/products/types';
 import { keyedImageUri } from '@/utils/keyedImage';
 import { canShareImage } from '@/utils/shareImage';
@@ -41,7 +44,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { saveOutfit, isSaved, swapItem, taste } = useApp();
+  const { saveOutfit, isSaved, swapItem, addSwapOptions, taste } = useApp();
   const { width: windowWidth } = useWindowDimensions();
   const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
@@ -64,9 +67,27 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
       alive = false;
     };
   }, []);
+  // Outfit des Tages: getauschte Teile (und nachgeladene Auswahl) für heute merken – sonst wäre beim nächsten Start alles wie vorher
+  useEffect(() => {
+    void keepDailyChanges(outfit);
+  }, [outfit]);
+  // Outfit ohne Tausch-Liste (z. B. Outfit des Tages aus dem Vorrat): einmal passend suchen, dann die ersten Fotos prüfen
+  const [searching, setSearching] = useState(false);
+  const searched = useRef(new Set<string>());
   const openSwap = (p: Product) => {
     setSwapMessage(null);
     setSwapTarget(p);
+    const k = `${outfit.id}|${p.slot}`;
+    if (!needsSwapOptions(outfit, p) || searched.current.has(k)) return;
+    searched.current.add(k);
+    setSearching(true);
+    void searchSwapOptions(outfit, p, remoteProvider()).then(async (found) => {
+      addSwapOptions(outfit.id, p.slot, found);
+      setSearching(false);
+      const open = found.filter((q) => knownVerdict(q) === undefined).slice(0, 4);
+      if (open.length) await checkBatch(open, p.slot === 'shoes');
+      else setVerdictTick((n) => n + 1);
+    });
   };
   // Outfit ohne Schuhe (kein Paar-Foto gefunden): Schuhe aus der geprüften Auswahl hinzufügen (Regel 6i)
   const shoeOptions = outfit.options?.shoes ?? [];
@@ -99,8 +120,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const fresh = (p: Product) => (freshIds.includes(p.id) ? 0 : 1);
   const alternatives = liveChecked ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b)) : pool;
   const unchecked = liveChecked ? pool.filter((p) => !p.photoOk) : [];
-  const checkMore = async () => {
-    const batch = unchecked.slice(0, 4);
+  const checkMore = () => checkBatch(unchecked.slice(0, 4), swapShoes);
+  const checkBatch = async (batch: Product[], shoes: boolean) => {
     setLoadingMore(true);
     setSwapMessage(null);
     // 4 Schuhe = 1 Prüfung (ca. 0,5 ct); jedes Ergebnis wird gespeichert und kostet nie wieder
@@ -114,7 +135,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
     // sagen, was herauskam (vorher passierte scheinbar nichts, Davin 17.12.)
     const found = batch.filter((p) => typeof knownVerdict(p) === 'string');
     setFreshIds((ids) => [...found.map((p) => p.id), ...ids]);
-    const kind = swapShoes ? 'Shoes' : 'Pieces';
+    const kind = shoes ? 'Shoes' : 'Pieces';
     setSwapMessage(
       found.length ? t(`results.more${kind}Found`, { n: found.length }) : t(`results.more${kind}None`, { n: batch.length }),
     );
@@ -357,6 +378,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         shoes={swapShoes}
         onMore={checkMore}
         loadingMore={loadingMore}
+        searching={searching}
       />
     </View>
   );

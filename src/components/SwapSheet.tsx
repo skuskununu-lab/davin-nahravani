@@ -27,6 +27,8 @@ interface Props {
   shoes?: boolean;
   onMore?(): void;
   loadingMore?: boolean;
+  /** Auswahl wird gerade gesucht (Outfit ohne Tausch-Liste, z. B. Outfit des Tages) */
+  searching?: boolean;
 }
 
 export function SwapSheet({
@@ -41,6 +43,7 @@ export function SwapSheet({
   shoes = true,
   onMore,
   loadingMore,
+  searching,
 }: Props) {
   const styles = useStyles();
   const colors = useColors();
@@ -111,7 +114,13 @@ export function SwapSheet({
               </View>
             ),
           )}
-          {!alternatives.length && (
+          {(searching || loadingMore) && !alternatives.length && (
+            <View style={styles.searching}>
+              <ActivityIndicator color={colors.ink} />
+              <T variant="small">{t('results.swapSearching')}</T>
+            </View>
+          )}
+          {!alternatives.length && !searching && !loadingMore && (
             <T variant="body" style={{ textAlign: 'center', paddingVertical: spacing.xl }}>
               {t(moreCount > 0 && onMore ? 'results.noCheckedYet' : 'results.noAlternatives')}
             </T>
@@ -143,6 +152,7 @@ const useStyles = makeStyles((colors) =>
     list: { padding: spacing.lg, paddingTop: 0, gap: spacing.sm },
     filters: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
     message: { color: colors.accent, fontWeight: '600', paddingVertical: spacing.sm },
+    searching: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
     checking: {
       ...StyleSheet.absoluteFill,
       backgroundColor: `${colors.background}E6`,

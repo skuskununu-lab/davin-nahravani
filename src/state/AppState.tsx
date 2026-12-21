@@ -127,6 +127,8 @@ interface AppState {
   /** tauscht ein Teil; gibt bei Erfolg null zurück, sonst den Grund (z. B. kein Paar-Foto) */
   /** learn: false = automatischer Tausch (z. B. Foto ließ sich nicht freistellen), nicht als Geschmack merken */
   swapItem(outfitId: string, oldItem: Product, newItem: Product, opts?: { learn?: boolean }): Promise<string | null>;
+  /** nachgeladene Tausch-Auswahl an ein Outfit hängen (z. B. Outfit des Tages ohne Tausch-Listen) */
+  addSwapOptions(outfitId: string, slot: Slot, products: Product[]): void;
   findOutfit(outfitId: string): Outfit | undefined;
   resetTaste(): void;
   addWardrobeItem(item: WardrobeItem): void;
@@ -791,6 +793,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, []);
 
+  const addSwapOptions = useCallback((outfitId: string, slot: Slot, products: Product[]) => {
+    const add = (o: Outfit): Outfit => {
+      if (o.id !== outfitId) return o;
+      const known = new Set((o.options?.[slot] ?? []).map((p) => p.id));
+      const fresh = products.filter((p) => !known.has(p.id));
+      return fresh.length ? { ...o, options: { ...o.options, [slot]: [...(o.options?.[slot] ?? []), ...fresh] } } : o;
+    };
+    setOutfits((prev) => prev.map(add));
+    setSaved((prev) => prev.map(add));
+  }, []);
+
   const findOutfit = useCallback(
     (outfitId: string) => outfits.find((o) => o.id === outfitId) ?? saved.find((o) => o.id === outfitId),
     [outfits, saved],
@@ -936,6 +949,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isWished,
       outfitsWithPiece,
       swapItem,
+      addSwapOptions,
       findOutfit,
       resetTaste,
       addWardrobeItem,
@@ -1001,6 +1015,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isWished,
       outfitsWithPiece,
       swapItem,
+      addSwapOptions,
       findOutfit,
       resetTaste,
       addWardrobeItem,

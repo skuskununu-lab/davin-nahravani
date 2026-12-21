@@ -296,6 +296,7 @@ const de = {
     addShoes: 'Schuhe hinzufügen',
     vinted: 'Vinted',
     vintedLabel: 'Ähnlich gebraucht auf Vinted suchen: {{name}}',
+    swapSearching: 'Suche passende Teile und prüfe die Fotos …',
     swapMorePieces: 'Weitere Teile prüfen ({{n}} übrig)',
     morePiecesFound: 'Neue Teile mit passendem Foto gefunden ({{n}}) – sie stehen ganz oben.',
     morePiecesNone: 'Bei diesen {{n}} Teilen gab es kein passendes Foto.',

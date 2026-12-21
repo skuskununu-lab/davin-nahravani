@@ -296,6 +296,7 @@ const en: Translation = {
     addShoes: 'Add shoes',
     vinted: 'Vinted',
     vintedLabel: 'Search similar second-hand on Vinted: {{name}}',
+    swapSearching: 'Finding matching pieces and checking photos …',
     swapMorePieces: 'Check more pieces ({{n}} left)',
     morePiecesFound: 'New pieces with a good photo found ({{n}}) – they are at the top.',
     morePiecesNone: 'None of these {{n}} pieces has a suitable photo.',

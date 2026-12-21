@@ -315,3 +315,15 @@ async function dailyFor(
     return cached?.outfit ?? null;
   }
 }
+
+/**
+ * Teil im Outfit des Tages getauscht (Davin 21.12.): die neue Fassung für heute merken,
+ * damit Startseite und nächster Start dasselbe zeigen. Andere Outfits bleiben unberührt.
+ */
+export async function keepDailyChanges(outfit: Outfit, day = localDay()): Promise<void> {
+  const k = key(day, outfit.request.gender);
+  const entry = await loadJson<DayEntry | null>(k, null);
+  if (!entry || entry.outfit.id !== outfit.id) return;
+  if (JSON.stringify(entry.outfit) === JSON.stringify(outfit)) return;
+  await saveJson(k, { ...entry, outfit });
+}
