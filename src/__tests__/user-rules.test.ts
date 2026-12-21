@@ -6,7 +6,7 @@ import { fulfillPlans, shoeKinds } from '@/services/products/fulfill';
 import { budgetFloor, fitToBudget, raisedBudget, slotFloor, withinRaised } from '@/services/products/budget';
 import { channel3Provider, toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
 import { resetSubrequests } from '@/services/subrequests.server';
-import type { ProductProvider, ProductQuery } from '@/services/products/types';
+import { ProductSourceError, type ProductProvider, type ProductQuery } from '@/services/products/types';
 import { breaksFabric, byFabric, byPlannedColor, colorsInText, hitsNoGoColor } from '@/services/products/userRules';
 import { defaultRequest, emptyPreferences, type Outfit, type Product } from '@/services/types';
 
@@ -338,6 +338,91 @@ describe('Outfit 1 zuerst (Davin 21.12. abends)', () => {
     const outfits = await done;
     expect(outfits).toHaveLength(3);
     expect(outfits[0].items.find((p) => p.slot === 'top')?.id).not.toMatch(/Pulli_a-[01]$/);
+  });
+
+  /** Lauf mit Such-Pausen für Look b/c (slowSearch) – zählt jede geprüfte Teil-id */
+  async function runWith(slowSearch: boolean, extraShoes: boolean) {
+    let releaseSearch: () => void = () => {};
+    const searchGate = new Promise<void>((r) => (releaseSearch = r));
+    const checkedIds: string[] = [];
+    let checksBeforeRelease = 0;
+    let released = !slowSearch;
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        if (slowSearch && / [bc]$/.test(query.text ?? '')) await searchGate;
+        return [0, 1, 2, 3, 4, 5].map((i) => toProduct(c3(`${query.slot}-${query.text}-${i}`.replace(/\s/g, '_')), query)!);
+      },
+      async pickPhotos(products) {
+        if (!released) checksBeforeRelease++;
+        products.forEach((p) => checkedIds.push(p.id));
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const shown: string[][] = [];
+    const done = fulfillPlans(plans, {
+      request: { ...defaultRequest(), gender: 'men' as const },
+      provider,
+      locale: 'de',
+      generatedBy: 'demo',
+      usePlanText: true,
+      extraShoes,
+      onOutfit: (first) => shown.push(first.map((o) => o.title)),
+    });
+    if (slowSearch) {
+      for (let i = 0; i < 40 && !shown.length; i++) await new Promise((r) => setTimeout(r, 5));
+      released = true;
+      releaseSearch();
+    }
+    const outfits = await done;
+    return { outfits, checkedIds, checksBeforeRelease, shown };
+  }
+
+  it('Foto-Prüfung für Outfit 1 startet, sobald seine Suchen fertig sind – nicht erst nach allen Suchen', async () => {
+    const run = await runWith(true, false);
+    // Look 1 war schon geprüft und gezeigt, während die Suchen von Look b/c noch liefen
+    expect(run.checksBeforeRelease).toBeGreaterThan(0);
+    expect(run.shown).toEqual([['Look a']]);
+    expect(run.outfits.map((o) => o.title)).toEqual(['Look a', 'Look b', 'Look c']);
+    run.outfits.forEach((o) => expect(o.items.map((p) => p.slot).sort()).toEqual(['bottom', 'shoes', 'top']));
+  });
+
+  it.each([false, true])('gleiche Prüfungen wie ohne frühen Start, nichts doppelt (Schuhe vorab: %s)', async (sweep) => {
+    const early = await runWith(true, sweep);
+    const plain = await runWith(false, sweep);
+    expect(new Set(early.checkedIds).size).toBe(early.checkedIds.length);
+    expect([...early.checkedIds].sort()).toEqual([...plain.checkedIds].sort());
+    expect(early.outfits.map((o) => o.items.map((p) => p.id))).toEqual(plain.outfits.map((o) => o.items.map((p) => p.id)));
+  });
+
+  it('Guthaben leer bei einer Suche: Anfrage bricht ab, kein Outfit 1 wird mehr gezeigt', async () => {
+    const shown: string[][] = [];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        if (/ c$/.test(query.text ?? '')) {
+          await new Promise((r) => setTimeout(r, 5));
+          throw new ProductSourceError('credits', 'leer');
+        }
+        return [0, 1, 2, 3].map((i) => toProduct(c3(`${query.slot}-${query.text}-${i}`.replace(/\s/g, '_')), query)!);
+      },
+      async pickPhotos(products) {
+        await new Promise((r) => setTimeout(r, 20));
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    await expect(
+      fulfillPlans(plans, {
+        request: { ...defaultRequest(), gender: 'men' as const },
+        provider,
+        locale: 'de',
+        generatedBy: 'demo',
+        extraShoes: false,
+        onOutfit: (first) => shown.push(first.map((o) => o.title)),
+      }),
+    ).rejects.toBeInstanceOf(ProductSourceError);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(shown).toEqual([]);
   });
 
   it('ohne Rückruf (z. B. Outfit des Tages) ändert sich nichts', async () => {
