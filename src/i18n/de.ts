@@ -219,8 +219,7 @@ const de = {
     loading: 'Das Model zieht sich gerade um …',
     error: 'Das hat leider nicht geklappt. Versuch es gleich noch einmal.',
     offTitle: 'Bald: dein Outfit am Model',
-    offText:
-      'Dafür braucht der Server einen Gemini-Schlüssel (ein paar Cent pro Bild). Bis dahin siehst du die ausgelegte Ansicht.',
+    offText: 'Diese Ansicht ist gerade nicht verfügbar. Bis dahin siehst du die ausgelegte Ansicht.',
   },
   feedback: {
     open: 'Feedback senden',

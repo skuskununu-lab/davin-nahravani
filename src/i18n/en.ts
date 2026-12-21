@@ -219,7 +219,7 @@ const en: Translation = {
     loading: 'The model is getting changed …',
     error: 'That did not work. Please try again in a moment.',
     offTitle: 'Soon: your outfit on a model',
-    offText: 'This needs a Gemini key on the server (a few cents per image). Until then you see the flat lay.',
+    offText: 'This view is not available right now. Until then you see the flat lay.',
   },
   feedback: {
     open: 'Send feedback',
