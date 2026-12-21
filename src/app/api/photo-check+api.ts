@@ -3,7 +3,7 @@
  * gibt das Foto zurück, das nur das Teil zeigt (ausgelegt, kein Model, Schuhe als Paar), oder null.
  * Ohne Gemini-Schlüssel: { results: null } (dann wird ungeprüft getauscht).
  */
-import { pickPhotos } from '@/services/ai/photoCheck.server';
+import { checkableGallery, pickPhotos } from '@/services/ai/photoCheck.server';
 import { guard } from '@/services/guard.server';
 import { scope, scoped, timed, usageReport } from '@/services/requestScope.server';
 import type { Product } from '@/services/types';
@@ -21,7 +21,7 @@ async function handlePost(request: Request): Promise<Response> {
   const products = (body.products ?? [])
     .filter((p) => p?.id && (p.gallery?.length || p.imageUrl))
     .slice(0, 10)
-    .map((p) => ({ ...p, gallery: (p.gallery ?? []).filter((u) => /^https:\/\/cdn\.trychannel3\.com\//.test(u)) }));
+    .map(checkableGallery);
   const blocked = await guard(request, 'photo-check');
   if (blocked) return blocked;
   const found = await timed('photo-check', () => pickPhotos(products));

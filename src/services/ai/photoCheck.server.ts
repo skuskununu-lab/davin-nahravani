@@ -6,7 +6,7 @@
  */
 import { loadVerdicts, saveVerdicts } from '@/services/photoStore.server';
 import { scope, type RequestScope } from '@/services/requestScope.server';
-import { markShoe, photoVerdictKey } from '@/services/products/types';
+import { markShoe, photoVerdictKey, withoutMark } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
 import { generate, thinking } from './gemini-stylist.server';
@@ -27,6 +27,11 @@ const CLOTHES_MODEL = 'gemini-3-flash-preview';
 // Modelle mit aufgebrauchtem Limit (429) oder ohne Zugang (404) eine Weile überspringen
 const pausedUntil = new Map<string, number>();
 const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 403: 60 * 60_000 };
+
+/** nur Fotos vom Bild-Server von Channel3 werden geprüft (gleich für Foto-Prüfung und gemeinsamen Outfit-Vorrat) */
+export function checkableGallery(p: Product): Product {
+  return { ...p, gallery: (p.gallery ?? []).filter((u) => /^https:\/\/cdn\.trychannel3\.com\//.test(u)) };
+}
 
 /** Fehler/Modell der Foto-Prüfung in DIESER Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
 export function photoCheckDiag(): RequestScope['photo'] {
@@ -181,7 +186,12 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
   // dauerhaft gespeicherte Prüfungen (für alle Nutzer): diese Teile kosten kein Gemini mehr
   const open = products.filter((p) => !cached.has(p.id));
   const stored = await loadVerdicts(open.map(cacheKey));
-  open.forEach((p) => stored.has(cacheKey(p)) && remember(p, stored.get(cacheKey(p)) ?? null));
+  // nur übernehmen, wenn das gespeicherte Foto zu DIESEM Teil gehört (sonst lieber neu prüfen, nie ungeprüft zeigen)
+  const belongs = (p: Product, url: string | null) => url === null || galleryOf(p).includes(withoutMark(url));
+  open.forEach((p) => {
+    const url = stored.get(cacheKey(p));
+    if (url !== undefined && belongs(p, url)) remember(p, url);
+  });
   const fresh = open.filter((p) => !cached.has(p.id));
   if (!fresh.length) return cached;
   const found = await checkPhotos(fresh);

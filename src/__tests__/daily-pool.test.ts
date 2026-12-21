@@ -53,14 +53,17 @@ test('Teilen: persönliche Angaben fallen weg, eigene Fotos werden nie geteilt',
   expect(validPoolKey('men', '../x')).toBe(false);
 });
 
-test('Einstellen und Holen über Upstash; ohne App-Zeichen 403', async () => {
-  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.test';
-  process.env.UPSTASH_REDIS_REST_TOKEN = 't';
-  const lists = new Map<string, string[]>();
-  global.fetch = jest.fn(async (_u: string | URL | Request, init?: RequestInit) => {
-    const cmds = JSON.parse(String(init?.body)) as string[][];
+/** Upstash zum Testen: Listen (Vorrat) + gespeicherte Foto-Prüfungen (pc:…) */
+function fakeUpstash(lists: Map<string, string[]>, checked: Record<string, string>) {
+  return jest.fn(async (_u: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as string[] | string[][];
+    if (typeof body[0] === 'string') {
+      const [cmd, ...keys] = body as string[];
+      if (cmd === 'MGET') return Response.json({ result: keys.map((k) => checked[k.split('|')[1]] ?? null) });
+      return Response.json({ result: 'OK' });
+    }
     return Response.json(
-      cmds.map(([cmd, key, a]) => {
+      (body as string[][]).map(([cmd, key, a]) => {
         const l = lists.get(key) ?? [];
         if (cmd === 'LPUSH') lists.set(key, [a, ...l]);
         if (cmd === 'LRANGE') return { result: l };
@@ -68,6 +71,15 @@ test('Einstellen und Holen über Upstash; ohne App-Zeichen 403', async () => {
       }),
     );
   }) as typeof fetch;
+}
+
+test('Einstellen und Holen über Upstash; ohne App-Zeichen 403', async () => {
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.test';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 't';
+  const lists = new Map<string, string[]>();
+  // beide Teile hat dieser Server geprüft, mit genau diesem Foto
+  const checked = { a: 'https://img.example/a.jpg', b: 'https://img.example/b.jpg#turn-5' };
+  global.fetch = fakeUpstash(lists, checked);
   const headers = { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: 'device-aaaa-1', 'Content-Type': 'application/json' };
   const post = (body: unknown, h: Record<string, string> = headers) =>
     POST(new Request('http://x/api/daily-pool', { method: 'POST', headers: h, body: JSON.stringify(body) }));
@@ -85,4 +97,32 @@ test('ohne Upstash: leere Liste, kein Fehler', async () => {
   const headers = { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: 'device-aaaa-1' };
   const res = await GET(new Request('http://x/api/daily-pool?gender=men&bucket=x', { headers }));
   expect(await res.json()).toEqual({ outfits: [] });
+});
+
+test('nur vom Server geprüfte Teile kommen in den Vorrat (nie ungeprüfte Bilder für andere)', async () => {
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.test';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 't';
+  const headers = { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: 'device-aaaa-2', 'Content-Type': 'application/json' };
+  const post = (o: Outfit) =>
+    POST(
+      new Request('http://x/api/daily-pool', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ gender: 'women', bucket: 'cool', outfit: o }),
+      }),
+    );
+  // Teil b nie geprüft
+  let lists = new Map<string, string[]>();
+  global.fetch = fakeUpstash(lists, { a: 'https://img.example/a.jpg' });
+  expect(await (await post(outfit())).json()).toMatchObject({ stored: false, reason: 'unchecked' });
+  expect(lists.size).toBe(0);
+  // Teil b geprüft, aber ein ANDERES Foto freigegeben (z. B. jemand schickt ein Model-Foto mit)
+  lists = new Map();
+  global.fetch = fakeUpstash(lists, { a: 'https://img.example/a.jpg', b: 'https://img.example/b-front.jpg' });
+  expect(await (await post(outfit())).json()).toMatchObject({ stored: false });
+  expect(lists.size).toBe(0);
+  // Prüfung sagte „kein Foto passt“ (leer gespeichert) → auch nicht
+  lists = new Map();
+  global.fetch = fakeUpstash(lists, { a: 'https://img.example/a.jpg', b: '' });
+  expect(await (await post(outfit())).json()).toMatchObject({ stored: false });
 });

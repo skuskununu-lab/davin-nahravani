@@ -5,7 +5,8 @@ import { hasAuthSecret } from '@/services/account/session.server';
 import { hasAccountStore } from '@/services/account/store.server';
 import { hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
-import { hasPhotoStore } from '@/services/photoStore.server';
+import { hasPhotoStore, pingStore } from '@/services/photoStore.server';
+import { scoped } from '@/services/requestScope.server';
 import { hasChannel3Key } from '@/services/products/channel3.server';
 import { hasTryOnKey } from '@/services/tryon/tryon.server';
 
@@ -24,10 +25,16 @@ async function probe(n: number): Promise<{ ok: number; error: string | null }> {
   return { ok: n, error: null };
 }
 
-export async function GET(request: Request): Promise<Response> {
-  const n = Math.min(Number(new URL(request.url).searchParams.get('probe')) || 0, 60);
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const GET = scoped(handleGET);
+
+async function handleGET(request: Request): Promise<Response> {
+  const params = new URL(request.url).searchParams;
+  const n = Math.min(Number(params.get('probe')) || 0, 60);
   return Response.json({
     ...(n > 0 ? { probe: await probe(n) } : {}),
+    // ?store=1: antwortet Upstash wirklich? (nach dem Eintragen der zwei Werte auf expo.dev)
+    ...(params.get('store') && hasPhotoStore() ? { storeReachable: await pingStore() } : {}),
     ok: true,
     build: BUILD,
     ai: hasClaudeCredentials() ? 'claude' : hasGeminiKey() ? 'gemini' : 'demo',

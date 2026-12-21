@@ -22,8 +22,8 @@ const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
 // Gleiche Suchen 24 Stunden wiederverwenden (für alle Nutzer, Davin 21.12.) → spart Guthaben.
 // Die Liste enthält nur Teile, die bei der Suche lieferbar waren; der Shop-Link zeigt immer den aktuellen Preis.
 const CACHE_MS = 24 * 60 * 60 * 1000;
-/** hochzählen, wenn sich das Format der gespeicherten Treffer ändert */
-const SEARCH_CACHE_VERSION = 's1';
+/** hochzählen, wenn sich das Format der gespeicherten Treffer ändert (s2: die Suche selbst steht mit im Eintrag) */
+const SEARCH_CACHE_VERSION = 's2';
 // Höchstpreis in Stufen schicken, damit ähnliche Budgets dieselbe Suche teilen.
 // Genau gefiltert wird danach hier auf dem Server.
 export { priceStep } from './types';
@@ -285,8 +285,11 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
     // gemeinsamer Speicher für alle Nutzer (Upstash, wenn eingerichtet): gleiche Suche → kein Channel3-Guthaben
     // zwei Fingerabdrücke (vorwärts + rückwärts) → praktisch keine Verwechslung zweier Suchen
     const sharedKey = `c3:${SEARCH_CACHE_VERSION}:${photoPrint({ gallery: [key] })}${photoPrint({ gallery: [[...key].reverse().join('')] })}`;
-    const shared = config.sharedCache === false ? null : await loadCached<C3Product[]>(sharedKey);
-    if (Array.isArray(shared)) {
+    const stored = config.sharedCache === false ? null : await loadCached<{ q?: string; products?: C3Product[] }>(sharedKey);
+    // nur benutzen, wenn genau DIESE Suche gespeichert ist (zwei verschiedene Suchen mit gleichem Fingerabdruck
+    // würden sonst die Treffer der anderen bekommen – extrem selten, aber dann sicher ausgeschlossen)
+    const shared = stored?.q === key && Array.isArray(stored.products) ? stored.products : null;
+    if (shared) {
       cache.set(key, { at: Date.now(), products: shared });
       return shared;
     }
@@ -324,7 +327,7 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
     if (config.sharedCache !== false)
       await saveCached(
         sharedKey,
-        products.map((p) => ({ ...p, description: p.description?.slice(0, 400) ?? null })),
+        { q: key, products: products.map((p) => ({ ...p, description: p.description?.slice(0, 400) ?? null })) },
         CACHE_MS / 1000,
       );
     return products;

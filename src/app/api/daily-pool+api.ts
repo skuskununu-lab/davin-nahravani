@@ -6,6 +6,9 @@
 import { pipeline } from '@/services/inbox.server';
 import { POOL_MAX, POOL_TTL_DAYS, poolKey, shareableOutfit, validPoolKey } from '@/services/dailyPool.shared';
 import { guard } from '@/services/guard.server';
+import { checkableGallery } from '@/services/ai/photoCheck.server';
+import { loadVerdicts } from '@/services/photoStore.server';
+import { photoVerdictKey, withoutMark } from '@/services/products/types';
 import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import type { Outfit } from '@/services/types';
@@ -55,6 +58,9 @@ async function handlePOST(request: Request): Promise<Response> {
     outfit = null;
   }
   if (!outfit || outfit.request.gender !== body.gender) return Response.json({ error: 'bad_request' }, { status: 400 });
+  // Nur Outfits, deren Fotos dieser Server selbst geprüft hat (Davin 21.12.: ein gespeichertes Outfit darf nie eine
+  // Prüfung überspringen). Sonst könnte jemand ungeprüfte Bilder in das „Outfit des Tages“ anderer Leute schieben.
+  if (!(await allChecked(outfit))) return Response.json({ ok: true, stored: false, reason: 'unchecked' });
   const key = poolKey(body.gender as string, body.bucket as string);
   const stored = await pipeline([
     ['LPUSH', key, JSON.stringify(outfit)],
@@ -62,4 +68,15 @@ async function handlePOST(request: Request): Promise<Response> {
     ['EXPIRE', key, String(POOL_TTL_DAYS * 24 * 60 * 60)],
   ]);
   return Response.json({ ok: true, stored: stored !== null });
+}
+
+/** jedes Teil hat ein gespeichertes Prüf-Ergebnis, und das gezeigte Foto ist genau das freigegebene */
+async function allChecked(outfit: Outfit): Promise<boolean> {
+  // gleicher Schlüssel wie bei der Foto-Prüfung (nur Channel3-Fotos zählen)
+  const keys = outfit.items.map((p) => photoVerdictKey(checkableGallery(p)));
+  const stored = await loadVerdicts(keys);
+  return outfit.items.every((p, i) => {
+    const url = stored.get(keys[i]);
+    return typeof url === 'string' && !!p.imageUrl && withoutMark(url) === withoutMark(p.imageUrl);
+  });
 }

@@ -36,6 +36,11 @@ async function command<T>(args: string[]): Promise<T | null> {
   }
 }
 
+/** Verbindung prüfen (nach dem Eintragen auf expo.dev): 1 Befehl, true = Upstash antwortet */
+export async function pingStore(): Promise<boolean> {
+  return (await command<string>(['PING'])) === 'PONG';
+}
+
 /** gespeicherte Ergebnisse: Schlüssel → Foto-URL oder null (kein Foto passt); fehlt ein Schlüssel, ist nichts gespeichert */
 export async function loadVerdicts(keys: string[]): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>();
