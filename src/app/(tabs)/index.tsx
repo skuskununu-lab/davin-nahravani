@@ -11,6 +11,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -30,7 +31,7 @@ import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
 import { inspirationsFor } from '@/data/inspiration';
-import { MOOD_PHOTOS } from '@/data/photos';
+import { MOOD_PHOTOS, OCCASION_PHOTOS } from '@/data/photos';
 import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import type { Audience, FabricId, OccasionId, Outfit, Slot } from '@/services/types';
@@ -56,19 +57,18 @@ const CREAM = {
 
 const QUICK: {
   occasion: OccasionId;
-  icon: keyof typeof Ionicons.glyphMap;
   bg: string;
   fg: string;
 }[] = [
-  // verschiedene Cremetöne (Vanille, Salbei, Rosé, Lavendel, Elfenbein, Puderblau, Aprikose) – Davin 17.12.
-  { occasion: 'everyday', icon: 'cafe-outline', bg: '#F5EBD3', fg: CREAM.espresso },
-  { occasion: 'office', icon: 'briefcase-outline', bg: '#E5E8DA', fg: CREAM.espresso },
-  { occasion: 'date', icon: 'wine-outline', bg: '#F3E2DB', fg: CREAM.espresso },
-  { occasion: 'party', icon: 'sparkles-outline', bg: '#E9E2EC', fg: CREAM.espresso },
-  { occasion: 'wedding', icon: 'heart-outline', bg: '#F6F1E6', fg: CREAM.espresso },
-  { occasion: 'travel', icon: 'airplane-outline', bg: '#E0E8EA', fg: CREAM.espresso },
-  { occasion: 'sport', icon: 'barbell-outline', bg: '#F4E4D0', fg: CREAM.espresso },
-  { occasion: 'interview', icon: 'ribbon-outline', bg: '#E6E3DA', fg: CREAM.espresso },
+  // Cremetöne (Davin 17.12.) – jetzt Grundfarbe, solange das Bild lädt (Bilder: OCCASION_PHOTOS)
+  { occasion: 'everyday', bg: '#F5EBD3', fg: CREAM.espresso },
+  { occasion: 'office', bg: '#E5E8DA', fg: CREAM.espresso },
+  { occasion: 'date', bg: '#F3E2DB', fg: CREAM.espresso },
+  { occasion: 'party', bg: '#E9E2EC', fg: CREAM.espresso },
+  { occasion: 'wedding', bg: '#F6F1E6', fg: CREAM.espresso },
+  { occasion: 'travel', bg: '#E0E8EA', fg: CREAM.espresso },
+  { occasion: 'sport', bg: '#F4E4D0', fg: CREAM.espresso },
+  { occasion: 'interview', bg: '#E6E3DA', fg: CREAM.espresso },
 ];
 
 const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
@@ -362,9 +362,14 @@ export default function HomeScreen() {
                   pressed && { transform: [{ scale: 0.96 }] },
                 ]}
               >
-                <View style={styles.quickIcon}>
-                  <Ionicons name={q.icon} size={20} color={q.fg} />
-                </View>
+                {/* Stimmungsbild (Davin 21.12.), einheitlich warm getönt, unten Creme-Verlauf für den Namen */}
+                <Image source={{ uri: OCCASION_PHOTOS[q.occasion] }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
+                <View style={styles.quickTint} />
+                <LinearGradient
+                  colors={['rgba(246,241,232,0)', 'rgba(246,241,232,0.82)', 'rgba(246,241,232,0.97)']}
+                  locations={[0.35, 0.72, 1]}
+                  style={StyleSheet.absoluteFill}
+                />
                 <T
                   style={[styles.quickText, { color: q.fg }, t(`occasions.${q.occasion}`).length > 8 && styles.quickTextLong]}
                   numberOfLines={1}
@@ -769,22 +774,17 @@ const useStyles = makeStyles((colors) =>
       paddingBottom: 4,
     },
     quick: {
-      width: 96,
-      height: 104,
+      width: 112,
+      height: 140,
       borderRadius: radius.lg,
       padding: spacing.md,
-      justifyContent: 'space-between',
+      justifyContent: 'flex-end',
+      overflow: 'hidden',
       borderWidth: StyleSheet.hairlineWidth * 2,
       borderColor: CREAM.rule,
     },
-    quickIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: 'rgba(255,255,255,0.7)',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
+    // gleicher warmer Creme-Schleier über allen Bildern → wirken wie aus einem Guss
+    quickTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(233,220,198,0.22)' },
     quickActive: { borderColor: colors.ink, borderWidth: 2 },
     quickText: { fontFamily: fonts.serif, fontSize: 15 },
     quickTextLong: { fontSize: 13 },

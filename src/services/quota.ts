@@ -2,7 +2,7 @@
  * Tageslimit in der App: nur anzeigen und vorher prüfen (spart unnötige Anfragen).
  * Entscheiden tut immer der Server (quota.server.ts), die Zahlen stehen in limits.ts.
  */
-import { useEffect, useReducer } from 'react';
+import { useSyncExternalStore } from 'react';
 
 import { getApi } from '@/services/api';
 import { quotaDay, type QuotaKind, type QuotaMap, type QuotaState } from '@/services/limits';
@@ -58,7 +58,12 @@ let current: QuotaView | null = null;
 let hit: QuotaKind | null = null;
 let day = quotaDay();
 const listeners = new Set<Listener>();
-const emit = () => listeners.forEach((fn) => fn());
+/** fester Schnappschuss für React (neues Objekt nur bei Änderung – sonst merkt sich der React Compiler den alten Stand) */
+let snap: { quota: QuotaView | null; hit: QuotaKind | null } = { quota: null, hit: null };
+const emit = () => {
+  snap = { quota: current, hit };
+  listeners.forEach((fn) => fn());
+};
 
 export function currentQuota(): QuotaView | null {
   // neuer Tag (Mitternacht deutscher Zeit): alter Stand gilt nicht mehr
@@ -115,7 +120,11 @@ export function quotaRefused(state: QuotaState): void {
 
 /** React: aktueller Stand, zeichnet bei jeder Änderung neu */
 export function useQuota(): { quota: QuotaView | null; hit: QuotaKind | null } {
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => subscribeQuota(redraw), []);
-  return { quota: currentQuota(), hit };
+  return useSyncExternalStore(subscribeQuota, quotaSnapshot, quotaSnapshot);
+}
+
+function quotaSnapshot() {
+  // neuer Tag: alten Stand nicht mehr zeigen
+  if (snap.quota && currentQuota() === null) snap = { quota: null, hit };
+  return snap;
 }

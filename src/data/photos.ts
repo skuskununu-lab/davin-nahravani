@@ -232,3 +232,18 @@ export const MOOD_PHOTOS = {
   /** Startseite: gestapelte Strickpullover im Licht- und Schattenspiel (Storiès, Unsplash) */
   homeHero: unsplashUrl('1641642231157-0849081598a2', 600),
 } as const;
+
+/**
+ * Bilder der Anlass-Kacheln auf der Startseite (Davin 21.12.): Stimmung ohne Personen, damit sie für Damen
+ * und Herren passen. Alle Unsplash-Lizenz (frei, auch kommerziell). Ausgesucht und angesehen am 21.12.2026.
+ */
+export const OCCASION_PHOTOS: Record<string, string> = {
+  everyday: unsplashUrl('1662038271111-5b1c0b4157e8', 360), // Kaffee im Morgenlicht
+  office: unsplashUrl('1611269154421-4e27233ac5c7', 360), // heller, aufgeräumter Schreibtisch
+  date: unsplashUrl('1562158370-aea4aa28fc5b', 360), // Weinglas im Kerzenlicht
+  party: unsplashUrl('1574494349420-ecf8ccbff974', 360), // zwei Gläser Champagner
+  wedding: unsplashUrl('1660511057210-f7fba78d2741', 360), // gedeckter Tisch mit weißen Blumen
+  travel: unsplashUrl('1700223797363-eac22c5a10ed', 360), // Vintage-Koffer
+  sport: unsplashUrl('1754839004013-0276d56bc0e7', 360), // Kettlebell auf der Matte im Sonnenlicht
+  interview: unsplashUrl('1633239894481-f0c59a2b721a', 360), // Notizbuch, Füller und Uhr
+};

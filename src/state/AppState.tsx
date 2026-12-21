@@ -159,7 +159,8 @@ function assistantMessage(result: StylistResponseBody): ChatMessage {
   return {
     id: newId('msg'),
     role: 'assistant',
-    text: result.notice ? `${result.reply}\n\n${result.notice}` : result.reply,
+    // Hinweis nicht doppelt zeigen (Tageslimit: Antwort und Hinweis sind derselbe Satz)
+    text: result.notice && result.notice !== result.reply ? `${result.reply}\n\n${result.notice}` : result.reply,
     outfitIds: result.outfits.map((o) => o.id),
     suggestions: result.suggestions,
     createdAt: Date.now(),

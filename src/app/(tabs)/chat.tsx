@@ -26,6 +26,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ChatBackdrop } from '@/components/ChatBackdrop';
 import { MiniLook } from '@/components/MiniLook';
 import { Chip, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
@@ -126,7 +127,7 @@ function Bubble({ message, showOutfits }: { message: ChatMessage; showOutfits: b
     );
   }
   return (
-    <View style={styles.answer}>
+    <View style={[styles.answer, styles.answerCard]}>
       <View style={styles.answerHead}>
         <Avatar />
         <T style={styles.answerName}>{t('chat.stylist')}</T>
@@ -227,6 +228,8 @@ export default function ChatScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      {/* ruhiger 3D-Hintergrund (Davin 21.12.) – hinter allem, nicht antippbar */}
+      <ChatBackdrop />
       <View style={styles.header}>
         <View style={styles.headerTitle}>
           <Avatar />
@@ -295,15 +298,9 @@ export default function ChatScreen() {
                       <Ionicons name={st.icon} size={17} color={colors.onAccent} />
                     </View>
                     <T style={styles.starterTitle}>{t(`chat.starters.${st.key}`)}</T>
-                    <T variant="small" numberOfLines={2}>
-                      {t(`chat.starters.${st.key}Text`)}
-                    </T>
                   </Pressable>
                 ))}
               </View>
-              <T variant="small" style={styles.center}>
-                {t('chat.formHint')}
-              </T>
             </View>
           ) : (
             messages
@@ -314,7 +311,7 @@ export default function ChatScreen() {
               ))
           )}
           {busy && (
-            <View style={styles.answer}>
+            <View style={[styles.answer, styles.answerCard]}>
               <View style={styles.answerHead}>
                 <Avatar />
                 <T style={styles.answerName}>{t('chat.stylist')}</T>
@@ -456,7 +453,7 @@ export default function ChatScreen() {
 
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colors.background },
+    safe: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
     flex: { flex: 1 },
     header: {
       flexDirection: 'row',
@@ -517,18 +514,29 @@ const useStyles = makeStyles((colors) =>
       marginBottom: spacing.xs,
     },
     starters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginVertical: spacing.md, width: '100%' },
+    // Creme-Glas: hell, leicht durchscheinend über dem Hintergrund
     starter: {
       flexBasis: '47%',
       flexGrow: 1,
-      gap: 4,
-      padding: spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.md,
       borderRadius: radius.lg,
-      backgroundColor: colors.surface,
+      backgroundColor: colors.surface + 'B8',
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.line,
     },
-    starterTitle: { fontFamily: fonts.serif, fontSize: 16, color: colors.ink, marginTop: 6 },
+    starterTitle: { fontFamily: fonts.serif, fontSize: 15, color: colors.ink, flexShrink: 1 },
     answer: { gap: 8, alignSelf: 'stretch' },
+    answerCard: {
+      padding: spacing.md,
+      borderRadius: radius.lg,
+      backgroundColor: colors.surface + 'A6',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
     answerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     answerName: { fontFamily: fonts.serifItalic, fontSize: 15, color: colors.ink },
     answerText: { fontSize: 15.5, lineHeight: 23, color: colors.ink },
@@ -542,7 +550,6 @@ const useStyles = makeStyles((colors) =>
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
-    formHint: { textAlign: 'center', marginBottom: spacing.xs },
     bubbleWrap: { maxWidth: '86%', gap: 6 },
     left: { alignSelf: 'flex-start' },
     right: { alignSelf: 'flex-end', alignItems: 'flex-end' },
@@ -562,7 +569,7 @@ const useStyles = makeStyles((colors) =>
       borderRadius: 12,
       backgroundColor: colors.surfaceMuted,
     },
-    thinking: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 34, paddingVertical: 4 },
+    thinking: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 38, paddingVertical: 4 },
     preview: { gap: spacing.sm, marginTop: 2 },
     previewRow: { gap: spacing.md, paddingRight: spacing.lg },
     previewCta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -573,7 +580,7 @@ const useStyles = makeStyles((colors) =>
       paddingTop: spacing.sm,
       paddingBottom: spacing.sm,
       gap: spacing.sm,
-      backgroundColor: colors.background,
+      backgroundColor: colors.background + 'EB',
     },
     contextRow: {
       flexDirection: 'row',
