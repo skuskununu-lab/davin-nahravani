@@ -134,7 +134,12 @@ export function demoStylist(body: StylistRequestBody): StylistResponseBody {
  * Ohne Claude, aber mit echter Produkt-Quelle (z. B. Channel3):
  * die Demo-Logik plant die Outfits, die Quelle liefert echte Teile.
  */
-export async function demoStylistWithProvider(body: StylistRequestBody, provider: ProductProvider): Promise<StylistResponseBody> {
+export async function demoStylistWithProvider(
+  body: StylistRequestBody,
+  provider: ProductProvider,
+  /** Server: fehlgeschlagene Suchen dieser Anfrage hier sammeln */
+  searchErrors?: string[],
+): Promise<StylistResponseBody> {
   const locale: Locale = body.locale ?? 'de';
   const { request, understood } = resolveRequest(body);
   const own = ownProducts(body.ownItems);
@@ -172,6 +177,7 @@ export async function demoStylistWithProvider(body: StylistRequestBody, provider
     locale,
     generatedBy: 'demo',
     usePlanText: live,
+    searchErrors,
   });
   return {
     mode: 'demo',

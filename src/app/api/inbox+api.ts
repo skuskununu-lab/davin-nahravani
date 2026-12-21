@@ -4,6 +4,7 @@
  */
 import { hasInboxStore, listInbox, pipeline, type InboxEntry } from '@/services/inbox.server';
 import { STAT_EVENTS, statsKey } from '@/services/stats.shared';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
 const esc = (v: unknown) =>
@@ -58,7 +59,10 @@ async function statsHtml(): Promise<string> {
   return `<div style="overflow-x:auto"><table>${head}${body}</table></div>`;
 }
 
-export async function GET(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const GET = scoped(handleGET);
+
+async function handleGET(request: Request): Promise<Response> {
   const expected = process.env.INBOX_TOKEN ?? '';
   const token = new URL(request.url).searchParams.get('token') ?? '';
   if (expected.length < 16 || !sameText(token, expected)) return new Response('Not found', { status: 404 });

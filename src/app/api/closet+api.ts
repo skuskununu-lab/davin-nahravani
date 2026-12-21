@@ -4,11 +4,15 @@ import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import type { ClosetAiBody } from '@/services/closet';
 import { guard } from '@/services/guard.server';
 import { quotaReached, takeQuota } from '@/services/quota.server';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
 const MAX_ITEMS = 150;
 
-export async function POST(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const POST = scoped(handlePOST);
+
+async function handlePOST(request: Request): Promise<Response> {
   if (!hasGeminiKey()) return Response.json({ available: false });
   let body: ClosetAiBody;
   try {

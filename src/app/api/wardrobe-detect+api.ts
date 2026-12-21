@@ -3,9 +3,13 @@ import { hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
 import { detectGarment, detectGarmentGemini } from '@/services/ai/detect-garment.server';
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import { guard } from '@/services/guard.server';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
-export async function POST(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const POST = scoped(handlePOST);
+
+async function handlePOST(request: Request): Promise<Response> {
   const claude = hasClaudeCredentials();
   if (!claude && !hasGeminiKey()) return Response.json({ available: false });
   resetSubrequests();

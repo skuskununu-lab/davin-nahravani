@@ -43,11 +43,12 @@ async function appHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
-/** POST an eine Server-Route, mit dem Erkennungszeichen der App (sonst lehnt der Server ab) */
-export async function postApi(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+/** POST an eine Server-Route, mit dem Erkennungszeichen der App (sonst lehnt der Server ab).
+ *  trace = zufällige Nummer der Outfit-Anfrage (Zeitmessung, timing.ts) – nichts Persönliches */
+export async function postApi(path: string, body: unknown, signal?: AbortSignal, trace?: string): Promise<Response> {
   return fetch(api(path), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(await appHeaders()) },
+    headers: { 'Content-Type': 'application/json', ...(await appHeaders()), ...(trace ? { 'x-ob-trace': trace } : {}) },
     body: JSON.stringify(body),
     signal,
   });

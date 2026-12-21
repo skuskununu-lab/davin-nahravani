@@ -4,19 +4,25 @@
  */
 import { pipeline } from '@/services/inbox.server';
 import { guard } from '@/services/guard.server';
-import { STAT_DAYS_KEPT, STAT_EVENTS, STAT_MAX_COUNT, STAT_PLATFORMS, statsKey } from '@/services/stats.shared';
+import { cleanTimings, STAT_DAYS_KEPT, STAT_EVENTS, STAT_MAX_COUNT, STAT_PLATFORMS, statsKey } from '@/services/stats.shared';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
-export async function POST(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const POST = scoped(handlePOST);
+
+async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'stats');
   if (blocked) return blocked;
-  let body: { platform?: unknown; events?: unknown };
+  let body: { platform?: unknown; events?: unknown; timings?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return Response.json({ error: 'bad_request' }, { status: 400 });
   }
+  // Zeitmessung der App (timing.ts): nur ins Server-Log (expo.dev → Hosting → Logs), nicht in Upstash
+  cleanTimings(body.timings).forEach((t) => console.log(`[timing-app] ${JSON.stringify(t)}`));
   const events = body.events && typeof body.events === 'object' ? (body.events as Record<string, unknown>) : {};
   const platform = STAT_PLATFORMS.includes(body.platform as never) ? (body.platform as string) : null;
   const key = statsKey(new Date().toISOString().slice(0, 10));

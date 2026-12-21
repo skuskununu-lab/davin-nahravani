@@ -2,11 +2,15 @@
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import { guard } from '@/services/guard.server';
 import { quotaReached, takeQuota } from '@/services/quota.server';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import { geminiTryOn } from '@/services/tryon/geminiTryOn.server';
 import { hasTryOnKey, tryOn, type TryOnPart } from '@/services/tryon/tryon.server';
 
-export async function POST(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const POST = scoped(handlePOST);
+
+async function handlePOST(request: Request): Promise<Response> {
   if (!hasTryOnKey() && !hasGeminiKey()) return Response.json({ error: 'not_configured' }, { status: 501 });
   resetSubrequests();
   const blocked = await guard(request, 'tryon');

@@ -2,6 +2,8 @@
  * Web: Live-Shopfoto über ein Canvas freistellen (keyCutout.ts).
  * Erlaubt der Bild-Server das nicht (CORS), kommt null → normales Foto.
  */
+import { noteCutout } from '@/services/timing';
+
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
@@ -48,7 +50,11 @@ export function keyedImageUri(url: string, shoes = false): Promise<string | null
   const key = `${shoes ? 'shoes:' : ''}${url}`;
   let job = cache.get(key);
   if (!job) {
-    job = make(url, shoes);
+    const started = Date.now();
+    job = make(url, shoes).then((uri) => {
+      noteCutout(Date.now() - started, !!uri); // Zeitmessung (timing.ts), ändert das Bild nicht
+      return uri;
+    });
     cache.set(key, job);
   }
   return job;

@@ -5,9 +5,13 @@
 import { channel3FromEnv } from '@/services/products/channel3.server';
 import { ProductSourceError, type ProductQuery } from '@/services/products/types';
 import { guard } from '@/services/guard.server';
+import { scoped, timed } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
-export async function POST(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const POST = scoped(handlePOST);
+
+async function handlePOST(request: Request): Promise<Response> {
   let body: { query?: ProductQuery };
   try {
     body = (await request.json()) as { query?: ProductQuery };
@@ -23,7 +27,8 @@ export async function POST(request: Request): Promise<Response> {
   const blocked = await guard(request, 'search');
   if (blocked) return blocked;
   try {
-    return Response.json({ products: await live.search({ ...body.query, limit: Math.min(body.query.limit ?? 30, 30) }) });
+    const query = { ...body.query, limit: Math.min(body.query.limit ?? 30, 30) };
+    return Response.json({ products: await timed('channel3', () => live.search(query)) });
   } catch (error) {
     const reason = error instanceof ProductSourceError ? error.reason : 'network';
     const message = (error instanceof Error ? error.message : String(error)).slice(0, 300);

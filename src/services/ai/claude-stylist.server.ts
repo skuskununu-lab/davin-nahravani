@@ -27,6 +27,7 @@ import { topPreferences } from '@/services/taste';
 import { normalizeRequest, type GarmentType, type Locale, type OutfitRequest } from '@/services/types';
 
 import { aiReply, ownProducts } from './demo-stylist';
+import { scope } from '@/services/requestScope.server';
 import { neededSlots } from './engine';
 import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
 import type { OutfitPlan } from './plan';
@@ -420,6 +421,7 @@ export async function finishPlan(
     locale,
     generatedBy: mode,
     usePlanText: true,
+    searchErrors: scope().searchErrors,
   });
 
   return {

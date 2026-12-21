@@ -6,6 +6,7 @@ import { hasAppleRevokeKey, revokeAppleAuthorization } from '@/services/account/
 import { sessionFrom } from '@/services/account/session.server';
 import { deleteAccount, hasAccountStore, loadAccount, MAX_ACCOUNT_BYTES, saveAccount } from '@/services/account/store.server';
 import { guard } from '@/services/guard.server';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
 async function start(request: Request): Promise<{ uid: string } | Response> {
@@ -18,7 +19,10 @@ async function start(request: Request): Promise<{ uid: string } | Response> {
   return { uid };
 }
 
-export async function GET(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const GET = scoped(handleGET);
+
+async function handleGET(request: Request): Promise<Response> {
   const s = await start(request);
   if (s instanceof Response) return s;
   const { ok, data } = await loadAccount(s.uid);
@@ -26,7 +30,10 @@ export async function GET(request: Request): Promise<Response> {
   return new Response(data ?? 'null', { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 }
 
-export async function PUT(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const PUT = scoped(handlePUT);
+
+async function handlePUT(request: Request): Promise<Response> {
   const s = await start(request);
   if (s instanceof Response) return s;
   const text = await request.text();
@@ -40,7 +47,10 @@ export async function PUT(request: Request): Promise<Response> {
   return (await saveAccount(s.uid, text)) ? Response.json({ ok: true }) : Response.json({ error: 'failed' }, { status: 502 });
 }
 
-export async function DELETE(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const DELETE = scoped(handleDELETE);
+
+async function handleDELETE(request: Request): Promise<Response> {
   const s = await start(request);
   if (s instanceof Response) return s;
   let appleCode = '';

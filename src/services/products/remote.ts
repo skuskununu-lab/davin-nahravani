@@ -4,6 +4,7 @@
  * ein ganzes Outfit braucht aber ca. 20 Suchen.
  */
 import { postApi } from '@/services/api';
+import { measure, type Trace } from '@/services/timing';
 import type { Product } from '@/services/types';
 
 import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
@@ -33,26 +34,34 @@ export const photoCheckStats = {
   searches: 0,
 };
 
-async function post<T>(path: string, body: unknown, timeoutMs: number): Promise<T> {
+async function post<T>(path: string, body: unknown, timeoutMs: number, trace?: Trace): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await postApi(path, body, controller.signal);
+    const res = await postApi(path, body, controller.signal, trace?.id);
+    // Fehlerseiten (z. B. 429 Tageslimit) ohne Fehler-JSON zählen in der Zeitmessung als „HTTP …“
+    if (!res.ok && !(res.headers.get('content-type') ?? '').includes('json')) throw new Error(`HTTP ${res.status}`);
     return (await res.json()) as T;
   } finally {
     clearTimeout(timer);
   }
 }
 
-export function remoteProvider(): ProductProvider {
+/** trace = Zeitmessung der Outfit-Anfrage (timing.ts): misst jede Suche und Foto-Prüfung, ändert nichts am Ergebnis */
+export function remoteProvider(trace?: Trace): ProductProvider {
   return {
     id: 'channel3',
     async search(query: ProductQuery): Promise<Product[]> {
       let data: { products?: Product[]; error?: { reason?: ProductSourceError['reason']; message?: string } };
       photoCheckStats.searches++;
       try {
-        data = await post('/api/search', { query }, SEARCH_TIMEOUT_MS);
+        data = await measure(trace, trace?.phase === 'nachsuche' ? 'nachsuche' : 'search', async () => {
+          const d = await post<typeof data>('/api/search', { query }, SEARCH_TIMEOUT_MS, trace);
+          if (d.error) throw new ProductSourceError(d.error.reason ?? 'http', d.error.message ?? 'bad response');
+          return d;
+        });
       } catch (error) {
+        if (error instanceof ProductSourceError) throw error;
         throw new ProductSourceError('network', error instanceof Error ? error.message : String(error));
       }
       if (data.error || !Array.isArray(data.products)) {
@@ -81,13 +90,18 @@ export function remoteProvider(): ProductProvider {
         batches.map((batch) => {
           const started = Date.now();
           photoCheckStats.calls++;
-          return post<{
-            results?: Record<string, string | null> | null;
-            model?: string | null;
-            usage?: { tokens?: Record<string, { in: number; out: number }> };
-          }>('/api/photo-check', { products: batch }, PHOTO_TIMEOUT_MS)
+          return measure(trace, 'photo-check', async () => {
+            const d = await post<{
+              results?: Record<string, string | null> | null;
+              model?: string | null;
+              usage?: { tokens?: Record<string, { in: number; out: number }> };
+              error?: string | null;
+            }>('/api/photo-check', { products: batch }, PHOTO_TIMEOUT_MS, trace);
+            // keine Antwort der KI = fehlgeschlagener Schritt (die Teile bleiben dann draußen, wie bisher)
+            if (!d.results) throw new Error(d.error ? `photo-check: ${d.error.slice(0, 40)}` : 'no result');
+            return d;
+          })
             .then((d) => {
-              if (!d.results) photoCheckStats.failed++;
               if (d.model) photoCheckStats.models[d.model] = (photoCheckStats.models[d.model] ?? 0) + 1;
               Object.entries(d.usage?.tokens ?? {}).forEach(([m, t]) => {
                 const sum = (photoCheckStats.tokens[m] ??= { in: 0, out: 0 });

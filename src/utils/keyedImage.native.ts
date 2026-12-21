@@ -4,6 +4,8 @@
  */
 import { AlphaType, ColorType, ImageFormat, Skia } from '@shopify/react-native-skia';
 
+import { noteCutout } from '@/services/timing';
+
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
@@ -79,11 +81,17 @@ export function keyedImageUri(url: string, shoes = false): Promise<string | null
   const key = `${shoes ? 'shoes:' : ''}${url}`;
   let job = cache.get(key);
   if (!job) {
-    job = make(url, shoes).catch((e) => {
-      // nicht geladen: nicht merken, beim nächsten Anzeigen neu versuchen
-      if (e instanceof LoadFailed) cache.delete(key);
-      return null;
-    });
+    const started = Date.now();
+    job = make(url, shoes)
+      .catch((e) => {
+        // nicht geladen: nicht merken, beim nächsten Anzeigen neu versuchen
+        if (e instanceof LoadFailed) cache.delete(key);
+        return null;
+      })
+      .then((uri) => {
+        noteCutout(Date.now() - started, !!uri); // Zeitmessung (timing.ts), ändert das Bild nicht
+        return uri;
+      });
     cache.set(key, job);
   }
   return job;

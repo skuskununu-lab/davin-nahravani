@@ -1,9 +1,13 @@
 /** GET /api/auth/google/callback – Google schickt hierher zurück; wir geben der App den Anmelde-Ausweis. */
 import { allowedReturn, exchangeGoogleCode, hasGoogleLogin } from '@/services/account/google.server';
 import { authRedirect, createSession, verifyPayload } from '@/services/account/session.server';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
-export async function GET(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const GET = scoped(handleGET);
+
+async function handleGET(request: Request): Promise<Response> {
   resetSubrequests();
   const q = new URL(request.url).searchParams;
   const state = await verifyPayload<{ r: string; exp: number }>(q.get('state') ?? '');

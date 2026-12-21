@@ -2,9 +2,13 @@
 import { verifyAppleToken } from '@/services/account/apple.server';
 import { createSession, hasAuthSecret } from '@/services/account/session.server';
 import { guard } from '@/services/guard.server';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
-export async function POST(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const POST = scoped(handlePOST);
+
+async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'account');
   if (blocked) return blocked;

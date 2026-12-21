@@ -2,6 +2,7 @@
 import { guard } from '@/services/guard.server';
 import { addToInbox } from '@/services/inbox.server';
 import { REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from '@/services/reportReasons';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
 /** ~2 MB Text: ein „Am Model“-Foto ist ca. 0,5–1,5 MB */
@@ -9,7 +10,10 @@ const MAX_IMAGE = 2_800_000;
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined);
 
-export async function POST(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const POST = scoped(handlePOST);
+
+async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'report');
   if (blocked) return blocked;

@@ -15,10 +15,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { claudeStylist, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
 import { guard } from '@/services/guard.server';
 import { quotaReached, takeQuota } from '@/services/quota.server';
-import { resetSubrequests, subrequests } from '@/services/subrequests.server';
-import { searchDiag } from '@/services/products/fulfill';
-import { photoCheckDiag } from '@/services/ai/photoCheck.server';
-import { aiUsage, GeminiError, geminiStylist, hasGeminiKey, resetAiUsage } from '@/services/ai/gemini-stylist.server';
+import { scope, scoped, usageReport } from '@/services/requestScope.server';
+import { GeminiError, geminiStylist, hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import { demoStylist, demoStylistWithProvider, productSourceNotice } from '@/services/ai/demo-stylist';
 import type { StylistRequestBody, StylistResponseBody } from '@/services/ai/protocol';
 import { demoProvider } from '@/services/products';
@@ -71,7 +69,7 @@ const mask = (text: string) => text.replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza…'
 async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null): Promise<StylistResponseBody> {
   if (!live) return demoStylist(body);
   try {
-    return await demoStylistWithProvider(body, live);
+    return await demoStylistWithProvider(body, live, scope().searchErrors);
   } catch (error) {
     console.warn('[stylist] product source failed, using demo products:', error);
     return {
@@ -82,18 +80,22 @@ async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null
   }
 }
 
-const photoDiag = () => ({
-  subrequests: subrequests.used,
-  usage: { tokens: aiUsage.tokens, searches: aiUsage.searches },
-  ...(photoCheckDiag.error ? { photoError: mask(photoCheckDiag.error) } : {}),
-  ...(searchDiag.errors.length ? { searchErrors: searchDiag.errors.slice(0, 10).map(mask) } : {}),
-});
+/** Messwerte NUR dieser Anfrage (gleichzeitige Anfragen anderer Nutzer zählen nicht mit) */
+const photoDiag = () => {
+  const s = scope();
+  const usage = usageReport(s);
+  return {
+    subrequests: usage.subrequests,
+    usage,
+    ...(s.photo.error ? { photoError: mask(s.photo.error) } : {}),
+    ...(s.searchErrors.length ? { searchErrors: s.searchErrors.slice(0, 10).map(mask) } : {}),
+  };
+};
 
-export async function POST(request: Request): Promise<Response> {
-  resetAiUsage();
-  photoCheckDiag.error = null;
-  searchDiag.errors = [];
-  resetSubrequests();
+/** jede Anfrage mit eigenen Zählern */
+export const POST = scoped(handlePost);
+
+async function handlePost(request: Request): Promise<Response> {
   const blocked = await guard(request, 'stylist');
   if (blocked) return blocked;
   let body: StylistRequestBody;

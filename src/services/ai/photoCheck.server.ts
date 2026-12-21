@@ -5,6 +5,7 @@
  * Schuhe: immer beide Schuhe auf dem Foto. Passt kein Foto, fliegt das Teil raus (das nächste kommt dran).
  */
 import { loadVerdicts, saveVerdicts } from '@/services/photoStore.server';
+import { scope, type RequestScope } from '@/services/requestScope.server';
 import { markShoe, photoVerdictKey } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
@@ -27,8 +28,10 @@ const CLOTHES_MODEL = 'gemini-3-flash-preview';
 const pausedUntil = new Map<string, number>();
 const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 403: 60 * 60_000 };
 
-/** Letzter Fehler der Foto-Prüfung (nur zur Fehlersuche, kommt in die Server-Antwort) */
-export const photoCheckDiag: { error: string | null; model?: string; raw?: unknown } = { error: null };
+/** Fehler/Modell der Foto-Prüfung in DIESER Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
+export function photoCheckDiag(): RequestScope['photo'] {
+  return scope().photo;
+}
 // ein Modell, das länger braucht, ist meist überlastet → nach 15 s das nächste (Davin: keine Minuten warten)
 const TIMEOUT_MS = 15_000;
 const PHOTOS_PER_PRODUCT = 2;
@@ -257,10 +260,10 @@ async function judge(loaded: Entry[], deadline: number, maxModels: number): Prom
     });
   });
   if (!parts.length) {
-    photoCheckDiag.error = `no photos (${loaded.length} products)`;
+    photoCheckDiag().error = `no photos (${loaded.length} products)`;
     return null;
   }
-  photoCheckDiag.error = null;
+  photoCheckDiag().error = null;
 
   const request = (model: string, timeoutMs: number) =>
     generate(
@@ -326,13 +329,13 @@ async function judge(loaded: Entry[], deadline: number, maxModels: number): Prom
       if (left < 5_000) break;
       try {
         text = await request(model, Math.min(TIMEOUT_MS, left));
-        photoCheckDiag.model = model;
+        photoCheckDiag().model = model;
         break;
       } catch (error) {
         lastError = error;
         const status = (error as { status?: number }).status;
         if (status && PAUSE_MS[status]) pausedUntil.set(model, Date.now() + PAUSE_MS[status]);
-        photoCheckDiag.error = `${photoCheckDiag.error ?? ''} | ${error instanceof Error ? error.message.slice(0, 160) : String(error)}`;
+        photoCheckDiag().error = `${photoCheckDiag().error ?? ''} | ${error instanceof Error ? error.message.slice(0, 160) : String(error)}`;
       }
     }
     if (text === null) throw lastError ?? new Error('no photo-check model available');
@@ -350,7 +353,7 @@ async function judge(loaded: Entry[], deadline: number, maxModels: number): Prom
         turn?: number;
       }[];
     };
-    photoCheckDiag.raw = parsed.results;
+    photoCheckDiag().raw = parsed.results;
     const out = new Map<string, Verdict>();
     (parsed.results ?? []).forEach((r) => {
       const entry = typeof r.product === 'number' ? loaded[r.product] : undefined;
@@ -385,7 +388,7 @@ async function judge(loaded: Entry[], deadline: number, maxModels: number): Prom
     return out;
   } catch (error) {
     console.warn('[photo-check] failed, showing photos unchecked', error);
-    photoCheckDiag.error = `${photoCheckDiag.error ?? ''} | ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
+    photoCheckDiag().error = `${photoCheckDiag().error ?? ''} | ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
     return null;
   }
 }

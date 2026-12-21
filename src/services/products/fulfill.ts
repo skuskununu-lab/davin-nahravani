@@ -9,6 +9,7 @@ import { GARMENTS } from '@/data/garments';
 import { describeOutfit, newId, sortItems } from '@/services/ai/engine';
 import { fitsAudience } from '@/services/ai/intent';
 import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
+import type { Trace } from '@/services/timing';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
 import { colorsClash } from '@/utils/colorHarmony';
 
@@ -122,9 +123,6 @@ function envFrom(verdict: Map<string, string | null>, results: Map<string, Produ
   return env;
 }
 
-/** Fehlgeschlagene Suchen der letzten Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
-export const searchDiag: { errors: string[] } = { errors: [] };
-
 export interface FulfillContext {
   request: OutfitRequest;
   provider: ProductProvider;
@@ -139,6 +137,10 @@ export interface FulfillContext {
   onOutfit?: (first: Outfit[]) => void;
   /** wird gefüllt mit den Outfits, die über dem Budget lagen (nie anzeigen – nur nach „Budget +10 %?“) */
   overBudget?: Outfit[];
+  /** Server: fehlgeschlagene Suchen DIESER Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
+  searchErrors?: string[];
+  /** App: Zeitmessung dieser Outfit-Anfrage (timing.ts) – ändert am Ergebnis nichts */
+  trace?: Trace;
 }
 
 /** Treffer einer Suche ins Outfit-Format bringen und Unpassendes aussortieren (gleich für Plan- und Vorlauf-Suchen) */
@@ -259,7 +261,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       // Schlüssel falsch / Guthaben leer → ganz abbrechen, sonst nur dieses Teil leer lassen
       if (error instanceof ProductSourceError && (error.reason === 'auth' || error.reason === 'credits')) throw error;
       console.warn('[fulfill] search failed', piece.query, error);
-      searchDiag.errors.push(`${text}: ${error instanceof Error ? error.message : String(error)}`);
+      ctx.searchErrors?.push(`${text}: ${error instanceof Error ? error.message : String(error)}`);
       return [];
     }
   };
@@ -305,6 +307,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     return extraShoes.length > before;
   };
   await runPooled(mainSearches, PARALLEL_SEARCHES);
+  // Zeitmessung: alle weiteren Suchen dieser Anfrage zählen als „Nachsuche“
+  if (ctx.trace) ctx.trace.phase = 'nachsuche';
 
   // Foto-Prüfung: für jede Suche so viele Treffer prüfen, wie Outfits sie brauchen (+1 Reserve).
   // Geprüfte Teile mit passendem Foto kommen nach vorne (mit genau diesem Foto), Teile ohne passendes Foto fliegen raus.
@@ -655,7 +659,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     shownFirst.items.forEach((p) => usedIds.add(p.id));
     usedTitles.add(shownFirst.title);
   }
+  const assembleStart = Date.now();
   outfits.push(...assemble(shownFirst ? normalized.slice(1) : normalized, { ...finalEnv, checked }, usedIds, usedTitles));
+  ctx.trace?.steps.push({ step: 'assembly', ms: Date.now() - assembleStart, ok: true });
 
   // Budget ist hart (Davin 21.12.: nie überschreiten): Outfits über dem Budget werden nie gezeigt.
   // Passt keins, merkt sich die App die günstigsten für die Frage „Budget um bis zu 10 % erhöhen?“

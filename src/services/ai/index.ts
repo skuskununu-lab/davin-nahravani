@@ -11,6 +11,7 @@ import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdi
 import i18n from '@/i18n';
 import { euroText, raisedBudget, withinRaised } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
+import { addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
 import { photoVerdictKey, ProductSourceError, withoutMark } from '@/services/products/types';
 import { type Outfit, type Product } from '@/services/types';
 
@@ -40,11 +41,15 @@ export async function askStylist(body: StylistRequestBody, onFirst?: FirstOutfit
   if (!body.askFirst && blockedByQuota('outfits')) return limitAnswer(body);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  // Zeitmessung pro Schritt (timing.ts): nur Dauer und Fehlercodes, zufällige Nummer je Anfrage
+  const trace = body.askFirst ? undefined : newTrace();
+  const askStart = Date.now();
   try {
     const res = await postApi(
       '/api/stylist',
       { ...body, deferProducts: true, research: body.research ?? lastResearch ?? undefined },
       controller.signal,
+      trace?.id,
     );
     const limit = await quotaFromResponse(res);
     if (limit) {
@@ -57,8 +62,12 @@ export async function askStylist(body: StylistRequestBody, onFirst?: FirstOutfit
     if (q) setQuota(q);
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
     if (data.research) lastResearch = data.research;
-    return withoutDemo(data.deferred ? await completeDeferred(body, data, onFirst) : data, body.locale);
+    serverSteps(trace, data, Date.now() - askStart);
+    const result = withoutDemo(data.deferred ? await completeDeferred(body, data, onFirst, trace) : data, body.locale);
+    if (result.outfits.length) markSince(trace, 'all');
+    return result;
   } catch (error) {
+    addStep(trace, 'error', Date.now() - askStart, false, reasonOf(error));
     // Davin 17.12.: nie mehr Demo-Teile (alte Beispiel-Liste, Schuhe von der Seite) – die letzten echten
     // Outfits bleiben stehen, oben steht, warum keine neuen kamen
     console.warn('[stylist] server not reachable:', error);
@@ -74,6 +83,7 @@ export async function askStylist(body: StylistRequestBody, onFirst?: FirstOutfit
     return { ...demoStylist(body), outfits: [], reply: notice, notice, products: 'demo' };
   } finally {
     clearTimeout(timer);
+    finishTrace(trace);
   }
 }
 
@@ -95,10 +105,19 @@ function withoutDemo(result: StylistResponseBody, locale?: string): StylistRespo
  * Der Server hat nur geplant: die App sucht jetzt die Teile (jede Suche eine eigene Server-Anfrage)
  * und baut daraus die Outfits – mit denselben strengen Regeln wie vorher auf dem Server.
  */
+/** Zeiten des Servers (Recherche, Planen) übernehmen + die ganze Server-Anfrage aus Sicht der App */
+function serverSteps(trace: Trace | undefined, data: StylistResponseBody, ms: number) {
+  if (!trace) return;
+  const steps = (data as { usage?: { steps?: { step: string; ms: number; ok: boolean; note?: string }[] } }).usage?.steps;
+  (Array.isArray(steps) ? steps : []).forEach((s) => addStep(trace, s.step, s.ms, s.ok, s.note));
+  addStep(trace, 'stylist', ms, true);
+}
+
 async function completeDeferred(
   body: StylistRequestBody,
   data: StylistResponseBody,
   onFirst?: FirstOutfit,
+  trace?: Trace,
 ): Promise<StylistResponseBody> {
   const { plans, usePlanText, replyBase, understood } = data.deferred!;
   const locale = body.locale ?? 'de';
@@ -111,13 +130,19 @@ async function completeDeferred(
     generatedBy: data.mode,
     usePlanText,
     overBudget,
-    onOutfit: onFirst ? (first: Outfit[]) => onFirst(first, Math.max(0, Math.min(3, plans.length) - first.length)) : undefined,
+    onOutfit: onFirst
+      ? (first: Outfit[]) => {
+          markSince(trace, 'look1');
+          onFirst(first, Math.max(0, Math.min(3, plans.length) - first.length));
+        }
+      : undefined,
+    trace,
   };
   let outfits: Outfit[];
   let notice = data.notice;
   let products = data.products;
   try {
-    outfits = await fulfillPlans(plans, { ...ctx, provider: remoteProvider() });
+    outfits = await fulfillPlans(plans, { ...ctx, provider: remoteProvider(trace) });
   } catch (error) {
     // Schlüssel falsch / Guthaben leer → keine Demo-Teile (Davin 17.12.), nur die Meldung
     if (!(error instanceof ProductSourceError)) throw error;

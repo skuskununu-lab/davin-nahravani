@@ -1,9 +1,13 @@
 /** POST /api/auth/apple/callback – Apple schickt das Formular hierher zurück; wir geben der App den Anmelde-Ausweis. */
 import { hasAppleWebLogin, verifyAppleToken } from '@/services/account/apple.server';
 import { allowedReturn, authRedirect, createSession, verifyPayload } from '@/services/account/session.server';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
-export async function POST(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const POST = scoped(handlePOST);
+
+async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   // Apple schickt ein normales Formular (application/x-www-form-urlencoded)
   const text = await request.text().catch(() => '');

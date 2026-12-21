@@ -6,10 +6,14 @@
 import { pipeline } from '@/services/inbox.server';
 import { POOL_MAX, POOL_TTL_DAYS, poolKey, shareableOutfit, validPoolKey } from '@/services/dailyPool.shared';
 import { guard } from '@/services/guard.server';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import type { Outfit } from '@/services/types';
 
-export async function GET(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const GET = scoped(handleGET);
+
+async function handleGET(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'daily-pool');
   if (blocked) return blocked;
@@ -30,7 +34,10 @@ export async function GET(request: Request): Promise<Response> {
   return Response.json({ outfits });
 }
 
-export async function POST(request: Request): Promise<Response> {
+/** eigene Zähler je Anfrage (requestScope.server.ts) */
+export const POST = scoped(handlePOST);
+
+async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'daily-pool');
   if (blocked) return blocked;

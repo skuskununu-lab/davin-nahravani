@@ -33,3 +33,38 @@ export const STAT_DAYS_KEPT = 400;
 export const STAT_MAX_COUNT = 50;
 
 export const statsKey = (day: string) => `stats:${day}`;
+
+const TRACE_ID = /^r-[a-z0-9]{6,24}$/;
+const STEP_NAME = /^[a-z0-9-]{1,20}$/;
+const NOTE = /^[A-Za-z0-9 :._-]{1,40}$/;
+const num = (v: unknown) =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(Math.round(v), 10_000_000) : undefined;
+
+/** nur die erwarteten Felder übernehmen (Zahlen, kurze Schritt-Namen, Fehlercodes) – nie freien Text */
+/** Zeitmessung der App (timing.ts) für das Server-Log: */
+export function cleanTimings(raw: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 5).flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const t = entry as Record<string, unknown>;
+    if (typeof t.id !== 'string' || !TRACE_ID.test(t.id)) return [];
+    const steps: Record<string, unknown> = {};
+    if (t.steps && typeof t.steps === 'object') {
+      Object.entries(t.steps as Record<string, unknown>)
+        .slice(0, 20)
+        .forEach(([name, v]) => {
+          if (!STEP_NAME.test(name) || !v || typeof v !== 'object') return;
+          const e = v as Record<string, unknown>;
+          const notes = Array.isArray(e.notes) ? e.notes.filter((n) => typeof n === 'string' && NOTE.test(n)).slice(0, 3) : [];
+          steps[name] = {
+            n: num(e.n) ?? 0,
+            ms: num(e.ms) ?? 0,
+            max: num(e.max) ?? 0,
+            fail: num(e.fail) ?? 0,
+            ...(notes.length ? { notes } : {}),
+          };
+        });
+    }
+    return [{ id: t.id, aborted: t.aborted === true || undefined, look1: num(t.look1), all: num(t.all), steps }];
+  });
+}

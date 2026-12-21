@@ -8,6 +8,7 @@
  *  2. 3 Outfits planen, Antwort als festes JSON (gemini-3.8-flash).
  *  3. Echte Teile suchen und streng prüfen (finishPlan).
  */
+import { recordAiCall, scope, timed } from '@/services/requestScope.server';
 import { takeSubrequest } from '@/services/subrequests.server';
 import { z } from 'zod';
 
@@ -61,23 +62,41 @@ export function thinking(model: string, budget25: number): Record<string, unknow
 
 /**
  * Verbrauch messen statt schätzen (Davin: ~200 Anfragen für 10 $ → ca. 5 ct pro Anfrage).
- * Zählt die Bausteine (Tokens) pro Modell in dieser Server-Anfrage; die Antwort gibt sie mit zurück.
+ * Jeder Gemini-Aufruf wird in den Bereich DIESER Server-Anfrage geschrieben (requestScope.server.ts),
+ * auch abgebrochene – gleichzeitige Anfragen vermischen sich nicht mehr.
  */
-export const aiUsage: { tokens: Record<string, { in: number; out: number }>; searches: number } = { tokens: {}, searches: 0 };
+export function aiUsageNow(): { tokens: Record<string, { in: number; out: number }>; searches: number } {
+  const s = scope();
+  return { tokens: s.tokens, searches: s.searches };
+}
+/** nur für Tests und den Anfang einer Anfrage */
 export function resetAiUsage(): void {
-  aiUsage.tokens = {};
-  aiUsage.searches = 0;
+  const s = scope();
+  s.tokens = {};
+  s.searches = 0;
+  s.calls = [];
 }
 
 export async function generate(model: string, body: Record<string, unknown>, timeoutMs = PLAN_TIMEOUT_MS): Promise<string> {
   if (!takeSubrequest('ai')) throw new GeminiError(503, 'subrequest budget used up');
-  const res = await fetch(`${API}/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) throw new GeminiError(res.status, `Gemini ${model} HTTP ${res.status}: ${(await res.text()).slice(0, 600)}`);
+  const started = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(`${API}/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    // abgebrochen (Zeitlimit) oder Netz weg: Google kann den Aufruf trotzdem berechnen → mitschreiben
+    recordAiCall({ model, in: 0, out: 0, ms: Date.now() - started, ok: false, status: 0 });
+    throw error;
+  }
+  if (!res.ok) {
+    recordAiCall({ model, in: 0, out: 0, ms: Date.now() - started, ok: false, status: res.status });
+    throw new GeminiError(res.status, `Gemini ${model} HTTP ${res.status}: ${(await res.text()).slice(0, 600)}`);
+  }
   const data = (await res.json()) as {
     candidates?: {
       content?: { parts?: { text?: string; thought?: boolean }[] };
@@ -87,12 +106,14 @@ export async function generate(model: string, body: Record<string, unknown>, tim
     usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   };
   const u = data.usageMetadata;
-  if (u) {
-    const t = (aiUsage.tokens[model] ??= { in: 0, out: 0 });
-    t.in += u.promptTokenCount ?? 0;
-    t.out += (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0);
-  }
-  aiUsage.searches += data.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length ?? 0;
+  recordAiCall({
+    model,
+    in: u?.promptTokenCount ?? 0,
+    out: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0),
+    ms: Date.now() - started,
+    ok: true,
+  });
+  scope().searches += data.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length ?? 0;
   const parts = data.candidates?.[0]?.content?.parts ?? [];
   return parts
     .filter((p) => !p.thought && typeof p.text === 'string')
@@ -243,7 +264,7 @@ export async function geminiStylist(body: StylistRequestBody, provider: ProductP
     const message = body.message?.trim() ?? '';
     const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, 3) ?? []);
     research = await cachedResearch(body.research, key, () =>
-      researchStyle(refs, baseRequest.gender, message).catch((error) => {
+      timed('research', () => researchStyle(refs, baseRequest.gender, message)).catch((error) => {
         console.warn('[gemini] style research failed', error);
         return '';
       }),
@@ -253,7 +274,7 @@ export async function geminiStylist(body: StylistRequestBody, provider: ProductP
   parts.push({ text: buildUserText(body, baseRequest) });
 
   // Schritt 2: planen
-  const out = await plan(buildSystemPrompt(locale, provider.id), parts);
+  const out = await timed('plan', () => plan(buildSystemPrompt(locale, provider.id), parts));
   const result = await finishPlan(out, body, baseRequest, provider, 'gemini');
   return research ? { ...result, research } : result;
 }
