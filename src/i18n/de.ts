@@ -271,7 +271,7 @@ const de = {
     budgetMissNone: 'Ich habe in diesem Budget kein ganzes Outfit gefunden.',
     budgetMissRetry: 'Mit {{n}} neu suchen',
     budgetAskText:
-      'Leider konnte ich kein passendes Outfit innerhalb deines Budgets von {{max}} finden. Darf ich dein Budget um bis zu 10 % erhöhen?',
+      'Leider konnte ich kein passendes Outfit innerhalb deines Budgets von {{max}} finden. Darf ich dein Budget um bis zu 10\u00A0% erhöhen?',
     budgetAskYes: 'Ja, bis {{raised}}',
     budgetAskNo: 'Nein, Budget bleibt',
     budgetKept: 'Okay, dein Budget bleibt bei {{max}}. Probier andere Wünsche, dann suche ich neu.',
