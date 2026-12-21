@@ -450,8 +450,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   }
 
   // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
-  // Ohne geprüftes Paar-Foto bleibt das Outfit lieber ohne Schuhe (Schuhe dann über „Tauschen“), statt ganz zu fehlen.
-  const required = REQUIRED.filter((s) => (!request.slots?.length || request.slots.includes(s)) && !(strict && s === 'shoes'));
+  // Jedes Outfit ist vollständig, mit Schuhen als geprüftem Paar (Davin 21.12. abends: nie ein Outfit ohne Schuhe,
+  // nie etwas Unpassendes auffüllen – dann lieber weniger Outfits)
+  const required = REQUIRED.filter((s) => !request.slots?.length || request.slots.includes(s));
   const slotPool = (slot: Slot) =>
     [...unique.entries()].filter(([, p]) => p.slot === slot).flatMap(([key]) => results.get(key) ?? []);
   const usedIds = new Set<string>();

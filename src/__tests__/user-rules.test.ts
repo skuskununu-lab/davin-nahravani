@@ -4,7 +4,7 @@
  */
 import { fulfillPlans } from '@/services/products/fulfill';
 import { raisedBudget, withinRaised } from '@/services/products/budget';
-import { toProduct, type C3Product } from '@/services/products/channel3.server';
+import { toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
 import type { ProductProvider, ProductQuery } from '@/services/products/types';
 import { breaksFabric, byFabric, hitsNoGoColor } from '@/services/products/userRules';
 import { defaultRequest, emptyPreferences, type Outfit, type Product } from '@/services/types';
@@ -142,5 +142,18 @@ describe('Budget nie überschreiten', () => {
     expect(withinRaised(overBudget, 170)).toHaveLength(1);
     // bei 150 € wären es 165 € → 180 € passt auch mit +10 % nicht
     expect(withinRaised(overBudget, 150)).toHaveLength(0);
+  });
+});
+
+describe('Technische Bild-Vorprüfung (kostenlos)', () => {
+  it('lässt nur lesbare, nicht winzige https-Bilder durch', () => {
+    expect(usableImage('https://cdn.trychannel3.com/a.webp')).toBe(true);
+    expect(usableImage('https://cdn.example/a_800x800.jpg')).toBe(true);
+    expect(usableImage('https://cdn.example/a.gif')).toBe(false);
+    expect(usableImage('https://cdn.example/a.svg?x=1')).toBe(false);
+    expect(usableImage('http://cdn.example/a.jpg')).toBe(false);
+    expect(usableImage('https://cdn.example/a_50x50.jpg')).toBe(false);
+    expect(usableImage('https://cdn.example/a.jpg?w=80')).toBe(false);
+    expect(usableImage(null)).toBe(false);
   });
 });

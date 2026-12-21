@@ -450,7 +450,7 @@ describe('fulfillPlans', () => {
     expect(shoes!.photoOk).toBe(true);
   });
 
-  it('zeigt Schuhe nur mit geprüftem Paar-Foto; sonst Outfit ohne Schuhe, Schuhe bleiben zum Tauschen', async () => {
+  it('zeigt Schuhe nur mit geprüftem Paar-Foto; ohne Paar-Foto gibt es kein (unvollständiges) Outfit', async () => {
     const plans = [
       {
         title: 'Look',
@@ -475,10 +475,8 @@ describe('fulfillPlans', () => {
     };
     const request = { ...defaultRequest(), gender: 'men' as const };
     const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
-    expect(outfits).toHaveLength(1);
-    expect(outfits[0].items.some((p) => p.slot === 'shoes')).toBe(false);
-    expect(outfits[0].items.some((p) => p.slot === 'top')).toBe(true);
-    expect((outfits[0].options?.shoes ?? []).length).toBeGreaterThan(0);
+    // Davin 21.12. abends: jedes Outfit vollständig mit Schuhen – nie ein Outfit ohne Schuhe
+    expect(outfits).toHaveLength(0);
   });
 
   it('gibt bei Schuhen viele verschiedene Schuhe zur Auswahl (alle Schuh-Suchen + 2 weitere Schuh-Arten)', async () => {
@@ -971,7 +969,8 @@ describe('Farb-Harmonie beim Zusammenstellen', () => {
         return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
       },
     };
-    const request = { ...defaultRequest(), gender: 'men' as const };
+    // nur Oberteil + Hose gewünscht (Schuhe sind sonst Pflicht)
+    const request = { ...defaultRequest(), gender: 'men' as const, slots: ['top' as const, 'bottom' as const] };
     const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
     const bottom = outfits[0].items.find((p) => p.slot === 'bottom');
     expect(bottom?.colorHex).toBe('#1F2A44');

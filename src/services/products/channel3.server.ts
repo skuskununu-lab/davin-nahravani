@@ -156,7 +156,23 @@ function rankedImages(images?: C3Image[] | null, shoes = false): C3Image[] {
     (BACK_VIEW.test(i.alt_text ?? '') ? 5 : 0) +
     (shoes && SHOE_FRONT.test(i.alt_text ?? '') ? -3 : 0) +
     (shoes && SHOE_OTHER.test(i.alt_text ?? '') ? 2 : 0);
-  return (images ?? []).filter((i) => i?.cleaned_url || i?.url).sort((a, b) => rank(a) - rank(b));
+  return (images ?? []).filter((i) => usableImage(i?.cleaned_url || i?.url)).sort((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * Kostenlose technische Vorprüfung (Davin 21.12.): nur offensichtlich Unbrauchbares raus, bevor Gemini etwas sieht –
+ * keine Adresse, kein https, Formate, die die Foto-Prüfung nicht lesen kann (GIF, SVG, BMP, TIFF, ICO),
+ * und Mini-Vorschaubilder, die schon in der Adresse klein sind (z. B. „_50x50“, „w=80“).
+ * Blickwinkel oder Bildqualität beurteilt diese Prüfung nie – das macht nur die KI.
+ */
+const BAD_FORMAT = /\.(gif|svg|bmp|tiff?|ico)(?:$|[?#])/i;
+const TINY_SIZE = /[_-](\d{1,3})x(\d{1,3})(?:[_.-]|$)|[?&](?:w|width)=(\d{1,3})(?:&|$)/i;
+export function usableImage(url?: string | null): url is string {
+  if (!url || !/^https:\/\//i.test(url) || BAD_FORMAT.test(url)) return false;
+  const m = TINY_SIZE.exec(url);
+  if (!m) return true;
+  const sizes = [m[1], m[2], m[3]].filter(Boolean).map(Number);
+  return !sizes.some((n) => n < 200);
 }
 
 function bestImage(images?: C3Image[] | null): C3Image | undefined {
@@ -187,7 +203,14 @@ export function onlyModelPhotos(p: C3Product): boolean {
 /** Wandelt ein Channel3-Produkt in unser Format. Ohne Foto oder ohne kaufbares Angebot → null. */
 export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): Product | null {
   const offers = (p.offers ?? []).filter(
-    (o) => o?.url && o.price && typeof o.price.price === 'number' && o.availability !== 'OutOfStock' && o.condition !== 'used',
+    (o) =>
+      o?.url &&
+      o.price &&
+      typeof o.price.price === 'number' &&
+      // nur kaufbar und mit echtem Preis (0 € o. Ä. ist ein Fehler im Shop-Eintrag)
+      o.price.price >= 1 &&
+      o.availability !== 'OutOfStock' &&
+      o.condition !== 'used',
   );
   if (!offers.length) return null;
   const sameCurrency = offers.filter((o) => o.price.currency === currency);
