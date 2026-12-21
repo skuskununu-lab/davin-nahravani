@@ -481,6 +481,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (result.products === 'channel3') rememberForDaily(withOwnPhotos, localDay()).catch(() => {});
       }
       setLastNotice(result.notice ?? null);
+      // Tageslimit: KI war gar nicht gefragt → Zustand der KI bleibt, wie er war
+      if (result.limitReached) {
+        track('limit_reached');
+        return { ...result, outfits: withOwnPhotos };
+      }
       if (result.notice && result.mode === 'demo') setAiMode((m) => (isRealAi(m) ? m : 'offline'));
       else setAiMode(result.mode);
       if (result.products) setProductMode(result.products);
@@ -521,7 +526,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         // Referenzfotos von der Startseite gehen mit (die echte KI sucht dann im selben Stil)
         const result = await runStylist({ request: req, images: latest.current.formRefs });
-        track(result.outfits.length > 0 ? 'outfits_created' : 'outfits_failed');
+        if (!result.limitReached) track(result.outfits.length > 0 ? 'outfits_created' : 'outfits_failed');
         return result.outfits.length > 0;
       } catch {
         setLastNotice(i18n.t('common.error'));

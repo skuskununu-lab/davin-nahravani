@@ -13,6 +13,7 @@ import { useEffect, useMemo } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
+import { LimitSheet } from '@/components/LimitSheet';
 import { AppProvider, useApp } from '@/state/AppState';
 import { AppThemeProvider, useTheme } from '@/theme';
 
@@ -76,6 +77,8 @@ function RootNavigator() {
         <Stack.Screen name="legal/[doc]" />
         <Stack.Screen name="sso-return" />
       </Stack>
+      {/* Tageslimit: Meldung „Für heute ist Schluss“ und Stand vom Server */}
+      <LimitSheet />
     </ThemeProvider>
   );
 }

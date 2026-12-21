@@ -10,6 +10,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { requestTryOn } from '@/services/ai';
+import { quotaHit, useQuota } from '@/services/quota';
 import { sendTryOnReport } from '@/services/report';
 import type { ReportReason } from '@/services/reportReasons';
 import { dropTryOn, getTryOn, knownTryOn, savedTryOn, tryOnKey, tryOnRunning } from '@/services/tryon/tryonCache';
@@ -32,6 +33,7 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
   const [reportedKey, setReportedKey] = useState<string | null>(null);
+  const modelQuota = useQuota().quota?.model;
   const image = knownTryOn(key);
   const running = tryOnRunning(key);
   useEffect(() => {
@@ -55,7 +57,8 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
     const job = getTryOn(key, () => requestTryOn(items, outfit.request?.gender === 'men' ? 'men' : 'women', outfit.request?.age));
     redraw();
     const url = await job;
-    if (!url) setFailedKey(key);
+    // Tageslimit: dafür gibt es die eigene Meldung (LimitSheet), kein „hat nicht geklappt“
+    if (!url && !quotaHit()) setFailedKey(key);
     redraw();
   };
 
@@ -132,6 +135,14 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
             small
             icon={<Ionicons name="sparkles" size={16} color={colors.onInk} />}
           />
+          {/* Tageslimit sichtbar (Davin 21.12.) */}
+          {modelQuota && (
+            <T variant="small" style={[styles.center, styles.quota]}>
+              {modelQuota.remaining > 0
+                ? t('limits.modelLeft', { count: modelQuota.remaining, limit: modelQuota.limit })
+                : t('limits.modelNone')}
+            </T>
+          )}
         </>
       )}
     </View>
@@ -143,6 +154,7 @@ const useStyles = makeStyles((colors) =>
     frame: { borderRadius: radius.lg, backgroundColor: colors.board, overflow: 'hidden', alignSelf: 'center' },
     empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
     center: { textAlign: 'center' },
+    quota: { color: colors.muted, fontSize: 12 },
     flag: {
       position: 'absolute',
       right: spacing.sm,

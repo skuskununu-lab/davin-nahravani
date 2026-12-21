@@ -5,6 +5,7 @@
  */
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
 import { postApi } from '@/services/api';
+import { blockedByQuota, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
 import { fulfillPlans, prefetchShoes, type PrefetchedShoes } from '@/services/products/fulfill';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
@@ -39,7 +40,18 @@ function wantsShoePrefetch(body: StylistRequestBody): boolean {
   );
 }
 
+/** Antwort, wenn das Tageslimit erreicht ist: keine KI, die letzten Outfits bleiben stehen */
+function limitAnswer(body: StylistRequestBody): StylistResponseBody {
+  const notice =
+    body.locale === 'en'
+      ? 'You have used all outfit rounds for today – your last outfits stay. New ones at midnight.'
+      : 'Für heute sind alle Outfit-Runden aufgebraucht – deine letzten Outfits bleiben stehen. Ab Mitternacht gibt es neue.';
+  return { ...demoStylist(body), outfits: [], reply: notice, notice, products: 'demo', limitReached: true };
+}
+
 export async function askStylist(body: StylistRequestBody): Promise<StylistResponseBody> {
+  // Limit schon erreicht → gar nicht erst fragen (spart Anfragen); der Server prüft trotzdem selbst
+  if (!body.askFirst && blockedByQuota('outfits')) return limitAnswer(body);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   // läuft gleichzeitig mit der KI-Planung (Davin 17.12.: schneller, gleiche Qualität)
@@ -50,8 +62,15 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
       { ...body, deferProducts: true, research: body.research ?? lastResearch ?? undefined },
       controller.signal,
     );
+    const limit = await quotaFromResponse(res);
+    if (limit) {
+      quotaRefused(limit);
+      return limitAnswer(body);
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as StylistResponseBody;
+    const q = readQuota(data.quota);
+    if (q) setQuota(q);
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
     if (data.research) lastResearch = data.research;
     liveProducts = data.products === 'channel3';
@@ -166,10 +185,19 @@ export async function requestTryOn(
   gender: 'women' | 'men',
   age?: number | null,
 ): Promise<string | null> {
+  // Tageslimit „Am Model“ (limits.ts): erreicht → kein teures Bild anfragen
+  if (blockedByQuota('model')) return null;
   try {
     const res = await postApi('/api/tryon', { items, gender, age: age ?? null });
+    const limit = await quotaFromResponse(res);
+    if (limit) {
+      quotaRefused(limit);
+      return null;
+    }
+    const data = (await res.json().catch(() => ({}))) as { image?: string; quota?: unknown };
+    const q = readQuota(data.quota);
+    if (q) setQuota(q);
     if (!res.ok) return null;
-    const data = (await res.json()) as { image?: string };
     return data.image ?? null;
   } catch {
     return null;

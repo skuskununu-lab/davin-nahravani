@@ -221,6 +221,18 @@ const en: Translation = {
     offTitle: 'Soon: your outfit on a model',
     offText: 'This view is not available right now. Until then you see the flat lay.',
   },
+  limits: {
+    outfitsTitle: 'That’s it for today',
+    outfitsText: 'You have used all {{count}} outfit rounds for today. New ones arrive at midnight.',
+    modelTitle: 'No more model photos today',
+    modelText: 'You have used all {{count}} “On model” photos for today. New ones arrive at midnight.',
+    stillFree: 'Still unlimited: outfit of the day, saved outfits, swapping pieces and sharing.',
+    ok: 'Got it',
+    outfitsLeft: '{{count}} of {{limit}} outfit rounds left today',
+    outfitsNone: 'Used up for today – back at midnight',
+    modelLeft: '{{count}} of {{limit}} model photos left today',
+    modelNone: 'No more model photos today – back at midnight',
+  },
   feedback: {
     open: 'Send feedback',
     title: 'Feedback',

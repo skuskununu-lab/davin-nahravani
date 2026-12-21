@@ -1,6 +1,7 @@
 /**
  * Was App und Server (API-Route /api/stylist) austauschen.
  */
+import type { QuotaState } from '@/services/limits';
 import type { Fit, Locale, Outfit, OutfitRequest, Product, TasteProfile } from '@/services/types';
 
 import type { OutfitPlan } from './plan';
@@ -79,4 +80,8 @@ export interface StylistResponseBody {
   deferred?: DeferredOutfits;
   /** Stil-Recherche dieser Anfrage (die App schickt sie beim nächsten Mal mit) */
   research?: StyleResearch;
+  /** Tageslimit nach dieser Anfrage (Anzeige „noch X übrig“) */
+  quota?: QuotaState;
+  /** Anfrage lief nicht, weil das Tageslimit erreicht ist */
+  limitReached?: boolean;
 }

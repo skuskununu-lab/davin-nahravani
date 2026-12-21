@@ -4,6 +4,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { loadSessionToken } from '@/services/account/token';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
 
 export const apiConfig = { base: '' };
@@ -33,12 +34,26 @@ export function getDeviceId(): Promise<string> {
   return deviceId;
 }
 
+/** Kopfzeilen jeder Anfrage: Erkennungszeichen der App, Geräte-Nummer und – wenn angemeldet – der Anmelde-Ausweis
+ *  (dann zählt das Tageslimit pro Konto, nicht nur pro Gerät: limits.ts) */
+async function appHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: await getDeviceId() };
+  const token = await loadSessionToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
 /** POST an eine Server-Route, mit dem Erkennungszeichen der App (sonst lehnt der Server ab) */
 export async function postApi(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   return fetch(api(path), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: await getDeviceId() },
+    headers: { 'Content-Type': 'application/json', ...(await appHeaders()) },
     body: JSON.stringify(body),
     signal,
   });
+}
+
+/** GET an eine Server-Route, mit denselben Kopfzeilen */
+export async function getApi(path: string, signal?: AbortSignal): Promise<Response> {
+  return fetch(api(path), { headers: await appHeaders(), signal });
 }

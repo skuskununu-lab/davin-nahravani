@@ -1,6 +1,7 @@
 /** POST /api/tryon – Outfit "am Model": FASHN (falls Schlüssel da), sonst Googles Bild-KI mit dem Gemini-Schlüssel. */
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import { guard } from '@/services/guard.server';
+import { quotaReached, takeQuota } from '@/services/quota.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import { geminiTryOn } from '@/services/tryon/geminiTryOn.server';
 import { hasTryOnKey, tryOn, type TryOnPart } from '@/services/tryon/tryon.server';
@@ -28,13 +29,16 @@ export async function POST(request: Request): Promise<Response> {
     .slice(0, 6);
   if (!items.length) return Response.json({ error: 'bad_request' }, { status: 400 });
   const gender = body.gender === 'men' ? 'men' : 'women';
+  // Tageslimit „Am Model“ (limits.ts) – erst zählen, dann das teure Bild
+  const ticket = await takeQuota(request, 'model');
+  if (!ticket.ok) return quotaReached(ticket.state);
   try {
     const image = hasTryOnKey()
       ? await tryOn(items, gender)
       : await geminiTryOn(items, gender, typeof body.age === 'number' ? body.age : null);
-    return Response.json({ image });
+    return Response.json({ image, quota: ticket.state });
   } catch (error) {
     console.warn('[tryon]', error);
-    return Response.json({ error: 'failed' }, { status: 502 });
+    return Response.json({ error: 'failed', quota: await ticket.refund() }, { status: 502 });
   }
 }

@@ -19,6 +19,7 @@ import {
   targetFormality,
 } from '@/services/ai/engine';
 import { postApi } from '@/services/api';
+import { currentQuota, quotaFromResponse, readQuota, setQuota, usedUp } from '@/services/quota';
 import { slotCap } from '@/services/products/budget';
 import type {
   BuyIdea,
@@ -296,9 +297,18 @@ async function askAi(body: ClosetAiBody): Promise<ClosetAiOutfit[] | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
   try {
+    // Tageslimit erreicht: ohne KI weiter (die App stellt die Outfits dann selbst zusammen)
+    if (usedUp(currentQuota(), 'outfits')) return null;
     const res = await postApi('/api/closet', body, controller.signal);
+    const limit = await quotaFromResponse(res);
+    if (limit) {
+      setQuota(limit);
+      return null;
+    }
     if (!res.ok) return null;
-    const data = (await res.json()) as { outfits?: ClosetAiOutfit[] };
+    const data = (await res.json()) as { outfits?: ClosetAiOutfit[]; quota?: unknown };
+    const q = readQuota(data.quota);
+    if (q) setQuota(q);
     return Array.isArray(data.outfits) ? data.outfits : null;
   } catch {
     return null;

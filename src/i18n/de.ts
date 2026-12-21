@@ -221,6 +221,18 @@ const de = {
     offTitle: 'Bald: dein Outfit am Model',
     offText: 'Diese Ansicht ist gerade nicht verfügbar. Bis dahin siehst du die ausgelegte Ansicht.',
   },
+  limits: {
+    outfitsTitle: 'Für heute ist Schluss',
+    outfitsText: 'Du hast heute alle {{count}} Outfit-Runden genutzt. Um Mitternacht gibt es neue.',
+    modelTitle: 'Für heute keine Model-Bilder mehr',
+    modelText: 'Du hast heute alle {{count}} Bilder „Am Model“ genutzt. Um Mitternacht gibt es neue.',
+    stillFree: 'Weiter ohne Limit: Outfit des Tages, gespeicherte Outfits, Teile tauschen und teilen.',
+    ok: 'Verstanden',
+    outfitsLeft: 'Heute noch {{count}} von {{limit}} Outfit-Runden',
+    outfitsNone: 'Für heute aufgebraucht – ab Mitternacht wieder',
+    modelLeft: 'Heute noch {{count}} von {{limit}} Model-Bildern',
+    modelNone: 'Für heute keine Model-Bilder mehr – ab Mitternacht wieder',
+  },
   feedback: {
     open: 'Feedback senden',
     title: 'Feedback',

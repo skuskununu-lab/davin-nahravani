@@ -3,6 +3,7 @@ import { closetPlanGemini } from '@/services/ai/closet.server';
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import type { ClosetAiBody } from '@/services/closet';
 import { guard } from '@/services/guard.server';
+import { quotaReached, takeQuota } from '@/services/quota.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
 const MAX_ITEMS = 150;
@@ -21,6 +22,9 @@ export async function POST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'closet');
   if (blocked) return blocked;
+  // Schrank-Outfits sind auch eine KI-Runde (limits.ts)
+  const ticket = await takeQuota(request, 'outfits');
+  if (!ticket.ok) return quotaReached(ticket.state);
   try {
     const outfits = await closetPlanGemini({
       items: body.items.slice(0, MAX_ITEMS),
@@ -28,9 +32,9 @@ export async function POST(request: Request): Promise<Response> {
       locale: body.locale === 'en' ? 'en' : 'de',
       avoid: Array.isArray(body.avoid) ? body.avoid.slice(0, 9) : [],
     });
-    return Response.json({ available: true, outfits });
+    return Response.json({ available: true, outfits, quota: ticket.state });
   } catch (error) {
     console.warn('[closet] failed', error);
-    return Response.json({ available: true, error: 'failed' });
+    return Response.json({ available: true, error: 'failed', quota: await ticket.refund() });
   }
 }

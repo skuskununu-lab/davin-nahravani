@@ -5,9 +5,11 @@
 import { POST } from '@/app/api/tryon+api';
 import { findImage, tryOnPrompt } from '@/services/tryon/geminiTryOn.server';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
+import { resetQuotaMemory } from '@/services/quota.server';
 
 const realFetch = global.fetch;
 afterEach(() => {
+  resetQuotaMemory();
   global.fetch = realFetch;
   delete process.env.GEMINI_API_KEY;
   delete process.env.FASHN_API_KEY;
@@ -40,7 +42,7 @@ it('schickt Produktfotos als Adressen an die Bild-KI und gibt das Foto zurück',
   );
   global.fetch = fetchMock as unknown as typeof fetch;
   const res = await ask({ items, gender: 'men', age: 28 });
-  expect(await res.json()).toEqual({ image: 'data:image/png;base64,QUJD' });
+  expect(await res.json()).toMatchObject({ image: 'data:image/png;base64,QUJD', quota: { kind: 'model' } });
   expect(fetchMock).toHaveBeenCalledTimes(1);
   const [url, init] = fetchMock.mock.calls[0];
   expect(url).toMatch(/gemini-nano-banana-3:generateContent$/);
@@ -66,7 +68,7 @@ it('nimmt die Interactions-API, wenn generateContent das Modell nicht kennt', as
     );
   global.fetch = fetchMock as unknown as typeof fetch;
   const res = await ask({ items, gender: 'women' });
-  expect(await res.json()).toEqual({ image: 'data:image/jpeg;base64,WFla' });
+  expect(await res.json()).toMatchObject({ image: 'data:image/jpeg;base64,WFla' });
   expect(fetchMock.mock.calls[1][0]).toMatch(/\/v1beta\/interactions$/);
 });
 

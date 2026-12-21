@@ -14,6 +14,7 @@ import Anthropic from '@anthropic-ai/sdk';
 
 import { claudeStylist, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
 import { guard } from '@/services/guard.server';
+import { quotaReached, takeQuota } from '@/services/quota.server';
 import { resetSubrequests, subrequests } from '@/services/subrequests.server';
 import { searchDiag } from '@/services/products/fulfill';
 import { photoCheckDiag } from '@/services/ai/photoCheck.server';
@@ -113,10 +114,14 @@ export async function POST(request: Request): Promise<Response> {
   if (!stylist) {
     return Response.json(await demoAnswer(body, live));
   }
+  // Tageslimit (limits.ts): ist es erreicht, läuft keine KI. Rückfragen („erst fragen“) zählen nicht als Outfit-Runde.
+  const ticket = body.askFirst ? null : await takeQuota(request, 'outfits');
+  if (ticket && !ticket.ok) return quotaReached(ticket.state);
+  const quota = ticket?.state;
 
   try {
     try {
-      return Response.json({ ...(await stylist(body, live ?? demoProvider)), ...photoDiag() });
+      return Response.json({ ...(await stylist(body, live ?? demoProvider)), ...photoDiag(), quota });
     } catch (error) {
       // Produktquelle kaputt (Schlüssel/Guthaben)? Dann Claude mit Demo-Produkten.
       if (live && error instanceof ProductSourceError) {
@@ -125,6 +130,7 @@ export async function POST(request: Request): Promise<Response> {
         return Response.json({
           ...result,
           notice: productSourceNotice(error, locale),
+          quota,
         } satisfies StylistResponseBody);
       }
       throw error;
@@ -132,8 +138,11 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     console.warn('[stylist] AI failed, falling back to demo:', error);
     const result = await demoAnswer(body, live);
+    // keine echte KI-Antwort → die Runde zählt nicht
+    const back = ticket ? await ticket.refund() : undefined;
     return Response.json({
       ...result,
+      quota: back,
       notice: result.notice ?? claudeErrorNotice(error, locale),
       aiError: mask(error instanceof Error ? `${error.name}: ${error.message}` : String(error)),
       ...photoDiag(),

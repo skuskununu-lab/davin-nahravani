@@ -35,6 +35,7 @@ import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import type { Audience, FabricId, OccasionId, Outfit, Slot } from '@/services/types';
 import { localWeather, locationState, type LocalWeather } from '@/services/weather';
+import { quotaHit, useQuota } from '@/services/quota';
 import { track } from '@/services/stats';
 import { isRealAi, useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
@@ -140,6 +141,7 @@ export default function HomeScreen() {
     saved,
   } = useApp();
   const [failed, setFailed] = useState(false);
+  const outfitsQuota = useQuota().quota?.outfits;
   const [more, setMore] = useState(false);
   const ownIds = request.ownItemIds ?? [];
   // Anlass-Kacheln auf dem iPad/Tablet bündig mit der Spalte darüber
@@ -151,7 +153,8 @@ export default function HomeScreen() {
     if (override) updateRequest(override);
     const ok = await createOutfits(override);
     if (ok) router.push('/results');
-    else setFailed(true);
+    // Tageslimit: dafür kommt schon die eigene Meldung (LimitSheet)
+    else if (!quotaHit()) setFailed(true);
   };
   const money = (v: number | null) => (v === null ? t('home.budgetNone') : formatPrice(v, locale).replace(/[.,]00(?!\d)/, ''));
 
@@ -680,6 +683,16 @@ export default function HomeScreen() {
             </Pressable>
           </Animated.View>
         )}
+        {/* Tageslimit sichtbar (Davin 21.12.): wie viele Runden heute noch gehen */}
+        {!busy && outfitsQuota && (
+          <View style={styles.quotaPill}>
+            <T variant="small" style={styles.quotaText}>
+              {outfitsQuota.remaining > 0
+                ? t('limits.outfitsLeft', { count: outfitsQuota.remaining, limit: outfitsQuota.limit })
+                : t('limits.outfitsNone')}
+            </T>
+          </View>
+        )}
         {busy ? (
           <LoadingCard />
         ) : (
@@ -699,7 +712,7 @@ export default function HomeScreen() {
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
-    scroll: { paddingBottom: 110 },
+    scroll: { paddingBottom: 136 },
     inner: {
       paddingHorizontal: spacing.lg,
       width: '100%',
@@ -865,6 +878,14 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
     },
     cta: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2 },
+    quotaPill: {
+      marginBottom: 6,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 3,
+      borderRadius: radius.pill,
+      backgroundColor: colors.background + 'E6',
+    },
+    quotaText: { color: colors.muted, fontSize: 12 },
     ctaNotice: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2, marginBottom: spacing.sm },
     loading: {
       width: '100%',

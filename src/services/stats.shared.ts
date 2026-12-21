@@ -7,6 +7,7 @@ export const STAT_EVENTS = [
   'app_open',
   'outfits_created',
   'outfits_failed',
+  'limit_reached',
   'closet_outfits',
   'chat_message',
   'outfit_saved',
