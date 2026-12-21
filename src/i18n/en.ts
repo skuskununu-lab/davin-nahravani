@@ -285,6 +285,7 @@ const en: Translation = {
     shuffle: 'Shuffle',
     title: 'Your outfits',
     look: 'Look {{n}}',
+    lookComing: 'coming soon',
     flatlay: 'Flat lay',
     figure: 'Figure',
     swipeHint: 'Swipe for the figure →',

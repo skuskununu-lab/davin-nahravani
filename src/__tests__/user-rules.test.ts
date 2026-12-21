@@ -244,3 +244,65 @@ describe('Weniger Suchen (ca. 10 statt 13)', () => {
     expect(sixty?.items.find((p) => p.slot === 'top')?.price).toBeLessThanOrEqual(60);
   });
 });
+
+describe('Outfit 1 zuerst (Davin 21.12. abends)', () => {
+  const plans = ['a', 'b', 'c'].map((q) => ({
+    title: `Look ${q}`,
+    description: '',
+    pieces: [
+      { slot: 'top' as const, type: 'sweater' as const, query: `Herren Pulli ${q}`, maxPrice: null },
+      { slot: 'bottom' as const, type: 'trousers' as const, query: `Herren Hose ${q}`, maxPrice: null },
+      { slot: 'shoes' as const, type: 'sneakers' as const, query: `Herren Sneaker ${q}`, maxPrice: null },
+    ],
+  }));
+
+  it('zeigt Outfit 1, sobald es geprüft ist – vor den anderen – und es bleibt danach genau so', async () => {
+    let releaseSlow: () => void = () => {};
+    const slow = new Promise<void>((r) => (releaseSlow = r));
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        return [0, 1, 2, 3].map((i) => toProduct(c3(`${query.slot}-${query.text}-${i}`.replace(/\s/g, '_')), query)!);
+      },
+      // Prüfungen, in denen Teile von Look b/c stecken, dauern lange
+      async pickPhotos(products) {
+        if (products.some((p) => /_[bc]-/.test(p.id))) await slow;
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const shown: string[][] = [];
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const done = fulfillPlans(plans, {
+      request,
+      provider,
+      locale: 'de',
+      generatedBy: 'demo',
+      usePlanText: true,
+      extraShoes: false,
+      onOutfit: (first) => shown.push(first.map((o) => o.title)),
+    });
+    // ohne die langsamen Prüfungen ist Outfit 1 schon da
+    for (let i = 0; i < 20 && !shown.length; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(shown).toEqual([['Look a']]);
+    releaseSlow();
+    const outfits = await done;
+    expect(outfits.map((o) => o.title)).toEqual(['Look a', 'Look b', 'Look c']);
+    // alle Teile verschieden zwischen den Outfits, jedes vollständig mit Schuhen
+    outfits.forEach((o) => expect(o.items.map((p) => p.slot).sort()).toEqual(['bottom', 'shoes', 'top']));
+  });
+
+  it('ohne Rückruf (z. B. Outfit des Tages) ändert sich nichts', async () => {
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        return [0, 1, 2].map((i) => toProduct(c3(`${query.slot}-${query.text}-${i}`.replace(/\s/g, '_')), query)!);
+      },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const };
+    const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo', extraShoes: false });
+    expect(outfits).toHaveLength(3);
+  });
+});

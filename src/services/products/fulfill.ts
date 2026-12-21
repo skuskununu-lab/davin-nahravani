@@ -83,6 +83,38 @@ function interleave(lists: Product[][]): Product[] {
 /** nach so vielen ms Foto-Prüfung keine weitere Runde mehr anfangen (die laufende darf fertig werden) */
 const PHOTO_BUDGET_MS = 20_000;
 
+/** Stand der Foto-Prüfung, aus dem die Outfits gebaut werden */
+interface PhotoEnv {
+  okIds: Set<string>;
+  chosenPhoto: Map<string, string | null>;
+  /** Schuhe, die nur ein 3/4-Foto haben (Notlösung): kommen nach den Paaren von vorne */
+  angledOnly: Set<string>;
+  /** Drehung der Schuh-Fotos in Grad: je weiter von vorne, desto besser (Regel 6l) */
+  turn: Map<string, number>;
+  results: Map<string, Product[]>;
+  extraShoes: Product[];
+  checked: boolean;
+}
+
+function envFrom(verdict: Map<string, string | null>, results: Map<string, Product[]>, extraShoes: Product[]): PhotoEnv {
+  const env: PhotoEnv = {
+    okIds: new Set(),
+    chosenPhoto: new Map(),
+    angledOnly: new Set(),
+    turn: new Map(),
+    results,
+    extraShoes,
+    checked: true,
+  };
+  verdict.forEach((url, id) => {
+    if (url) env.okIds.add(id);
+    if (isAngledFallback(url)) env.angledOnly.add(id);
+    if (url) env.turn.set(id, turnOf(url));
+    env.chosenPhoto.set(id, url && withoutMark(url));
+  });
+  return env;
+}
+
 /** Fehlgeschlagene Suchen der letzten Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
 export const searchDiag: { errors: string[] } = { errors: [] };
 
@@ -96,6 +128,8 @@ export interface FulfillContext {
   usePlanText?: boolean;
   /** false = keine weiteren Schuh-Suchen für die Tausch-Auswahl (spart Suchen, z. B. Outfit des Tages) */
   extraShoes?: boolean;
+  /** Outfit 1 zuerst: wird mit dem ersten fertigen, geprüften Outfit aufgerufen, bevor die anderen fertig sind */
+  onOutfit?: (first: Outfit[]) => void;
   /** wird gefüllt mit den Outfits, die über dem Budget lagen (nie anzeigen – nur nach „Budget +10 %?“) */
   overBudget?: Outfit[];
   /** Schuh-Vorlauf: Schuh-Suchen und -Prüfung, die schon während der KI-Planung liefen (s. prefetchShoes) */
@@ -316,14 +350,40 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const angledOnly = new Set<string>();
   /** Drehung der Schuh-Fotos in Grad: je weiter von vorne, desto besser (Regel 6l) */
   const turn = new Map<string, number>();
-  const byTurn = (a: Product, b: Product) => (turn.get(a.id) ?? 90) - (turn.get(b.id) ?? 90);
   let checked = false;
+  // Ausgelegt zeigt nie ein Model und Schuhe nur von vorne als Paar (Regeln 6d, 6j, 6k):
+  // Im Outfit stehen NUR Teile, deren Foto die KI-Prüfung durchgelassen hat. Ist die Prüfung nicht
+  // erreichbar, gibt es lieber weniger Teile als falsche Fotos (die Shop-Markierung „flach“ ist unzuverlässig).
+  // In der Tausch-Liste dürfen ungeprüfte Teile stehen; sie werden beim Tauschen geprüft.
+  const strict = provider.id === 'channel3';
+  // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
+  // Jedes Outfit ist vollständig, mit Schuhen als geprüftem Paar (Davin 21.12. abends: nie ein Outfit ohne Schuhe,
+  // nie etwas Unpassendes auffüllen – dann lieber weniger Outfits)
+  const required = REQUIRED.filter((s) => !request.slots?.length || request.slots.includes(s));
+  /** geprüfte Teile zuerst (mit dem geprüften Foto), Schuhe nach Winkel; ungeprüfte nur in der Tausch-Liste */
+  const cleanFor =
+    (env: PhotoEnv) =>
+    (list: Product[], swapList = false): Product[] => {
+      const byAngle = (a: Product, b: Product) => (env.turn.get(a.id) ?? 90) - (env.turn.get(b.id) ?? 90);
+      const ok = list
+        .filter((p) => env.okIds.has(p.id))
+        .sort((a, b) => Number(env.angledOnly.has(a.id)) - Number(env.angledOnly.has(b.id)) || byAngle(a, b))
+        .map((p) => ({ ...p, imageUrl: env.chosenPhoto.get(p.id) as string, photoOk: true }));
+      return [...ok, ...list.filter((p) => !env.okIds.has(p.id) && swapList && !env.chosenPhoto.has(p.id))];
+    };
+  /**
+   * Outfit 1 zuerst (Davin 21.12. abends): sobald alle Teile von Outfit 1 geprüft sind und es vollständig im Budget ist,
+   * wird es gezeigt – Outfits 2 und 3 kommen danach. Gleiche Pläne, gleiche Prüfungen: keine Extra-Kosten.
+   * Das gezeigte Outfit 1 bleibt danach genau so (die anderen Outfits nehmen andere Teile).
+   */
+  let early: Outfit | null = null;
   if (provider.pickPhotos) {
     const verdict = new Map<string, string | null>();
     // Schuhe, die der Vorlauf gerade prüft: nicht noch einmal prüfen; ihr Ergebnis kommt gleich dazu
     const preChecking = new Set(preUsed?.checking ?? []);
     const preDone = preUsed?.verdicts.then((found) => {
       found.forEach((url, id) => verdict.set(id, url));
+      tryEarly();
       // Prüfung des Vorlaufs fehlgeschlagen? Dann dürfen spätere Runden diese Schuhe prüfen
       preChecking.clear();
     });
@@ -333,19 +393,38 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     );
     const okCount = (key: string) => (results.get(key) ?? []).filter((p) => typeof verdict.get(p.id) === 'string').length;
     const slotOf = (key: string) => unique.get(key)?.slot;
+    const tryEarly = () => {
+      if (early || !ctx.onOutfit || !strict || normalized.length < 2) return;
+      const env = envFrom(verdict, results, extraShoes);
+      const clean = cleanFor(env);
+      env.results = new Map([...results].map(([k, list]) => [k, clean(list, true)]));
+      env.extraShoes = clean(extraShoes, true);
+      // Schuhe: geprüfte Paare aller Schuh-Suchen stehen jedem Schuh-Teil zur Wahl (wie unten bei fehlenden Schuhen)
+      const okExtra = env.extraShoes.filter((p) => env.okIds.has(p.id));
+      [...unique.keys()]
+        .filter((k) => slotOf(k) === 'shoes')
+        .forEach((k) => {
+          const list = env.results.get(k) ?? [];
+          env.results.set(k, [...list, ...okExtra.filter((p) => !list.some((q) => q.id === p.id))]);
+        });
+      const [first] = assemble(normalized.slice(0, 1), env, new Set(), new Set());
+      if (!first || (first.budget && !first.budget.ok)) return;
+      early = first;
+      ctx.onOutfit([first]);
+    };
     // Beim Tauschen sollen sehr viele Schuhe zur Wahl stehen (Davin, 16.12.), und nur wenige Shop-Fotos zeigen das Paar
     // von vorne → alle Schuhe aller Schuh-Suchen vorab prüfen (läuft gleichzeitig mit der Kleidung, spart Zeit).
     // Outfit des Tages (ohne Extra-Schuhe): Schuhe wie Kleidung prüfen, nur bei Bedarf mehr.
     const sweep = ctx.extraShoes !== false;
     // Teile, die gerade geprüft werden (zwei gleichzeitige Runden prüfen nichts doppelt)
     const inFlight = new Set<string>();
-    const round = async (extra: number, keys: string[]) => {
+    const round = async (extra: number, keys: string[], skip?: Set<string>) => {
       const todo: Product[] = [];
       keys.forEach((key) => {
         const n = needed.get(key) ?? 0;
         if (okCount(key) >= n) return;
         (results.get(key) ?? [])
-          .filter((p) => !verdict.has(p.id) && !todo.some((t) => t.id === p.id))
+          .filter((p) => !verdict.has(p.id) && !skip?.has(p.id) && !todo.some((t) => t.id === p.id))
           // Schuhe: mehr prüfen, viele Shops zeigen nur einen Schuh (wir brauchen ein Paar-Foto)
           .slice(0, n - okCount(key) + extra + (slotOf(key) === 'shoes' ? 3 : 0))
           .forEach((p) => todo.push(p));
@@ -354,6 +433,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       if (!todo.length) return;
       const found = await provider.pickPhotos!(todo);
       found?.forEach((url, id) => verdict.set(id, url));
+      tryEarly();
     };
     // Schuhe der Plan-Suchen zuerst (passen zum Stil des Outfits), abwechselnd aus jeder Suche, dann die Zusatz-Suchen
     const allShoes = () => {
@@ -370,6 +450,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         .slice(0, limit);
       const found = pool.length ? await provider.pickPhotos!(pool) : null;
       found?.forEach((url, id) => verdict.set(id, url));
+      tryEarly();
       return found ? pool.length : 0;
     };
     // Verschiedene Outfits sollen verschiedene Teile haben: verschiedene Suchen finden oft dasselbe Teil
@@ -392,13 +473,28 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       if (!todo.length) return;
       const found = await provider.pickPhotos!(todo);
       found?.forEach((url, id) => verdict.set(id, url));
+      tryEarly();
     };
     const clothesKeys = [...needed.keys()].filter((k) => !sweep || slotOf(k) !== 'shoes');
     // Zeitgrenze (Davin 22:48: in Sekunden fertig, nie Minuten): weitere Prüf-Runden nur, solange Zeit ist
     const photoStart = Date.now();
     const timeLeft = () => Date.now() - photoStart < PHOTO_BUDGET_MS;
+    // Outfit 1 zuerst: seine Teile in einer eigenen Prüfung (läuft gleichzeitig, ist aber nicht von den anderen abhängig)
+    const firstKeys = new Set(
+      ctx.onOutfit ? (normalized[0]?.pieces ?? []).filter((p) => !p.ownItemId).map((p) => searchKey(p)) : [],
+    );
+    const firstRound = round(
+      1,
+      clothesKeys.filter((k) => firstKeys.has(k)),
+    );
+    const firstTodo = new Set(inFlight);
     await Promise.all([
-      round(1, clothesKeys),
+      firstRound,
+      round(
+        1,
+        clothesKeys.filter((k) => !firstKeys.has(k)),
+        firstTodo,
+      ),
       sweep ? checkShoes(Math.max(0, FIRST_SHOES - preChecking.size)) : null,
       preDone,
     ]);
@@ -437,20 +533,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       chosenPhoto.set(id, url && withoutMark(url));
     });
   }
-  // Ausgelegt zeigt nie ein Model und Schuhe nur von vorne als Paar (Regeln 6d, 6j, 6k):
-  // Im Outfit stehen NUR Teile, deren Foto die KI-Prüfung durchgelassen hat. Ist die Prüfung nicht
-  // erreichbar, gibt es lieber weniger Teile als falsche Fotos (die Shop-Markierung „flach“ ist unzuverlässig).
-  // In der Tausch-Liste dürfen ungeprüfte Teile stehen; sie werden beim Tauschen geprüft.
-  const strict = provider.id === 'channel3';
+  const finalEnv: PhotoEnv = { okIds, chosenPhoto, angledOnly, turn, results, extraShoes, checked };
   if (provider.id === 'channel3') {
-    const allowed = (p: Product, swapList = false) => okIds.has(p.id) || (swapList && !chosenPhoto.has(p.id));
-    const clean = (list: Product[], swapList = false) => {
-      const ok = list
-        .filter((p) => okIds.has(p.id))
-        .sort((a, b) => Number(angledOnly.has(a.id)) - Number(angledOnly.has(b.id)) || byTurn(a, b))
-        .map((p) => ({ ...p, imageUrl: chosenPhoto.get(p.id) as string, photoOk: true }));
-      return [...ok, ...list.filter((p) => !okIds.has(p.id) && allowed(p, swapList))];
-    };
+    const clean = cleanFor(finalEnv);
     // ungeprüfte Schuhe der Schuh-Suchen kommen in die Tausch-Liste
     const swapShoes = [...unique.entries()]
       .filter(([, p]) => p.slot === 'shoes')
@@ -484,116 +569,129 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     );
   }
 
-  // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
-  // Jedes Outfit ist vollständig, mit Schuhen als geprüftem Paar (Davin 21.12. abends: nie ein Outfit ohne Schuhe,
-  // nie etwas Unpassendes auffüllen – dann lieber weniger Outfits)
-  const required = REQUIRED.filter((s) => !request.slots?.length || request.slots.includes(s));
-  const slotPool = (slot: Slot) =>
-    [...unique.entries()].filter(([, p]) => p.slot === slot).flatMap(([key]) => results.get(key) ?? []);
+  /** Outfits aus den Plänen zusammenstellen (gleiche Regeln für „Outfit 1 zuerst“ und den Rest) */
+  function assemble(list: typeof normalized, env: PhotoEnv, usedIds: Set<string>, usedTitles: Set<string>): Outfit[] {
+    const { okIds, angledOnly, turn, results, extraShoes, checked } = env;
+    const byTurn = (a: Product, b: Product) => (turn.get(a.id) ?? 90) - (turn.get(b.id) ?? 90);
+    const slotPool = (slot: Slot) =>
+      [...unique.entries()].filter(([, p]) => p.slot === slot).flatMap(([key]) => results.get(key) ?? []);
+    const outfits: Outfit[] = [];
+    for (const { plan, pieces } of list) {
+      const items: Product[] = [];
+      const options: Partial<Record<Slot, Product[]>> = {};
+      let missingRequired = false;
+      for (const piece of pieces) {
+        if (piece.ownItemId) {
+          const own = ownById.get(piece.ownItemId);
+          if (own) items.push(own);
+          continue;
+        }
+        // eigene Preisgrenze dieses Teils (die gemeinsame Suche lief mit der großzügigsten der Gruppe)
+        const inCap = (p: Product) => !piece.maxPrice || p.price <= piece.maxPrice;
+        let found = (results.get(searchKey(piece)) ?? []).filter((p) => inCap(p) && !items.some((i) => i.id === p.id));
+        // Suche leer (z. B. kurz überlastet)? Dann Treffer anderer Suchen für denselben Bereich nehmen – kostet nichts extra
+        if (!found.some((p) => !strict || okIds.has(p.id)))
+          found = [...found, ...slotPool(piece.slot)].filter(
+            (p, i, all) => inCap(p) && !items.some((x) => x.id === p.id) && all.findIndex((q) => q.id === p.id) === i,
+          );
+        // Live-Teile: ins Outfit nur mit KI-geprüftem Foto
+        const usable = strict ? found.filter((p) => okIds.has(p.id)) : found;
+        // lieber ein anderes geprüftes Teil aus einer anderen Suche für denselben Bereich als dasselbe Teil zweimal
+        const fresh = slotPool(piece.slot)
+          .filter((p) => inCap(p) && (!strict || okIds.has(p.id)) && !usedIds.has(p.id) && !items.some((i) => i.id === p.id))
+          .sort((a, b) => Number(b.type === piece.type) - Number(a.type === piece.type));
+        // Schuhe: zuerst ein Paar von vorne (auch aus einer anderen Suche), die 3/4-Notlösung nur wenn keins da ist
+        // je weiter von vorne, desto besser (Regel 6l); bei ähnlichem Winkel (±10°) die eigene Suche zuerst
+        // Kleidung: unter den ersten 3 Treffern eins nehmen, dessen Farbe sich nicht mit dem Rest beißt (Schuhe bleiben nach Winkel sortiert)
+        const harmonious = (list: Product[]) =>
+          list.slice(0, 3).find((p) => !items.some((i) => colorsClash(i.colorHex, p.colorHex))) ?? list[0];
+        const step = (p: Product) => Math.round((turn.get(p.id) ?? 90) / 10) + (angledOnly.has(p.id) ? 10 : 0);
+        const pick =
+          (piece.slot === 'shoes'
+            ? [...usable, ...fresh].filter((p) => !usedIds.has(p.id)).sort((a, b) => step(a) - step(b))[0]
+            : undefined) ??
+          harmonious(usable.filter((p) => !usedIds.has(p.id))) ??
+          fresh[0] ??
+          usable[0];
+        if (!pick) {
+          if (required.includes(piece.slot)) missingRequired = true;
+          // keine Schuhe mit Paar-Foto: trotzdem die Schuh-Auswahl zum Tauschen anbieten
+          if (piece.slot === 'shoes' && strict) options.shoes = [...extraShoes];
+          continue;
+        }
+        items.push(pick);
+        if (piece.slot === 'shoes') {
+          // eigene Suche zuerst, dann die Schuhe der anderen Suchen (ohne doppelte)
+          const all = [...found, ...slotPool('shoes'), ...extraShoes];
+          options.shoes = all.filter((p, i) => p.id !== pick.id && all.findIndex((q) => q.id === p.id) === i);
+        } else {
+          options[piece.slot] = found.filter((p) => p.id !== pick.id).slice(0, OPTIONS_PER_SLOT);
+        }
+      }
+      if (missingRequired) continue;
+
+      const allOptions = { ...options };
+      const pools: Partial<Record<Slot, Product[]>> = {};
+      (Object.keys(options) as Slot[]).forEach((slot) => {
+        const chosen = items.find((p) => p.slot === slot);
+        // beim Budget-Anpassen nur Teile mit geprüftem Foto einwechseln
+        const swaps = (options[slot] ?? []).filter((p) => (!checked && !(strict && slot === 'shoes')) || okIds.has(p.id));
+        // beim Budget-Anpassen lieber Teile, die noch in keinem anderen Outfit stecken
+        pools[slot] = [
+          ...(chosen ? [chosen] : []),
+          ...swaps.filter((p) => !usedIds.has(p.id)),
+          ...swaps.filter((p) => usedIds.has(p.id)),
+        ];
+      });
+      const fitted = fitToBudget(items, pools, request);
+      const finalItems = sortItems(fitted.items);
+      const slots = new Set(finalItems.map((p) => p.slot));
+      if (!required.every((s) => slots.has(s))) continue;
+      finalItems.forEach((p) => usedIds.add(p.id));
+      // Alternativen ohne die gewählten Teile (Teile mit geprüftem Foto zuerst)
+      (Object.keys(pools) as Slot[]).forEach((slot) => {
+        const all = [...(pools[slot] ?? []), ...(allOptions[slot] ?? [])];
+        // Schuhe zum Tauschen: Paare von vorne zuerst, dann die 3/4-Notlösung, dann ungeprüfte
+        const rank = (p: Product) => (slot !== 'shoes' ? 0 : !okIds.has(p.id) ? 2 : angledOnly.has(p.id) ? 1 : 0);
+        options[slot] = all
+          .filter((p, i) => !finalItems.some((f) => f.id === p.id) && all.findIndex((q) => q.id === p.id) === i)
+          .sort((a, b) => rank(a) - rank(b) || (slot === 'shoes' && rank(a) < 2 ? byTurn(a, b) : 0))
+          .slice(0, slot === 'shoes' ? SHOE_OPTIONS : OPTIONS_PER_SLOT);
+      });
+
+      const fallback = describeOutfit(finalItems, request, locale);
+      let title = ctx.usePlanText ? plan.title?.trim() || fallback.title : fallback.title;
+      // gleicher Stil zweimal? Dann das Schuhmodell dazuschreiben, z. B. "Old Money Look · Loafer"
+      const shoes = finalItems.find((p) => p.slot === 'shoes');
+      if (usedTitles.has(title) && shoes) title = `${title} · ${GARMENTS[shoes.type].name[locale].split(' / ')[0]}`;
+      usedTitles.add(title);
+      outfits.push({
+        id: newId('outfit'),
+        title,
+        description: ctx.usePlanText && plan.description?.trim() ? plan.description.trim() : fallback.description,
+        items: finalItems,
+        createdAt: Date.now(),
+        request,
+        generatedBy: ctx.generatedBy,
+        options,
+        budget: fitted.budget,
+      });
+    }
+    return outfits;
+  }
+
   const usedIds = new Set<string>();
   const usedTitles = new Set<string>();
   const outfits: Outfit[] = [];
-  for (const { plan, pieces } of normalized) {
-    const items: Product[] = [];
-    const options: Partial<Record<Slot, Product[]>> = {};
-    let missingRequired = false;
-    for (const piece of pieces) {
-      if (piece.ownItemId) {
-        const own = ownById.get(piece.ownItemId);
-        if (own) items.push(own);
-        continue;
-      }
-      // eigene Preisgrenze dieses Teils (die gemeinsame Suche lief mit der großzügigsten der Gruppe)
-      const inCap = (p: Product) => !piece.maxPrice || p.price <= piece.maxPrice;
-      let found = (results.get(searchKey(piece)) ?? []).filter((p) => inCap(p) && !items.some((i) => i.id === p.id));
-      // Suche leer (z. B. kurz überlastet)? Dann Treffer anderer Suchen für denselben Bereich nehmen – kostet nichts extra
-      if (!found.some((p) => !strict || okIds.has(p.id)))
-        found = [...found, ...slotPool(piece.slot)].filter(
-          (p, i, all) => inCap(p) && !items.some((x) => x.id === p.id) && all.findIndex((q) => q.id === p.id) === i,
-        );
-      // Live-Teile: ins Outfit nur mit KI-geprüftem Foto
-      const usable = strict ? found.filter((p) => okIds.has(p.id)) : found;
-      // lieber ein anderes geprüftes Teil aus einer anderen Suche für denselben Bereich als dasselbe Teil zweimal
-      const fresh = slotPool(piece.slot)
-        .filter((p) => inCap(p) && (!strict || okIds.has(p.id)) && !usedIds.has(p.id) && !items.some((i) => i.id === p.id))
-        .sort((a, b) => Number(b.type === piece.type) - Number(a.type === piece.type));
-      // Schuhe: zuerst ein Paar von vorne (auch aus einer anderen Suche), die 3/4-Notlösung nur wenn keins da ist
-      // je weiter von vorne, desto besser (Regel 6l); bei ähnlichem Winkel (±10°) die eigene Suche zuerst
-      // Kleidung: unter den ersten 3 Treffern eins nehmen, dessen Farbe sich nicht mit dem Rest beißt (Schuhe bleiben nach Winkel sortiert)
-      const harmonious = (list: Product[]) =>
-        list.slice(0, 3).find((p) => !items.some((i) => colorsClash(i.colorHex, p.colorHex))) ?? list[0];
-      const step = (p: Product) => Math.round((turn.get(p.id) ?? 90) / 10) + (angledOnly.has(p.id) ? 10 : 0);
-      const pick =
-        (piece.slot === 'shoes'
-          ? [...usable, ...fresh].filter((p) => !usedIds.has(p.id)).sort((a, b) => step(a) - step(b))[0]
-          : undefined) ??
-        harmonious(usable.filter((p) => !usedIds.has(p.id))) ??
-        fresh[0] ??
-        usable[0];
-      if (!pick) {
-        if (required.includes(piece.slot)) missingRequired = true;
-        // keine Schuhe mit Paar-Foto: trotzdem die Schuh-Auswahl zum Tauschen anbieten
-        if (piece.slot === 'shoes' && strict) options.shoes = [...extraShoes];
-        continue;
-      }
-      items.push(pick);
-      if (piece.slot === 'shoes') {
-        // eigene Suche zuerst, dann die Schuhe der anderen Suchen (ohne doppelte)
-        const all = [...found, ...slotPool('shoes'), ...extraShoes];
-        options.shoes = all.filter((p, i) => p.id !== pick.id && all.findIndex((q) => q.id === p.id) === i);
-      } else {
-        options[piece.slot] = found.filter((p) => p.id !== pick.id).slice(0, OPTIONS_PER_SLOT);
-      }
-    }
-    if (missingRequired) continue;
-
-    const allOptions = { ...options };
-    const pools: Partial<Record<Slot, Product[]>> = {};
-    (Object.keys(options) as Slot[]).forEach((slot) => {
-      const chosen = items.find((p) => p.slot === slot);
-      // beim Budget-Anpassen nur Teile mit geprüftem Foto einwechseln
-      const swaps = (options[slot] ?? []).filter((p) => (!checked && !(strict && slot === 'shoes')) || okIds.has(p.id));
-      // beim Budget-Anpassen lieber Teile, die noch in keinem anderen Outfit stecken
-      pools[slot] = [
-        ...(chosen ? [chosen] : []),
-        ...swaps.filter((p) => !usedIds.has(p.id)),
-        ...swaps.filter((p) => usedIds.has(p.id)),
-      ];
-    });
-    const fitted = fitToBudget(items, pools, request);
-    const finalItems = sortItems(fitted.items);
-    const slots = new Set(finalItems.map((p) => p.slot));
-    if (!required.every((s) => slots.has(s))) continue;
-    finalItems.forEach((p) => usedIds.add(p.id));
-    // Alternativen ohne die gewählten Teile (Teile mit geprüftem Foto zuerst)
-    (Object.keys(pools) as Slot[]).forEach((slot) => {
-      const all = [...(pools[slot] ?? []), ...(allOptions[slot] ?? [])];
-      // Schuhe zum Tauschen: Paare von vorne zuerst, dann die 3/4-Notlösung, dann ungeprüfte
-      const rank = (p: Product) => (slot !== 'shoes' ? 0 : !okIds.has(p.id) ? 2 : angledOnly.has(p.id) ? 1 : 0);
-      options[slot] = all
-        .filter((p, i) => !finalItems.some((f) => f.id === p.id) && all.findIndex((q) => q.id === p.id) === i)
-        .sort((a, b) => rank(a) - rank(b) || (slot === 'shoes' && rank(a) < 2 ? byTurn(a, b) : 0))
-        .slice(0, slot === 'shoes' ? SHOE_OPTIONS : OPTIONS_PER_SLOT);
-    });
-
-    const fallback = describeOutfit(finalItems, request, locale);
-    let title = ctx.usePlanText ? plan.title?.trim() || fallback.title : fallback.title;
-    // gleicher Stil zweimal? Dann das Schuhmodell dazuschreiben, z. B. "Old Money Look · Loafer"
-    const shoes = finalItems.find((p) => p.slot === 'shoes');
-    if (usedTitles.has(title) && shoes) title = `${title} · ${GARMENTS[shoes.type].name[locale].split(' / ')[0]}`;
-    usedTitles.add(title);
-    outfits.push({
-      id: newId('outfit'),
-      title,
-      description: ctx.usePlanText && plan.description?.trim() ? plan.description.trim() : fallback.description,
-      items: finalItems,
-      createdAt: Date.now(),
-      request,
-      generatedBy: ctx.generatedBy,
-      options,
-      budget: fitted.budget,
-    });
+  // schon gezeigtes Outfit 1 bleibt genau so; die anderen nehmen andere Teile
+  const shownFirst = early as Outfit | null;
+  if (shownFirst) {
+    outfits.push(shownFirst);
+    shownFirst.items.forEach((p) => usedIds.add(p.id));
+    usedTitles.add(shownFirst.title);
   }
+  outfits.push(...assemble(shownFirst ? normalized.slice(1) : normalized, { ...finalEnv, checked }, usedIds, usedTitles));
+
   // Budget ist hart (Davin 21.12.: nie überschreiten): Outfits über dem Budget werden nie gezeigt.
   // Passt keins, merkt sich die App die günstigsten für die Frage „Budget um bis zu 10 % erhöhen?“
   const within = outfits.filter((o) => !o.budget || o.budget.ok);

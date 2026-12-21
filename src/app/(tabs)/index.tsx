@@ -153,8 +153,13 @@ export default function HomeScreen() {
   const onCreate = async (override?: { occasion: OccasionId }) => {
     setFailed(false);
     if (override) updateRequest(override);
-    const ok = await createOutfits(override);
-    if (ok) router.push('/results');
+    // Outfit 1 zuerst: sobald der erste Look fertig und geprüft ist, Ergebnisse zeigen (Davin 21.12.)
+    let shown = false;
+    const ok = await createOutfits(override, () => {
+      shown = true;
+      router.push('/results');
+    });
+    if (ok && !shown) router.push('/results');
     // Tageslimit: dafür kommt schon die eigene Meldung (LimitSheet)
     else if (!quotaHit()) setFailed(true);
   };
@@ -365,7 +370,12 @@ export default function HomeScreen() {
                 ]}
               >
                 {/* Szene mit Gefühl (Davin 21.12.): nur leicht warm getönt, Creme-Verlauf nur unten für den Namen */}
-                <Image source={{ uri: OCCASION_PHOTOS[q.occasion] }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
+                <Image
+                  source={{ uri: OCCASION_PHOTOS[q.occasion] }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  transition={250}
+                />
                 <View style={styles.quickTint} />
                 <LinearGradient
                   colors={['rgba(246,241,232,0)', 'rgba(246,241,232,0.85)', 'rgba(246,241,232,0.97)']}

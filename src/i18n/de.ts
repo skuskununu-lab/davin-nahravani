@@ -285,6 +285,7 @@ const de = {
     shuffle: 'Neu mischen',
     title: 'Deine Outfits',
     look: 'Look {{n}}',
+    lookComing: 'kommt gleich',
     flatlay: 'Flat-Lay',
     figure: 'Figur',
     swipeHint: 'Wischen für die Figur →',

@@ -51,7 +51,10 @@ function limitAnswer(body: StylistRequestBody): StylistResponseBody {
   return { ...demoStylist(body), outfits: [], reply: notice, notice, products: 'demo', limitReached: true };
 }
 
-export async function askStylist(body: StylistRequestBody): Promise<StylistResponseBody> {
+/** Outfit 1 zuerst (Davin 21.12. abends): erstes fertiges Outfit + wie viele noch kommen */
+export type FirstOutfit = (outfits: Outfit[], pending: number) => void;
+
+export async function askStylist(body: StylistRequestBody, onFirst?: FirstOutfit): Promise<StylistResponseBody> {
   // Limit schon erreicht → gar nicht erst fragen (spart Anfragen); der Server prüft trotzdem selbst
   if (!body.askFirst && blockedByQuota('outfits')) return limitAnswer(body);
   const controller = new AbortController();
@@ -76,7 +79,7 @@ export async function askStylist(body: StylistRequestBody): Promise<StylistRespo
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
     if (data.research) lastResearch = data.research;
     liveProducts = data.products === 'channel3';
-    return withoutDemo(data.deferred ? await completeDeferred(body, data, shoes) : data, body.locale);
+    return withoutDemo(data.deferred ? await completeDeferred(body, data, shoes, onFirst) : data, body.locale);
   } catch (error) {
     // Davin 17.12.: nie mehr Demo-Teile (alte Beispiel-Liste, Schuhe von der Seite) – die letzten echten
     // Outfits bleiben stehen, oben steht, warum keine neuen kamen
@@ -118,6 +121,7 @@ async function completeDeferred(
   body: StylistRequestBody,
   data: StylistResponseBody,
   prefetchedShoes: Promise<PrefetchedShoes | null> | null,
+  onFirst?: FirstOutfit,
 ): Promise<StylistResponseBody> {
   const { plans, usePlanText, replyBase, understood } = data.deferred!;
   const locale = body.locale ?? 'de';
@@ -131,6 +135,7 @@ async function completeDeferred(
     usePlanText,
     prefetchedShoes: prefetchedShoes ?? undefined,
     overBudget,
+    onOutfit: onFirst ? (first: Outfit[]) => onFirst(first, Math.max(0, Math.min(3, plans.length) - first.length)) : undefined,
   };
   let outfits: Outfit[];
   let notice = data.notice;

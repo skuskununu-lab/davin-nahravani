@@ -1,7 +1,7 @@
 /** Ergebnis: drei Looks zum Durchschalten. */
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -19,8 +19,18 @@ export default function ResultsScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { t, i18n } = useTranslation();
-  const { outfits, lastNotice, shuffleOutfits, busy, createOutfits, updateRequest, createClosetOutfits, budgetAsk, answerBudgetAsk } =
-    useApp();
+  const {
+    outfits,
+    lastNotice,
+    shuffleOutfits,
+    busy,
+    createOutfits,
+    updateRequest,
+    createClosetOutfits,
+    budgetAsk,
+    answerBudgetAsk,
+    pendingLooks,
+  } = useApp();
   const locale = i18n.language === 'en' ? 'en' : 'de';
   const [selected, setSelected] = useState(0);
   const index = Math.min(selected, Math.max(0, outfits.length - 1));
@@ -52,7 +62,13 @@ export default function ResultsScreen() {
                   if (await answerBudgetAsk(true)) setSelected(0);
                 }}
               />
-              <Button small variant="ghost" title={t('results.budgetAskNo')} disabled={busy} onPress={() => answerBudgetAsk(false)} />
+              <Button
+                small
+                variant="ghost"
+                title={t('results.budgetAskNo')}
+                disabled={busy}
+                onPress={() => answerBudgetAsk(false)}
+              />
             </View>
           </View>
         </ScrollView>
@@ -100,7 +116,7 @@ export default function ResultsScreen() {
               </View>
             )}
             {/* Nur ein Look (z. B. Outfit des Tages): keine Auswahl-Leiste (Davin 20.12.) */}
-            {outfits.length > 1 && (
+            {outfits.length + pendingLooks > 1 && (
               <View style={styles.looks}>
                 {outfits.map((o, i) => (
                   <Pressable
@@ -116,6 +132,17 @@ export default function ResultsScreen() {
                       {t('results.look', { n: i + 1 })}
                     </T>
                   </Pressable>
+                ))}
+                {/* Outfit 1 zuerst: Look 2 und 3 werden noch gesucht und geprüft */}
+                {Array.from({ length: pendingLooks }, (_, k) => (
+                  <View key={`pending-${k}`} style={[styles.look, styles.lookPending]}>
+                    <View style={styles.lookPendingArt}>
+                      <ActivityIndicator color={colors.muted} />
+                    </View>
+                    <T numberOfLines={1} style={styles.lookText}>
+                      {t('results.lookComing')}
+                    </T>
+                  </View>
                 ))}
               </View>
             )}
@@ -186,5 +213,7 @@ const useStyles = makeStyles((colors) =>
       flexShrink: 1,
     },
     lookTextActive: { color: colors.onInk },
+    lookPending: { opacity: 0.7 },
+    lookPendingArt: { width: 64, height: 84, alignItems: 'center', justifyContent: 'center' },
   }),
 );

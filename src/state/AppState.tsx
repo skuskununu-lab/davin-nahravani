@@ -110,6 +110,8 @@ interface AppState {
   productMode: ProductMode;
   tryOnReady: boolean;
   lastNotice: string | null;
+  /** Outfit 1 wird schon gezeigt, so viele Looks kommen noch („kommt gleich“) */
+  pendingLooks: number;
   /** kein Outfit im Budget: offene Frage „Budget um bis zu 10 % erhöhen?“ (Davin 21.12.) */
   budgetAsk: BudgetAsk | null;
   /** Antwort auf die Budget-Frage: true = um bis zu 10 % erhöhen. Gibt zurück, ob Outfits da sind. */
@@ -127,7 +129,8 @@ interface AppState {
   setLocale(locale: Locale): void;
   updateRequest(patch: Partial<OutfitRequest>): void;
   resetRequest(): void;
-  createOutfits(override?: Partial<OutfitRequest>): Promise<boolean>;
+  /** onFirst: Outfit 1 ist schon fertig (die anderen kommen noch) – z. B. schon zur Ergebnis-Seite wechseln */
+  createOutfits(override?: Partial<OutfitRequest>, onFirst?: () => void): Promise<boolean>;
   /** "Neu mischen": neue Outfits mit denselben Wünschen wie beim letzten Mal (Formular oder Chat) */
   shuffleOutfits(): Promise<boolean>;
   /** Fertige Outfits anzeigen (z. B. "Outfit des Tages") */
@@ -277,10 +280,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [productMode, setProductMode] = useState<ProductMode>('demo');
   const [tryOnReady, setTryOnReady] = useState(false);
   const [lastNotice, setLastNotice] = useState<string | null>(null);
+  /** Outfit 1 wird schon gezeigt, so viele Looks kommen noch („kommt gleich“) */
+  const [pendingLooks, setPendingLooks] = useState(0);
   const askRef = useRef<(BudgetAsk & { request: OutfitRequest; images: ReferenceImage[] }) | null>(null);
-  const [budgetAsk, setBudgetAsk] = useState<(BudgetAsk & { request: OutfitRequest; images: ReferenceImage[] }) | null>(
-    null,
-  );
+  const [budgetAsk, setBudgetAsk] = useState<(BudgetAsk & { request: OutfitRequest; images: ReferenceImage[] }) | null>(null);
   const [preferences, setPreferencesState] = useState<Preferences>(emptyPreferences());
   const [onboarded, setOnboarded] = useState(true);
   const [formRefs, setFormRefs] = useState<ReferenceImage[]>([]);
@@ -471,6 +474,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       wishItems?: Product[];
       /** Budget schon nach „Ja“ um bis zu 10 % erhöht → nicht noch einmal fragen */
       budgetRaised?: boolean;
+      /** Outfit 1 zuerst zeigen (Formular, Neu mischen); wird mit dem ersten fertigen Outfit aufgerufen */
+      onFirst?: () => void;
     }): Promise<StylistResponseBody> => {
       const { messages: msgs, taste: tst, locale: loc, wardrobe: wr, preferences: prefs } = latest.current;
       const history = msgs.filter((m) => m.id !== 'welcome').map((m) => ({ role: m.role, text: m.text }));
@@ -483,24 +488,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const ownIds = opts.ownIds ?? opts.request.ownItemIds ?? [];
       const ownItems = wr.filter((w) => ownIds.includes(w.id));
       const wishItems = opts.wishItems ?? [];
-      const result = await askStylist({
-        locale: loc,
-        request: {
-          ...opts.request,
-          // gemerktes Teil kostet Geld → der Stylist bekommt nur den Rest des Budgets
-          ...(wishItems.length ? { maxBudget: restBudget(opts.request.maxBudget, wishItems) } : {}),
-          ownItemIds: [...ownItems.map((w) => w.id), ...wishItems.map((p) => p.id)],
-          preferences: prefs,
+      // Outfit 1 zuerst (Davin 21.12. abends): sofort zeigen, Look 2 und 3 stehen als „kommt gleich“ da
+      const showFirst = opts.onFirst
+        ? (first: Outfit[], pending: number) => {
+            const restored = restoreOwnAndWished(first, wr, wishItems, wishItems.length ? opts.request.maxBudget : undefined);
+            if (!restored.length) return;
+            setOutfits(restored);
+            setLastNotice(null);
+            setPendingLooks(pending);
+            opts.onFirst?.();
+          }
+        : undefined;
+      const result = await askStylist(
+        {
+          locale: loc,
+          request: {
+            ...opts.request,
+            // gemerktes Teil kostet Geld → der Stylist bekommt nur den Rest des Budgets
+            ...(wishItems.length ? { maxBudget: restBudget(opts.request.maxBudget, wishItems) } : {}),
+            ownItemIds: [...ownItems.map((w) => w.id), ...wishItems.map((p) => p.id)],
+            preferences: prefs,
+          },
+          message: opts.message,
+          history,
+          images,
+          ownItems: [...ownItems.map(toPayload), ...wishItems.map(wishPayload)],
+          askFirst: opts.askFirst,
+          taste: tst,
+          seed: Date.now(),
+          budgetRaised: opts.budgetRaised,
         },
-        message: opts.message,
-        history,
-        images,
-        ownItems: [...ownItems.map(toPayload), ...wishItems.map(wishPayload)],
-        askFirst: opts.askFirst,
-        taste: tst,
-        seed: Date.now(),
-        budgetRaised: opts.budgetRaised,
-      });
+        showFirst,
+      ).finally(() => setPendingLooks(0));
       // Budget-Frage: nur die neueste Anfrage zählt
       const nextAsk = result.budgetAsk ? { ...result.budgetAsk, request: opts.request, images: opts.images ?? [] } : null;
       askRef.current = nextAsk;
@@ -554,7 +573,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const req = normalizeRequest(lastRequest.current ?? latest.current.request);
       // Neu mischen mit denselben Style-Fotos, sonst kommt ein ganz anderer Style
-      const result = await runStylist({ request: req, images: latest.current.formRefs, wishItems: lastWish.current });
+      const result = await runStylist({
+        request: req,
+        images: latest.current.formRefs,
+        wishItems: lastWish.current,
+        onFirst: () => {},
+      });
       return result.outfits.length > 0 || !!result.budgetAsk;
     } catch {
       setLastNotice(i18n.t('common.error'));
@@ -610,7 +634,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const createOutfits = useCallback(
-    async (override?: Partial<OutfitRequest>) => {
+    async (override?: Partial<OutfitRequest>, onFirst?: () => void) => {
       setBusy(true);
       try {
         const req = normalizeRequest({
@@ -618,7 +642,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...override,
         });
         // Referenzfotos von der Startseite gehen mit (die echte KI sucht dann im selben Stil)
-        const result = await runStylist({ request: req, images: latest.current.formRefs });
+        const result = await runStylist({ request: req, images: latest.current.formRefs, onFirst });
         // wiederkehrende Entscheidungen merken (Stile, Farben aus dem Formular) – nur wenn wirklich Outfits kamen
         if (result.outfits.length) setTaste((t) => learnFromChoices(t, req));
         if (!result.limitReached) track(result.outfits.length > 0 ? 'outfits_created' : 'outfits_failed');
@@ -847,11 +871,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const isSaved = useCallback((outfitId: string) => saved.some((o) => o.id === outfitId), [saved]);
 
-  const toggleWish = useCallback((product: Product) => {
-    // gemerktes Teil = gefällt (Davin 21.12.: häufig gewählte Teile, Farben, Marken lernen)
-    if (!wishlist.some((w) => w.id === product.id)) setTaste((t) => learnFromProducts(t, [product], 0.7));
-    setWishlist((prev) => toggleWishList(prev, product));
-  }, [wishlist]);
+  const toggleWish = useCallback(
+    (product: Product) => {
+      // gemerktes Teil = gefällt (Davin 21.12.: häufig gewählte Teile, Farben, Marken lernen)
+      if (!wishlist.some((w) => w.id === product.id)) setTaste((t) => learnFromProducts(t, [product], 0.7));
+      setWishlist((prev) => toggleWishList(prev, product));
+    },
+    [wishlist],
+  );
 
   const isWished = useCallback((productId: string) => wishlist.some((w) => w.id === productId), [wishlist]);
 
@@ -1044,6 +1071,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       productMode,
       tryOnReady,
       lastNotice,
+      pendingLooks,
       budgetAsk,
       answerBudgetAsk,
       preferences,
@@ -1114,6 +1142,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       productMode,
       tryOnReady,
       lastNotice,
+      pendingLooks,
       budgetAsk,
       answerBudgetAsk,
       preferences,
