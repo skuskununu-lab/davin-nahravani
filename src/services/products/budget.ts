@@ -44,6 +44,25 @@ export function slotCap(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'max
   return caps.length ? Math.floor(Math.min(...caps)) : null;
 }
 
+/**
+ * Das Budget wird genutzt (Davin 21.12.: „orientiere dich wirklich am Budget“): bei 450 € soll das Outfit etwa
+ * 350–450 € kosten, bei 3.000 € etwa 2.400–3.000 €. Spielraum nach unten: 100 €, bei großen Budgets 20 %.
+ * Ohne Budget („Kein Limit“) gibt es keine Untergrenze.
+ */
+export function budgetFloor(max: number | null | undefined): number | null {
+  if (!max || max <= 0) return null;
+  return Math.max(0, Math.round(max - Math.max(100, max * 0.2)));
+}
+
+/** Mindestpreis für ein Teil: sein Anteil an der Untergrenze, mit viel Spielraum (die Summe prüft fitToBudget) */
+export function slotFloor(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'maxBudget'>): number | null {
+  const floor = budgetFloor(req.maxBudget);
+  if (!floor) return null;
+  const shares = (slots.length ? slots : [slot]).reduce((sum, s) => sum + SLOT_SHARE[s], 0);
+  const min = Math.floor(floor * (SLOT_SHARE[slot] / (shares || 1)) * 0.5);
+  return min >= 30 ? min : null;
+}
+
 /** Faire Aufteilung des Gesamtbudgets ohne Spielraum (für Hinweise an die KI). */
 export function budgetSplit(slots: Slot[], maxBudget: number): Partial<Record<Slot, number>> {
   const shares = slots.reduce((sum, s) => sum + SLOT_SHARE[s], 0) || 1;
@@ -120,6 +139,35 @@ export function fitToBudget(
       continue;
     }
     break;
+  }
+  // 3. Budget nutzen (Davin 21.12.): liegt das Outfit klar unter dem Budget, teurere passende Teile aus demselben
+  //    Bereich einwechseln – nie über das Budget, nie über die Grenze pro Teil
+  const floor = budgetFloor(max);
+  for (let round = 0; floor && round < 16; round++) {
+    const total = outfitTotal(current);
+    if (total >= floor) break;
+    let best: { from: Product; to: Product; score: number } | null = null;
+    for (const item of current) {
+      if (item.source === 'own') continue;
+      const pool = (pools[item.slot] ?? []).filter(
+        (p) =>
+          p.price > item.price &&
+          total - item.price + p.price <= max &&
+          (!itemCap || p.price <= itemCap) &&
+          !current.some((c) => c.id === p.id),
+      );
+      if (!pool.length) continue;
+      // am liebsten das passendste Teil, das die Untergrenze schon erreicht – sonst das teuerste erlaubte
+      const enough = pool.find((p) => total - item.price + p.price >= floor);
+      const choice = enough ?? pool.reduce((a, b) => (b.price > a.price ? b : a));
+      const rank = (pools[item.slot] ?? []).indexOf(choice);
+      const gain = choice.price - item.price;
+      const score = enough ? 1e9 - rank * 1000 - gain / 1000 : gain;
+      if (!best || score > best.score) best = { from: item, to: choice, score };
+    }
+    if (!best) break;
+    const { from, to } = best;
+    current = current.map((p) => (p.id === from.id ? to : p));
   }
   const total = outfitTotal(current);
   return {

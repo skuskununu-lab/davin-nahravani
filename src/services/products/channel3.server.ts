@@ -15,7 +15,7 @@ import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS, nearestColorId } from '@/data/catalog';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
-import { photoPrint, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import { photoPrint, priceFloorStep, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 import { VISIBLE_SHARE } from './userRules';
 
 const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
@@ -229,9 +229,7 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
   // alle deutlich sichtbaren Farben (No-Go-Farben, Davin 21.12.): ein kleines Logo bleibt unter der Schwelle
   const colorIds = [
     ...new Set(
-      (p.colors ?? [])
-        .filter((c) => c?.hex && (c.percentage ?? 100) >= VISIBLE_SHARE)
-        .map((c) => nearestColorId(c.hex!)),
+      (p.colors ?? []).filter((c) => c?.hex && (c.percentage ?? 100) >= VISIBLE_SHARE).map((c) => nearestColorId(c.hex!)),
     ),
   ];
 
@@ -344,7 +342,8 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
         filters.gender = query.gender === 'men' ? 'male' : 'female';
       }
       const step = query.maxPrice && query.maxPrice > 0 ? priceStep(query.maxPrice) : null;
-      if (step) filters.price = { max_price: step };
+      const floor = query.minPrice && query.minPrice > 0 ? priceFloorStep(query.minPrice) : null;
+      if (step || floor) filters.price = { ...(floor ? { min_price: floor } : {}), ...(step ? { max_price: step } : {}) };
       const body = {
         query: query.text || query.type || query.slot,
         limit: Math.min(30, query.limit ?? 12),

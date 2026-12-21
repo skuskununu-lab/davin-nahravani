@@ -10,7 +10,14 @@ export const AGE_STOPS: (number | null)[] = [null, ...range(14, 80, 1)];
  * Budget-Regler fürs ganze Outfit (null = kein Limit).
  * Bis 300 € in 1-€-Schritten, darüber gröber; mit −/+ geht jeder Euro-Betrag.
  */
-export const BUDGET_STOPS: (number | null)[] = [...range(20, 300, 1), ...range(305, 1000, 5), ...range(1025, 5000, 25), null];
+// bis 10.000 € (Davin 21.12.: „mach bis 10.000, nicht bis 5.000“), danach „Kein Limit“
+export const BUDGET_STOPS: (number | null)[] = [
+  ...range(20, 300, 1),
+  ...range(305, 1000, 5),
+  ...range(1025, 5000, 25),
+  ...range(5100, 10000, 100),
+  null,
+];
 
 function range(from: number, to: number, step: number): number[] {
   const out: number[] = [];

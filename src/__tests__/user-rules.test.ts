@@ -3,7 +3,7 @@
  * Budget nie überschreiten (Frage „+10 %?“). Alles mit Ersatz-Daten, ohne echte Suche und ohne KI-Kosten.
  */
 import { fulfillPlans, shoeKinds } from '@/services/products/fulfill';
-import { raisedBudget, withinRaised } from '@/services/products/budget';
+import { budgetFloor, fitToBudget, raisedBudget, slotFloor, withinRaised } from '@/services/products/budget';
 import { channel3Provider, toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import type { ProductProvider, ProductQuery } from '@/services/products/types';
@@ -403,5 +403,82 @@ describe('Live-Test 21.12.: Farbe im Text passt zum echten Teil', () => {
     const outfit = await run([BLACK]);
     expect(outfit.description).not.toMatch(/dunkelblau/i);
     expect(outfit.title).not.toMatch(/navy/i);
+  });
+});
+
+describe('Budget nutzen (Davin 21.12.: „orientiere dich wirklich am Budget“)', () => {
+  it('Untergrenze: 450 € → ca. 350 €, 3.000 € → 2.400 €, ohne Budget keine', () => {
+    expect(budgetFloor(450)).toBe(350);
+    expect(budgetFloor(3000)).toBe(2400);
+    expect(budgetFloor(10000)).toBe(8000);
+    expect(budgetFloor(null)).toBeNull();
+    // Mindestpreis je Teil: bei hohem Budget deutlich, bei kleinem keiner
+    expect(slotFloor('outer', ['outer', 'top', 'bottom', 'shoes'], { maxBudget: 3000 })).toBeGreaterThan(300);
+    expect(slotFloor('top', ['top', 'bottom', 'shoes'], { maxBudget: 120 })).toBeNull();
+  });
+
+  it('liegt ein Outfit weit unter dem Budget, kommen teurere passende Teile rein – nie über das Budget', () => {
+    const top = prod('t1', {}, 40);
+    const bottom = prod('b1', {}, 50, 'bottom');
+    const shoes = prod('s1', {}, 60, 'shoes');
+    const pools = {
+      top: [top, prod('t2', {}, 120), prod('t3', {}, 400)],
+      bottom: [bottom, prod('b2', {}, 150, 'bottom')],
+      shoes: [shoes, prod('s2', {}, 180, 'shoes')],
+    };
+    const fitted = fitToBudget([top, bottom, shoes], pools, { maxBudget: 450, maxItemPrice: null });
+    expect(fitted.budget?.total).toBeGreaterThanOrEqual(350);
+    expect(fitted.budget?.total).toBeLessThanOrEqual(450);
+    expect(fitted.budget?.ok).toBe(true);
+    // ohne Budget bleibt alles, wie es ist
+    expect(fitToBudget([top, bottom, shoes], pools, { maxBudget: null, maxItemPrice: null }).items).toEqual([top, bottom, shoes]);
+  });
+
+  it('Channel3 bekommt einen Mindestpreis (in Stufen) und bei hohen Budgets auch die hohen Preisstufen', async () => {
+    const bodies: { filters: { price?: { min_price?: number; max_price?: number } } }[] = [];
+    const c3fetch = jest.fn(async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify({ products: [] }));
+    });
+    resetSubrequests();
+    await channel3Provider({ apiKey: 'k', fetchImpl: c3fetch as never, sharedCache: false }).search({
+      gender: 'men',
+      slot: 'outer',
+      type: 'coat',
+      text: 'Herren Mantel Kaschmir',
+      maxPrice: 3000,
+      minPrice: 700,
+    });
+    expect(bodies[0].filters.price).toEqual({ min_price: 600, max_price: 4000 });
+  });
+
+  it('die Suche des Plans bekommt den Mindestpreis; findet sie nichts, wird einmal ohne gesucht', async () => {
+    const queries: ProductQuery[] = [];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        queries.push(query);
+        if (query.slot === 'top' && query.minPrice) return [];
+        return [0, 1].map((i) => toProduct(c3(`${query.slot}-${i}-${query.minPrice ?? 0}`, {}, 400), query)!);
+      },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const plan = {
+      title: 'Luxus',
+      description: '',
+      pieces: [
+        { slot: 'top' as const, type: 'sweater' as const, query: 'Herren Kaschmirpullover', maxPrice: null },
+        { slot: 'bottom' as const, type: 'trousers' as const, query: 'Herren Wollhose', maxPrice: null },
+        { slot: 'shoes' as const, type: 'loafers' as const, query: 'Herren Loafer Wildleder', maxPrice: null },
+      ],
+    };
+    const request = { ...defaultRequest(), gender: 'men' as const, maxBudget: 3000 };
+    const outfits = await fulfillPlans([plan], { request, provider, locale: 'de', generatedBy: 'demo', extraShoes: false });
+    const bottomQuery = queries.find((q) => q.slot === 'bottom');
+    expect(bottomQuery?.minPrice).toBeGreaterThan(300);
+    expect(queries.filter((q) => q.slot === 'top').map((q) => q.minPrice ?? null)).toEqual([expect.any(Number), null]);
+    expect(outfits).toHaveLength(1);
   });
 });

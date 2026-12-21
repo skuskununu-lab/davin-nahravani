@@ -12,8 +12,16 @@ import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
 import { colorsClash } from '@/utils/colorHarmony';
 
-import { fitToBudget, hardItemCap, slotCap } from './budget';
-import { isAngledFallback, priceStep, ProductSourceError, turnOf, withoutMark, type ProductProvider } from './types';
+import { fitToBudget, hardItemCap, slotCap, slotFloor } from './budget';
+import {
+  isAngledFallback,
+  priceFloorStep,
+  priceStep,
+  ProductSourceError,
+  turnOf,
+  withoutMark,
+  type ProductProvider,
+} from './types';
 import { breaksFabric, byFabric, byPlannedColor, colorsInText, hitsNoGoColor, showsColor } from './userRules';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
@@ -173,14 +181,14 @@ export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiec
   });
   const buySlots = [...bySlot.keys()];
   const hard = hardItemCap(ctx.request);
-  const pieces = [...bySlot.values()].map((piece) => {
+  const pieces: PlanPiece[] = [...bySlot.values()].map((piece) => {
     const caps = [piece.maxPrice, slotCap(piece.slot, buySlots, ctx.request), hard].filter(
       (v): v is number => typeof v === 'number' && v > 0,
     );
-    return {
-      ...piece,
-      maxPrice: caps.length ? Math.floor(Math.min(...caps)) : null,
-    };
+    const maxPrice = caps.length ? Math.floor(Math.min(...caps)) : null;
+    // Budget nutzen (Davin 21.12.): Mindestpreis je Teil, damit bei 3.000 € keine 30-€-Teile kommen
+    const minPrice = slotFloor(piece.slot, buySlots, ctx.request);
+    return { ...piece, maxPrice, minPrice: minPrice && (!maxPrice || minPrice < maxPrice) ? minPrice : null };
   });
   own.forEach((p) =>
     pieces.push({
@@ -218,7 +226,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const searchKey = (p: PlanPiece) =>
     `${request.gender}|${p.slot}|${p.type}|${p.query.trim().toLowerCase().replace(/\s+/g, ' ')}|${
       p.maxPrice ? (priceStep(p.maxPrice) ?? p.maxPrice) : ''
-    }`;
+    }|${p.minPrice ? (priceFloorStep(p.minPrice) ?? '') : ''}`;
   const unique = new Map<string, PlanPiece>();
   normalized.forEach(({ pieces }) =>
     pieces
@@ -240,6 +248,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         type: piece.type,
         text,
         maxPrice: piece.maxPrice,
+        minPrice: piece.minPrice ?? null,
         tier: request.budget,
         styles: request.styles,
         limit: 30,
@@ -257,6 +266,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
 
   const mainSearches = [...unique.entries()].map(([key, piece]) => async () => {
     let found = await search(piece, piece.query);
+    // nichts in der Preisklasse des Budgets: einmal ohne Mindestpreis (lieber günstiger als gar kein Teil)
+    if (!found.length && piece.minPrice) found = await search({ ...piece, minPrice: null }, piece.query);
     if (!found.length && REQUIRED.includes(piece.slot)) {
       // zweiter Versuch mit einfacherem Suchtext
       const simple = `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[piece.type].name.de.split(' / ')[0]}`;

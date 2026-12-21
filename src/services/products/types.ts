@@ -10,6 +10,8 @@ export interface ProductQuery {
   text?: string;
   /** Höchstpreis in € für dieses Teil */
   maxPrice?: number | null;
+  /** Mindestpreis in € (Davin 21.12.: das Budget wird genutzt – bei 3.000 € keine 30-€-Teile) */
+  minPrice?: number | null;
   /** Preisniveau als Hinweis */
   tier?: PriceTier | null;
   styles?: StyleId[];
@@ -89,8 +91,13 @@ export const ADD_ITEM_ID = '__add__';
 
 // Höchstpreis in Stufen an Channel3 schicken, damit ähnliche Budgets dieselbe Suche teilen.
 // Genau gefiltert wird danach (Server und App).
-const PRICE_STEPS = [30, 50, 80, 120, 180, 250, 400, 600, 900, 1500, 2500];
+const PRICE_STEPS = [30, 50, 80, 120, 180, 250, 400, 600, 900, 1500, 2500, 4000, 6000, 10000];
 
 export function priceStep(max: number): number | null {
   return PRICE_STEPS.find((s) => s >= max) ?? null;
+}
+
+/** Mindestpreis in Stufen (abgerundet, damit ähnliche Budgets dieselbe Suche teilen); unter 30 € kein Mindestpreis */
+export function priceFloorStep(min: number): number | null {
+  return [...PRICE_STEPS].reverse().find((s) => s <= min) ?? null;
 }
