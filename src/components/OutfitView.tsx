@@ -44,7 +44,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { saveOutfit, isSaved, swapItem, addSwapOptions, taste, ratings, rateOutfit } = useApp();
+  const { saveOutfit, isSaved, swapItem, addSwapOptions, refreshOutfit, taste, ratings, rateOutfit } = useApp();
   const { width: windowWidth } = useWindowDimensions();
   const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
@@ -67,6 +67,11 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
       alive = false;
     };
   }, []);
+  // Preis und Verfügbarkeit nachsehen, sobald ein Outfit gezeigt wird (kostenlos, im Hintergrund; Davin 21.12.).
+  // Geprüfte Teile haben checkedAt → kein neuer Abruf; frisch Geprüftes kommt ohne Abfrage wieder drauf.
+  useEffect(() => {
+    void refreshOutfit(outfit);
+  }, [outfit, refreshOutfit]);
   // Outfit des Tages: getauschte Teile (und nachgeladene Auswahl) für heute merken – sonst wäre beim nächsten Start alles wie vorher
   useEffect(() => {
     void keepDailyChanges(outfit);

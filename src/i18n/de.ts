@@ -296,6 +296,7 @@ const de = {
     refine: 'Im Chat verfeinern',
     total: 'Gesamt',
     buy: 'Zum Shop',
+    soldOut: 'Gerade ausverkauft',
     swap: 'Tauschen',
     swapTitle: 'Teil tauschen',
     swapSubtitle: 'Wähle eine Alternative',

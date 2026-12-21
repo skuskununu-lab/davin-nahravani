@@ -33,6 +33,7 @@ import { buildClosetOutfits } from '@/services/closet';
 import { forgetBuys } from '@/services/closetBuys';
 import { localDay, rememberForDaily } from '@/services/daily';
 import { track } from '@/services/stats';
+import { fetchFresh, freshOutfit, needsRefresh } from '@/services/products/fresh';
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { forgetTryOns } from '@/services/tryon/tryonCache';
@@ -158,6 +159,8 @@ interface AppState {
   rateOutfit(outfit: Outfit, rating: 1 | -1): void;
   /** nachgeladene Tausch-Auswahl an ein Outfit hängen (z. B. Outfit des Tages ohne Tausch-Listen) */
   addSwapOptions(outfitId: string, slot: Slot, products: Product[]): void;
+  /** Preis und Verfügbarkeit der angezeigten Teile nachsehen (kostenlos, im Hintergrund, Fehler ändern nichts) */
+  refreshOutfit(outfit: Outfit): Promise<void>;
   findOutfit(outfitId: string): Outfit | undefined;
   resetTaste(): void;
   addWardrobeItem(item: WardrobeItem): void;
@@ -951,6 +954,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSaved((prev) => prev.map(add));
   }, []);
 
+  // Outfits, deren Teile gerade nachgesehen werden (nie zweimal gleichzeitig)
+  const refreshing = useRef(new Set<string>());
+  const refreshOutfit = useCallback(async (outfit: Outfit) => {
+    const todo = needsRefresh(outfit.items);
+    if (!todo.length || refreshing.current.has(outfit.id)) return;
+    refreshing.current.add(outfit.id);
+    try {
+      const fresh = await fetchFresh(todo);
+      if (!fresh.size) return;
+      const update = (o: Outfit) => (o.id === outfit.id ? freshOutfit(o, fresh) : o);
+      setOutfits((prev) => prev.map(update));
+      setSaved((prev) => prev.map(update));
+    } finally {
+      refreshing.current.delete(outfit.id);
+    }
+  }, []);
+
   const findOutfit = useCallback(
     (outfitId: string) => outfits.find((o) => o.id === outfitId) ?? saved.find((o) => o.id === outfitId),
     [outfits, saved],
@@ -1101,6 +1121,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       outfitsWithPiece,
       swapItem,
       addSwapOptions,
+      refreshOutfit,
       rateOutfit,
       findOutfit,
       resetTaste,
@@ -1172,6 +1193,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       outfitsWithPiece,
       swapItem,
       addSwapOptions,
+      refreshOutfit,
       rateOutfit,
       findOutfit,
       resetTaste,

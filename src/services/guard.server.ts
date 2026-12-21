@@ -21,7 +21,8 @@ export type GuardedRoute =
   | 'account'
   | 'daily-pool'
   | 'stats'
-  | 'quota';
+  | 'quota'
+  | 'fresh';
 
 /** Anfragen pro Gerät und Tag. Großzügig: eine Outfit-Anfrage braucht ca. 16 Suchen und 10–15 Foto-Prüfungen. */
 export const DAILY_LIMITS: Record<GuardedRoute, number> = {
@@ -42,6 +43,8 @@ export const DAILY_LIMITS: Record<GuardedRoute, number> = {
   stats: 300,
   // Anzeige „noch X übrig“ (liest nur, zählt nichts)
   quota: 300,
+  // kostenlose Preis-/Verfügbarkeits-Abfrage angezeigter Teile (je Anfrage bis 8 Teile)
+  fresh: 300,
 };
 /** mehrere Handys hinter einem WLAN teilen sich eine IP → mehr erlaubt */
 const IP_FACTOR = 5;

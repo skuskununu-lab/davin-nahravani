@@ -296,6 +296,7 @@ const en: Translation = {
     refine: 'Refine in chat',
     total: 'Total',
     buy: 'Go to shop',
+    soldOut: 'Sold out right now',
     swap: 'Swap',
     swapTitle: 'Swap item',
     swapSubtitle: 'Pick an alternative',

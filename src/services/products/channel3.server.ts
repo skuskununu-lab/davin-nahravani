@@ -202,8 +202,8 @@ export function onlyModelPhotos(p: C3Product): boolean {
   return !!best && MODEL_SHOTS.includes(best.shot_type ?? '');
 }
 
-/** Wandelt ein Channel3-Produkt in unser Format. Ohne Foto oder ohne kaufbares Angebot → null. */
-export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): Product | null {
+/** günstigstes kaufbares Neu-Angebot in der Währung (gleich für Suche und Aktualisierung), sonst null */
+function cheapestOffer(p: Pick<C3Product, 'offers'>, currency: string): { offer: C3Offer; sameCurrency: C3Offer[] } | null {
   const offers = (p.offers ?? []).filter(
     (o) =>
       o?.url &&
@@ -218,6 +218,14 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
   const sameCurrency = offers.filter((o) => o.price.currency === currency);
   const offer = (sameCurrency.length ? sameCurrency : offers).sort((a, b) => a.price.price - b.price.price)[0];
   if (offer.price.currency !== currency) return null; // keine Umrechnung im Prototyp
+  return { offer, sameCurrency };
+}
+
+/** Wandelt ein Channel3-Produkt in unser Format. Ohne Foto oder ohne kaufbares Angebot → null. */
+export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): Product | null {
+  const best = cheapestOffer(p, currency);
+  if (!best) return null;
+  const { offer, sameCurrency } = best;
 
   const main = bestImage(p.images);
   const imageUrl = main?.cleaned_url || main?.url || undefined;
@@ -378,4 +386,114 @@ export function channel3FromEnv(): ProductProvider | null {
   });
   // Mit Gemini-Schlüssel: Shop-Fotos prüfen (nur das Teil, ausgelegt, Schuhe als Paar)
   return hasPhotoCheck() ? { ...provider, pickPhotos } : provider;
+}
+
+/**
+ * Aktueller Stand eines angezeigten Teils (Davin 21.12.): Preis und Verfügbarkeit über die KOSTENLOSE
+ * Produkt-Abfrage von Channel3 (GET /v1/products/{id}, laut Preisliste „Free“) – keine neue Suche.
+ * ok = kaufbar mit diesem Preis · soldout = kein kaufbares Angebot mehr · unknown = nicht geprüft (nichts ändern)
+ */
+export type FreshState =
+  | {
+      id: string;
+      status: 'ok';
+      price: number;
+      originalPrice?: number;
+      currency: string;
+      url: string;
+      shop: string;
+      shopCount: number;
+      checkedAt: number;
+    }
+  | { id: string; status: 'soldout'; checkedAt: number }
+  | { id: string; status: 'unknown' };
+
+const DETAIL_ENDPOINT = 'https://api.trychannel3.com/v1/products';
+/** gleiches Teil kurz danach (anderer Nutzer, Neu mischen): nicht noch einmal fragen */
+const FRESH_MS = 15 * 60 * 1000;
+const freshCache = new Map<string, Exclude<FreshState, { status: 'unknown' }>>();
+const FRESH_CACHE_MAX = 2000;
+export const FRESH_ID = /^c3-[A-Za-z0-9_-]{1,64}$/;
+
+export function clearFreshCache(): void {
+  freshCache.clear();
+}
+
+export async function refreshProducts(
+  ids: string[],
+  config: Pick<Channel3Config, 'apiKey' | 'country' | 'currency' | 'language' | 'fetchImpl'>,
+): Promise<FreshState[]> {
+  const doFetch = config.fetchImpl ?? fetch;
+  const currency = config.currency ?? 'EUR';
+  const params = new URLSearchParams({ country: config.country ?? 'DE', currency, language: config.language ?? 'de' });
+  let limited = false;
+  const one = async (id: string): Promise<FreshState> => {
+    const known = freshCache.get(id);
+    if (known && Date.now() - known.checkedAt < FRESH_MS) return known;
+    // Channel3 sagt „zu viele Abfragen“ → in dieser Anfrage nicht weiter fragen (Rate-Limit respektieren)
+    if (limited || !FRESH_ID.test(id) || !takeSubrequest('lookup')) return { id, status: 'unknown' };
+    let res: Response;
+    try {
+      res = await doFetch(`${DETAIL_ENDPOINT}/${encodeURIComponent(id.slice(3))}?${params}`, {
+        headers: { 'x-api-key': config.apiKey },
+        signal: AbortSignal.timeout(6_000),
+      });
+    } catch {
+      return { id, status: 'unknown' };
+    }
+    if (res.status === 429) limited = true;
+    const remember = (state: Exclude<FreshState, { status: 'unknown' }>) => {
+      if (freshCache.size >= FRESH_CACHE_MAX) freshCache.delete(freshCache.keys().next().value as string);
+      freshCache.set(id, state);
+      return state;
+    };
+    // nicht mehr im Katalog = nicht mehr kaufbar
+    if (res.status === 404) return remember({ id, status: 'soldout', checkedAt: Date.now() });
+    if (!res.ok) return { id, status: 'unknown' };
+    let data: C3Product;
+    try {
+      data = (await res.json()) as C3Product;
+    } catch {
+      return { id, status: 'unknown' };
+    }
+    const best = cheapestOffer(data, currency);
+    if (!best) return remember({ id, status: 'soldout', checkedAt: Date.now() });
+    const { offer, sameCurrency } = best;
+    return remember({
+      id,
+      status: 'ok',
+      price: offer.price.price,
+      ...(offer.price.compare_at_price && offer.price.compare_at_price > offer.price.price
+        ? { originalPrice: offer.price.compare_at_price }
+        : {}),
+      currency: offer.price.currency,
+      url: offer.url,
+      shop: hostName(offer.domain, offer.url),
+      shopCount: new Set(sameCurrency.map((o) => hostName(o.domain, o.url))).size,
+      checkedAt: Date.now(),
+    });
+  };
+  // höchstens 4 gleichzeitig (schont das Rate-Limit), Reihenfolge bleibt
+  const out: FreshState[] = new Array(ids.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(4, ids.length) }, async () => {
+      while (next < ids.length) {
+        const i = next++;
+        out[i] = await one(ids[i]);
+      }
+    }),
+  );
+  return out;
+}
+
+export function channel3Config(): Pick<Channel3Config, 'apiKey' | 'country' | 'currency' | 'language'> | null {
+  const apiKey = channel3Key();
+  if (!apiKey) return null;
+  return {
+    apiKey,
+    country: process.env.CHANNEL3_COUNTRY || 'DE',
+    currency: process.env.CHANNEL3_CURRENCY || 'EUR',
+    language: process.env.CHANNEL3_LANGUAGE || 'de',
+  };
 }

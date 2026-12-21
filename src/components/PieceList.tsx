@@ -69,12 +69,14 @@ function PieceRow({
   const { toggleWish, isWished, preferences } = useApp();
   const buySize = sizeForBrand(product.brand, preferences, size);
   const own = product.source === 'own';
+  // bei der letzten Prüfung (Channel3) nicht mehr kaufbar: kein Kaufen-Knopf, kein Shop-Link (Davin 21.12.)
+  const soldOut = !own && product.soldOut === true;
   const wished = !own && isWished(product.id);
   const live = product.source === 'channel3' || product.source === 'affiliate';
   const fabric = product.fabrics.map((f) => t(`fabrics.${f}`)).join(', ');
   const details = [t(`slots.${product.slot}`), live ? null : product.colorName[locale], fabric].filter(Boolean).join(' · ');
   const open = () => {
-    if (own) return;
+    if (own || soldOut) return;
     tap();
     openShop(product.url);
   };
@@ -82,8 +84,8 @@ function PieceRow({
   return (
     <Pressable
       onPress={open}
-      disabled={own}
-      accessibilityRole={own ? undefined : 'link'}
+      disabled={own || soldOut}
+      accessibilityRole={own || soldOut ? undefined : 'link'}
       accessibilityLabel={product.name[locale]}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}
     >
@@ -133,10 +135,16 @@ function PieceRow({
         {!own && <CheapestNote product={product} />}
         {!own && (
           <View style={styles.actions}>
-            <View style={styles.shopBtn}>
-              <T style={styles.shopText}>{buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}</T>
-              <Ionicons name="arrow-forward" size={13} color={colors.onAccent} />
-            </View>
+            {soldOut ? (
+              <View style={styles.soldOut}>
+                <T style={styles.soldOutText}>{t('results.soldOut')}</T>
+              </View>
+            ) : (
+              <View style={styles.shopBtn}>
+                <T style={styles.shopText}>{buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}</T>
+                <Ionicons name="arrow-forward" size={13} color={colors.onAccent} />
+              </View>
+            )}
             {onSwap && (
               <Pressable
                 onPress={() => {
@@ -247,6 +255,14 @@ const useStyles = makeStyles((colors) =>
       paddingVertical: 7,
     },
     shopText: { color: colors.onAccent, fontSize: 13, fontWeight: '700' },
+    soldOut: {
+      borderRadius: radius.pill,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    soldOutText: { color: colors.muted, fontSize: 13, fontWeight: '700' },
     swapBtn: {
       flexDirection: 'row',
       alignItems: 'center',

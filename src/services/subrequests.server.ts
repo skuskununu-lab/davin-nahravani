@@ -19,8 +19,8 @@ export function resetSubrequests(): void {
   resetScope();
 }
 
-/** true = es darf noch abgerufen werden (und zählt den Abruf mit) */
-export function takeSubrequest(kind: 'search' | 'ai'): boolean {
+/** true = es darf noch abgerufen werden (und zählt den Abruf mit). lookup = kostenlose Produkt-Abfrage (Preis/Verfügbarkeit) */
+export function takeSubrequest(kind: 'search' | 'ai' | 'lookup'): boolean {
   const limit = kind === 'search' ? SEARCH_LIMIT : TOTAL_LIMIT;
   const s = scope();
   if (s.subrequests >= limit) return false;

@@ -74,6 +74,10 @@ export interface Product {
   forGender?: Audience;
   /** wann der Preis im Shop geprüft wurde (JJJJ-MM-TT) */
   priceCheckedAt?: string;
+  /** wann Preis und Verfügbarkeit zuletzt bei Channel3 nachgesehen wurden (ms, nur nach echter Prüfung gesetzt) */
+  checkedAt?: number;
+  /** true = bei der letzten Prüfung nicht mehr kaufbar (dann kein Kaufen-Knopf) */
+  soldOut?: boolean;
   /** ISO-Währung, z. B. "EUR" */
   currency: string;
   tier: PriceTier;
