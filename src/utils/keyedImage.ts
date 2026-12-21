@@ -6,11 +6,17 @@ import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
 
-function make(url: string, shoes: boolean): Promise<string | null> {
+/** Lehnt der Shop-Server kurz ab, zweimal neu versuchen (wie auf dem Handy, keyedImage.native.ts) */
+const RETRY_MS = [800, 2000];
+
+function make(url: string, shoes: boolean, attempt = 0): Promise<string | null> {
   return new Promise((resolve) => {
     const img = new window.Image();
     img.crossOrigin = 'anonymous';
-    img.onerror = () => resolve(null);
+    img.onerror = () =>
+      attempt < RETRY_MS.length
+        ? setTimeout(() => resolve(make(url, shoes, attempt + 1)), RETRY_MS[attempt])
+        : resolve(null);
     img.onload = () => {
       try {
         const scale = Math.min(1, KEY_MAX_SIZE / Math.max(img.naturalWidth, img.naturalHeight));

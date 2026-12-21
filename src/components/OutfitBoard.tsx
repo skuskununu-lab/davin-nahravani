@@ -10,7 +10,7 @@
  */
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, View, type ImageStyle, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, LinearTransition, ZoomIn } from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
@@ -187,12 +187,23 @@ function Piece({
   useEffect(() => {
     if (keyFailed) onFail();
   }, [keyFailed, onFail]);
+  // Teil ohne ladbares Foto: nichts zeigen statt einer Karte mit Zeichnung (Davin 21.12.: keine Teile ohne echtes Bild)
+  const [missing, setMissing] = useState(false);
+  const onMissing = useCallback(() => setMissing(true), []);
+
+  if (missing) return null;
 
   // Kein Freisteller möglich → normales Foto als kleiner Abzug
   if ((!packshot && !uri) || asPhoto) {
     return (
       <View style={[StyleSheet.absoluteFill, styles.print]}>
-        <ProductImage product={product} artSize={Math.round(Math.min(w, h) * 0.8)} fit="cover" style={styles.printImage} />
+        <ProductImage
+          product={product}
+          artSize={Math.round(Math.min(w, h) * 0.8)}
+          fit="cover"
+          style={styles.printImage}
+          onMissing={onMissing}
+        />
       </View>
     );
   }

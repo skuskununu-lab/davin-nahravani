@@ -3,7 +3,7 @@
  * Fehlt ein Foto (Demo-Produkte) oder lädt es nicht, zeigen wir die Zeichnung.
  */
 import { Image } from 'expo-image';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { Product } from '@/services/types';
@@ -23,12 +23,26 @@ interface Props {
   fit?: 'contain' | 'cover';
   /** freigestelltes Bild auf ruhigem Hintergrund zeigen (wenn möglich) */
   cutout?: boolean;
+  /** Foto fehlt oder lädt auch nach neuen Versuchen nicht (dann käme nur die Zeichnung) */
+  onMissing?: () => void;
 }
 
-export function ProductImage({ product, artSize, style, fit, cutout }: Props) {
+/** Lädt ein Shop-Foto nicht (Shop-Server lehnt kurz ab), zweimal neu versuchen statt sofort die Zeichnung zu zeigen */
+const RETRY_MS = [800, 2000];
+
+export function ProductImage({ product, artSize, style, fit, cutout, onMissing }: Props) {
   const styles = useStyles();
   const [failed, setFailed] = useState(false);
   const [cutFailed, setCutFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = (give: () => void) => {
+    if (attempt >= RETRY_MS.length) return give();
+    setTimeout(() => setAttempt((a) => a + 1), RETRY_MS[attempt]);
+  };
+  const missing = !packshotOf(product) && (!product.imageUrl || failed);
+  useEffect(() => {
+    if (missing) onMissing?.();
+  }, [missing, onMissing]);
   const packshot = packshotOf(product);
   const cutUri = cutout && !cutFailed ? cutoutUri(product) : null;
   const hasPhoto = !!product.imageUrl && !failed;
@@ -48,8 +62,16 @@ export function ProductImage({ product, artSize, style, fit, cutout }: Props) {
           style={styles.cutImage}
           contentFit="contain"
           transition={150}
+          key={`cut-${attempt}`}
           recyclingKey={`${product.id}-cut`}
-          onError={() => setCutFailed(true)}
+          onError={() =>
+            retry(() => {
+              setCutFailed(true);
+              // Live-Fotos: Freisteller und Foto sind dieselbe Adresse – dann nicht noch einmal von vorn
+              if (cutUri === product.imageUrl) setFailed(true);
+              setAttempt(0);
+            })
+          }
           accessibilityLabel={product.name.de}
         />
       </View>
@@ -63,8 +85,9 @@ export function ProductImage({ product, artSize, style, fit, cutout }: Props) {
           style={StyleSheet.absoluteFill}
           contentFit={fit ?? (product.source === 'channel3' || product.source === 'affiliate' ? 'contain' : 'cover')}
           transition={150}
+          key={`photo-${attempt}`}
           recyclingKey={product.id}
-          onError={() => setFailed(true)}
+          onError={() => retry(() => setFailed(true))}
           accessibilityLabel={product.name.de}
         />
       ) : (
