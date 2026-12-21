@@ -125,7 +125,8 @@ interface AppState {
   /** 3 neue Outfits rund um ein Teil von der Merkliste */
   outfitsWithPiece(product: Product): Promise<boolean>;
   /** tauscht ein Teil; gibt bei Erfolg null zurück, sonst den Grund (z. B. kein Paar-Foto) */
-  swapItem(outfitId: string, oldItem: Product, newItem: Product): Promise<string | null>;
+  /** learn: false = automatischer Tausch (z. B. Foto ließ sich nicht freistellen), nicht als Geschmack merken */
+  swapItem(outfitId: string, oldItem: Product, newItem: Product, opts?: { learn?: boolean }): Promise<string | null>;
   findOutfit(outfitId: string): Outfit | undefined;
   resetTaste(): void;
   addWardrobeItem(item: WardrobeItem): void;
@@ -745,7 +746,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [runStylist],
   );
 
-  const swapItem = useCallback(async (outfitId: string, oldItem: Product, picked: Product) => {
+  const swapItem = useCallback(async (outfitId: string, oldItem: Product, picked: Product, opts?: { learn?: boolean }) => {
     // Ungeprüftes Live-Teil: erst das passende Foto suchen lassen (nur das Teil, ausgelegt, Schuhe als Paar)
     let newItem = picked;
     if (picked.source === 'channel3' && !picked.photoOk) {
@@ -774,7 +775,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setOutfits((prev) => prev.map(replace));
     setSaved((prev) => prev.map(replace));
-    if (oldItem.id !== ADD_ITEM_ID) setTaste((t) => learnFromSwap(t, oldItem, newItem));
+    if (oldItem.id !== ADD_ITEM_ID && opts?.learn !== false) setTaste((t) => learnFromSwap(t, oldItem, newItem));
     return null;
   }, []);
 

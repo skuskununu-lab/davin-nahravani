@@ -5,7 +5,8 @@
  *   · Hose darunter (Oberteil liegt knapp über dem Bund) · Schuhe unten · Tasche daneben.
  *
  * Freigestellte Bilder: Channel3-Shopfotos werden auf dem Gerät freigestellt (keyCutout.ts), Demo-Fotos über /api/cutout.
- * Klappt das Freistellen nicht, liegt das Foto als kleiner Abzug auf der Fläche.
+ * Klappt das Freistellen eines Shopfotos nicht, liegt nie ein gerahmtes Foto auf der Fläche (Regel 6p, Davin 21.12.):
+ * das Teil wird nicht gezeigt und über onUncuttable durch ein anderes geprüftes Teil ersetzt.
  * Jedes Teil hat eine Nummer – darunter steht die Liste mit denselben Nummern.
  */
 import { Image } from 'expo-image';
@@ -47,6 +48,7 @@ export function OutfitBoard({
   height: fixedHeight,
   numbered = true,
   compact = false,
+  onUncuttable,
 }: {
   items: Product[];
   width: number;
@@ -54,6 +56,8 @@ export function OutfitBoard({
   numbered?: boolean;
   /** kleine Vorschau (ohne Animation, ohne Hinweise) */
   compact?: boolean;
+  /** Shopfoto lässt sich nicht freistellen → Teil ersetzen */
+  onUncuttable?(product: Product): void;
 }) {
   const styles = useStyles();
   const colors = useColors();
@@ -69,7 +73,9 @@ export function OutfitBoard({
     const ps = packshotOf(p);
     if (ps) known[p.id] = ps.aspect;
   });
-  const photos = new Set(sorted.filter((p) => !cutSource(p) || failed[p.id]).map((p) => p.id));
+  // Live-Shopfotos, die sich nicht freistellen lassen, werden ausgeblendet statt gerahmt (Regel 6p)
+  const hidden = (p: Product) => !!failed[p.id] && needsKeying(p.source);
+  const photos = new Set(sorted.filter((p) => !cutSource(p) || (failed[p.id] && !hidden(p))).map((p) => p.id));
   const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, known, photos);
   const waiting = sorted.some((p) => cutSource(p) === 'server' && !failed[p.id] && !aspects[p.id]);
   // Nummern-Plätze: liegt eine Nummer auf einer anderen, rutscht sie nach unten (Regel 6g)
@@ -111,9 +117,14 @@ export function OutfitBoard({
             open={photos.has(pp.product.id) ? 0 : pp.open}
             asPhoto={photos.has(pp.product.id)}
             onSize={(aspect) => setAspects((a) => (a[pp.product.id] === aspect ? a : { ...a, [pp.product.id]: aspect }))}
-            onFail={() => setFailed((f) => (f[pp.product.id] ? f : { ...f, [pp.product.id]: true }))}
+            onFail={() => {
+              if (failed[pp.product.id]) return;
+              setFailed((f) => ({ ...f, [pp.product.id]: true }));
+              if (needsKeying(pp.product.source)) onUncuttable?.(pp.product);
+            }}
           />
         );
+        if (hidden(pp.product)) return null;
         return (
           // Außen: Einblenden und weiches Verschieben, sobald die echte Bildgröße bekannt ist.
           <Animated.View

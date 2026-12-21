@@ -4,7 +4,7 @@
  *  darunter die Liste der Teile mit Preis, Shop-Link und "Tauschen".
  */
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -14,6 +14,7 @@ import { similarCheaper } from '@/services/cheaper';
 import { outfitTotal } from '@/services/products/budget';
 import { deviceVerdicts, knownVerdict } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID, withoutMark } from '@/services/products/types';
+import { keyedImageUri } from '@/utils/keyedImage';
 import { canShareImage } from '@/utils/shareImage';
 import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
@@ -117,6 +118,23 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
     setSwapMessage(
       found.length ? t(`results.more${kind}Found`, { n: found.length }) : t(`results.more${kind}None`, { n: batch.length }),
     );
+  };
+  // Shopfoto lässt sich nicht freistellen: kein gerahmtes Foto (Regel 6p), sondern ein anderes geprüftes Teil
+  // derselben Art nehmen, dessen Foto sich freistellen lässt. Kostet nichts (nur schon geprüfte Teile).
+  const replacing = useRef(new Set<string>());
+  const replaceUncuttable = async (p: Product) => {
+    if (replacing.current.has(p.id)) return;
+    replacing.current.add(p.id);
+    const candidates = alternativesFor(p, outfit, taste)
+      .map(checkedVersion)
+      .filter((q): q is Product => !!q?.photoOk && !!q.imageUrl && q.slot === p.slot)
+      .slice(0, 4);
+    for (const q of candidates) {
+      if (await keyedImageUri(q.imageUrl!, q.slot === 'shoes')) {
+        await swapItem(outfit.id, p, q, { learn: false });
+        return;
+      }
+    }
   };
   // Spar-Tipp bei Live-Teilen nur mit geprüftem Foto (Schuhe: Paar von vorne) – nie ein Teil ohne richtiges Bild vorschlagen
   const twinFor = (p: Product) =>
@@ -271,7 +289,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         ))}
       </View>
       {view === 'flat' ? (
-        <OutfitBoard items={outfit.items} width={pageWidth} numbered={false} />
+        <OutfitBoard items={outfit.items} width={pageWidth} numbered={false} onUncuttable={replaceUncuttable} />
       ) : (
         <TryOnView outfit={outfit} width={pageWidth} />
       )}
