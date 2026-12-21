@@ -8,6 +8,8 @@ import { postApi } from '@/services/api';
 import { blockedByQuota, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
 import { fulfillPlans, prefetchShoes, type PrefetchedShoes } from '@/services/products/fulfill';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
+import i18n from '@/i18n';
+import { euroText, raisedBudget, withinRaised } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { photoVerdictKey, ProductSourceError, withoutMark } from '@/services/products/types';
 import { normalizeRequest, type Outfit, type Product } from '@/services/types';
@@ -120,6 +122,7 @@ async function completeDeferred(
   const { plans, usePlanText, replyBase, understood } = data.deferred!;
   const locale = body.locale ?? 'de';
   const request = data.request;
+  const overBudget: Outfit[] = [];
   const ctx = {
     request,
     ownItems: ownProducts(body.ownItems),
@@ -127,6 +130,7 @@ async function completeDeferred(
     generatedBy: data.mode,
     usePlanText,
     prefetchedShoes: prefetchedShoes ?? undefined,
+    overBudget,
   };
   let outfits: Outfit[];
   let notice = data.notice;
@@ -140,6 +144,23 @@ async function completeDeferred(
     notice = productSourceNotice(error, locale);
     products = 'demo';
   }
+  // Budget nie überschreiten (Davin 21.12.): passt keins, fragt die App, ob sie um bis zu 10 % erhöhen darf
+  const max = request.maxBudget;
+  if (!outfits.length && overBudget.length && max && max > 0 && !body.budgetRaised) {
+    const budgetAsk = { max, raised: raisedBudget(max), outfits: withinRaised(overBudget, max).slice(0, 3) };
+    const texts = budgetAskTexts(locale, budgetAsk);
+    // im Chat: dieselbe Frage mit zwei Antworten zum Antippen
+    return {
+      ...data,
+      reply: texts.question,
+      suggestions: [texts.yes, texts.no],
+      outfits: [],
+      notice,
+      products,
+      deferred: undefined,
+      budgetAsk,
+    };
+  }
   // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – ist die Prüfung gerade weg, bleibt die Liste leer
   if (!outfits.length && products !== 'demo')
     notice =
@@ -148,6 +169,16 @@ async function completeDeferred(
         : 'Die Foto-Prüfung ist gerade nicht erreichbar – bitte gleich nochmal versuchen.';
   const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
   return { ...data, reply, outfits, notice, products, deferred: undefined };
+}
+
+/** Texte der Budget-Frage (Startseite, Ergebnis-Seite und Chat sagen dasselbe) */
+export function budgetAskTexts(locale: 'de' | 'en', ask: { max: number; raised: number }) {
+  const lng = locale;
+  return {
+    question: i18n.t('results.budgetAskText', { lng, max: euroText(ask.max, locale) }),
+    yes: i18n.t('results.budgetAskYes', { lng, raised: euroText(ask.raised, locale) }),
+    no: i18n.t('results.budgetAskNo', { lng }),
+  };
 }
 
 /** prüft weitere Teile (z. B. Schuhe für die Tausch-Liste); die Ergebnisse merkt sich das Handy. false = Prüfung nicht erreichbar */

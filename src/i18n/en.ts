@@ -270,6 +270,12 @@ const en: Translation = {
       'The cheapest complete outfit I could find costs {{cheapest}}. The suggestions below are therefore above your budget.',
     budgetMissNone: 'I could not find a complete outfit within this budget.',
     budgetMissRetry: 'Search again with {{n}}',
+    budgetAskText:
+      'Sorry, I could not find a fitting outfit within your budget of {{max}}. May I raise your budget by up to 10 %?',
+    budgetAskYes: 'Yes, up to {{raised}}',
+    budgetAskNo: 'No, keep my budget',
+    budgetKept: 'Okay, your budget stays at {{max}}. Try other wishes and I will search again.',
+    budgetRaisedNone: 'Even with {{raised}} I could not find a complete outfit. Your budget stays at {{max}}.',
     overview: 'Your outfit at a glance',
     piecesTitle: 'The pieces',
     pickSize: 'Pick size {{size}}',

@@ -7,6 +7,7 @@ import {
   liveDailyOutfit,
   rememberForDaily,
   styleFit,
+  trendBonus,
   weatherBucket,
   weatherFit,
 } from '@/services/daily';
@@ -109,7 +110,7 @@ describe('früheres gutes Outfit wiederverwenden', () => {
   ]);
 
   it('bewertet Farben, Fotos und Trends', () => {
-    expect(dailyScore(good)).toBeGreaterThanOrEqual(GOOD_ENOUGH);
+    expect(dailyScore(good)! + trendBonus(good)).toBeGreaterThanOrEqual(GOOD_ENOUGH);
     const clash = outfit('clash', [
       item('top', 'Herren Pullover rot', '#C0392B'),
       item('bottom', 'Herren Hose grün', '#2E8B57'),
@@ -120,6 +121,14 @@ describe('früheres gutes Outfit wiederverwenden', () => {
     expect(dailyScore(noPhoto)).toBeNull();
     const noShoes = outfit('ohne', good.items.slice(0, 2));
     expect(dailyScore(noShoes)).toBeNull();
+  });
+
+  it('Trends zählen nur, wenn das Outfit zum gewählten Stil passt (Davin 21.12.)', () => {
+    expect(trendBonus(good)).toBeGreaterThan(0);
+    // Stil gewählt, Outfit passt nicht dazu → kein Trend-Bonus
+    expect(trendBonus(good, ['streetwear'])).toBe(0);
+    const fitting = { ...good, request: { ...good.request, styles: ['streetwear' as const] } };
+    expect(trendBonus(fitting, ['streetwear'])).toBeGreaterThan(0);
   });
 
   it('nimmt ein gespeichertes gutes Outfit ohne neue Suche und zeigt es nicht gleich wieder', async () => {

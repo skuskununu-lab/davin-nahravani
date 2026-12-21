@@ -12,8 +12,9 @@ import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot } from '@/services/types';
 import { colorsClash } from '@/utils/colorHarmony';
 
-import { fitToBudget, hardItemCap, keepWithinBudget, slotCap } from './budget';
+import { fitToBudget, hardItemCap, slotCap } from './budget';
 import { isAngledFallback, ProductSourceError, turnOf, withoutMark, type ProductProvider } from './types';
+import { breaksFabric, byFabric, hitsNoGoColor } from './userRules';
 
 const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
 // Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe
@@ -74,6 +75,8 @@ export interface FulfillContext {
   usePlanText?: boolean;
   /** false = keine weiteren Schuh-Suchen für die Tausch-Auswahl (spart Suchen, z. B. Outfit des Tages) */
   extraShoes?: boolean;
+  /** wird gefüllt mit den Outfits, die über dem Budget lagen (nie anzeigen – nur nach „Budget +10 %?“) */
+  overBudget?: Outfit[];
   /** Schuh-Vorlauf: Schuh-Suchen und -Prüfung, die schon während der KI-Planung liefen (s. prefetchShoes) */
   prefetchedShoes?: Promise<PrefetchedShoes | null>;
 }
@@ -135,11 +138,20 @@ export async function prefetchShoes(request: OutfitRequest, provider: ProductPro
 }
 
 /** Treffer einer Suche ins Outfit-Format bringen und Unpassendes aussortieren (gleich für Plan- und Vorlauf-Suchen) */
-function shapeFound(found: Product[], slot: Slot, type: GarmentType, request: OutfitRequest, maxPrice: number | null): Product[] {
-  return found
+export function shapeFound(
+  found: Product[],
+  slot: Slot,
+  type: GarmentType,
+  request: OutfitRequest,
+  maxPrice: number | null,
+): Product[] {
+  const shaped = found
     .map((p) => ({ ...p, slot, type, forGender: request.gender }))
     .filter((p) => fitsAudience(p, request.gender) && (!maxPrice || p.price <= maxPrice))
-    .filter((p) => !WRONG_KIND[slot]?.test(`${p.name.de} ${p.name.en}`));
+    .filter((p) => !WRONG_KIND[slot]?.test(`${p.name.de} ${p.name.en}`))
+    // Vorgaben der Person sind hart (Davin 21.12.): nie eine No-Go-Farbe, Kleidung nur aus den gewählten Stoffen
+    .filter((p) => !hitsNoGoColor(p, request.preferences?.avoidColors) && !breaksFabric(p, request.fabrics));
+  return byFabric(shaped, request.fabrics);
 }
 
 /** Plan aufräumen: ein Teil pro Bereich, eigene Teile erzwingen, Preise begrenzen. */
@@ -544,5 +556,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       budget: fitted.budget,
     });
   }
-  return keepWithinBudget(outfits).slice(0, 3);
+  // Budget ist hart (Davin 21.12.: nie überschreiten): Outfits über dem Budget werden nie gezeigt.
+  // Passt keins, merkt sich die App die günstigsten für die Frage „Budget um bis zu 10 % erhöhen?“
+  const within = outfits.filter((o) => !o.budget || o.budget.ok);
+  if (ctx.overBudget) ctx.overBudget.splice(0, ctx.overBudget.length, ...outfits.filter((o) => o.budget && !o.budget.ok));
+  return within.slice(0, 3);
 }

@@ -12,6 +12,7 @@ export const STAT_EVENTS = [
   'chat_message',
   'outfit_saved',
   'outfit_liked',
+  'budget_raised',
   'outfit_disliked',
   'daily_opened',
   'share_opened',

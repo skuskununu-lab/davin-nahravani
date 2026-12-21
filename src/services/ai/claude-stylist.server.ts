@@ -190,6 +190,14 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
     request.preferences
       ? `Personal preferences from the user's settings (always respect them unless the newest message says otherwise): ${JSON.stringify(request.preferences)}`
       : '',
+    request.preferences?.avoidColors?.length
+      ? `NO-GO colours (hard rule, beats learned taste and photos): ${request.preferences.avoidColors
+          .map((c) => COLORS[c]?.name.en ?? c)
+          .join(', ')}. Never plan a piece in these colours – not as main colour, not as a second colour of a multicolour piece. Never write them into a search text.`
+      : '',
+    request.fabrics?.length
+      ? `Fabrics are binding: tops, bottoms and outerwear must be made of ${request.fabrics.join(' or ')}; write the fabric into each of these search texts.`
+      : '',
     split,
     tasteText,
     own ? `The user's own pieces (must be in every outfit):\n${own}` : '',

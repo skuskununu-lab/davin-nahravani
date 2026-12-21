@@ -10,6 +10,7 @@
 import { GARMENTS } from '@/data/garments';
 import { trendPlan } from '@/services/ai/plan';
 import { fulfillPlans } from '@/services/products/fulfill';
+import { hitsNoGoColor } from '@/services/products/userRules';
 import { remoteProvider } from '@/services/products/remote';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { api, getDeviceId, postApi } from '@/services/api';
@@ -84,10 +85,17 @@ export function dailyScore(o: Outfit): number | null {
   const spread = Math.max(...f) - Math.min(...f);
   if (spread >= 3) s -= 0.6;
   else if (spread === 2) s -= 0.2;
-  // Trends
-  const hits = items.filter((p) => TREND_WORDS.test(`${p.name.de} ${p.name.en}`)).length;
-  s += Math.min(hits, 3) * 0.2;
   return s;
+}
+
+/**
+ * Trends (Davin 21.12. abends): nur, wenn sie zum persönlichen Stil passen. Hat die Person Stile gewählt,
+ * zählen Trend-Teile nur in Outfits, die zu diesen Stilen passen; ohne gewählte Stile wie bisher.
+ */
+export function trendBonus(o: Outfit, styles: string[] = []): number {
+  if (styles.length && styleFit(o, styles) <= 0) return 0;
+  const hits = o.items.filter((p) => TREND_WORDS.test(`${p.name.de} ${p.name.en}`)).length;
+  return Math.min(hits, 3) * 0.2;
 }
 
 /** Wetter-Stufe: kalt / kühl / mild / warm + nass. Kleine Änderungen (8 → 9 °C) ändern nichts. */
@@ -241,7 +249,11 @@ async function dailyFor(
   taste: TasteProfile | null,
 ): Promise<Outfit | null> {
   const ctx = weatherBucket(request.temperature, request.rain);
-  const cached = await loadJson<DayEntry | null>(key(day, request.gender), null);
+  const avoid = request.preferences?.avoidColors;
+  const noGo = (o: Outfit) => o.items.some((p) => hitsNoGoColor(p, avoid));
+  const stored = await loadJson<DayEntry | null>(key(day, request.gender), null);
+  // No-Go-Farbe im Outfit von vorhin (z. B. gerade in den Einstellungen gewählt) → nicht mehr zeigen, neu wählen
+  const cached = stored && noGo(stored.outfit) ? null : stored;
   if (cached && cached.ctx === ctx) return cached.outfit;
   // Wetter hat sich geändert, aber das Outfit von vorhin passt immer noch → bleibt (kein unnötiges Springen)
   if (cached && weatherFit(cached.outfit, request.temperature, request.rain) !== null) {
@@ -259,9 +271,11 @@ async function dailyFor(
   const candidates = [...fromSaved, ...fromPool.filter((o) => !savedIds.has(o.id))];
   const bonus = (o: Outfit) => {
     const fit = weatherFit(o, request.temperature, request.rain);
-    if (fit === null) return -99;
+    if (fit === null || noGo(o)) return -99;
     // gewählte Stile (0,3) vor gelerntem Geschmack inkl. Nischen (höchstens 0,2) – Davin 21.12.
-    return fit + styleFit(o, request.styles) + tasteFit(o, taste) + (savedIds.has(o.id) ? 0.3 : 0);
+    return (
+      fit + styleFit(o, request.styles) + trendBonus(o, request.styles) + tasteFit(o, taste) + (savedIds.has(o.id) ? 0.3 : 0)
+    );
   };
   // das Outfit von vorhin (anderes Wetter) nicht als „neues“ nehmen
   const earlier = pickEarlier(
@@ -288,6 +302,7 @@ async function dailyFor(
   }
 
   // heute schon gebaut: nicht noch einmal (Kosten) – dann bleibt das Outfit von vorhin
+  // (hatte es eine No-Go-Farbe, darf einmal neu gebaut werden: Vorgaben gehen vor Kosten)
   if (cached?.built) return cached.outfit;
 
   // 2. sonst ein neues bauen
@@ -305,7 +320,7 @@ async function dailyFor(
       extraShoes: false,
     });
     // nur mit echtem Paar-Foto bei den Schuhen (Regeln 6e, 6i)
-    if (!outfit || !outfit.items.some((p) => p.slot === 'shoes' && p.photoOk)) return cached?.outfit ?? null;
+    if (!outfit || noGo(outfit) || !outfit.items.some((p) => p.slot === 'shoes' && p.photoOk)) return cached?.outfit ?? null;
     await saveJson(key(day, request.gender), { ctx, outfit, built: true });
     await markShown(request.gender, day, outfit);
     await rememberForDaily([outfit], day);

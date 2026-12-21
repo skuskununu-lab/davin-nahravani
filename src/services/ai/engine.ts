@@ -6,6 +6,7 @@
  *  2. Auf dem Server, um für die echte KI (Claude) passende Kandidaten
  *     vorzusortieren, damit sie nur aus kaufbaren Produkten wählt.
  */
+import { hitsNoGoColor } from '@/services/products/userRules';
 import { ageProfile } from '@/data/age';
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
@@ -430,6 +431,8 @@ export function alternativesFor(
   const maxPrice = shoes ? Math.max(room, product.price) : room;
   return pool
     .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= maxPrice)
+    // No-Go-Farben gelten auch beim Tauschen (Davin 21.12.)
+    .filter((p) => !hitsNoGoColor(p, req.preferences?.avoidColors))
     .map((p, rank) => ({
       p,
       s:

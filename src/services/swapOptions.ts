@@ -5,8 +5,7 @@
  * Fotos prüft danach wie immer „Weitere Teile prüfen“ – ins Outfit kommen nur Teile mit geprüftem Foto.
  */
 import { GARMENTS } from '@/data/garments';
-import { fitsAudience } from '@/services/ai/intent';
-import { WRONG_KIND } from '@/services/products/fulfill';
+import { shapeFound } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
 import type { Outfit, Product } from '@/services/types';
 
@@ -36,12 +35,10 @@ export async function searchSwapOptions(outfit: Outfit, product: Product, provid
   }
   const inOutfit = new Set(outfit.items.map((p) => p.id));
   const seen = new Set<string>();
-  return found
-    .map((p) => ({ ...p, slot: product.slot, type: product.type, forGender: gender }))
-    .filter((p) => fitsAudience(p, gender) && !WRONG_KIND[product.slot]?.test(`${p.name.de} ${p.name.en}`))
-    .filter((p) => {
+  // gleiche Regeln wie bei neuen Outfits: Damen/Herren, richtige Art, No-Go-Farben, Stoffe
+  return shapeFound(found, product.slot, product.type, outfit.request, null).filter((p) => {
       if (inOutfit.has(p.id) || seen.has(p.id)) return false;
-      seen.add(p.id);
-      return true;
-    });
+    seen.add(p.id);
+    return true;
+  });
 }

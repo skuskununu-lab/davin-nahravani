@@ -1,0 +1,146 @@
+/**
+ * Auftrag „Outfit-Suche optimieren“ (Davin 21.12. abends): No-Go-Farben hart, Stoffe verbindlich,
+ * Budget nie überschreiten (Frage „+10 %?“). Alles mit Ersatz-Daten, ohne echte Suche und ohne KI-Kosten.
+ */
+import { fulfillPlans } from '@/services/products/fulfill';
+import { raisedBudget, withinRaised } from '@/services/products/budget';
+import { toProduct, type C3Product } from '@/services/products/channel3.server';
+import type { ProductProvider, ProductQuery } from '@/services/products/types';
+import { breaksFabric, byFabric, hitsNoGoColor } from '@/services/products/userRules';
+import { defaultRequest, emptyPreferences, type Outfit, type Product } from '@/services/types';
+
+function c3(id: string, patch: Partial<C3Product> = {}, price = 50): C3Product {
+  return {
+    id,
+    title: `Herren Teil ${id}`,
+    brands: [{ name: 'Marke' }],
+    images: [{ url: `https://img.example/${id}.jpg`, is_main_image: true, shot_type: 'hero' }],
+    gender: 'male',
+    materials: [],
+    colors: [{ hex: '#C39A6B', percentage: 90 }],
+    offers: [{ url: `https://shop.example/${id}`, domain: 'shop.example', price: { price, currency: 'EUR' }, availability: 'InStock' }],
+    ...patch,
+  };
+}
+const q = (slot: ProductQuery['slot'], type: ProductQuery['type']): ProductQuery => ({ gender: 'men', slot, type });
+const prod = (id: string, patch: Partial<C3Product> = {}, price = 50, slot: ProductQuery['slot'] = 'top') =>
+  toProduct(c3(id, patch, price), q(slot, slot === 'bottom' ? 'trousers' : slot === 'shoes' ? 'sneakers' : 'sweater'))!;
+
+describe('No-Go-Farben', () => {
+  it('Foto-Farben: auch eine deutlich sichtbare zweite Farbe ist raus, ein kleines Logo nicht', () => {
+    const multi = prod('a', { colors: [{ hex: '#F7F5F0', percentage: 70 }, { hex: '#1F1E22', percentage: 25 }] });
+    const logo = prod('b', { colors: [{ hex: '#F7F5F0', percentage: 95 }, { hex: '#1F1E22', percentage: 4 }] });
+    expect(hitsNoGoColor(multi, ['black'])).toBe(true);
+    expect(hitsNoGoColor(logo, ['black'])).toBe(false);
+  });
+
+  it('Titel: Farbwörter (auch gebeugt) zählen, „mit schwarzem Logo“ nicht', () => {
+    expect(hitsNoGoColor(prod('c', { title: 'Herren Sneaker weiß/schwarze Sohle' }), ['black'])).toBe(true);
+    expect(hitsNoGoColor(prod('d', { title: 'Herren Hoodie dunkelblau' }), ['navy'])).toBe(true);
+    expect(hitsNoGoColor(prod('e', { title: 'Herren T-Shirt weiß mit schwarzem Logo' }), ['black'])).toBe(false);
+    expect(hitsNoGoColor(prod('f', { title: 'Herren Hose dunkelgrau' }), ['grey'])).toBe(false);
+  });
+
+  it('eigene Teile aus dem Schrank sind ausgenommen', () => {
+    const own: Product = { ...prod('g', { title: 'Meine schwarze Jacke' }), source: 'own' };
+    expect(hitsNoGoColor(own, ['black'])).toBe(false);
+  });
+
+  it('kein Outfit mit No-Go-Farbe – lieber weniger Outfits als ein falsches Teil', async () => {
+    const hexes: Record<string, string[]> = { top: ['#1F1E22', '#EAE0CC'], bottom: ['#1F1E22'], shoes: ['#6E4B36'] };
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        return hexes[query.slot].map(
+          (hex, i) => toProduct(c3(`${query.slot}-${i}`, { colors: [{ hex, percentage: 90 }] }), query)!,
+        );
+      },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const plans = [
+      {
+        title: 'Look',
+        description: '',
+        pieces: [
+          { slot: 'top' as const, type: 'sweater' as const, query: 'Herren Pulli', maxPrice: null },
+          { slot: 'bottom' as const, type: 'trousers' as const, query: 'Herren Hose', maxPrice: null },
+          { slot: 'shoes' as const, type: 'sneakers' as const, query: 'Herren Sneaker', maxPrice: null },
+        ],
+      },
+    ];
+    const base = { ...defaultRequest(), gender: 'men' as const };
+    const free = await fulfillPlans(plans, { request: base, provider, locale: 'de', generatedBy: 'demo', extraShoes: false });
+    expect(free).toHaveLength(1);
+    const avoid = { ...base, preferences: { ...emptyPreferences(), avoidColors: ['black'] } };
+    const strict = await fulfillPlans(plans, { request: avoid, provider, locale: 'de', generatedBy: 'demo', extraShoes: false });
+    // es gibt nur eine schwarze Hose → kein ganzes Outfit
+    expect(strict).toHaveLength(0);
+  });
+});
+
+describe('Stoffe verbindlich', () => {
+  it('Kleidung mit anderem bekanntem Stoff fliegt raus, unbekannter Stoff bleibt (hinten)', () => {
+    const wool = prod('w', { materials: ['100% Merinowolle'] });
+    const poly = prod('p', { materials: ['100% Polyester'] });
+    const unknown = prod('u', { materials: [], title: 'Herren Pullover' });
+    expect(breaksFabric(poly, ['wool'])).toBe(true);
+    expect(breaksFabric(wool, ['wool'])).toBe(false);
+    expect(breaksFabric(unknown, ['wool'])).toBe(false);
+    expect(byFabric([unknown, wool], ['wool']).map((p) => p.id)).toEqual([wool.id, unknown.id]);
+  });
+
+  it('Kaschmir zählt bei „Wolle“, Jeans zählen bei „Denim“, Schuhe sind frei', () => {
+    expect(breaksFabric(prod('k', { materials: ['Kaschmir'] }), ['wool'])).toBe(false);
+    const jeans = { ...prod('j', { materials: ['98% Baumwolle'] }, 50, 'bottom'), type: 'jeans' as const };
+    expect(breaksFabric(jeans, ['denim'])).toBe(false);
+    expect(breaksFabric(prod('s', { materials: ['Leder'] }, 50, 'shoes'), ['wool'])).toBe(false);
+  });
+});
+
+describe('Budget nie überschreiten', () => {
+  it('+10 % höchstens, abgerundet', () => {
+    expect(raisedBudget(150)).toBe(165);
+    expect(raisedBudget(99)).toBe(108);
+  });
+
+  it('über dem Budget: nie anzeigen, aber für die Frage merken (nur bis +10 %)', async () => {
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        return [toProduct(c3(`${query.slot}-x`, {}, 60), query)!];
+      },
+      async pickPhotos(products) {
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const plans = [
+      {
+        title: 'Look',
+        description: '',
+        pieces: [
+          { slot: 'top' as const, type: 'sweater' as const, query: 'Herren Pulli', maxPrice: null },
+          { slot: 'bottom' as const, type: 'trousers' as const, query: 'Herren Hose', maxPrice: null },
+          { slot: 'shoes' as const, type: 'sneakers' as const, query: 'Herren Sneaker', maxPrice: null },
+        ],
+      },
+    ];
+    const overBudget: Outfit[] = [];
+    // 3 × 60 € = 180 €, Budget 170 € → zu teuer, aber mit +10 % (187 €) passend
+    const request = { ...defaultRequest(), gender: 'men' as const, maxBudget: 170 };
+    const outfits = await fulfillPlans(plans, {
+      request,
+      provider,
+      locale: 'de',
+      generatedBy: 'demo',
+      extraShoes: false,
+      overBudget,
+    });
+    expect(outfits).toHaveLength(0);
+    expect(overBudget).toHaveLength(1);
+    expect(withinRaised(overBudget, 170)).toHaveLength(1);
+    // bei 150 € wären es 165 € → 180 € passt auch mit +10 % nicht
+    expect(withinRaised(overBudget, 150)).toHaveLength(0);
+  });
+});

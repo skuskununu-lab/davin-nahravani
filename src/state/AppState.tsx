@@ -14,7 +14,16 @@ import { COLORS } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import type { Inspiration } from '@/data/inspiration';
 import i18n, { deviceLocale } from '@/i18n';
-import { askStylist, checkPhoto, fetchServerStatus, type OwnItemPayload, type StylistResponseBody } from '@/services/ai';
+import {
+  askStylist,
+  budgetAskTexts,
+  checkPhoto,
+  fetchServerStatus,
+  type OwnItemPayload,
+  type StylistResponseBody,
+} from '@/services/ai';
+import { euroText } from '@/services/products/budget';
+import type { BudgetAsk } from '@/services/ai/protocol';
 import { newId } from '@/services/ai/engine';
 import { adoptGuestData, deleteAccountRemote, mergeById, pushAccount, syncAccount, toBlob } from '@/services/account/sync';
 import { clearSessionToken } from '@/services/account/token';
@@ -101,6 +110,10 @@ interface AppState {
   productMode: ProductMode;
   tryOnReady: boolean;
   lastNotice: string | null;
+  /** kein Outfit im Budget: offene Frage „Budget um bis zu 10 % erhöhen?“ (Davin 21.12.) */
+  budgetAsk: BudgetAsk | null;
+  /** Antwort auf die Budget-Frage: true = um bis zu 10 % erhöhen. Gibt zurück, ob Outfits da sind. */
+  answerBudgetAsk(yes: boolean): Promise<boolean>;
   /** eigene Vorlieben aus den Einstellungen */
   preferences: Preferences;
   /** Stil-Quiz beim ersten Start erledigt? */
@@ -264,6 +277,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [productMode, setProductMode] = useState<ProductMode>('demo');
   const [tryOnReady, setTryOnReady] = useState(false);
   const [lastNotice, setLastNotice] = useState<string | null>(null);
+  const askRef = useRef<(BudgetAsk & { request: OutfitRequest; images: ReferenceImage[] }) | null>(null);
+  const [budgetAsk, setBudgetAsk] = useState<(BudgetAsk & { request: OutfitRequest; images: ReferenceImage[] }) | null>(
+    null,
+  );
   const [preferences, setPreferencesState] = useState<Preferences>(emptyPreferences());
   const [onboarded, setOnboarded] = useState(true);
   const [formRefs, setFormRefs] = useState<ReferenceImage[]>([]);
@@ -452,6 +469,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       askFirst?: boolean;
       /** Teil von der Merkliste, um das die Outfits gebaut werden */
       wishItems?: Product[];
+      /** Budget schon nach „Ja“ um bis zu 10 % erhöht → nicht noch einmal fragen */
+      budgetRaised?: boolean;
     }): Promise<StylistResponseBody> => {
       const { messages: msgs, taste: tst, locale: loc, wardrobe: wr, preferences: prefs } = latest.current;
       const history = msgs.filter((m) => m.id !== 'welcome').map((m) => ({ role: m.role, text: m.text }));
@@ -480,7 +499,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         askFirst: opts.askFirst,
         taste: tst,
         seed: Date.now(),
+        budgetRaised: opts.budgetRaised,
       });
+      // Budget-Frage: nur die neueste Anfrage zählt
+      const nextAsk = result.budgetAsk ? { ...result.budgetAsk, request: opts.request, images: opts.images ?? [] } : null;
+      askRef.current = nextAsk;
+      setBudgetAsk(nextAsk);
       // Eigene Teile kommen ohne Foto zurück – das Foto liegt ja auf dem Handy
       // Teile von der Merkliste wieder als echtes Shop-Teil einsetzen (Foto, Link, Preis) und Preis neu rechnen
       const withOwnPhotos = restoreOwnAndWished(
@@ -519,6 +543,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const showOutfits = useCallback((list: Outfit[]) => {
     setOutfits(list);
     setLastNotice(null);
+    askRef.current = null;
+    setBudgetAsk(null);
     lastRequest.current = list[0]?.request ?? null;
     lastWish.current = [];
   }, []);
@@ -529,7 +555,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const req = normalizeRequest(lastRequest.current ?? latest.current.request);
       // Neu mischen mit denselben Style-Fotos, sonst kommt ein ganz anderer Style
       const result = await runStylist({ request: req, images: latest.current.formRefs, wishItems: lastWish.current });
-      return result.outfits.length > 0;
+      return result.outfits.length > 0 || !!result.budgetAsk;
     } catch {
       setLastNotice(i18n.t('common.error'));
       return false;
@@ -537,6 +563,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setBusy(false);
     }
   }, [runStylist]);
+
+  const answerBudgetAsk = useCallback(
+    async (yes: boolean) => {
+      const ask = budgetAsk;
+      if (!ask) return false;
+      const euro = (v: number) => euroText(v, latest.current.locale);
+      if (!yes) {
+        // ohne „Ja“ bleibt das Budget, wie es ist
+        askRef.current = null;
+        setBudgetAsk(null);
+        setLastNotice(i18n.t('results.budgetKept', { max: euro(ask.max) }));
+        return false;
+      }
+      track('budget_raised');
+      const raised = { ...ask.request, maxBudget: ask.raised };
+      // schon gefundene Outfits bis +10 %: sofort zeigen, keine neuen Kosten
+      if (ask.outfits.length) {
+        const list = ask.outfits.map((o) => ({
+          ...o,
+          request: { ...o.request, maxBudget: ask.raised },
+          budget: o.budget ? { ...o.budget, max: ask.raised, ok: o.budget.total <= ask.raised } : o.budget,
+        }));
+        setOutfits(list);
+        askRef.current = null;
+        setBudgetAsk(null);
+        setLastNotice(null);
+        lastRequest.current = raised;
+        lastWish.current = [];
+        return true;
+      }
+      setBusy(true);
+      try {
+        const result = await runStylist({ request: raised, images: ask.images, budgetRaised: true });
+        if (!result.outfits.length && !result.limitReached)
+          setLastNotice(i18n.t('results.budgetRaisedNone', { raised: euro(ask.raised), max: euro(ask.max) }));
+        return result.outfits.length > 0;
+      } catch {
+        setLastNotice(i18n.t('common.error'));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [budgetAsk, runStylist],
+  );
 
   const createOutfits = useCallback(
     async (override?: Partial<OutfitRequest>) => {
@@ -551,7 +622,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // wiederkehrende Entscheidungen merken (Stile, Farben aus dem Formular) – nur wenn wirklich Outfits kamen
         if (result.outfits.length) setTaste((t) => learnFromChoices(t, req));
         if (!result.limitReached) track(result.outfits.length > 0 ? 'outfits_created' : 'outfits_failed');
-        return result.outfits.length > 0;
+        // Budget-Frage offen → Ergebnis-Seite zeigt sie (Davin 21.12.)
+        return result.outfits.length > 0 || !!result.budgetAsk;
       } catch {
         setLastNotice(i18n.t('common.error'));
         return false;
@@ -595,6 +667,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setChatOwnIds(ids);
         }
         const ownIds = latest.current.chatOwnIds;
+        // Antwort auf die Budget-Frage im Chat (Davin 21.12.): „Ja“ = einmal mit bis zu 10 % mehr suchen, „Nein“ = Budget bleibt
+        const ask = askRef.current;
+        const askTexts = ask ? budgetAskTexts(latest.current.locale, ask) : null;
+        if (ask && askTexts && opts.text.trim() === askTexts.no) {
+          askRef.current = null;
+          setBudgetAsk(null);
+          const kept = i18n.t('results.budgetKept', { max: euroText(ask.max, latest.current.locale) });
+          setMessages((prev) => [...prev, { id: newId('msg'), role: 'assistant', text: kept, createdAt: Date.now() }]);
+          return;
+        }
+        const raise = !!ask && !!askTexts && opts.text.trim() === askTexts.yes;
+        if (raise) track('budget_raised');
         const result = await runStylist({
           request: base,
           message: opts.text,
@@ -602,6 +686,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           images: added.length ? [] : opts.images,
           ownIds: ownIds.length ? ownIds : base.ownItemIds,
           askFirst: opts.askFirst,
+          ...(raise ? { request: { ...ask!.request, maxBudget: ask!.raised }, budgetRaised: true, message: undefined } : {}),
         });
         setChatRequest(result.request);
         const reply = assistantMessage(result);
@@ -959,6 +1044,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       productMode,
       tryOnReady,
       lastNotice,
+      budgetAsk,
+      answerBudgetAsk,
       preferences,
       onboarded,
       formRefs,
@@ -1027,6 +1114,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       productMode,
       tryOnReady,
       lastNotice,
+      budgetAsk,
+      answerBudgetAsk,
       preferences,
       onboarded,
       formRefs,

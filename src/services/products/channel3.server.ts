@@ -15,6 +15,7 @@ import { COLORS, nearestColorId } from '@/data/catalog';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
 import { ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import { VISIBLE_SHARE } from './userRules';
 
 const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
 // Gleiche Suchen 24 Stunden wiederverwenden (für alle Nutzer) → spart Guthaben
@@ -200,6 +201,14 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
   const mainColor = [...(p.colors ?? [])].filter((c) => c?.hex).sort((a, b) => (b.percentage ?? 0) - (a.percentage ?? 0))[0]?.hex;
   const colorId = mainColor ? nearestColorId(mainColor) : 'grey';
   const color = COLORS[colorId];
+  // alle deutlich sichtbaren Farben (No-Go-Farben, Davin 21.12.): ein kleines Logo bleibt unter der Schwelle
+  const colorIds = [
+    ...new Set(
+      (p.colors ?? [])
+        .filter((c) => c?.hex && (c.percentage ?? 100) >= VISIBLE_SHARE)
+        .map((c) => nearestColorId(c.hex!)),
+    ),
+  ];
 
   return {
     id: `c3-${p.id}`,
@@ -210,6 +219,7 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
     gender: genderFrom(p.gender),
     colorName: color.name,
     colorHex: mainColor ?? color.hex,
+    ...(colorIds.length ? { colorIds } : {}),
     fabrics: fabricsFrom(p),
     warmth: 3,
     formality: 3,

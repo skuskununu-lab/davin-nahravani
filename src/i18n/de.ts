@@ -270,6 +270,12 @@ const de = {
       'Das günstigste ganze Outfit, das ich finden konnte, kostet {{cheapest}}. Die Vorschläge unten liegen deshalb über deinem Budget.',
     budgetMissNone: 'Ich habe in diesem Budget kein ganzes Outfit gefunden.',
     budgetMissRetry: 'Mit {{n}} neu suchen',
+    budgetAskText:
+      'Leider konnte ich kein passendes Outfit innerhalb deines Budgets von {{max}} finden. Darf ich dein Budget um bis zu 10 % erhöhen?',
+    budgetAskYes: 'Ja, bis {{raised}}',
+    budgetAskNo: 'Nein, Budget bleibt',
+    budgetKept: 'Okay, dein Budget bleibt bei {{max}}. Probier andere Wünsche, dann suche ich neu.',
+    budgetRaisedNone: 'Auch mit {{raised}} habe ich kein ganzes Outfit gefunden. Dein Budget bleibt bei {{max}}.',
     overview: 'So sieht dein Outfit aus',
     piecesTitle: 'Die Teile',
     pickSize: 'Größe {{size}} wählen',

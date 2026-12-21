@@ -19,21 +19,47 @@ export default function ResultsScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { t, i18n } = useTranslation();
-  const { outfits, lastNotice, shuffleOutfits, busy, createOutfits, updateRequest, createClosetOutfits } = useApp();
+  const { outfits, lastNotice, shuffleOutfits, busy, createOutfits, updateRequest, createClosetOutfits, budgetAsk, answerBudgetAsk } =
+    useApp();
   const locale = i18n.language === 'en' ? 'en' : 'de';
   const [selected, setSelected] = useState(0);
   const index = Math.min(selected, Math.max(0, outfits.length - 1));
   const outfit = outfits[index];
   // Reicht das Budget für kein ganzes Outfit? Dann sagen wir das klar.
   const miss = budgetMiss(outfits, outfit?.request?.maxBudget);
+  const euro = (v: number) => formatPrice(v, locale).replace(/[.,]00(?!\d)/, '');
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title={t('results.title')} />
-      {!outfit ? (
+      {budgetAsk ? (
+        // Kein Outfit im Budget (Davin 21.12.): erst fragen, nie einfach teurer zeigen
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={styles.inner}>
+            <View style={styles.miss}>
+              <View style={styles.missHead}>
+                <Ionicons name="wallet-outline" size={20} color={colors.accent} />
+                <T variant="body" style={{ flex: 1 }}>
+                  {t('results.budgetAskText', { max: euro(budgetAsk.max) })}
+                </T>
+              </View>
+              <Button
+                small
+                variant="accent"
+                title={t('results.budgetAskYes', { raised: euro(budgetAsk.raised) })}
+                loading={busy}
+                onPress={async () => {
+                  if (await answerBudgetAsk(true)) setSelected(0);
+                }}
+              />
+              <Button small variant="ghost" title={t('results.budgetAskNo')} disabled={busy} onPress={() => answerBudgetAsk(false)} />
+            </View>
+          </View>
+        </ScrollView>
+      ) : !outfit ? (
         <View style={styles.empty}>
           <T variant="body" style={{ textAlign: 'center' }}>
-            {t('results.empty')}
+            {lastNotice ?? t('results.empty')}
           </T>
         </View>
       ) : (

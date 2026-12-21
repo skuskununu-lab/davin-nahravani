@@ -56,6 +56,8 @@ export interface Product {
   gender: Gender;
   colorName: Localized;
   colorHex: string;
+  /** alle deutlich sichtbaren Farben laut Foto-Analyse des Shops (Farb-ids aus COLORS), für No-Go-Farben */
+  colorIds?: string[];
   fabrics: FabricId[];
   /** 1 = sehr leicht, 5 = sehr warm */
   warmth: 1 | 2 | 3 | 4 | 5;
