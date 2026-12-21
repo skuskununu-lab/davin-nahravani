@@ -11,6 +11,8 @@ export const STAT_EVENTS = [
   'closet_outfits',
   'chat_message',
   'outfit_saved',
+  'outfit_liked',
+  'outfit_disliked',
   'daily_opened',
   'share_opened',
   'tryon_opened',

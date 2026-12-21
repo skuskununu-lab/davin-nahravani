@@ -71,6 +71,20 @@ export function learnFromText(t: TasteProfile, text: string, weight = 0.6): Tast
 
 export const learnFromSave = (t: TasteProfile, items: Product[]) => learnFromProducts(t, items, 1);
 
+/** Daumen hoch/runter für ein Outfit (Davin 21.12.): 1 = gefällt, -1 = gefällt nicht, 0 = keine Bewertung */
+export type Rating = 1 | -1 | 0;
+const RATING_WEIGHT: Record<Rating, number> = { 1: 0.8, [-1]: -0.5, 0: 0 };
+
+/**
+ * Bewertung ändern: nur der Unterschied zählt – zurücknehmen oder umentscheiden hebt das Alte genau wieder auf.
+ * Daumen hoch zählt etwas weniger als Speichern (1), Daumen runter schiebt Stil, Farben und Marken zurück.
+ */
+export function learnFromRating(t: TasteProfile, items: Product[], before: Rating, after: Rating): TasteProfile {
+  const delta = RATING_WEIGHT[after] - RATING_WEIGHT[before];
+  const shop = items.filter((p) => p.source !== 'own');
+  return delta && shop.length ? learnFromProducts(t, shop, delta) : t;
+}
+
 export function learnFromSwap(t: TasteProfile, removed: Product, chosen: Product): TasteProfile {
   return learnFromProducts(learnFromProducts(t, [removed], -0.6), [chosen], 1);
 }

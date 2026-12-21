@@ -44,7 +44,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { saveOutfit, isSaved, swapItem, addSwapOptions, taste } = useApp();
+  const { saveOutfit, isSaved, swapItem, addSwapOptions, taste, ratings, rateOutfit } = useApp();
   const { width: windowWidth } = useWindowDimensions();
   const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
@@ -73,6 +73,10 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   }, [outfit]);
   // Outfit ohne Tausch-Liste (z. B. Outfit des Tages aus dem Vorrat): einmal passend suchen, dann die ersten Fotos prüfen
   const [searching, setSearching] = useState(false);
+  const rating = ratings[outfit.id] ?? 0;
+  // kurzer Hinweis nach dem Tippen auf Daumen hoch/runter (nur für dieses Outfit)
+  const [rateNote, setRateNote] = useState<{ id: string; r: 1 | -1 } | null>(null);
+  const rateShown = rateNote?.id === outfit.id && rateNote.r === rating ? rateNote.r : null;
   const searched = useRef(new Set<string>());
   const openSwap = (p: Product) => {
     setSwapMessage(null);
@@ -276,6 +280,35 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           <Ionicons name="share-outline" size={20} color={colors.ink} />
         </Pressable>
       </View>
+      {/* Daumen hoch/runter (Davin 21.12.): die KI lernt daraus schneller, was gefällt */}
+      <View style={styles.rateRow}>
+        <T variant="small" style={[{ flex: 1 }, rateShown !== null && { color: colors.accent, fontWeight: '600' }]}>
+          {t(rateShown === 1 ? 'results.likedNote' : rateShown === -1 ? 'results.dislikedNote' : 'results.rateQuestion')}
+        </T>
+        {([1, -1] as const).map((r) => {
+          const on = rating === r;
+          return (
+            <Pressable
+              key={r}
+              onPress={() => {
+                tap();
+                rateOutfit(outfit, r);
+                setRateNote(on ? null : { id: outfit.id, r });
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={t(r === 1 ? 'results.like' : 'results.dislike')}
+              style={({ pressed }) => [styles.iconBtn, on && styles.iconBtnOn, pressed && { opacity: 0.8 }]}
+            >
+              <Ionicons
+                name={r === 1 ? (on ? 'thumbs-up' : 'thumbs-up-outline') : on ? 'thumbs-down' : 'thumbs-down-outline'}
+                size={19}
+                color={on ? colors.onInk : colors.ink}
+              />
+            </Pressable>
+          );
+        })}
+      </View>
       {sharing && (
         <ShareSheet
           outfit={outfit}
@@ -422,6 +455,8 @@ const useStyles = makeStyles((colors) =>
       letterSpacing: -0.5,
     },
     actions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+    rateRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: -spacing.xs },
+    iconBtnOn: { backgroundColor: colors.ink, borderColor: colors.ink },
     iconBtn: {
       width: 42,
       height: 42,

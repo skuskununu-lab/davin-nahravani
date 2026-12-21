@@ -28,7 +28,16 @@ import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { forgetTryOns } from '@/services/tryon/tryonCache';
 import { restBudget, restoreOwnAndWished, toggleWishList, wishPayload, type WishItem } from '@/services/wishlist';
-import { learnFromChoices, learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap, learnFromText } from '@/services/taste';
+import {
+  learnFromChoices,
+  learnFromProducts,
+  learnFromRating,
+  learnFromSave,
+  learnFromStyles,
+  learnFromSwap,
+  learnFromText,
+  type Rating,
+} from '@/services/taste';
 import {
   defaultRequest,
   emptyPreferences,
@@ -79,6 +88,8 @@ interface AppState {
   saved: Outfit[];
   /** Merkliste: einzelne Teile aus Outfits (Davin 20.12.) */
   wishlist: WishItem[];
+  /** Daumen hoch/runter je Outfit (Davin 21.12.) */
+  ratings: Record<string, Rating>;
   wardrobe: WardrobeItem[];
   /** aktive Referenzfotos im Chat – gehen bei jeder Nachricht mit */
   chatRefs: ReferenceImage[];
@@ -127,6 +138,8 @@ interface AppState {
   /** tauscht ein Teil; gibt bei Erfolg null zurück, sonst den Grund (z. B. kein Paar-Foto) */
   /** learn: false = automatischer Tausch (z. B. Foto ließ sich nicht freistellen), nicht als Geschmack merken */
   swapItem(outfitId: string, oldItem: Product, newItem: Product, opts?: { learn?: boolean }): Promise<string | null>;
+  /** Daumen hoch (1) / runter (-1); dieselbe Bewertung noch mal = zurücknehmen. Die KI lernt daraus den Geschmack. */
+  rateOutfit(outfit: Outfit, rating: 1 | -1): void;
   /** nachgeladene Tausch-Auswahl an ein Outfit hängen (z. B. Outfit des Tages ohne Tausch-Listen) */
   addSwapOptions(outfitId: string, slot: Slot, products: Product[]): void;
   findOutfit(outfitId: string): Outfit | undefined;
@@ -241,6 +254,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMessage()]);
   const [saved, setSaved] = useState<Outfit[]>([]);
   const [wishlist, setWishlist] = useState<WishItem[]>([]);
+  const [ratings, setRatings] = useState<Record<string, Rating>>({});
   const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
   const [chatRefs, setChatRefs] = useState<ReferenceImage[]>([]);
   const [chatOwnIds, setChatOwnIds] = useState<string[]>([]);
@@ -330,6 +344,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   async function loadUserData(u: User) {
     setSaved(await loadJsonSplit<Outfit[]>(keys.saved(u.id), []));
     setWishlist(await loadJson<WishItem[]>(keys.wishlist(u.id), []));
+    setRatings(await loadJson<Record<string, Rating>>(keys.ratings(u.id), {}));
     setTaste(await loadJson<TasteProfile>(keys.taste(u.id), emptyTaste()));
     setWardrobe(await loadJsonSplit<WardrobeItem[]>(keys.wardrobe(u.id), []));
     setPreferencesState({ ...emptyPreferences(), ...(await loadJson<Partial<Preferences>>(keys.prefs(u.id), {})) });
@@ -350,6 +365,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (ready && user) saveJson(keys.wishlist(user.id), wishlist);
   }, [wishlist, user, ready]);
+  useEffect(() => {
+    if (ready && user) saveJson(keys.ratings(user.id), ratings);
+  }, [ratings, user, ready]);
   useEffect(() => {
     if (ready && user) saveJson(keys.taste(user.id), taste);
   }, [taste, user, ready]);
@@ -398,6 +416,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setSaved([]);
     setWishlist([]);
+    setRatings({});
     setWardrobe([]);
     setTaste(emptyTaste());
     setOutfits([]);
@@ -721,6 +740,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
+  const rateOutfit = useCallback(
+    (outfit: Outfit, rating: 1 | -1) => {
+      const before: Rating = ratings[outfit.id] ?? 0;
+      const after: Rating = before === rating ? 0 : rating;
+      if (after) track(after === 1 ? 'outfit_liked' : 'outfit_disliked');
+      setTaste((t) => learnFromRating(t, outfit.items, before, after));
+      setRatings((prev) => {
+        const { [outfit.id]: _old, ...rest } = prev;
+        // nur die letzten 300 Bewertungen merken (die gelernten Zahlen im Geschmack bleiben)
+        const kept = Object.fromEntries(Object.entries(rest).slice(-299)) as Record<string, Rating>;
+        return after ? { ...kept, [outfit.id]: after } : kept;
+      });
+    },
+    [ratings],
+  );
+
   const removeSaved = useCallback((outfitId: string) => {
     setSaved((prev) => prev.filter((o) => o.id !== outfitId));
   }, []);
@@ -914,6 +949,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       messages,
       saved,
       wishlist,
+      ratings,
       wardrobe,
       chatRefs,
       chatOwnIds,
@@ -950,6 +986,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       outfitsWithPiece,
       swapItem,
       addSwapOptions,
+      rateOutfit,
       findOutfit,
       resetTaste,
       addWardrobeItem,
@@ -980,6 +1017,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       messages,
       saved,
       wishlist,
+      ratings,
       wardrobe,
       chatRefs,
       chatOwnIds,
@@ -1016,6 +1054,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       outfitsWithPiece,
       swapItem,
       addSwapOptions,
+      rateOutfit,
       findOutfit,
       resetTaste,
       addWardrobeItem,
