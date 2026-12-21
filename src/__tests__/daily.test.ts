@@ -234,6 +234,8 @@ it('gemeinsamer Vorrat: fertiges Outfit eines anderen Handys wird genommen, nich
   const request = { ...defaultRequest(), gender: 'men' as const };
   const built = await liveDailyOutfit(request, 'de', '2027-01-03');
   expect(built).not.toBeNull();
+  // das Einstellen in den Vorrat läuft nebenbei (wartet nicht) – kurz abwarten
+  await new Promise((r) => setTimeout(r, 0));
   expect(a.poolPost).toBe(1);
   // Handy B (leerer Speicher) bekommt es aus dem Vorrat
   await AsyncStorage.clear();

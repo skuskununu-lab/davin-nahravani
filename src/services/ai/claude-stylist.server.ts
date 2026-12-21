@@ -22,6 +22,7 @@ import { STYLE_GUIDE } from '@/data/styleGuide';
 import { budgetSplit } from '@/services/products/budget';
 import { fulfillPlans } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
+import { NICHES, type NicheId } from '@/services/niches';
 import { topPreferences } from '@/services/taste';
 import { normalizeRequest, type GarmentType, type Locale, type OutfitRequest } from '@/services/types';
 
@@ -131,11 +132,14 @@ export function buildUserText(body: StylistRequestBody, request: OutfitRequest):
   const photoStyle = (body.images?.length ?? 0) > 0;
   const tasteText =
     prefs && body.taste!.events > 0
-      ? `Learned taste – likes styles: ${photoStyle ? '(ignored – reference photos set the style)' : prefs.styles.join(', ') || '–'}; colours: ${
-          prefs.colors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'
-        }; garment types: ${prefs.types.join(', ') || '–'}; price levels: ${prefs.tiers.join(', ') || '–'}; dislikes colours: ${
+      ? `Learned taste – likes styles: ${photoStyle ? '(ignored – reference photos set the style)' : prefs.styles.join(', ') || '–'}; niche styles: ${
+          photoStyle ? '(ignored)' : prefs.niches.map((n) => NICHES[n as NicheId]?.en ?? n).join(', ') || '–'
+        }; colours: ${prefs.colors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'}; garment types: ${
+          prefs.types.join(', ') || '–'
+        }; brands: ${prefs.brands.join(', ') || '–'}; price levels: ${prefs.tiers.join(', ') || '–'}; dislikes colours: ${
           prefs.avoidColors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'
-        }`
+        }
+Learned taste is only a soft default (learned from saved outfits, swaps, wishlist and chat). What the user chose now always wins: the newest message, the occasion, the style chips, colours and reference photos. If they point somewhere else, follow them fully and leave the learned taste out – never force the user into one style. When nothing is chosen, let the outfits lean into the learned style and niche (e.g. one outfit clearly in that niche), and prefer the liked colours and brands when they fit.`
       : 'Learned taste: nothing yet.';
   const history = (body.history ?? [])
     .slice(-8)

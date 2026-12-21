@@ -139,6 +139,7 @@ export default function HomeScreen() {
     addFormRefs,
     removeFormRef,
     saved,
+    taste,
   } = useApp();
   const [failed, setFailed] = useState(false);
   const outfitsQuota = useQuota().quota?.outfits;
@@ -241,6 +242,8 @@ export default function HomeScreen() {
       locale,
       today,
       saved,
+      // gelernter Geschmack inkl. Nischen (Davin 21.12.) – gewählte Stile gehen vor
+      taste,
     ).then((o) => alive && setDaily(o));
     return () => {
       alive = false;

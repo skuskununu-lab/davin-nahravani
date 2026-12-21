@@ -236,6 +236,8 @@ export interface TasteProfile {
   types: Partial<Record<GarmentType, number>>;
   brands: Record<string, number>;
   tiers: Partial<Record<PriceTier, number>>;
+  /** feinere Stil-Richtungen (Vintage, Gorpcore, Quiet Luxury …), siehe services/niches.ts – fehlt bei alten Profilen */
+  niches?: Record<string, number>;
   events: number;
 }
 

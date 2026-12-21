@@ -28,7 +28,7 @@ import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { forgetTryOns } from '@/services/tryon/tryonCache';
 import { restBudget, restoreOwnAndWished, toggleWishList, wishPayload, type WishItem } from '@/services/wishlist';
-import { learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap } from '@/services/taste';
+import { learnFromChoices, learnFromProducts, learnFromSave, learnFromStyles, learnFromSwap, learnFromText } from '@/services/taste';
 import {
   defaultRequest,
   emptyPreferences,
@@ -526,6 +526,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         // Referenzfotos von der Startseite gehen mit (die echte KI sucht dann im selben Stil)
         const result = await runStylist({ request: req, images: latest.current.formRefs });
+        // wiederkehrende Entscheidungen merken (Stile, Farben aus dem Formular) – nur wenn wirklich Outfits kamen
+        if (result.outfits.length) setTaste((t) => learnFromChoices(t, req));
         if (!result.limitReached) track(result.outfits.length > 0 ? 'outfits_created' : 'outfits_failed');
         return result.outfits.length > 0;
       } catch {
@@ -554,6 +556,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: Date.now(),
       };
       setMessages((prev) => [...prev, userMsg]);
+      // Nischen-Stile aus der Nachricht lernen („was im Gorpcore-Stil“), kostet nichts
+      setTaste((t) => learnFromText(t, opts.text));
       setBusy(true);
       try {
         const { request: form, chatRequest: chatReq } = latest.current;
@@ -721,8 +725,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const isSaved = useCallback((outfitId: string) => saved.some((o) => o.id === outfitId), [saved]);
 
   const toggleWish = useCallback((product: Product) => {
+    // gemerktes Teil = gefällt (Davin 21.12.: häufig gewählte Teile, Farben, Marken lernen)
+    if (!wishlist.some((w) => w.id === product.id)) setTaste((t) => learnFromProducts(t, [product], 0.7));
     setWishlist((prev) => toggleWishList(prev, product));
-  }, []);
+  }, [wishlist]);
 
   const isWished = useCallback((productId: string) => wishlist.some((w) => w.id === productId), [wishlist]);
 

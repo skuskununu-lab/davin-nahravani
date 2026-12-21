@@ -14,7 +14,8 @@ import { remoteProvider } from '@/services/products/remote';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { api, getDeviceId, postApi } from '@/services/api';
 import { shareableOutfit } from '@/services/dailyPool.shared';
-import type { Locale, Outfit, OutfitRequest } from '@/services/types';
+import { tasteFit, topPreferences } from '@/services/taste';
+import type { Locale, Outfit, OutfitRequest, StyleId, TasteProfile } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 import { harmonyScore } from '@/utils/colorHarmony';
 
@@ -222,14 +223,23 @@ export function liveDailyOutfit(
   locale: Locale,
   day: string,
   saved: Outfit[] = [],
+  taste: TasteProfile | null = null,
 ): Promise<Outfit | null> {
   const k = `${day}|${request.gender}`;
-  const next = (queue.get(k) ?? Promise.resolve()).catch(() => null).then(() => dailyFor(request, locale, day, saved));
+  const next = (queue.get(k) ?? Promise.resolve())
+    .catch(() => null)
+    .then(() => dailyFor(request, locale, day, saved, taste));
   queue.set(k, next);
   return next;
 }
 
-async function dailyFor(request: OutfitRequest, locale: Locale, day: string, saved: Outfit[]): Promise<Outfit | null> {
+async function dailyFor(
+  request: OutfitRequest,
+  locale: Locale,
+  day: string,
+  saved: Outfit[],
+  taste: TasteProfile | null,
+): Promise<Outfit | null> {
   const ctx = weatherBucket(request.temperature, request.rain);
   const cached = await loadJson<DayEntry | null>(key(day, request.gender), null);
   if (cached && cached.ctx === ctx) return cached.outfit;
@@ -250,7 +260,8 @@ async function dailyFor(request: OutfitRequest, locale: Locale, day: string, sav
   const bonus = (o: Outfit) => {
     const fit = weatherFit(o, request.temperature, request.rain);
     if (fit === null) return -99;
-    return fit + styleFit(o, request.styles) + (savedIds.has(o.id) ? 0.3 : 0);
+    // gewählte Stile (0,3) vor gelerntem Geschmack inkl. Nischen (höchstens 0,2) – Davin 21.12.
+    return fit + styleFit(o, request.styles) + tasteFit(o, taste) + (savedIds.has(o.id) ? 0.3 : 0);
   };
   // das Outfit von vorhin (anderes Wetter) nicht als „neues“ nehmen
   const earlier = pickEarlier(
@@ -282,7 +293,9 @@ async function dailyFor(request: OutfitRequest, locale: Locale, day: string, sav
   // 2. sonst ein neues bauen
   const seed = Number(day.replace(/-/g, '')) + (request.gender === 'men' ? 7 : 0);
   try {
-    const plans = trendPlan(request, { locale, seed, count: 1 }).slice(0, 1);
+    // keine Stile gewählt → den gelernten Lieblingsstil nehmen (sonst bleibt es bei der Auswahl des Nutzers)
+    const learned = !request.styles.length && taste && taste.events >= 3 ? (topPreferences(taste, 1).styles as StyleId[]) : [];
+    const plans = trendPlan(learned.length ? { ...request, styles: learned } : request, { locale, seed, count: 1 }).slice(0, 1);
     const [outfit] = await fulfillPlans(plans, {
       request,
       provider: remoteProvider(),
