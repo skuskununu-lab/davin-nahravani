@@ -140,6 +140,7 @@ export default function HomeScreen() {
     removeFormRef,
     saved,
     taste,
+    outfits,
   } = useApp();
   const [failed, setFailed] = useState(false);
   const outfitsQuota = useQuota().quota?.outfits;
@@ -185,7 +186,9 @@ export default function HomeScreen() {
   // Outfit des Tages: jeden Tag ein anderer Look aus echten Teilen (Live-Suche, Schuhe nur als geprüftes Paar).
   // Ohne Live-Suche oder ohne Paar-Foto gibt es heute keins (keine alten Beispiel-Fotos mit einzelnem Schuh).
   const today = localDay();
-  const [daily, setDaily] = useState<Outfit | null>(null);
+  const [dailyBase, setDaily] = useState<Outfit | null>(null);
+  // Teile im Outfit des Tages getauscht (Davin 21.12.) → die Karte zeigt gleich die neue Fassung
+  const daily = (dailyBase && outfits.find((o) => o.id === dailyBase.id)) || dailyBase;
 
   // Davin 20.12.: echtes Wetter am Ort (nur mit Erlaubnis; sonst wie bisher der Wert aus dem Formular)
   const [weather, setWeather] = useState<LocalWeather | null>(null);
@@ -362,12 +365,12 @@ export default function HomeScreen() {
                   pressed && { transform: [{ scale: 0.96 }] },
                 ]}
               >
-                {/* Stimmungsbild (Davin 21.12.), einheitlich warm getönt, unten Creme-Verlauf für den Namen */}
+                {/* Szene mit Gefühl (Davin 21.12.): nur leicht warm getönt, Creme-Verlauf nur unten für den Namen */}
                 <Image source={{ uri: OCCASION_PHOTOS[q.occasion] }} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
                 <View style={styles.quickTint} />
                 <LinearGradient
-                  colors={['rgba(246,241,232,0)', 'rgba(246,241,232,0.82)', 'rgba(246,241,232,0.97)']}
-                  locations={[0.35, 0.72, 1]}
+                  colors={['rgba(246,241,232,0)', 'rgba(246,241,232,0.85)', 'rgba(246,241,232,0.97)']}
+                  locations={[0.55, 0.84, 1]}
                   style={StyleSheet.absoluteFill}
                 />
                 <T
@@ -784,7 +787,7 @@ const useStyles = makeStyles((colors) =>
       borderColor: CREAM.rule,
     },
     // gleicher warmer Creme-Schleier über allen Bildern → wirken wie aus einem Guss
-    quickTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(233,220,198,0.22)' },
+    quickTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(233,220,198,0.08)' },
     quickActive: { borderColor: colors.ink, borderWidth: 2 },
     quickText: { fontFamily: fonts.serif, fontSize: 15 },
     quickTextLong: { fontSize: 13 },

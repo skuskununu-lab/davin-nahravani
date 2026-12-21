@@ -238,12 +238,13 @@ export const MOOD_PHOTOS = {
  * und Herren passen. Alle Unsplash-Lizenz (frei, auch kommerziell). Ausgesucht und angesehen am 21.12.2026.
  */
 export const OCCASION_PHOTOS: Record<string, string> = {
-  everyday: unsplashUrl('1662038271111-5b1c0b4157e8', 360), // Kaffee im Morgenlicht
-  office: unsplashUrl('1611269154421-4e27233ac5c7', 360), // heller, aufgeräumter Schreibtisch
-  date: unsplashUrl('1562158370-aea4aa28fc5b', 360), // Weinglas im Kerzenlicht
-  party: unsplashUrl('1574494349420-ecf8ccbff974', 360), // zwei Gläser Champagner
-  wedding: unsplashUrl('1660511057210-f7fba78d2741', 360), // gedeckter Tisch mit weißen Blumen
-  travel: unsplashUrl('1700223797363-eac22c5a10ed', 360), // Vintage-Koffer
-  sport: unsplashUrl('1754839004013-0276d56bc0e7', 360), // Kettlebell auf der Matte im Sonnenlicht
-  interview: unsplashUrl('1633239894481-f0c59a2b721a', 360), // Notizbuch, Füller und Uhr
+  // Davin 21.12.: Szenen mit Menschen und Gefühl statt Stillleben (alle Unsplash-Lizenz, frei nutzbar)
+  everyday: unsplashUrl('1774949884518-196e30ee4410', 360), // Paar lacht in der Stadt
+  office: unsplashUrl('1611432579402-7037e3e2c1e4', 360), // selbstbewusste Frau im gelben Blazer
+  date: unsplashUrl('1627941433145-3ca08bb930f5', 360), // Paar mit Wein im Sonnenuntergang
+  party: unsplashUrl('1627020730793-2ccb5cd55e99', 360), // Leute tanzen im Club
+  wedding: unsplashUrl('1770135005669-0094609c733e', 360), // Gäste stoßen mit Champagner an
+  travel: unsplashUrl('1504150558240-0b4fd8946624', 360), // Reisender mit Koffer am Flughafen, Flugzeug im Fenster
+  sport: unsplashUrl('1732440290061-9a1af022c442', 360), // Boxer trainiert im Gym
+  interview: unsplashUrl('1582274528667-1e8a10ded835', 360), // Mann im Anzug, entschlossener Gang
 };
