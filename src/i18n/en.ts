@@ -425,6 +425,7 @@ const en: Translation = {
     signedInWith: 'Signed in with {{provider}}',
     provider_apple: 'Apple',
     provider_google: 'Google',
+    guestName: 'Guest',
     guest: "You're using the app as a guest",
     taste: 'Your style profile',
     tasteEmpty: 'Save or swap a few pieces – then the app learns what you like.',

@@ -425,6 +425,7 @@ const de = {
     signedInWith: 'Angemeldet mit {{provider}}',
     provider_apple: 'Apple',
     provider_google: 'Google',
+    guestName: 'Gast',
     guest: 'Du nutzt die App als Gast',
     taste: 'Dein Stil-Profil',
     tasteEmpty: 'Speichere oder tausche ein paar Teile – dann lernt die App, was du magst.',

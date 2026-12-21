@@ -23,6 +23,8 @@ export default function ProfileScreen() {
   const isGuest = !user || user.provider === 'demo';
   const [accountOpen, setAccountOpen] = useState(false);
 
+  // Gast: Name in der App-Sprache (gespeichert ist „Gast“, auf Englisch soll „Guest“ stehen)
+  const shownName = isGuest ? t('profile.guestName') : user?.name;
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -31,10 +33,10 @@ export default function ProfileScreen() {
 
           <Card style={styles.userCard}>
             <View style={styles.avatar}>
-              <T style={styles.avatarText}>{(user?.name ?? '?').slice(0, 1).toUpperCase()}</T>
+              <T style={styles.avatarText}>{(shownName ?? '?').slice(0, 1).toUpperCase()}</T>
             </View>
             <View style={{ flex: 1 }}>
-              <T variant="heading">{user?.name}</T>
+              <T variant="heading">{shownName}</T>
               {!!user?.email && <T variant="small">{user.email}</T>}
               <T variant="small">
                 {isGuest
