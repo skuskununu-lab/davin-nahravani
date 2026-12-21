@@ -9,17 +9,21 @@
  * Schlüssel: CHANNEL3_API_KEY in der Datei `.env` (siehe README).
  * Kostenlos: 1.000 Suchen pro Monat.
  */
+import { loadCached, saveCached } from '@/services/photoStore.server';
 import { takeSubrequest } from '@/services/subrequests.server';
 import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS, nearestColorId } from '@/data/catalog';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
-import { ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import { photoPrint, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 import { VISIBLE_SHARE } from './userRules';
 
 const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
-// Gleiche Suchen 24 Stunden wiederverwenden (für alle Nutzer) → spart Guthaben
+// Gleiche Suchen 24 Stunden wiederverwenden (für alle Nutzer, Davin 21.12.) → spart Guthaben.
+// Die Liste enthält nur Teile, die bei der Suche lieferbar waren; der Shop-Link zeigt immer den aktuellen Preis.
 const CACHE_MS = 24 * 60 * 60 * 1000;
+/** hochzählen, wenn sich das Format der gespeicherten Treffer ändert */
+const SEARCH_CACHE_VERSION = 's1';
 // Höchstpreis in Stufen schicken, damit ähnliche Budgets dieselbe Suche teilen.
 // Genau gefiltert wird danach hier auf dem Server.
 const PRICE_STEPS = [30, 50, 80, 120, 180, 250, 400, 600, 900, 1500, 2500];
@@ -66,6 +70,8 @@ export interface Channel3Config {
   endpoint?: string;
   /** Wartezeit vor dem zweiten Versuch bei "zu viele Anfragen" */
   retryDelayMs?: number;
+  /** false = gemeinsamen Such-Speicher (Upstash) nicht benutzen (Tests) */
+  sharedCache?: boolean;
 }
 
 // Davin hat den Schlüssel auf expo.dev als "Davinapi" angelegt → beide Namen gelten
@@ -282,6 +288,14 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
     const key = JSON.stringify(body);
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.products;
+    // gemeinsamer Speicher für alle Nutzer (Upstash, wenn eingerichtet): gleiche Suche → kein Channel3-Guthaben
+    // zwei Fingerabdrücke (vorwärts + rückwärts) → praktisch keine Verwechslung zweier Suchen
+    const sharedKey = `c3:${SEARCH_CACHE_VERSION}:${photoPrint({ gallery: [key] })}${photoPrint({ gallery: [[...key].reverse().join('')] })}`;
+    const shared = config.sharedCache === false ? null : await loadCached<C3Product[]>(sharedKey);
+    if (Array.isArray(shared)) {
+      cache.set(key, { at: Date.now(), products: shared });
+      return shared;
+    }
 
     const send = () => {
       if (!takeSubrequest('search')) throw new Error('subrequest budget used up');
@@ -312,6 +326,13 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
     const data = (await res.json()) as { products?: C3Product[] };
     const products = Array.isArray(data.products) ? data.products : [];
     cache.set(key, { at: Date.now(), products });
+    // nur kaufbare Treffer sind in der Liste (Filter „InStock“); lange Beschreibungen gekürzt (Speicherplatz)
+    if (config.sharedCache !== false)
+      await saveCached(
+        sharedKey,
+        products.map((p) => ({ ...p, description: p.description?.slice(0, 400) ?? null })),
+        CACHE_MS / 1000,
+      );
     return products;
   }
 

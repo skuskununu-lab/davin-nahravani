@@ -69,8 +69,20 @@ export const withoutMark = (url: string): string => url.replace(MARK, '');
  * dann werden alle Teile neu geprüft.
  */
 export const PHOTO_RULES_VERSION = 'r2';
-export const photoVerdictKey = (p: Pick<Product, 'id' | 'gender' | 'slot' | 'forGender'>): string =>
-  `${PHOTO_RULES_VERSION}|${p.id}|${p.forGender ?? p.gender}|${p.slot}`;
+export const photoVerdictKey = (
+  p: Pick<Product, 'id' | 'gender' | 'slot' | 'forGender'> & Partial<Pick<Product, 'gallery' | 'imageUrl'>>,
+): string => `${PHOTO_RULES_VERSION}|${p.id}|${p.forGender ?? p.gender}|${p.slot}|${photoPrint(p)}`;
+
+/**
+ * Fingerabdruck der Shop-Fotos (Davin 21.12.: Cache ungültig, wenn sich die Fotos ändern):
+ * tauscht der Shop die Fotos aus, gibt es einen neuen Schlüssel → das Teil wird neu geprüft.
+ */
+export function photoPrint(p: Partial<Pick<Product, 'gallery' | 'imageUrl'>>): string {
+  const text = (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []).slice(0, 4).join('\n');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
 
 /** Platzhalter beim Tauschen: es wird ein Teil HINZUGEFÜGT (z. B. Schuhe, wenn das Outfit noch keine hat) */
 export const ADD_ITEM_ID = '__add__';

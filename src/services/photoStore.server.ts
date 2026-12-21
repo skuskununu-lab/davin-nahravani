@@ -47,7 +47,47 @@ export async function loadVerdicts(keys: string[]): Promise<Map<string, string |
   return out;
 }
 
+/** Foto-Prüfungen gelten 30 Tage (Davin 21.12.), dann wird neu geprüft (Shops ändern Fotos, Teile verschwinden) */
+export const VERDICT_TTL_S = 30 * 24 * 60 * 60;
+
 export async function saveVerdicts(entries: [string, string | null][]): Promise<void> {
   if (!entries.length) return;
-  await command(['MSET', ...entries.flatMap(([k, v]) => [`pc:${k}`, v ?? NONE])]);
+  // mehrere SET … EX in EINEM Abruf (Upstash „pipeline“), wegen der Grenze von 10 Abrufen
+  await pipeline(entries.map(([k, v]) => ['SET', `pc:${k}`, v ?? NONE, 'EX', String(VERDICT_TTL_S)]));
+}
+
+async function pipeline(commands: string[][]): Promise<void> {
+  if (!commands.length || !hasPhotoStore() || !takeSubrequest('ai')) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    await fetch(`${process.env.UPSTASH_REDIS_REST_URL!.replace(/\/$/, '')}/pipeline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(commands),
+      signal: controller.signal,
+    });
+  } catch {
+    // Speicher weg → nächstes Mal wird eben neu geprüft
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Gemeinsamer Such-Speicher (Davin 21.12.: Channel3-Suchen 24 h für alle Nutzer wiederverwenden).
+ * Nur fertige Treffer-Listen, keine Personendaten. Ohne Upstash: null (es wird normal gesucht).
+ */
+export async function loadCached<T>(key: string): Promise<T | null> {
+  const raw = await command<string>(['GET', key]);
+  if (typeof raw !== 'string') return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCached(key: string, value: unknown, ttlSeconds: number): Promise<void> {
+  await pipeline([['SET', key, JSON.stringify(value), 'EX', String(ttlSeconds)]]);
 }

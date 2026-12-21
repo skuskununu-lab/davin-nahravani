@@ -4,7 +4,8 @@
  */
 import { fulfillPlans, shoeKinds } from '@/services/products/fulfill';
 import { raisedBudget, withinRaised } from '@/services/products/budget';
-import { toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
+import { channel3Provider, toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
+import { resetSubrequests } from '@/services/subrequests.server';
 import type { ProductProvider, ProductQuery } from '@/services/products/types';
 import { breaksFabric, byFabric, hitsNoGoColor } from '@/services/products/userRules';
 import { defaultRequest, emptyPreferences, type Outfit, type Product } from '@/services/types';
@@ -163,5 +164,41 @@ describe('Zusätzliche Schuh-Suchen passend zum Anlass', () => {
     expect(shoeKinds({ gender: 'men', occasion: 'office' })[0][0]).toBe('loafers');
     expect(shoeKinds({ gender: 'men', occasion: null })[0][0]).toBe('sneakers');
     expect(shoeKinds({ gender: 'women', occasion: 'wedding' }).slice(0, 2).map(([t]) => t)).toEqual(['loafers', 'heels']);
+  });
+});
+
+describe('Gemeinsamer Such-Speicher (Upstash, 24 h)', () => {
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  });
+
+  it('gleiche Suche auf einem anderen Server: kein zweiter Channel3-Abruf', async () => {
+    process.env.UPSTASH_REDIS_REST_URL = 'https://redis.test';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 't';
+    const store = new Map<string, string>();
+    const ttls: string[] = [];
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      if (url.endsWith('/pipeline')) {
+        (body as string[][]).forEach(([, k, v, , ttl]) => {
+          store.set(k, v);
+          ttls.push(ttl);
+        });
+        return new Response('[]');
+      }
+      return new Response(JSON.stringify({ result: store.get(body[1]) ?? null }));
+    }) as unknown as typeof fetch;
+    const c3fetch = jest.fn(async () => new Response(JSON.stringify({ products: [c3('s1')] })));
+    const query = { gender: 'men' as const, slot: 'top' as const, type: 'sweater' as const, text: 'Herren Pulli' };
+    resetSubrequests();
+    const first = await channel3Provider({ apiKey: 'k', fetchImpl: c3fetch }).search(query);
+    resetSubrequests();
+    const second = await channel3Provider({ apiKey: 'k', fetchImpl: c3fetch }).search(query);
+    expect(c3fetch).toHaveBeenCalledTimes(1);
+    expect(second.map((p) => p.id)).toEqual(first.map((p) => p.id));
+    expect(ttls).toEqual([String(24 * 60 * 60)]);
   });
 });

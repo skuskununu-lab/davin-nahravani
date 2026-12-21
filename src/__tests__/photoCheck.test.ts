@@ -13,6 +13,7 @@ import {
   shoeViewOk,
 } from '@/services/ai/photoCheck.server';
 import { CATALOG } from '@/data/catalog';
+import { photoVerdictKey } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
 beforeEach(() => {
@@ -358,6 +359,10 @@ describe('dauerhafter Speicher (Davin 16.12. 23:08: jedes Foto nur einmal prüfe
   it('gespeicherte Teile kosten kein Gemini, neue werden geprüft und gespeichert', async () => {
     const saved: string[][] = [];
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === 'https://redis.test/pipeline') {
+        saved.push(...(JSON.parse(String(init?.body)) as string[][]));
+        return new Response(JSON.stringify([{ result: 'OK' }]));
+      }
       if (url === 'https://redis.test') {
         const args = JSON.parse(String(init?.body)) as string[];
         if (args[0] === 'MGET')
@@ -384,8 +389,14 @@ describe('dauerhafter Speicher (Davin 16.12. 23:08: jedes Foto nur einmal prüfe
     expect(geminiCalls).toHaveLength(1);
     expect(String(geminiCalls[0][1]?.body)).not.toMatch(/a0\.jpg|b0\.jpg/);
     expect(saved).toHaveLength(1);
-    expect(saved[0][0]).toBe('MSET');
-    expect(saved[0][1]).toMatch(/\|c\|/);
+    // 30 Tage gültig (Davin 21.12.), Schlüssel enthält den Foto-Fingerabdruck (neue Fotos → neu prüfen)
+    expect(saved[0]).toEqual(['SET', expect.stringMatching(/\|c\|.+\|\w+$/), 'https://x/c0.jpg', 'EX', String(30 * 86400)]);
+  });
+
+  it('andere Shop-Fotos → anderer Schlüssel (Teil wird neu geprüft)', () => {
+    const a = product('a', ['https://x/a0.jpg']);
+    expect(photoVerdictKey(a)).not.toBe(photoVerdictKey({ ...a, gallery: ['https://x/a0-neu.jpg'] }));
+    expect(photoVerdictKey(a)).toBe(photoVerdictKey({ ...a }));
   });
 
   it('Speicher kaputt → ganz normal prüfen', async () => {
