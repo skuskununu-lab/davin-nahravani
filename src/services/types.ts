@@ -127,12 +127,10 @@ export interface OutfitRequest {
   fabrics: FabricId[];
   /** Wunschfarben (Farb-IDs aus dem Katalog), z. B. aus dem Chat */
   colors?: string[];
-  /** Freitext, z. B. aus dem Chat oder einer Inspiration */
+  /** Freitext, z. B. aus dem Chat */
   note?: string;
   /** Stil in eigenen Worten, z. B. „Gothic mit viel Silber“ (Davin 22.12.); geht vor `styles` */
   styleText?: string | null;
-  /** Name einer Inspiration aus dem Feed */
-  inspirationId?: string;
   /** Eigene Teile aus dem Schrank, die in jedes Outfit sollen */
   ownItemIds?: string[];
   /** Welche Teile die Person braucht (leer = passend zu Wetter und Anlass) */

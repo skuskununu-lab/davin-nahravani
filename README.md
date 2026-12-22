@@ -14,7 +14,7 @@ Gebaut mit **React Native + Expo** (eine Codebasis für iOS, Android und Web).
 | **Startseite** | Großes Foto oben, **Schnellstart** (ein Tipp auf „Büro“, „Date“ … = sofort 3 Outfits), **Outfit des Tages**, Formular: **Damen/Herren**, **Alter** (in 1-Jahres-Schritten) und **Größe** (Regler), Anlass, Style-Richtung, **Budget-Regler** fürs ganze Outfit (wischen, mit −/+ auf den Euro genau), Wetter, Stoffe, „Mit meiner Kleidung“. Der Knopf „Outfits erstellen“ bleibt unten immer sichtbar | echt |
 | **Budget** | Ist eine **harte Grenze**: kein Outfit kostet mehr als eingestellt. Jedes Outfit zeigt „Im Budget“ | echt |
 | **Alter & Größe** | Das Alter ändert den Stil: Jüngere bekommen lockerere Teile (Streetwear, sportlich), ab ca. 40 wird es klassischer, ab ca. 50 keine Caps/Hoodies/Fischerhüte. Die Größe wird beim Shop-Link angezeigt („Größe M wählen“). Im Chat geht auch „ich bin 45“ oder „Größe L“ | echt (Regeln nach Umfragen/Studien, siehe `src/data/age.ts`) |
-| **Ideen-Feed & Anzeigen** | Inspirationen antippen → gehen an die KI. Auf Start- und Ergebnisseite zeigen Karten, wie **bezahlte Marken-Platzierungen** aussehen würden (immer „Anzeige“) | Beispiel-Inhalte |
+| **Anzeigen** | Auf Start- und Ergebnisseite zeigen Karten, wie **bezahlte Marken-Platzierungen** aussehen würden (immer „Anzeige“) | Beispiel-Inhalte |
 | **KI-Chat** (eigener Tab) | Schreiben („Herren-Outfit bis 300 €“, „wärmer“, „für eine Hochzeit“ …), **bis zu 3 Referenzfotos** schicken. Der Chat kennt das Formular, aber **was du im Chat schreibst, gewinnt** (z. B. Herren statt Damen, 300 € statt Luxus). Das Formular bleibt dabei unverändert. Eingabefeld bleibt über der Tastatur sichtbar | **Echte KI (Claude)**, sobald ein Schlüssel eingetragen ist (sieht dann auch die Fotos). Sonst eine einfache Demo-KI |
 | **Schrank** (eigener Tab) | Eigene Kleidung fotografieren, Art, Farbe, **Fit** und **Anlass** angeben. Dann „Outfit damit bauen“ → die KI stellt ein paar Fragen und baut das Outfit um dein Teil herum | echt (Fotos bleiben auf dem Gerät) |
 | **Ergebnis** | 3 Outfits pro Anfrage. Oben **eine Übersicht**: alle Teile **freigestellt** (Hintergrund weg) an einem **unsichtbaren Körper**: jedes Teil in echter Größe an seinem Platz (Oberteil an den Schultern, Hose am Bund, Schuhe darunter, Tasche daneben), offene Jacke über dem Oberteil. Jedes Teil mit Nummer, darunter die **Liste mit denselben Nummern**: Foto, Preis, „Zum Shop“, „Tauschen“. „Neu mischen“ für neue Vorschläge | echt. Das Freistellen macht eine KI auf deinem Mac (siehe unten). Mit Channel3 sind die Shop-Fotos schon freigestellt |
@@ -25,7 +25,7 @@ Gebaut mit **React Native + Expo** (eine Codebasis für iOS, Android und Web).
 | **Damen / Herren** | Streng getrennt: keine Damen-Teile (z. B. Pumps, Röcke) in Herren-Outfits und umgekehrt | echt |
 | **Teile tauschen** | Bei jedem Teil „Tauschen“ → passende Alternativen, die ins Budget passen | echt |
 | **Speichern & Teilen** | Outfits speichern (Tab „Gespeichert“), per Teilen-Menü verschicken | echt (Speicher: nur auf dem Gerät) |
-| **Geschmack lernen** | Speichern/Tauschen/Inspirationen verändern dein Stil-Profil → beeinflusst die nächsten Vorschläge | echt |
+| **Geschmack lernen** | Speichern/Tauschen verändern dein Stil-Profil → beeinflusst die nächsten Vorschläge | echt |
 | **Produkte** | Echte Teile mit **Shop-Foto**, Preis, Shop-Name und **Direkt-Link zur Produktseite** (Größe wählen, kaufen) | **Echt mit Channel3-Schlüssel** (siehe unten). Ohne Schlüssel: **echte Marken und Modelle** (z. B. Levi's 501, adidas Stan Smith, Loro Piana; `src/data/realProducts.ts`), Preise ungefähr. Der Link führt **direkt auf die Produktseite** (am liebsten deutscher Shop, `src/data/productUrls.ts`). Bild: das flach ausgelegte Foto von der Shopseite (nur Prototyp, `src/data/packshots.ts`), sonst ein Beispielfoto von Unsplash |
 | **Sprache** | Deutsch, Englisch umschaltbar in den Einstellungen | echt |
 
@@ -212,7 +212,6 @@ src/
   data/age.ts             Stil nach Alter (mit Quellen)
   data/photos.ts          Echte Beispielfotos (Unsplash) für die Demo-Teile
   data/garments.ts        Kleidungsarten (welche für Damen/Herren)
-  data/inspiration.ts     Ideen-Feed (inkl. Beispiel-Anzeige)
   i18n/de.ts, en.ts       Alle Texte (Deutsch / Englisch)
   state/AppState.tsx      Zentraler Zustand + Speichern auf dem Gerät
   theme/                  Farben, Abstände, Schriften

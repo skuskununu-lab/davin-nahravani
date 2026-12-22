@@ -1,9 +1,8 @@
 /**
  * Startseite (Davin 22.12. abends: Aufbau und Farben vom ersten Design, dazu alles Neue, etwas ruhiger):
- *  - Hero-Karte mit Begrüßung und wechselnden echten Looks zum Nachbauen
+ *  - Hero-Karte mit Begrüßung und einem ruhigen Kleidungsbild
  *  - Anlass: ein Tipp auf eine Kachel wählt nur aus, noch ein Tipp nimmt die Wahl zurück; erstellt wird mit dem Knopf unten
  *  - Formular (Stil zum Antippen oder in eigenen Worten, Stil-Beispiele, Budget-Regler, Wetter; der Rest unter „Mehr Wünsche“)
- *  - Ideen-Feed mit Fotos
  *  - Knopf "Outfits erstellen" bleibt unten immer sichtbar
  * Der KI-Chat hat einen eigenen Tab.
  */
@@ -18,10 +17,8 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AlienGame } from '@/components/game/AlienGame';
-import { HeroLooks } from '@/components/HeroLooks';
 import { HoldButton } from '@/components/HoldButton';
 import { ProgressBar } from '@/components/ProgressBar';
-import { InspirationCard } from '@/components/InspirationCard';
 import { Logo } from '@/components/Logo';
 import { ProductImage } from '@/components/ProductImage';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
@@ -34,8 +31,7 @@ import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, Field, T, formatPrice, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
 import { FABRICS, findFabrics } from '@/data/fabrics';
-import { inspirationsFor, type Inspiration } from '@/data/inspiration';
-import { OCCASION_PHOTOS } from '@/data/photos';
+import { MOOD_PHOTOS, OCCASION_PHOTOS } from '@/data/photos';
 import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import { withStyleWords } from '@/services/niches';
@@ -119,7 +115,6 @@ export default function HomeScreen() {
     updateRequest,
     resetRequest,
     createOutfits,
-    sendInspiration,
     today: opened,
     showDaily,
     showLastLooks,
@@ -213,12 +208,6 @@ export default function HomeScreen() {
   ]
     .filter(Boolean)
     .join(' · ');
-
-  const looks = inspirationsFor(request.gender);
-  const sendLook = (item: Inspiration) => {
-    router.navigate('/chat');
-    sendInspiration(item);
-  };
 
   // Während ein Regler geschoben wird, darf die Seite nicht scrollen.
   const [sliding, setSliding] = useState(false);
@@ -354,7 +343,9 @@ export default function HomeScreen() {
                   {t('home.titleStart')} <T style={styles.heroTitleItalic}>{t('home.titleItalic')}</T> {t('home.titleEnd')}
                 </T>
               </View>
-              <HeroLooks looks={looks} running={focused && !busy} onSend={sendLook} />
+              <View style={styles.heroArch}>
+                <Image source={{ uri: MOOD_PHOTOS.homeHero }} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+              </View>
             </View>
 
             <View style={styles.heroLinks}>
@@ -732,24 +723,7 @@ export default function HomeScreen() {
               }}
             />
           </Card>
-
-          <View style={styles.quickHead}>
-            <T variant="title" style={styles.headTitle}>
-              {t('home.feedTitle')}
-            </T>
-          </View>
         </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.feed, { paddingHorizontal: rowPad }]}
-        >
-          {/* nur Ideen für die gewählte Seite (Damen/Herren) und für alle */}
-          {looks.map((item) => (
-            <InspirationCard key={item.id} item={item} onSend={() => sendLook(item)} />
-          ))}
-        </ScrollView>
       </KeyboardAwareScrollView>
 
       <View style={styles.ctaBar} pointerEvents="box-none">
@@ -849,6 +823,15 @@ const useStyles = makeStyles((colors) =>
     heroGreeting: { fontFamily: fonts.serifItalic, fontSize: 16, color: CREAM.espressoSoft },
     heroTitle: { fontFamily: fonts.serifBold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: CREAM.espresso },
     heroTitleItalic: { fontFamily: fonts.serifItalic, fontSize: 32, lineHeight: 38, color: CREAM.espresso },
+    heroArch: {
+      width: 136,
+      height: 184,
+      borderTopLeftRadius: 68,
+      borderTopRightRadius: 68,
+      borderBottomLeftRadius: 8,
+      borderBottomRightRadius: 8,
+      overflow: 'hidden',
+    },
     heroLinks: { borderTopWidth: 1, borderTopColor: CREAM.rule, paddingTop: spacing.lg, gap: spacing.md },
     heroLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     heroLinkText: { fontSize: 15, fontWeight: '600', color: CREAM.espresso },
@@ -929,7 +912,6 @@ const useStyles = makeStyles((colors) =>
     fabricAll: { alignSelf: 'flex-start' },
     ownEmpty: { gap: spacing.xs, alignItems: 'flex-start' },
     link: { color: colors.accent, fontWeight: '600', fontSize: 14 },
-    feed: { gap: spacing.md },
     ctaBar: {
       position: 'absolute',
       left: 0,

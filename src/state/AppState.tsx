@@ -12,7 +12,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 
 import { COLORS } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
-import type { Inspiration } from '@/data/inspiration';
 import i18n, { deviceLocale } from '@/i18n';
 import {
   askStylist,
@@ -47,7 +46,6 @@ import {
   learnFromProducts,
   learnFromRating,
   learnFromSave,
-  learnFromStyles,
   learnFromSwap,
   learnFromText,
   type Rating,
@@ -159,7 +157,6 @@ interface AppState {
   sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
   removeChatRef(uri: string): void;
   newChat(): void;
-  sendInspiration(insp: Inspiration): Promise<void>;
   startWardrobeChat(itemIds: string[]): Promise<void>;
   /** Outfits nur aus dem eigenen Schrank (mit Kaufempfehlungen); `previous` = gerade gezeigte (für „Neu mischen“) */
   createClosetOutfits(previous?: Outfit[]): Promise<{ ok: boolean; missing: Slot[] }>;
@@ -877,32 +874,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLastNotice(null);
   }, [resetChatState]);
 
-  const sendInspiration = useCallback(
-    async (insp: Inspiration) => {
-      const loc = latest.current.locale;
-      const base = latest.current.chatRequest ?? latest.current.request;
-      // Idee für das andere Geschlecht nie an die KI geben (die Startseite zeigt sie auch nicht)
-      if (insp.gender !== 'unisex' && insp.gender !== latest.current.request.gender) return;
-      setTaste((t) => learnFromStyles(t, insp.styles));
-      const next: OutfitRequest = {
-        ...base,
-        styles: insp.styles,
-        styleText: null,
-        occasion: insp.occasion,
-        gender: insp.gender === 'women' || insp.gender === 'men' ? insp.gender : base.gender,
-        inspirationId: insp.id,
-      };
-      await chatTurn({
-        text: i18n.t('chat.inspirationMessage', {
-          title: insp.title[loc],
-          subtitle: insp.subtitle[loc],
-        }),
-        request: next,
-      });
-    },
-    [chatTurn],
-  );
-
   const startWardrobeChat = useCallback(
     async (itemIds: string[]) => {
       const items = latest.current.wardrobe.filter((w) => itemIds.includes(w.id));
@@ -1264,7 +1235,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       sendChat,
       removeChatRef,
       newChat,
-      sendInspiration,
       startWardrobeChat,
       createClosetOutfits,
       removeChatOwnItem,
@@ -1341,7 +1311,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       sendChat,
       removeChatRef,
       newChat,
-      sendInspiration,
       startWardrobeChat,
       createClosetOutfits,
       removeChatOwnItem,

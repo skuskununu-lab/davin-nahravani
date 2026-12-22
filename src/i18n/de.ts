@@ -107,8 +107,6 @@ const de = {
     holding: 'Weiter halten',
     creating: 'KI stellt Outfits zusammen …',
     reset: 'Zurücksetzen',
-    feedTitle: 'Inspiration',
-    sendToAi: 'Look nachbauen',
     aiMode_claude: 'KI: Claude aktiv',
     aiMode_gemini: 'KI: Gemini aktiv',
     aiMode_demo: 'KI: Demo-Modus',
@@ -215,7 +213,6 @@ const de = {
     consentNo: 'Abbrechen',
     welcome:
       'Hi! Ich bin dein Modeberater. Erzähl mir, wofür du ein Outfit brauchst, oder schick mir 2–3 Fotos von Looks, die du magst.',
-    inspirationMessage: 'So etwas in der Art: „{{title}}“ ({{subtitle}})',
     thinking: 'Ich schaue mir das an',
     budgetRaised: 'Gern, hier sind deine Looks bis {{raised}}.',
     showOutfits: 'Outfits ansehen',

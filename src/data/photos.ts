@@ -220,22 +220,15 @@ export function photoFor(templateName: string, audience: Audience | 'unisex', co
 }
 
 /**
- * Echte Fotos für den Ideen-Feed, die Anmeldung und den Einstieg (Davin 22.12.: „richtige Bilder von wirklich guten
- * Outfits“). Jedes Foto wurde angesehen; Unsplash-Lizenz, in Klammern die Fotografin oder der Fotograf.
+ * Echte Fotos für die Startseite, die Anmeldung und den Einstieg. Jedes Foto wurde angesehen; Unsplash-Lizenz,
+ * dahinter die Fotografin oder der Fotograf.
  */
 export const MOOD_PHOTOS = {
   camelCoat: unsplashUrl('1619086303291-0ef7699e4b31', 700), // Vladimir Yelizarov
-  parisSuit: unsplashUrl('1584273143981-41c073dfe8f8', 700), // Nassim Boughazi
   tweedMini: unsplashUrl('1615898290907-0ad011905389', 700), // Vladimir Yelizarov
-  newYork: unsplashUrl('1584216338898-f34d78201414', 700), // Amy Geier
-  trench: unsplashUrl('1529399447871-731cff7f696b', 700), // 0xdosa
-  snow: unsplashUrl('1704989983343-21476626a16a', 700), // Samanta Sokolova
   gentleman: unsplashUrl('1515938736719-95b568dc8dd8', 700), // Jacob Blankenship
-  shearling: unsplashUrl('1532332248682-206cc786359f', 700), // Prince Akachi
-  officeEasy: unsplashUrl('1581381685617-4dc270458aa6', 700), // Mitchell Luo
-  blackLeather: unsplashUrl('1786052909851-156d445bebf5', 700), // César O'neill
-  corduroy: unsplashUrl('1764593008195-87ca871d72bd', 700), // Dion Martins
-  houndstooth: unsplashUrl('1772678595035-4ff18bac6d93', 700), // Jadon Johnson
+  /** Startseite oben: nur Kleidung, kein Mensch (Davin 22.12.) */
+  homeHero: unsplashUrl('1641642231157-0849081598a2', 600), // Storiès
   heroWomen: unsplashUrl('1618244972963-dbee1a7edc95', 900),
   heroMen: unsplashUrl('1559582798-678dfc71ccd8', 900),
 } as const;

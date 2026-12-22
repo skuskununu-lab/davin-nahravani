@@ -1,12 +1,12 @@
 /**
  * "Die App lernt deinen Geschmack."
- * Jede Aktion (speichern, tauschen, Inspiration wählen) verschiebt ein paar
+ * Jede Aktion (speichern, tauschen, wünschen) verschiebt ein paar
  * Zahlen. Diese Zahlen fließen in die Auswahl der nächsten Outfits ein
  * und werden der echten KI als Hinweis mitgegeben.
  */
 import { colorIdFromHex } from '@/data/catalog';
 import { nichesInText, nichesOfProduct } from '@/services/niches';
-import type { Outfit, OutfitRequest, Product, StyleId, TasteProfile } from '@/services/types';
+import type { Outfit, OutfitRequest, Product, TasteProfile } from '@/services/types';
 
 function bump<K extends string>(map: Partial<Record<K, number>>, key: K, by: number) {
   map[key] = Math.round(((map[key] ?? 0) + by) * 100) / 100;
@@ -39,13 +39,6 @@ export function learnFromProducts(t: TasteProfile, products: Product[], weight: 
   return next;
 }
 
-export function learnFromStyles(t: TasteProfile, styles: StyleId[], weight = 0.5): TasteProfile {
-  const next = clone(t);
-  styles.forEach((s) => bump(next.styles, s, weight));
-  next.events += 1;
-  return next;
-}
-
 /**
  * Wiederkehrende Entscheidungen (Davin 21.12.): was jemand im Formular immer wieder wählt (Stile, Farben)
  * zählt ein bisschen – weniger als Speichern, damit ein einmaliger Wunsch das Profil nicht kippt.
@@ -59,7 +52,7 @@ export function learnFromChoices(t: TasteProfile, request: Pick<OutfitRequest, '
   return next;
 }
 
-/** Nischen-Stile aus Text (Chat-Nachricht, Inspiration): „was im Gorpcore-Stil“ → Gorpcore zählt */
+/** Nischen-Stile aus Text (Chat-Nachricht, eigene Stil-Worte): „was im Gorpcore-Stil“ → Gorpcore zählt */
 export function learnFromText(t: TasteProfile, text: string, weight = 0.6): TasteProfile {
   const found = nichesInText(text);
   if (!found.length) return t;

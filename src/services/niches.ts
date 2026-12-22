@@ -1,6 +1,6 @@
 /**
  * Nischen-Stile (Davin 21.12.): feinere Richtungen als die 8 Style-Chips – z. B. Vintage, Gorpcore, Techwear.
- * Erkannt an Wörtern in Chat-Nachrichten, Inspirationen und Teilenamen. Läuft auf dem Handy und dem Server,
+ * Erkannt an Wörtern in Chat-Nachrichten und Teilenamen. Läuft auf dem Handy und dem Server,
  * ohne KI (kostet nichts).
  */
 import type { OutfitRequest, Product, StyleId } from '@/services/types';
