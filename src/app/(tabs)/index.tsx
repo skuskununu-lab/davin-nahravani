@@ -713,9 +713,11 @@ export default function HomeScreen() {
         {!busy && outfitsQuota && (
           <View style={styles.quotaPill}>
             <T variant="small" style={styles.quotaText}>
-              {outfitsQuota.remaining > 0
-                ? t('limits.outfitsLeft', { count: outfitsQuota.remaining, limit: outfitsQuota.limit })
-                : t('limits.outfitsNone')}
+              {outfitsQuota.unlimited
+                ? t('limits.admin')
+                : outfitsQuota.remaining > 0
+                  ? t('limits.outfitsLeft', { count: outfitsQuota.remaining, limit: outfitsQuota.limit })
+                  : t('limits.outfitsNone')}
             </T>
           </View>
         )}

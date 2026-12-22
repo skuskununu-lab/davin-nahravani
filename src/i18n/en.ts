@@ -223,6 +223,7 @@ const en: Translation = {
     modelText: 'You have used all {{count}} “On model” photos for today. New ones arrive at midnight.',
     stillFree: 'Still unlimited: outfit of the day, saved outfits, swapping pieces and sharing.',
     ok: 'Got it',
+    admin: 'Admin: no limit',
     outfitsLeft: '{{count}} of {{limit}} outfit rounds left today',
     outfitsNone: 'Used up for today – back at midnight',
     modelLeft: '{{count}} of {{limit}} model photos left today',

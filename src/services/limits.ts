@@ -31,6 +31,8 @@ export interface QuotaState {
   limit: number;
   used: number;
   remaining: number;
+  /** Admin (admin.server.ts): kein Tageslimit */
+  unlimited?: true;
 }
 
 export type QuotaMap = Record<QuotaKind, QuotaState>;
@@ -48,6 +50,13 @@ export function quotaDay(now = new Date()): string {
     return now.toISOString().slice(0, 10);
   }
 }
+
+/** Stand für den Admin: wird nicht gezählt und nie abgelehnt */
+export function adminState(kind: QuotaKind): QuotaState {
+  return { kind, plan: 'free', limit: ADMIN_LEFT, used: 0, remaining: ADMIN_LEFT, unlimited: true };
+}
+/** eine normale Zahl (kein Infinity – das geht in der Server-Antwort verloren) */
+const ADMIN_LEFT = 1_000_000;
 
 export function quotaState(kind: QuotaKind, plan: Plan, used: number): QuotaState {
   const limit = USAGE_LIMITS[plan][kind];

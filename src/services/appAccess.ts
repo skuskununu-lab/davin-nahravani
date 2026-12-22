@@ -6,6 +6,8 @@
  */
 export const APP_HEADER = 'x-outfitbuilder-app';
 export const DEVICE_HEADER = 'x-outfitbuilder-device';
+/** nur Davins Test-Version schickt das mit (admin.server.ts) */
+export const ADMIN_HEADER = 'x-outfitbuilder-admin';
 export const APP_TOKEN = 'ob-app-2026-12';
 
 /** Geräte-Nummer: 8–64 Zeichen, nur Buchstaben, Ziffern und Bindestrich */

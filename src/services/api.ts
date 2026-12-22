@@ -5,7 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { loadSessionToken } from '@/services/account/token';
-import { APP_HEADER, APP_TOKEN, DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
+import { ADMIN_HEADER, APP_HEADER, APP_TOKEN, DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
 
 export const apiConfig = { base: '' };
 
@@ -40,6 +40,8 @@ async function appHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: await getDeviceId() };
   const token = await loadSessionToken();
   if (token) headers.Authorization = `Bearer ${token}`;
+  // nur in Davins Test-Version gesetzt (Admin ohne Limits, admin.server.ts), nie in der Store-Version
+  if (process.env.EXPO_PUBLIC_ADMIN_CODE) headers[ADMIN_HEADER] = process.env.EXPO_PUBLIC_ADMIN_CODE;
   return headers;
 }
 

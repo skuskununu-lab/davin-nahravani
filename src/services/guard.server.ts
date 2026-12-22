@@ -6,6 +6,7 @@
  * Ohne Upstash zählt jeder Server für sich (schwächer, aber besser als nichts).
  * Ist der Zähler gerade nicht erreichbar, lassen wir die Anfrage durch (die App soll nicht ausfallen).
  */
+import { isAdmin } from '@/services/admin.server';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
 import { takeSubrequest } from '@/services/subrequests.server';
 
@@ -112,6 +113,7 @@ export async function guard(request: Request, route: GuardedRoute, now = new Dat
   if (request.headers.get(APP_HEADER) !== APP_TOKEN || !DEVICE_ID_PATTERN.test(device)) {
     return Response.json({ error: { reason: 'auth', message: 'forbidden' } }, { status: 403 });
   }
+  if (isAdmin(request)) return null;
   const day = now.toISOString().slice(0, 10);
   const keys = [`rl:${route}:${day}:d:${device}`, `rl:${route}:${day}:ip:${clientIp(request)}`];
   const [perDevice, perIp] = (await countUpstash(keys)) ?? countMemory(keys, day);

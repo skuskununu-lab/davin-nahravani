@@ -5,8 +5,8 @@
 import { GET as quotaRoute } from '@/app/api/quota+api';
 import { POST as tryon } from '@/app/api/tryon+api';
 import { createSession } from '@/services/account/session.server';
-import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
-import { resetGuardMemory } from '@/services/guard.server';
+import { ADMIN_HEADER, APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
+import { DAILY_LIMITS, guard, resetGuardMemory } from '@/services/guard.server';
 import { quotaDay, USAGE_LIMITS } from '@/services/limits';
 import { peekQuota, resetQuotaMemory, takeQuota } from '@/services/quota.server';
 
@@ -19,6 +19,7 @@ afterEach(() => {
   global.fetch = realFetch;
   delete process.env.GEMINI_API_KEY;
   delete process.env.AUTH_SECRET;
+  delete process.env.ADMIN_CODE;
   delete process.env.UPSTASH_REDIS_REST_URL;
   delete process.env.UPSTASH_REDIS_REST_TOKEN;
 });
@@ -120,4 +121,49 @@ test('fehlgeschlagenes Bild kostet kein Limit', async () => {
   );
   expect(res.status).toBe(502);
   expect(await res.json()).toMatchObject({ quota: { remaining: USAGE_LIMITS.free.model } });
+});
+
+describe('Admin ohne Limits (Davin 22.12.) – nie eine allgemeine Nutzerregel', () => {
+  const CODE = 'a1'.repeat(20);
+  const admin = (code = CODE) => req(headers('device-admin-1', '7.7.7.7', { [ADMIN_HEADER]: code }));
+
+  test('mit richtigem Code: beliebig viele Outfits, Model-Bilder und Anfragen; zählt für andere nicht mit', async () => {
+    process.env.ADMIN_CODE = CODE;
+    for (let i = 0; i < 60; i++) {
+      expect((await takeQuota(admin(), 'outfits', DAY)).ok).toBe(true);
+      expect((await takeQuota(admin(), 'model', DAY)).ok).toBe(true);
+      expect(await guard(admin(), 'tryon', DAY)).toBeNull();
+    }
+    const map = await peekQuota(admin(), DAY);
+    expect(map.outfits).toMatchObject({ unlimited: true });
+    expect(JSON.parse(JSON.stringify(map.model)).remaining).toBeGreaterThan(1000);
+    // jemand anderes im selben WLAN hat sein volles normales Limit
+    const other = req(headers('device-other-1', '7.7.7.7'));
+    expect((await takeQuota(other, 'outfits', DAY)).state).toMatchObject({ remaining: FREE - 1, limit: FREE });
+  });
+
+  test('falscher Code, kein Code oder kein ADMIN_CODE auf dem Server → normale Limits', async () => {
+    for (const [server, sent] of [
+      [CODE, 'b2'.repeat(20)],
+      [CODE, ''],
+      ['', CODE],
+      ['', ''],
+      ['kurz', 'kurz'],
+    ]) {
+      resetQuotaMemory();
+      resetGuardMemory();
+      if (server) process.env.ADMIN_CODE = server;
+      else delete process.env.ADMIN_CODE;
+      for (let i = 0; i < FREE; i++) expect((await takeQuota(admin(sent), 'outfits', DAY)).ok).toBe(true);
+      expect((await takeQuota(admin(sent), 'outfits', DAY)).ok).toBe(false);
+      for (let i = 0; i < DAILY_LIMITS.tryon; i++) expect(await guard(admin(sent), 'tryon', DAY)).toBeNull();
+      expect((await guard(admin(sent), 'tryon', DAY))?.status).toBe(429);
+    }
+  });
+
+  test('Admin-Code ersetzt nicht das Erkennungszeichen der App', async () => {
+    process.env.ADMIN_CODE = CODE;
+    const r = new Request('http://x', { headers: { [ADMIN_HEADER]: CODE } });
+    expect((await guard(r, 'tryon', DAY))?.status).toBe(403);
+  });
 });

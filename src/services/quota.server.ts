@@ -9,8 +9,10 @@
  * Gezählt wird in Upstash (gemeinsam für alle Server). Ohne Upstash zählt jeder Server für sich.
  */
 import { sessionFrom } from '@/services/account/session.server';
+import { isAdmin } from '@/services/admin.server';
 import { DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
 import {
+  adminState,
   QUOTA_IP_FACTOR,
   quotaDay,
   quotaState,
@@ -137,6 +139,7 @@ export interface QuotaTicket {
 
 /** Zählt eine Nutzung. ok=false: Limit erreicht – dann nichts Teures mehr machen. */
 export async function takeQuota(request: Request, kind: QuotaKind, now = new Date()): Promise<QuotaTicket> {
+  if (isAdmin(request)) return { ok: true, state: adminState(kind), refund: async () => adminState(kind) };
   const day = quotaDay(now);
   const w = await who(request);
   const keys = keysFor(kind, day, w);
@@ -156,6 +159,7 @@ export async function takeQuota(request: Request, kind: QuotaKind, now = new Dat
 
 /** Nur nachsehen (für die Anzeige „noch X übrig“), zählt nichts */
 export async function peekQuota(request: Request, now = new Date()): Promise<QuotaMap> {
+  if (isAdmin(request)) return { outfits: adminState('outfits'), model: adminState('model') };
   const day = quotaDay(now);
   const w = await who(request);
   const keys = KINDS.flatMap((k) => keysFor(k, day, w));

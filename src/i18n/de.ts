@@ -223,6 +223,7 @@ const de = {
     modelText: 'Du hast heute alle {{count}} Bilder „Am Model“ genutzt. Um Mitternacht gibt es neue.',
     stillFree: 'Weiter ohne Limit: Outfit des Tages, gespeicherte Outfits, Teile tauschen und teilen.',
     ok: 'Verstanden',
+    admin: 'Admin: ohne Limit',
     outfitsLeft: 'Heute noch {{count}} von {{limit}} Outfit-Runden',
     outfitsNone: 'Für heute aufgebraucht – ab Mitternacht wieder',
     modelLeft: 'Heute noch {{count}} von {{limit}} Model-Bildern',

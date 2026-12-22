@@ -138,9 +138,11 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
           {/* Tageslimit sichtbar (Davin 21.12.) */}
           {modelQuota && (
             <T variant="small" style={[styles.center, styles.quota]}>
-              {modelQuota.remaining > 0
-                ? t('limits.modelLeft', { count: modelQuota.remaining, limit: modelQuota.limit })
-                : t('limits.modelNone')}
+              {modelQuota.unlimited
+                ? t('limits.admin')
+                : modelQuota.remaining > 0
+                  ? t('limits.modelLeft', { count: modelQuota.remaining, limit: modelQuota.limit })
+                  : t('limits.modelNone')}
             </T>
           )}
         </>
