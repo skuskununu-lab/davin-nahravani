@@ -122,6 +122,7 @@ export function trendPlan(
   const weatherOk = (type: GarmentType) => {
     if (type === 'beanie' || type === 'scarf') return t !== null && t < 8;
     if (type === 'shorts') return t !== null && t >= 22;
+    if (type === 'sunglasses') return !req.rain;
     if (type === 'coat') return t === null || t < 17;
     if (type === 'cap' || type === 'bucket') return t === null || t >= 8;
     return true;

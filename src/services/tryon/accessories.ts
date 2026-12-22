@@ -21,6 +21,7 @@ const KINDS: Kind[] = [
   },
   {
     words: /gürtel|\bbelt\b/i,
+    type: 'belt',
     name: 'belt',
     worn: 'The belt runs through the belt loops at the waistband of the trousers or skirt with its buckle in the middle – not over the jacket and not as a strap.',
   },
@@ -31,8 +32,35 @@ const KINDS: Kind[] = [
   },
   {
     words: /sonnenbrille|sunglasses|\bbrille\b/i,
+    type: 'sunglasses',
     name: 'glasses',
     worn: 'The glasses sit on the nose and ears.',
+  },
+  {
+    words: /halskette|\bkette\b|necklace|collier|\bpendant\b|anhänger/i,
+    name: 'necklace',
+    worn: 'The necklace lies around the neck at its real length and thickness, visible above the neckline or on the top.',
+  },
+  {
+    words: /armband\b|armreif|armkette|bracelet|\bbangle\b/i,
+    name: 'bracelet',
+    worn: 'The bracelet sits on one wrist at its real size.',
+  },
+  {
+    words: /ohrring|creolen|ohrstecker|earrings?\b/i,
+    name: 'earrings',
+    worn: 'The earrings are worn as a pair, one on each ear, at their real size.',
+  },
+  {
+    words: /\bring\b|siegelring|fingerring/i,
+    name: 'ring',
+    worn: 'The ring sits on one finger at its real size.',
+  },
+  {
+    words: /schmuck|jewell?e?ry/i,
+    type: 'jewelry',
+    name: 'jewellery',
+    worn: 'The piece of jewellery is worn the way it is made, at its real, small size.',
   },
   {
     words: /krawatte|\bfliege\b|bow\s?tie|\bneck\s?tie\b|\btie\b/i,

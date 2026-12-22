@@ -34,7 +34,10 @@ export type GarmentType =
   | 'heels'
   | 'bag'
   | 'scarf'
-  | 'watch';
+  | 'watch'
+  | 'belt'
+  | 'sunglasses'
+  | 'jewelry';
 
 export type StyleId = 'oldmoney' | 'minimal' | 'streetwear' | 'smartcasual' | 'sporty' | 'classic' | 'boho' | 'avantgarde';
 

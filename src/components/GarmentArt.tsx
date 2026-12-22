@@ -297,6 +297,39 @@ export function GarmentArt({ type, color, size = 96 }: Props) {
         </>
       );
       break;
+    case 'belt':
+      body = (
+        <>
+          <Path
+            d="M14 44 C14 30 86 30 86 44 L86 58 C86 72 14 72 14 58 Z M22 48 C30 40 70 40 78 48 L78 54 C70 62 30 62 22 54 Z"
+            fill={fill}
+            fillRule="evenodd"
+            stroke={detail}
+            strokeWidth={sw}
+          />
+          <Rect x={41} y={56} width={18} height={16} rx={2} fill="none" stroke={detail} strokeWidth={3} />
+          <Line x1={50} y1={58} x2={50} y2={70} stroke={detail} strokeWidth={2} />
+        </>
+      );
+      break;
+    case 'sunglasses':
+      body = (
+        <>
+          <Path d="M10 40 L46 40 C46 58 38 64 28 64 C17 64 11 56 10 40 Z" fill={fill} stroke={detail} strokeWidth={sw} />
+          <Path d="M90 40 L54 40 C54 58 62 64 72 64 C83 64 89 56 90 40 Z" fill={fill} stroke={detail} strokeWidth={sw} />
+          <Path d="M46 43 C48 40 52 40 54 43" fill="none" stroke={detail} strokeWidth={3} />
+        </>
+      );
+      break;
+    case 'jewelry':
+      body = (
+        <>
+          <Path d="M24 16 C20 52 36 68 50 70 C64 68 80 52 76 16" fill="none" stroke={fill} strokeWidth={4} />
+          <Path d="M24 16 C20 52 36 68 50 70 C64 68 80 52 76 16" fill="none" stroke={detail} strokeWidth={1} />
+          <Circle cx={50} cy={78} r={8} fill={fill} stroke={detail} strokeWidth={sw} />
+        </>
+      );
+      break;
   }
 
   return (

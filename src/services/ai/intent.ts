@@ -131,6 +131,8 @@ const EXTRA_WORDS: Partial<Record<GarmentType, string[]>> = {
   heels: ['high heels', 'absätze', 'absatzschuhe'],
   shirt: ['blusen', 'hemden'],
   watch: ['uhren', 'armbanduhr', 'armbanduhren', 'watches'],
+  sunglasses: ['sonnenbrillen'],
+  jewelry: ['kette', 'ketten', 'halskette', 'armband', 'ohrringe', 'necklace', 'bracelet', 'earrings', 'jewelry'],
 };
 
 const avoidCache = new Map<string, GarmentType[]>();

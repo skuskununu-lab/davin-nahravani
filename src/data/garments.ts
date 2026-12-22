@@ -160,6 +160,27 @@ export const GARMENTS: Record<GarmentType, GarmentInfo> = {
     warmth: 1,
     formality: 4,
   },
+  belt: {
+    slot: 'accessory',
+    name: { de: 'Gürtel', en: 'Belt' },
+    audiences: ['women', 'men'],
+    warmth: 1,
+    formality: 3,
+  },
+  sunglasses: {
+    slot: 'accessory',
+    name: { de: 'Sonnenbrille', en: 'Sunglasses' },
+    audiences: ['women', 'men'],
+    warmth: 1,
+    formality: 3,
+  },
+  jewelry: {
+    slot: 'accessory',
+    name: { de: 'Schmuck', en: 'Jewellery' },
+    audiences: ['women', 'men'],
+    warmth: 1,
+    formality: 3,
+  },
 };
 
 export const GARMENT_TYPES = Object.keys(GARMENTS) as GarmentType[];

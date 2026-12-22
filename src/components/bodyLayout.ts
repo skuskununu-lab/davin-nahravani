@@ -35,6 +35,9 @@ const SIZE_CM: Record<GarmentType, [number, number]> = {
   bag: [38, 42],
   scarf: [60, 30],
   watch: [26, 18],
+  belt: [22, 34],
+  sunglasses: [14, 28],
+  jewelry: [26, 22],
 };
 
 const GAP_CM = 4;

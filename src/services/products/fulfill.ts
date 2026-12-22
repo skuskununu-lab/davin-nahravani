@@ -49,6 +49,13 @@ export const WRONG_KIND: Partial<Record<Slot, RegExp>> = {
   bottom:
     /jacke\b|jacket|mantel\b|\bcoat\b|blazer|shirt\b|hemd\b|bluse\b|pullover|sweater|hoodie|strick(?!hose)|schuhe?\b|sneaker|\bboots?\b|stiefel|loafer|socke|\bsocks?\b|tasche|\bbag\b|gürtel|\bbelt\b/i,
 };
+/** dasselbe für einzelne Arten: Zubehör zum Zubehör (Etui, Kästchen …) und Kleidung „mit Gürtel“ */
+const WRONG_TYPE: Partial<Record<GarmentType, RegExp>> = {
+  watch: NOT_A_WATCH,
+  belt: /tasche|\bbag\b|hosen?\b|trousers|\bpants\b|jeans(?![ -]?gürtel| belt)|shorts|mantel\b|\bcoat\b|jacke\b|jacket|kleid\b|\bdress\b|rock\b|skirt|hosenträger|halter|hanger|organizer|\brack\b|ersatz|gürtelschnalle|trainings?gürtel|gewichtheb|weight.?lift|waist.?trainer|werkzeug|tool.?belt|\bobi\b/i,
+  sunglasses: /etui|\bcase\b|brillen(?:band|kette|box|halter|putz)|\bstrap\b|\bchain\b|\bcord\b|ersatz|replacement|\bclip.?on|putztuch|cleaning|skibrille|goggles?|schwimm|lesebrille|reading|blaulicht|blue.?light/i,
+  jewelry: /kästchen|\bbox\b|ständer|\bstand\b|organizer|aufbewahr|schatulle|reinig|clean|bastel|\bdiy\b|piercing|\buhr|\bwatch|schlüssel|keyring|fahrrad|\bset zum\b/i,
+};
 // Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
 const OPTIONS_PER_SLOT = 30;
 // Schuhe: mehrere Schuh-Arten zur Auswahl (z. B. Sneaker, Stiefel, Loafer)
@@ -196,7 +203,7 @@ export function shapeFound(
   const shaped = found
     .map((p) => ({ ...p, slot, type, forGender: request.gender }))
     .filter((p) => fitsAudience(p, request.gender) && (!maxPrice || p.price <= maxPrice))
-    .filter((p) => !(type === 'watch' ? NOT_A_WATCH : WRONG_KIND[slot])?.test(`${p.name.de} ${p.name.en}`))
+    .filter((p) => !(WRONG_TYPE[type] ?? WRONG_KIND[slot])?.test(`${p.name.de} ${p.name.en}`))
     // Vorgaben der Person sind hart (Davin 21.12.): nie eine No-Go-Farbe, Kleidung nur aus den gewählten Stoffen
     .filter((p) => !hitsNoGoColor(p, request.preferences?.avoidColors) && !breaksFabric(p, request.fabrics));
   return byFabric(shaped, request.fabrics);
