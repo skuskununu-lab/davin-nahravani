@@ -8,7 +8,7 @@ import { useColorScheme } from 'react-native';
 
 import { loadJson, saveJson } from '@/state/storage';
 
-import { darkColors, lightColors, type Palette } from './palette';
+import { darkColors, lightColors, monoDark, monoLight, type Palette } from './palette';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 export type Scheme = 'light' | 'dark';
@@ -52,6 +52,13 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
     };
   }, [pref, system]);
 
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+/** alles darin in Schwarz und Weiß statt in den warmen Farben: Berater und Spiel */
+export function MonoTheme({ children }: { children: React.ReactNode }) {
+  const theme = useTheme();
+  const value = useMemo(() => ({ ...theme, colors: theme.scheme === 'dark' ? monoDark : monoLight }), [theme]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

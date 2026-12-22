@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GARMENTS } from '@/data/garments';
 import type { GarmentType, Product } from '@/services/types';
-import { makeStyles, spacing, useColors } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { ProductRow } from './ProductRow';
 import { Button, Chip, ChipRow, T } from './ui';
@@ -88,12 +88,12 @@ export function SwapSheet({
         )}
         <ScrollView ref={scroll} contentContainerStyle={styles.list}>
           {current && (
-            <View style={{ opacity: 0.5 }}>
-              <ProductRow product={current} />
+            <View style={{ opacity: 0.6 }}>
+              <ProductRow product={current} selected />
             </View>
           )}
           {!!message && (
-            <T style={styles.message}>
+            <T variant="small" style={styles.message}>
               {message}
             </T>
           )}
@@ -132,7 +132,6 @@ export function SwapSheet({
               loading={loadingMore}
               disabled={!!checkingId}
               onPress={onMore}
-              style={{ marginTop: spacing.xl }}
             />
           )}
         </ScrollView>
@@ -148,16 +147,16 @@ const useStyles = makeStyles((colors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      paddingHorizontal: spacing.page,
-      paddingVertical: spacing.lg,
+      padding: spacing.lg,
     },
-    list: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl },
-    filters: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
-    message: { color: colors.ink, paddingVertical: spacing.md },
+    list: { padding: spacing.lg, paddingTop: 0, gap: spacing.sm },
+    filters: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+    message: { color: colors.accent, fontWeight: '600', paddingVertical: spacing.sm },
     searching: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
     checking: {
       ...StyleSheet.absoluteFill,
       backgroundColor: `${colors.background}E6`,
+      borderRadius: radius.md,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',

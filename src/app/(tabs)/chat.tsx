@@ -1,7 +1,7 @@
 /**
  * KI-Chat (eigener Tab): schreiben, bis zu 3 Referenzfotos schicken,
  * Outfits verfeinern, Outfits um eigene Teile bauen.
- * Aufbau (Davin 22.12., Design 1 mit 3D-Raum): der Text steht frei vor dem Raum, die Frage klein und grau,
+ * Aufbau (Davin 22.12.): der Text steht frei vor dem schwebenden Maßband, die Frage klein und grau,
  * die Antwort groß; neue Antworten erscheinen Wort für Wort. Unten eine einzige Eingabezeile.
  *
  * Tastatur: Die Eingabe bleibt immer über der Tastatur sichtbar
@@ -37,11 +37,12 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ChatBackdrop } from '@/components/ChatBackdrop';
 import { MiniLook } from '@/components/MiniLook';
-import { Chip, Row, T, formatPrice, tap } from '@/components/ui';
+import { Chip, Row, T } from '@/components/mono';
+import { formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
 import type { ChatMessage, ReferenceImage } from '@/services/types';
 import { isRealAi, useApp } from '@/state/AppState';
-import { fonts, makeStyles, MAX_CONTENT_WIDTH, spacing, useColors } from '@/theme';
+import { fonts, makeStyles, MAX_CONTENT_WIDTH, MonoTheme, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
 import { askPhotoConsent } from '@/utils/photoConsent';
 
@@ -164,7 +165,16 @@ function Message({ message, showOutfits, reveal }: { message: ChatMessage; showO
   );
 }
 
-export default function ChatScreen() {
+/** Der Berater bleibt Weiß und Schwarz mit dem Maßband, auch neben den warmen Farben der App (Davin 22.12. abends) */
+export default function ChatTab() {
+  return (
+    <MonoTheme>
+      <ChatScreen />
+    </MonoTheme>
+  );
+}
+
+function ChatScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();

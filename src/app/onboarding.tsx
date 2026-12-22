@@ -5,6 +5,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInRight } from 'react-native-reanimated';
@@ -19,7 +20,7 @@ import { AGE_STOPS, PREF_COLORS, SIZE_STOPS, STYLES } from '@/data/options';
 import { MOOD_PHOTOS } from '@/data/photos';
 import type { Audience, ClothingSize, StyleId } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, spacing, useColors } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
 const STEPS = 3;
 
@@ -52,16 +53,16 @@ export default function OnboardingScreen() {
           ))}
         </View>
         <Pressable onPress={finish} hitSlop={10} accessibilityRole="button">
-          <T variant="label">{t('onboarding.skip')}</T>
+          <T style={styles.skip}>{t('onboarding.skip')}</T>
         </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} scrollEnabled={!sliding}>
         <Animated.View key={step} entering={FadeInRight.duration(280)} style={styles.inner}>
-          <T variant="label">{t('onboarding.step', { n: step + 1, total: STEPS })}</T>
-          <T variant="hero" accessibilityRole="header">
-            {t(`onboarding.title${step}`)}
+          <T variant="label" style={{ color: colors.accent }}>
+            {t('onboarding.step', { n: step + 1, total: STEPS })}
           </T>
+          <T variant="display">{t(`onboarding.title${step}`)}</T>
           <T variant="body">{t(`onboarding.text${step}`)}</T>
 
           {step === 0 && (
@@ -75,17 +76,19 @@ export default function OnboardingScreen() {
                     // Davin 20.12. (kürzer): ein Tipp auf Damen/Herren reicht, es geht gleich weiter
                     setTimeout(() => setStep((st) => (st === 0 ? 1 : st)), 260);
                   }}
-                  style={({ pressed }) => [styles.genderCard, pressed && { opacity: 0.7 }]}
+                  style={[styles.genderCard, gender === g && styles.genderCardOn]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: gender === g }}
                 >
                   <Image
                     source={{ uri: g === 'men' ? MOOD_PHOTOS.heroMen : MOOD_PHOTOS.heroWomen }}
-                    style={styles.genderPhoto}
+                    style={StyleSheet.absoluteFill}
                     contentFit="cover"
                   />
-                  <View style={[styles.genderLabel, gender === g && styles.genderLabelOn]}>
-                    <T style={[styles.genderText, gender === g && { color: colors.ink }]}>{t(`gender.${g}`)}</T>
+                  <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.7)']} style={StyleSheet.absoluteFill} />
+                  <View style={styles.genderLabel}>
+                    <T style={styles.genderText}>{t(`gender.${g}`)}</T>
+                    {gender === g && <Ionicons name="checkmark-circle" size={22} color="#FFFFFF" />}
                   </View>
                 </Pressable>
               ))}
@@ -94,7 +97,7 @@ export default function OnboardingScreen() {
 
           {step === 2 && (
             <View style={styles.block}>
-              <T variant="label" style={styles.sliderLabel}>
+              <T variant="small" style={styles.sliderLabel}>
                 {t('home.age')}
               </T>
               <StepSlider
@@ -106,7 +109,7 @@ export default function OnboardingScreen() {
                 format={(v) => (v === null ? t('home.any') : v === 80 ? '80+' : t('home.years', { n: v }))}
                 accessibilityLabel={t('home.ageLabel')}
               />
-              <T variant="label" style={styles.sliderLabel}>
+              <T variant="small" style={styles.sliderLabel}>
                 {t('home.size')}
               </T>
               <StepSlider
@@ -177,6 +180,7 @@ export default function OnboardingScreen() {
         )}
         <Button
           title={step === STEPS - 1 ? t('onboarding.done') : t('onboarding.next')}
+          variant="accent"
           onPress={next}
           style={{ flex: 2 }}
         />
@@ -191,34 +195,49 @@ const useStyles = makeStyles((colors) =>
     top: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.xl,
-      paddingHorizontal: spacing.page,
-      paddingTop: spacing.md,
+      gap: spacing.lg,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.sm,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
     progress: { flex: 1, flexDirection: 'row', gap: 6 },
-    bar: { flex: 1, height: 2, backgroundColor: colors.line },
-    barOn: { backgroundColor: colors.ink },
+    bar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.line },
+    barOn: { backgroundColor: colors.accent },
+    skip: { color: colors.muted, fontWeight: '600' },
     scroll: { paddingBottom: spacing.xxl },
     inner: {
-      paddingHorizontal: spacing.page,
-      paddingTop: spacing.xxl,
+      padding: spacing.lg,
       gap: spacing.md,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
     block: { gap: spacing.sm, marginTop: spacing.md },
-    later: { marginTop: spacing.lg },
-    sliderLabel: { marginTop: spacing.sm },
-    genderRow: { flexDirection: 'row', gap: 14, marginTop: spacing.md },
-    genderCard: { flex: 1 },
-    genderPhoto: { width: '100%', height: 250, backgroundColor: colors.surfaceMuted },
-    genderLabel: { alignSelf: 'flex-start', marginTop: spacing.md, borderBottomWidth: 1.5, borderBottomColor: 'transparent' },
-    genderLabelOn: { borderBottomColor: colors.ink },
-    genderText: { fontSize: 22, lineHeight: 29, color: colors.muted },
+    later: { color: colors.muted, marginTop: spacing.lg },
+    sliderLabel: { fontWeight: '700', color: colors.inkSoft, marginTop: spacing.sm },
+    genderRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
+    genderCard: {
+      flex: 1,
+      height: 260,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+      backgroundColor: colors.night,
+      borderWidth: 3,
+      borderColor: 'transparent',
+    },
+    genderCardOn: { borderColor: colors.accent },
+    genderLabel: {
+      position: 'absolute',
+      left: spacing.md,
+      right: spacing.md,
+      bottom: spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    genderText: { color: '#FFFFFF', fontSize: 20, lineHeight: 26, fontWeight: '700' },
     swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
     swatchItem: { alignItems: 'center', gap: 4, width: 62 },
     swatch: {
@@ -230,13 +249,12 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    swatchOn: { borderWidth: 2, borderColor: colors.ink },
-    swatchText: { fontSize: 13, lineHeight: 17, color: colors.muted, textAlign: 'center' },
+    swatchOn: { borderWidth: 3, borderColor: colors.accent },
+    swatchText: { fontSize: 11, color: colors.muted, textAlign: 'center' },
     bottom: {
       flexDirection: 'row',
-      gap: spacing.md,
-      paddingHorizontal: spacing.page,
-      paddingVertical: spacing.lg,
+      gap: spacing.sm,
+      padding: spacing.lg,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',

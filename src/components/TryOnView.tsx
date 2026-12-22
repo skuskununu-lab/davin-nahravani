@@ -106,28 +106,38 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
   }
 
   return (
-    <View style={[styles.frame, styles.empty, { width, minHeight: Math.round(width * 1.3) }]}>
+    <View style={[styles.frame, styles.empty, { width, minHeight: Math.round(width * 0.8) }]}>
+      <Ionicons name="body-outline" size={40} color={colors.muted} />
       {!tryOnReady ? (
         <>
           <T variant="title" style={styles.center}>
             {t('tryon.offTitle')}
           </T>
-          <T style={styles.center}>{t('tryon.offText')}</T>
+          <T variant="small" style={styles.center}>
+            {t('tryon.offText')}
+          </T>
         </>
       ) : state === 'loading' ? (
         <>
           <ActivityIndicator color={colors.ink} />
-          <T style={styles.center}>{t('tryon.loading')}</T>
+          <T variant="small" style={styles.center}>
+            {t('tryon.loading')}
+          </T>
         </>
       ) : (
         <>
-          <T style={styles.center}>
+          <T variant="small" style={styles.center}>
             {reportedKey === key ? t('report.thanks') : state === 'error' ? t('tryon.error') : t('tryon.text')}
           </T>
-          <Button title={t('tryon.start')} onPress={start} />
+          <Button
+            title={t('tryon.start')}
+            onPress={start}
+            small
+            icon={<Ionicons name="sparkles" size={16} color={colors.onInk} />}
+          />
           {/* Tageslimit sichtbar (Davin 21.12.) */}
           {modelQuota && (
-            <T variant="small" style={styles.center}>
+            <T variant="small" style={[styles.center, styles.quota]}>
               {modelQuota.unlimited
                 ? t('limits.admin')
                 : modelQuota.remaining > 0
@@ -143,9 +153,10 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
 
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
-    frame: { borderRadius: radius.board, backgroundColor: colors.surfaceMuted, overflow: 'hidden', alignSelf: 'center' },
-    empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xxl },
+    frame: { borderRadius: radius.lg, backgroundColor: colors.board, overflow: 'hidden', alignSelf: 'center' },
+    empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
     center: { textAlign: 'center' },
+    quota: { color: colors.muted, fontSize: 12 },
     flag: {
       position: 'absolute',
       right: spacing.sm,
@@ -158,6 +169,6 @@ const useStyles = makeStyles((colors) =>
       borderRadius: 999,
       backgroundColor: 'rgba(0,0,0,0.45)',
     },
-    flagText: { color: '#FFFFFF', fontSize: 14, lineHeight: 18 },
+    flagText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
   }),
 );

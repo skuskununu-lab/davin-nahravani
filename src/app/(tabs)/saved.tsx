@@ -5,7 +5,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,11 +15,11 @@ import { PriceTag } from '@/components/PriceTag';
 import { ProductImage } from '@/components/ProductImage';
 import { LinkHelp } from '@/components/LinkHelp';
 import { useShopLink } from '@/components/useShopLink';
-import { Button, Chip, ChipRow, T, Tabs, formatPrice, tap } from '@/components/ui';
+import { Button, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
 import { sizeForBrand, type Locale, type Outfit, type Slot } from '@/services/types';
 import { useApp, type WishItem } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, spacing, useColors } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
 type Tab = 'outfits' | 'pieces';
 const SLOT_ORDER: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
@@ -38,38 +38,49 @@ export default function SavedScreen() {
     return () => clearTimeout(timer);
   }, [removed]);
   const { width: windowWidth } = useWindowDimensions();
-  const page = Math.min(windowWidth, MAX_CONTENT_WIDTH);
-  const columns = page - spacing.lg * 2 >= 560 ? 3 : 2;
-  // Ausgelegt in genau der Größe wie vor dem neuen Design (Regel 6q), der Rest der Breite wird Abstand
-  const cardWidth = Math.floor((page - spacing.lg * 2 - spacing.md * (columns - 1)) / columns) - 18;
-  const gap = Math.floor((page - spacing.page * 2 - cardWidth * columns) / (columns - 1));
+  const inner = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
+  const columns = inner >= 560 ? 3 : 2;
+  const cardWidth = Math.floor((inner - spacing.md * (columns - 1)) / columns);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.inner}>
-          <T variant="display" accessibilityRole="header">
+          <T variant="display" style={{ marginBottom: spacing.md }}>
             {t('saved.title')}
           </T>
           <GuestReminder />
-          <Tabs
-            items={[
-              { id: 'outfits', label: t('saved.tab_outfits', { n: saved.length }) },
-              { id: 'pieces', label: t('saved.tab_pieces', { n: wishlist.length }) },
-            ]}
-            value={tab}
-            onChange={setTab}
-          />
+          <View style={styles.toggle}>
+            {(['outfits', 'pieces'] as Tab[]).map((v) => (
+              <Pressable
+                key={v}
+                onPress={() => {
+                  tap();
+                  setTab(v);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: tab === v }}
+                style={[styles.toggleItem, tab === v && styles.toggleItemActive]}
+              >
+                <T style={[styles.toggleText, tab === v && styles.toggleTextActive]}>
+                  {t(`saved.tab_${v}`, { n: v === 'outfits' ? saved.length : wishlist.length })}
+                </T>
+              </Pressable>
+            ))}
+          </View>
 
           {tab === 'outfits' ? (
             <>
               {!saved.length && (
                 <View style={styles.empty}>
-                  <T variant="title">{t('saved.empty')}</T>
-                  <Button title={t('saved.emptyCta')} onPress={() => router.navigate('/')} />
+                  <Ionicons name="heart-outline" size={36} color={colors.muted} />
+                  <T variant="body" style={{ textAlign: 'center' }}>
+                    {t('saved.empty')}
+                  </T>
+                  <Button title={t('saved.emptyCta')} variant="accent" small onPress={() => router.navigate('/')} />
                 </View>
               )}
-              <View style={[styles.grid, { columnGap: gap }]}>
+              <View style={styles.grid}>
                 {saved.map((o, index) => (
                   <FavouriteCard
                     key={o.id}
@@ -90,7 +101,7 @@ export default function SavedScreen() {
       </ScrollView>
       {removed && tab === 'outfits' && (
         <View style={styles.undo}>
-          <T numberOfLines={1} style={styles.undoText}>
+          <T variant="small" numberOfLines={1} style={styles.undoText}>
             {t('saved.removed', { title: removed.outfit.title })}
           </T>
           <Pressable
@@ -119,13 +130,14 @@ function FavouriteCard({ outfit, width, onRemove }: { outfit: Outfit; width: num
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
+  const look = width - 18;
   const brands = [...new Set(outfit.items.map((p) => p.brand).filter(Boolean))].join(', ');
   const date = new Date(outfit.savedAt ?? outfit.createdAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'de-DE', {
     day: 'numeric',
     month: 'short',
   });
   return (
-    <View style={{ width }}>
+    <View style={[styles.card, { width }]}>
       <Pressable
         onPress={() => {
           tap();
@@ -133,20 +145,18 @@ function FavouriteCard({ outfit, width, onRemove }: { outfit: Outfit; width: num
         }}
         accessibilityRole="button"
         accessibilityLabel={outfit.title}
-        style={({ pressed }) => pressed && { opacity: 0.7 }}
+        style={({ pressed }) => pressed && { opacity: 0.85 }}
       >
-        <MiniLook items={outfit.items} width={width} height={Math.round(width * 1.54)} />
+        <MiniLook items={outfit.items} width={look} height={Math.round(look * 1.54)} />
         <View style={styles.cardBody}>
-          <T numberOfLines={2} style={styles.cardTitle}>
+          <T variant="heading" numberOfLines={2} style={styles.cardTitle}>
             {outfit.title}
           </T>
           <T variant="small" numberOfLines={1}>
             {brands}
           </T>
           <View style={styles.cardFoot}>
-            <T variant="small" numberOfLines={1} style={styles.cardPrice}>
-              {outfit.closet ? t('closet.badge') : formatPrice(outfitTotal(outfit.items), locale)}
-            </T>
+            <T style={styles.cardPrice}>{outfit.closet ? t('closet.badge') : formatPrice(outfitTotal(outfit.items), locale)}</T>
             <T variant="small">{date}</T>
           </View>
         </View>
@@ -157,11 +167,11 @@ function FavouriteCard({ outfit, width, onRemove }: { outfit: Outfit; width: num
           onRemove();
         }}
         hitSlop={8}
-        style={({ pressed }) => [styles.remove, pressed && { opacity: 0.5 }]}
+        style={styles.remove}
         accessibilityRole="button"
         accessibilityLabel={t('saved.remove')}
       >
-        <Ionicons name="heart" size={20} color={colors.ink} />
+        <Ionicons name="heart" size={17} color={colors.accent} />
       </Pressable>
     </View>
   );
@@ -169,6 +179,7 @@ function FavouriteCard({ outfit, width, onRemove }: { outfit: Outfit; width: num
 
 function Wishlist() {
   const styles = useStyles();
+  const colors = useColors();
   const { t } = useTranslation();
   const { wishlist, request, refreshWishlist } = useApp();
   // Preis und Verfügbarkeit nachsehen, sobald die Merkliste gezeigt wird (kostenlos, frisch Geprüftes nicht nochmal)
@@ -182,13 +193,16 @@ function Wishlist() {
   if (!wishlist.length)
     return (
       <View style={styles.empty}>
-        <T variant="title">{t('wishlist.empty')}</T>
-        <Button title={t('saved.emptyCta')} onPress={() => router.navigate('/')} />
+        <Ionicons name="pricetag-outline" size={34} color={colors.muted} />
+        <T variant="body" style={{ textAlign: 'center' }}>
+          {t('wishlist.empty')}
+        </T>
+        <Button title={t('saved.emptyCta')} variant="accent" small onPress={() => router.navigate('/')} />
       </View>
     );
 
   return (
-    <View>
+    <View style={{ gap: spacing.md }}>
       {slots.length > 1 && (
         <ChipRow>
           <Chip label={t('wishlist.all', { n: wishlist.length })} selected={!slot} onPress={() => setSlot(null)} />
@@ -248,47 +262,11 @@ function WishRow({ item }: { item: WishItem }) {
       >
         <ProductImage product={item} artSize={44} style={styles.wishThumb} fit="contain" cutout />
       </Pressable>
-      <View style={styles.wishInfo}>
+      <View style={{ flex: 1, gap: 2 }}>
         <View style={styles.wishTop}>
-          <T style={styles.wishName} numberOfLines={2}>
-            {item.name[locale]}
+          <T variant="label" style={{ fontSize: 11, flexShrink: 1 }} numberOfLines={1}>
+            {item.brand}
           </T>
-          <PriceTag product={item} />
-        </View>
-        <T variant="small" numberOfLines={2}>
-          {[item.brand, item.shop, t('wishlist.since', { date })].filter(Boolean).join(' · ')}
-        </T>
-        <View style={styles.wishActions}>
-          <View style={styles.wishWords}>
-            <Pressable
-              onPress={() => {
-                tap();
-                void build();
-              }}
-              disabled={busy || working}
-              hitSlop={8}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.wishAction, (pressed || (busy && !working)) && { opacity: 0.4 }]}
-            >
-              <T style={styles.wishMain}>{t('wishlist.build')}</T>
-              {working && <ActivityIndicator size="small" color={colors.ink} style={styles.wishBusy} />}
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                tap();
-                void link.open();
-              }}
-              disabled={soldOut || link.busy}
-              hitSlop={8}
-              accessibilityRole="link"
-              style={({ pressed }) => [styles.wishAction, pressed && { opacity: 0.4 }]}
-            >
-              <T variant="label">
-                {soldOut ? t('results.soldOut') : buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}
-              </T>
-              {link.busy && <ActivityIndicator size="small" color={colors.ink} style={styles.wishBusy} />}
-            </Pressable>
-          </View>
           <Pressable
             onPress={() => {
               tap();
@@ -297,12 +275,44 @@ function WishRow({ item }: { item: WishItem }) {
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel={t('wishlist.remove')}
+            style={{ marginLeft: 'auto' }}
           >
-            <Ionicons name="heart" size={21} color={colors.ink} />
+            <Ionicons name="heart" size={20} color={colors.accent} />
           </Pressable>
         </View>
+        <T variant="heading" style={{ fontSize: 15 }} numberOfLines={2}>
+          {item.name[locale]}
+        </T>
+        <View style={styles.wishPrice}>
+          <PriceTag product={item} size={15} />
+          <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {[item.shop, t('wishlist.since', { date })].filter(Boolean).join(' · ')}
+          </T>
+        </View>
+        <View style={styles.wishActions}>
+          <Button
+            title={t('wishlist.build')}
+            variant="accent"
+            small
+            loading={working}
+            disabled={busy && !working}
+            onPress={build}
+          />
+          <Button
+            title={soldOut ? t('results.soldOut') : buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}
+            variant="secondary"
+            small
+            disabled={soldOut}
+            loading={link.busy}
+            onPress={() => link.open()}
+          />
+        </View>
         {!soldOut && <LinkHelp link={link} />}
-        {failed && <T variant="small">{t('wishlist.failed')}</T>}
+        {failed && (
+          <T variant="small" style={{ color: colors.muted }}>
+            {t('wishlist.failed')}
+          </T>
+        )}
       </View>
     </View>
   );
@@ -311,57 +321,79 @@ function WishRow({ item }: { item: WishItem }) {
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
-    scroll: { paddingBottom: 96 },
+    scroll: { paddingBottom: spacing.xxl },
     inner: {
-      paddingHorizontal: spacing.page,
-      paddingTop: spacing.xl,
-      gap: spacing.lg,
+      padding: spacing.lg,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
-    empty: { gap: spacing.xl, paddingTop: spacing.xxl },
-    grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.xl },
-    cardBody: { paddingTop: 10 },
-    cardTitle: { color: colors.ink },
-    cardFoot: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
-    cardPrice: { flexShrink: 1, color: colors.ink },
-    remove: { position: 'absolute', top: 10, right: 10 },
+    toggle: {
+      flexDirection: 'row',
+      backgroundColor: colors.surface,
+      borderRadius: radius.pill,
+      padding: 4,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+      alignSelf: 'flex-start',
+      marginBottom: spacing.lg,
+    },
+    toggleItem: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.pill },
+    toggleItemActive: { backgroundColor: colors.ink },
+    toggleText: { fontSize: 14, fontWeight: '600', color: colors.ink },
+    toggleTextActive: { color: colors.onInk },
+    empty: {
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingVertical: spacing.xxl * 2,
+      paddingHorizontal: spacing.xl,
+    },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: 8,
+    },
+    cardBody: { paddingHorizontal: 4, paddingTop: 10, paddingBottom: 4, gap: 3 },
+    cardTitle: { fontSize: 15, lineHeight: 20 },
+    cardFoot: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 4 },
+    cardPrice: { fontSize: 15, fontWeight: '700', color: colors.ink },
+    remove: {
+      position: 'absolute',
+      top: 14,
+      right: 14,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     undo: {
       position: 'absolute',
-      left: 0,
-      right: 0,
-      bottom: 0,
+      left: spacing.lg,
+      right: spacing.lg,
+      bottom: spacing.md,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.lg,
+      gap: spacing.md,
       backgroundColor: colors.ink,
-      paddingHorizontal: spacing.page,
-      paddingVertical: spacing.lg,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 14,
     },
     undoText: { flex: 1, color: colors.onInk },
-    undoAction: { color: colors.onInk, textDecorationLine: 'underline', textDecorationColor: colors.onInk },
+    undoAction: { fontSize: 14, fontWeight: '700', color: colors.onInk, textDecorationLine: 'underline' },
     wish: {
       flexDirection: 'row',
-      gap: spacing.lg,
-      paddingVertical: spacing.lg,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.line,
+      gap: spacing.md,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.md,
     },
-    wishThumb: { width: 84, height: 108 },
-    wishInfo: { flex: 1, gap: 1 },
-    wishTop: { flexDirection: 'row', gap: spacing.md },
-    wishName: { flex: 1, color: colors.ink },
-    wishActions: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, marginTop: 'auto', paddingTop: spacing.md },
-    wishWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 6 },
-    wishAction: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    wishMain: {
-      fontSize: 16,
-      lineHeight: 22,
-      color: colors.ink,
-      textDecorationLine: 'underline',
-      textDecorationColor: colors.ink,
-    },
-    wishBusy: { width: 13, height: 13, transform: [{ scale: 0.7 }] },
+    wishThumb: { width: 92, height: 112, borderRadius: radius.md },
+    wishTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    wishPrice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2 },
+    wishActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   }),
 );

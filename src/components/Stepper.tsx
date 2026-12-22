@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { fonts, makeStyles, spacing, useColors } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { T, tap } from './ui';
 
@@ -88,7 +88,7 @@ export function Stepper({
           placeholderTextColor={colors.muted}
           keyboardType={allowNegative ? 'numbers-and-punctuation' : 'number-pad'}
           returnKeyType="done"
-          style={[styles.input, { width: inputWidth }, !shown && styles.empty]}
+          style={[styles.input, { width: inputWidth }]}
           maxLength={6}
           accessibilityLabel={accessibilityLabel}
         />
@@ -106,14 +106,16 @@ const useStyles = makeStyles((colors) =>
     stepper: {
       flexDirection: 'row',
       alignItems: 'center',
+      backgroundColor: colors.surfaceMuted,
+      borderRadius: radius.pill,
+      padding: 4,
       alignSelf: 'flex-start',
     },
     stepBtn: {
       width: 38,
       height: 38,
       borderRadius: 19,
-      borderWidth: 1,
-      borderColor: colors.line,
+      backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -123,13 +125,12 @@ const useStyles = makeStyles((colors) =>
       paddingHorizontal: spacing.md,
     },
     input: {
-      fontFamily: fonts.regular,
-      fontSize: 21,
+      fontSize: 20,
+      fontWeight: '600',
       color: colors.ink,
       textAlign: 'right',
       padding: 0,
     },
-    empty: { textAlign: 'center' },
     unit: { fontSize: 16, color: colors.muted, marginLeft: 3 },
   }),
 );

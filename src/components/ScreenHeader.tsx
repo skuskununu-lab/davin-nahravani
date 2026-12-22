@@ -4,48 +4,48 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { makeStyles, MAX_CONTENT_WIDTH, spacing, useColors } from '@/theme';
+import { makeStyles, spacing, useColors } from '@/theme';
 
 import { T } from './ui';
 
-/** Kopf einer Unterseite: Pfeil zurück, darunter der große Titel – oder neben dem Pfeil eine Auswahl (children) */
-export function ScreenHeader({ title, children }: { title?: string; children?: React.ReactNode }) {
+export function ScreenHeader({ title, right }: { title: string; right?: React.ReactNode }) {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();
   return (
     <View style={styles.header}>
-      <View style={styles.row}>
-        <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          hitSlop={12}
-          style={({ pressed }) => [styles.back, pressed && { opacity: 0.5 }]}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.back')}
-        >
-          <Ionicons name="chevron-back" size={24} color={colors.ink} />
-        </Pressable>
-        {children}
-      </View>
-      {!!title && (
-        <T variant="display" accessibilityRole="header">
-          {title}
-        </T>
-      )}
+      <Pressable
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+        hitSlop={10}
+        style={styles.back}
+        accessibilityLabel={t('common.back')}
+      >
+        <Ionicons name="chevron-back" size={24} color={colors.ink} />
+      </Pressable>
+      <T variant="heading" style={styles.title} numberOfLines={1}>
+        {title}
+      </T>
+      <View style={styles.right}>{right}</View>
     </View>
   );
 }
 
-const useStyles = makeStyles(() =>
+const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     header: {
-      paddingHorizontal: spacing.page,
-      paddingBottom: spacing.sm,
-      width: '100%',
-      maxWidth: MAX_CONTENT_WIDTH,
-      alignSelf: 'center',
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      gap: spacing.sm,
     },
-    row: { flexDirection: 'row', alignItems: 'center', minHeight: 48 },
-    back: { width: 36, marginLeft: -7, height: 40, justifyContent: 'center' },
+    back: {
+      width: 40,
+      height: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    title: { flex: 1, textAlign: 'center' },
+    right: { width: 40, alignItems: 'flex-end' },
   }),
 );

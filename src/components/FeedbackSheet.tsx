@@ -1,17 +1,18 @@
 /** Feedback senden (Einstellungen): Nachricht schreiben, sehen was mitgeschickt wird, senden. */
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FEEDBACK_MAX, feedbackInfo, sendFeedback } from '@/services/feedback';
 import { track } from '@/services/stats';
-import { makeStyles, MAX_CONTENT_WIDTH, spacing } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
-import { Button, Field, T, tap } from './ui';
+import { Button, T, tap } from './ui';
 
 export function FeedbackSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const styles = useStyles();
+  const colors = useColors();
   const { t, i18n } = useTranslation();
   const [message, setMessage] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
@@ -52,10 +53,12 @@ export function FeedbackSheet({ visible, onClose }: { visible: boolean; onClose:
             ) : (
               <>
                 <T variant="small">{t('feedback.text')}</T>
-                <Field
+                <TextInput
                   value={message}
                   onChangeText={setMessage}
                   placeholder={t('feedback.placeholder')}
+                  placeholderTextColor={colors.muted}
+                  style={styles.input}
                   multiline
                   autoFocus
                   maxLength={FEEDBACK_MAX}
@@ -93,14 +96,26 @@ const useStyles = makeStyles((colors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      paddingHorizontal: spacing.page,
-      paddingTop: spacing.lg,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
-    body: { gap: spacing.md, paddingHorizontal: spacing.page, paddingVertical: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+    body: { gap: spacing.md, padding: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+    input: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.line,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: colors.ink,
+      minHeight: 140,
+      textAlignVertical: 'top',
+    },
     info: { color: colors.muted },
-    failed: { color: colors.danger },
+    failed: { color: colors.inkSoft, backgroundColor: colors.accentSoft, padding: spacing.md, borderRadius: 12 },
   }),
 );

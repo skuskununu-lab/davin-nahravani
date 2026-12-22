@@ -46,8 +46,10 @@ export function ClosetBuys({ outfit }: { outfit: Outfit }) {
   return (
     <View style={styles.box}>
       <View style={{ gap: 2 }}>
-        <T variant="title">{t('closet.buyTitle')}</T>
-        <T variant="label">
+        <T variant="title" style={{ fontSize: 21 }}>
+          {t('closet.buyTitle')}
+        </T>
+        <T variant="small">
           {req.maxBudget ? t('closet.buyHintBudget', { max: formatPrice(req.maxBudget, locale) }) : t('closet.buyHint')}
         </T>
       </View>
@@ -61,7 +63,7 @@ export function ClosetBuys({ outfit }: { outfit: Outfit }) {
           {picks.map(({ idea, product }) => (
             <View key={product.id} style={{ gap: spacing.xs }}>
               {!!idea.why[locale] && (
-                <T>
+                <T variant="small" style={{ color: colors.inkSoft }}>
                   {idea.why[locale]}
                 </T>
               )}
@@ -81,7 +83,7 @@ export function ClosetBuys({ outfit }: { outfit: Outfit }) {
             <Button small variant="secondary" title={t('closet.retry')} onPress={() => setAttempt((n) => n + 1)} />
           )}
           {!!picks.length && (
-            <T variant="small">
+            <T variant="small" style={styles.disclaimer}>
               {t('results.affiliate')}
             </T>
           )}
@@ -95,5 +97,6 @@ const useStyles = makeStyles(() =>
   StyleSheet.create({
     box: { gap: spacing.md, marginTop: spacing.sm },
     loading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md },
+    disclaimer: { textAlign: 'center', paddingHorizontal: spacing.lg },
   }),
 );

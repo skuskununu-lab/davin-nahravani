@@ -3,7 +3,7 @@ import { Tabs } from 'expo-router/js-tabs';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { fonts, useColors } from '@/theme';
+import { useColors } from '@/theme';
 
 export default function TabsLayout() {
   const { t } = useTranslation();
@@ -13,14 +13,14 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.ink,
+        tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
-          backgroundColor: colors.background,
+          backgroundColor: colors.surface,
           borderTopColor: colors.line,
-          height: 58 + bottom,
+          height: 54 + bottom,
         },
-        tabBarLabelStyle: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         // Android: Tab-Leiste beim Tippen ausblenden, damit die Eingabe Platz hat
         tabBarHideOnKeyboard: true,
       }}
@@ -29,35 +29,45 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: t('tabs.home'),
-          tabBarIcon: ({ color }) => <Ionicons name="home-outline" size={23} color={color as string} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={22} color={color as string} />
+          ),
         }}
       />
       <Tabs.Screen
         name="chat"
         options={{
           title: t('tabs.chat'),
-          tabBarIcon: ({ color }) => <Ionicons name="chatbubble-outline" size={23} color={color as string} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={22} color={color as string} />
+          ),
         }}
       />
       <Tabs.Screen
         name="wardrobe"
         options={{
           title: t('tabs.wardrobe'),
-          tabBarIcon: ({ color }) => <Ionicons name="shirt-outline" size={23} color={color as string} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'shirt' : 'shirt-outline'} size={22} color={color as string} />
+          ),
         }}
       />
       <Tabs.Screen
         name="saved"
         options={{
           title: t('tabs.saved'),
-          tabBarIcon: ({ color }) => <Ionicons name="heart-outline" size={23} color={color as string} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'heart' : 'heart-outline'} size={22} color={color as string} />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: t('tabs.profile'),
-          tabBarIcon: ({ color }) => <Ionicons name="person-outline" size={23} color={color as string} />,
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color as string} />
+          ),
         }}
       />
     </Tabs>

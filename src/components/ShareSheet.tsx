@@ -180,8 +180,9 @@ export function ShareSheet({
         <View style={styles.buttons}>
           <Button
             title={t('share.shareImage')}
+            variant="accent"
             loading={busy || !ready}
-            icon={<Ionicons name="share-outline" size={18} color={colors.onInk} />}
+            icon={<Ionicons name="share-outline" size={18} color={colors.onAccent} />}
             onPress={onShare}
           />
           <Button title={t('share.shareText')} variant="ghost" small onPress={onShareText} />
@@ -198,18 +199,18 @@ const useStyles = makeStyles((colors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      paddingHorizontal: spacing.page,
-      paddingTop: spacing.lg,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
     },
-    formats: { paddingHorizontal: spacing.page, paddingTop: spacing.md },
+    formats: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
     stage: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.md },
     frame: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden' },
     card: { position: 'absolute', backgroundColor: colors.background },
-    cardTitle: { fontFamily: fonts.light, color: colors.ink, marginTop: 6 },
-    cardFoot: { justifyContent: 'flex-end', gap: 2 },
-    cardPrice: { color: colors.ink },
+    cardTitle: { fontFamily: fonts.serifBold, color: colors.ink, marginTop: 6 },
+    cardFoot: { justifyContent: 'center', gap: 2 },
+    cardPrice: { fontWeight: '700', color: colors.ink },
     cardNote: { color: colors.muted },
     failed: { textAlign: 'center', color: colors.muted, paddingHorizontal: spacing.lg },
-    buttons: { gap: spacing.xs, paddingHorizontal: spacing.page, paddingBottom: spacing.md },
+    buttons: { gap: spacing.xs, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
   }),
 );

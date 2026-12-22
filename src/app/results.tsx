@@ -5,6 +5,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Ionicons } from '@expo/vector-icons';
+
 import { MiniLook } from '@/components/MiniLook';
 import { OutfitView } from '@/components/OutfitView';
 import { ScreenHeader } from '@/components/ScreenHeader';
@@ -48,117 +50,131 @@ export default function ResultsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader>
-        <T variant="label">{t(daily ? 'home.dailyTitle' : 'results.title')}</T>
-      </ScreenHeader>
+      <ScreenHeader title={t(daily ? 'home.dailyTitle' : 'results.title')} />
       {budgetAsk ? (
         // Kein Outfit im Budget (Davin 21.12.): erst fragen, nie einfach teurer zeigen
-        <ScrollView contentContainerStyle={[styles.scroll, styles.inner, styles.ask]}>
-          <T variant="title">{t('results.budgetAskText', { max: euro(budgetAsk.max) })}</T>
-          <Button
-            title={t('results.budgetAskYes', { raised: euro(budgetAsk.raised) })}
-            loading={busy}
-            onPress={async () => {
-              if (await answerBudgetAsk(true)) setSelected(0);
-            }}
-          />
-          <Button
-            variant="secondary"
-            title={t('results.budgetAskNo')}
-            disabled={busy}
-            onPress={() => answerBudgetAsk(false)}
-          />
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={styles.inner}>
+            <View style={styles.miss}>
+              <View style={styles.missHead}>
+                <Ionicons name="wallet-outline" size={20} color={colors.accent} />
+                <T variant="body" style={{ flex: 1 }}>
+                  {t('results.budgetAskText', { max: euro(budgetAsk.max) })}
+                </T>
+              </View>
+              <Button
+                small
+                variant="accent"
+                title={t('results.budgetAskYes', { raised: euro(budgetAsk.raised) })}
+                loading={busy}
+                onPress={async () => {
+                  if (await answerBudgetAsk(true)) setSelected(0);
+                }}
+              />
+              <Button
+                small
+                variant="ghost"
+                title={t('results.budgetAskNo')}
+                disabled={busy}
+                onPress={() => answerBudgetAsk(false)}
+              />
+            </View>
+          </View>
         </ScrollView>
       ) : !outfit ? (
-        <View style={[styles.inner, styles.ask]}>
-          <T variant="title">{lastNotice ?? t('results.empty')}</T>
+        <View style={styles.empty}>
+          <T variant="body" style={{ textAlign: 'center' }}>
+            {lastNotice ?? t('results.empty')}
+          </T>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Die Outfits oben als kleine Bilder (Davin 22.12.: „so wie davor“); nur ein Look: keine Auswahl (20.12.) */}
-          {!daily && outfits.length + pendingLooks > 1 && (
-            <View style={[styles.inner, styles.looks]}>
-              {outfits.map((o, i) => (
-                <Pressable
-                  key={o.id}
-                  onPress={() => {
-                    tap();
-                    setSelected(i);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: i === index }}
-                  style={({ pressed }) => [styles.look, pressed && { opacity: 0.8 }]}
-                >
-                  <MiniLook items={o.items} width={64} height={84} max={3} />
-                  <View style={[styles.lookName, i === index && styles.lookNameOn]}>
-                    <T style={[styles.lookText, i === index && styles.lookTextOn]}>{t('results.look', { n: i + 1 })}</T>
-                  </View>
-                </Pressable>
-              ))}
-              {/* Outfit 1 zuerst: Look 2 und 3 werden noch gesucht und geprüft */}
-              {Array.from({ length: pendingLooks }, (_, k) => {
-                const look = t('results.look', { n: outfits.length + k + 1 });
-                return (
-                  <View
-                    key={`pending-${k}`}
-                    accessible
-                    accessibilityLabel={`${look}, ${t('results.lookComing')}`}
-                    style={styles.look}
+          <View style={styles.inner}>
+            {lastNotice && (
+              <View style={styles.notice}>
+                <T variant="small" style={{ color: colors.inkSoft }}>
+                  {lastNotice}
+                </T>
+              </View>
+            )}
+            {low && <T variant="small">{t('results.budgetLow', { max: euro(low.max), total: euro(low.total) })}</T>}
+            {miss && (
+              <View style={styles.miss}>
+                <View style={styles.missHead}>
+                  <Ionicons name="alert-circle" size={20} color={colors.accent} />
+                  <T variant="heading" style={{ flex: 1 }}>
+                    {t('results.budgetMissTitle', { max: formatPrice(miss.max, locale) })}
+                  </T>
+                </View>
+                <T variant="small">
+                  {miss.cheapest
+                    ? t('results.budgetMissText', { cheapest: formatPrice(miss.cheapest, locale) })
+                    : t('results.budgetMissNone')}
+                </T>
+                {miss.suggest && (
+                  <Button
+                    small
+                    variant="accent"
+                    title={t('results.budgetMissRetry', { n: formatPrice(miss.suggest, locale) })}
+                    loading={busy}
+                    onPress={async () => {
+                      updateRequest({ maxBudget: miss.suggest });
+                      if (await createOutfits({ maxBudget: miss.suggest })) setSelected(0);
+                    }}
+                  />
+                )}
+              </View>
+            )}
+            {progress.active && <ProgressBar variant="line" />}
+            {/* Nur ein Look (z. B. Outfit des Tages): keine Auswahl-Leiste (Davin 20.12.) */}
+            {!daily && outfits.length + pendingLooks > 1 && (
+              <View style={styles.looks}>
+                {outfits.map((o, i) => (
+                  <Pressable
+                    key={o.id}
+                    onPress={() => {
+                      tap();
+                      setSelected(i);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: i === index }}
+                    style={[styles.look, i === index && styles.lookActive]}
                   >
-                    <View style={styles.lookPending}>
+                    <MiniLook items={o.items} width={64} height={84} max={3} />
+                    <T numberOfLines={1} style={[styles.lookText, i === index && styles.lookTextActive]}>
+                      {t('results.look', { n: i + 1 })}
+                    </T>
+                  </Pressable>
+                ))}
+                {/* Outfit 1 zuerst: Look 2 und 3 werden noch gesucht und geprüft */}
+                {Array.from({ length: pendingLooks }, (_, k) => (
+                  <View key={`pending-${k}`} style={[styles.look, styles.lookPending]}>
+                    <View style={styles.lookPendingArt}>
                       <ActivityIndicator color={colors.muted} />
                     </View>
-                    <View style={styles.lookName}>
-                      <T style={styles.lookText}>{look}</T>
-                    </View>
+                    <T numberOfLines={1} style={styles.lookText}>
+                      {t('results.lookComing')}
+                    </T>
                   </View>
-                );
-              })}
-            </View>
-          )}
-          {(lastNotice || miss || low || progress.active) && (
-            <View style={[styles.inner, styles.notes]}>
-              {lastNotice && <T>{lastNotice}</T>}
-              {low && <T>{t('results.budgetLow', { max: euro(low.max), total: euro(low.total) })}</T>}
-              {miss && (
-                <>
-                  <T variant="title">{t('results.budgetMissTitle', { max: formatPrice(miss.max, locale) })}</T>
-                  <T>
-                    {miss.cheapest
-                      ? t('results.budgetMissText', { cheapest: formatPrice(miss.cheapest, locale) })
-                      : t('results.budgetMissNone')}
-                  </T>
-                  {miss.suggest && (
-                    <Button
-                      small
-                      title={t('results.budgetMissRetry', { n: formatPrice(miss.suggest, locale) })}
-                      loading={busy}
-                      onPress={async () => {
-                        updateRequest({ maxBudget: miss.suggest });
-                        if (await createOutfits({ maxBudget: miss.suggest })) setSelected(0);
-                      }}
-                    />
-                  )}
-                </>
-              )}
-              {progress.active && <ProgressBar variant="line" />}
-            </View>
-          )}
-          <OutfitView
-            key={outfit.id}
-            outfit={outfit}
-            // Schrank-Outfits: neu mischen = andere Kombis aus dem Schrank (nicht im Shop suchen)
-            onRefine={outfit.closet ? undefined : () => router.push('/chat')}
-            shuffling={busy}
-            onShuffle={async () => {
-              // aus dem Outfit des Tages werden neue Looks: dann zeigt die Seite die Looks
-              const toLooks = () => daily && router.setParams({ today: undefined });
-              if (outfit.closet ? (await createClosetOutfits(outfits)).ok : await shuffleOutfits(daily, toLooks)) {
-                toLooks();
-                setSelected(0);
-              }
-            }}
-          />
+                ))}
+              </View>
+            )}
+            <OutfitView
+              key={outfit.id}
+              outfit={outfit}
+              // Schrank-Outfits: neu mischen = andere Kombis aus dem Schrank (nicht im Shop suchen)
+              onRefine={outfit.closet ? undefined : () => router.push('/chat')}
+              shuffling={busy}
+              onShuffle={async () => {
+                // aus dem Outfit des Tages werden neue Looks: dann zeigt die Seite die Looks
+                const toLooks = () => daily && router.setParams({ today: undefined });
+                if (outfit.closet ? (await createClosetOutfits(outfits)).ok : await shuffleOutfits(daily, toLooks)) {
+                  toLooks();
+                  setSelected(0);
+                }
+              }}
+            />
+          </View>
         </ScrollView>
       )}
     </SafeAreaView>
@@ -170,26 +186,50 @@ const useStyles = makeStyles((colors) =>
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: spacing.xxl * 2 },
     inner: {
-      paddingHorizontal: spacing.page,
+      paddingHorizontal: spacing.lg,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
+      gap: spacing.lg,
     },
-    ask: { paddingTop: spacing.xxl, gap: spacing.lg },
-    notes: { gap: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.lg },
-    looks: { flexDirection: 'row', gap: 22, paddingBottom: spacing.md },
-    look: { alignItems: 'center', gap: 5 },
-    lookPending: {
-      width: 64,
-      height: 84,
-      borderRadius: radius.boardSmall,
-      backgroundColor: colors.surfaceMuted,
+    empty: {
+      flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
+      padding: spacing.xxl,
     },
-    lookName: { borderBottomWidth: 1.5, borderBottomColor: 'transparent' },
-    lookNameOn: { borderBottomColor: colors.ink },
-    lookText: { fontSize: 15, lineHeight: 20, color: colors.muted },
-    lookTextOn: { color: colors.ink },
+    notice: {
+      backgroundColor: colors.accentSoft,
+      borderRadius: radius.md,
+      padding: spacing.md,
+    },
+    looks: { flexDirection: 'row', gap: spacing.sm },
+    miss: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      padding: spacing.lg,
+      gap: spacing.sm,
+    },
+    missHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    look: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 6,
+      padding: 8,
+      borderRadius: radius.md,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+      backgroundColor: colors.surface,
+    },
+    lookActive: { borderColor: colors.ink },
+    lookText: {
+      fontWeight: '600',
+      fontSize: 14,
+      color: colors.muted,
+      flexShrink: 1,
+    },
+    lookTextActive: { color: colors.ink },
+    lookPending: { opacity: 0.7 },
+    lookPendingArt: { width: 64, height: 84, alignItems: 'center', justifyContent: 'center' },
   }),
 );

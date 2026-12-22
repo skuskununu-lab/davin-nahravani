@@ -21,7 +21,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { T, tap } from '@/components/ui';
+import { T } from '@/components/mono';
+import { tap } from '@/components/ui';
 import { loadJson, saveJson } from '@/state/storage';
 import { fonts, makeStyles, radius, spacing } from '@/theme';
 
@@ -159,7 +160,7 @@ export function AlienGame({
 
   const why = crash === 'early' ? 'game.early' : 'game.late';
   return (
-    <Animated.View entering={FadeInDown.duration(260)} exiting={FadeOut.duration(160)} style={{ width }}>
+    <Animated.View entering={FadeInDown.duration(260)} exiting={FadeOut.duration(160)} style={[styles.card, { width }]}>
       <View style={styles.bar}>
         <Score world={world} best={best} />
         <View style={styles.words}>
@@ -259,8 +260,18 @@ export function AlienGame({
 
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
+    // Schwarz und Weiß auf einer eigenen Karte, die Seite dahinter ist warm (Davin 22.12. abends)
+    card: {
+      overflow: 'hidden',
+      marginBottom: spacing.md,
+      paddingTop: spacing.md,
+      backgroundColor: colors.background,
+      borderRadius: radius.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
     bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
-    field: { height: FIELD_H, overflow: 'hidden', marginBottom: spacing.lg },
+    field: { height: FIELD_H, overflow: 'hidden' },
     message: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 24, paddingHorizontal: spacing.page, gap: 2 },
     title: { fontFamily: fonts.light, fontSize: 27, lineHeight: 33, letterSpacing: -0.4, color: colors.ink },
     text: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, color: colors.ink },
