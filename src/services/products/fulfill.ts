@@ -14,6 +14,7 @@ import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot } from '
 import { colorsClash } from '@/utils/colorHarmony';
 
 import { fitToBudget, hardItemCap, slotCap, slotFloor } from './budget';
+import { NOT_A_WATCH, watchCap, watchFloor } from './watches';
 import {
   isAngledFallback,
   priceFloorStep,
@@ -154,7 +155,7 @@ export function shapeFound(
   const shaped = found
     .map((p) => ({ ...p, slot, type, forGender: request.gender }))
     .filter((p) => fitsAudience(p, request.gender) && (!maxPrice || p.price <= maxPrice))
-    .filter((p) => !WRONG_KIND[slot]?.test(`${p.name.de} ${p.name.en}`))
+    .filter((p) => !(type === 'watch' ? NOT_A_WATCH : WRONG_KIND[slot])?.test(`${p.name.de} ${p.name.en}`))
     // Vorgaben der Person sind hart (Davin 21.12.): nie eine No-Go-Farbe, Kleidung nur aus den gewählten Stoffen
     .filter((p) => !hitsNoGoColor(p, request.preferences?.avoidColors) && !breaksFabric(p, request.fabrics));
   return byFabric(shaped, request.fabrics);
@@ -184,12 +185,13 @@ export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiec
   const buySlots = [...bySlot.keys()];
   const hard = hardItemCap(ctx.request);
   const pieces: PlanPiece[] = [...bySlot.values()].map((piece) => {
-    const caps = [piece.maxPrice, slotCap(piece.slot, buySlots, ctx.request), hard].filter(
+    const watch = piece.type === 'watch';
+    const caps = [piece.maxPrice, watch ? watchCap(ctx.request) : slotCap(piece.slot, buySlots, ctx.request), hard].filter(
       (v): v is number => typeof v === 'number' && v > 0,
     );
     const maxPrice = caps.length ? Math.floor(Math.min(...caps)) : null;
     // Budget nutzen (Davin 21.12.): Mindestpreis je Teil, damit bei 3.000 € keine 30-€-Teile kommen
-    const minPrice = slotFloor(piece.slot, buySlots, ctx.request);
+    const minPrice = watch ? watchFloor(ctx.request) : slotFloor(piece.slot, buySlots, ctx.request);
     return { ...piece, maxPrice, minPrice: minPrice && (!maxPrice || minPrice < maxPrice) ? minPrice : null };
   });
   own.forEach((p) =>
@@ -290,7 +292,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const searchOne = async (key: string, piece: PlanPiece) => {
     let found = await search(piece, piece.query);
     // nichts in der Preisklasse des Budgets: einmal ohne Mindestpreis (lieber günstiger als gar kein Teil)
-    if (!found.length && piece.minPrice) found = await search({ ...piece, minPrice: null }, piece.query);
+    // (eine Uhr nicht: lieber keine als eine, die nicht zum Rest passt)
+    if (!found.length && piece.minPrice && piece.type !== 'watch')
+      found = await search({ ...piece, minPrice: null }, piece.query);
     if (!found.length && REQUIRED.includes(piece.slot)) {
       // zweiter Versuch mit einfacherem Suchtext
       const simple = `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[piece.type].name.de.split(' / ')[0]}`;

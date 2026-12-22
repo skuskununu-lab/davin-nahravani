@@ -8,16 +8,28 @@ export const AGE_STOPS: (number | null)[] = [null, ...range(14, 80, 1)];
 
 /**
  * Budget-Regler fürs ganze Outfit (null = kein Limit).
- * Bis 300 € in 1-€-Schritten, darüber gröber; mit −/+ geht jeder Euro-Betrag.
+ * Bis 300 € in 1-€-Schritten, darüber gröber; mit −/+ geht bis 10.000 € jeder Euro-Betrag.
  */
-// bis 10.000 € (Davin 21.12.: „mach bis 10.000, nicht bis 5.000“), danach „Kein Limit“
+// bis 500.000 € (Davin 22.12.; vorher 10.000 €), danach „Kein Limit“
 export const BUDGET_STOPS: (number | null)[] = [
   ...range(20, 300, 1),
   ...range(305, 1000, 5),
   ...range(1025, 5000, 25),
   ...range(5100, 10000, 100),
+  ...range(10500, 20000, 500),
+  ...range(21000, 50000, 1000),
+  ...range(52500, 100000, 2500),
+  ...range(110000, 500000, 10000),
   null,
 ];
+
+/** −/+ am Budget-Regler: bis 10.000 € genau 1 €, darüber größere Schritte (sonst tippt man ewig) */
+export function budgetFineStep(value: number | null, dir: 1 | -1): number {
+  const v = value ?? 500000;
+  // beim Runtergehen zählt der Bereich darunter (von 10.000 € runter wieder in 1-€-Schritten)
+  const above = (limit: number) => (dir > 0 ? v >= limit : v > limit);
+  return above(100000) ? 5000 : above(50000) ? 1000 : above(10000) ? 100 : 1;
+}
 
 function range(from: number, to: number, step: number): number[] {
   const out: number[] = [];

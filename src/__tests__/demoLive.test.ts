@@ -57,7 +57,7 @@ async function run(photoCheckUp: boolean) {
             brands: [{ id: 'b', name: 'B' }],
             images: [{ url: 'https://x/a.jpg', is_main_image: true, shot_type: 'hero' }],
             offers: [
-              { url: 'https://shop/p', domain: 'shop', price: { price: 40 + i, currency: 'EUR' }, availability: 'InStock' },
+              { url: 'https://shop.example/p', domain: 'shop', price: { price: 40 + i, currency: 'EUR' }, availability: 'InStock' },
             ],
             gender: 'male',
           })),

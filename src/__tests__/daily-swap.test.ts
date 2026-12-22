@@ -27,7 +27,7 @@ const piece = (id: string, slot: Product['slot'], type: Product['type'], name = 
     source: 'channel3',
     photoOk: true,
     imageUrl: `https://cdn.trychannel3.com/${id}`,
-    url: 'https://shop/p',
+    url: 'https://shop.example/p',
     colorHex: '#333333',
     formality: 2,
     warmth: 3,

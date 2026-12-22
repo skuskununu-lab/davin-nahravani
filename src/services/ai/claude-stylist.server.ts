@@ -19,7 +19,8 @@ import { ageProfile } from '@/data/age';
 import { COLORS } from '@/data/catalog';
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { STYLE_GUIDE } from '@/data/styleGuide';
-import { budgetFloor, budgetSplit } from '@/services/products/budget';
+import { budgetFloor, budgetSplit, isCeilingOnly } from '@/services/products/budget';
+import { watchAllowed, watchHint } from '@/services/products/watches';
 import { fulfillPlans } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
 import { NICHES, type NicheId } from '@/services/niches';
@@ -100,6 +101,7 @@ How you plan an outfit:
 - For each piece give its garment type (one of: ${GARMENT_LIST}), a precise search text and a max price.
 - The search text is in ${queryLang}: start with "Damen" or "Herren", then colour, material and cut, e.g. "Herren Rollkragenpullover Merinowolle dunkelgrün" or "Damen Wollmantel camel lang". Be specific so the photos of the 3 outfits look coherent.
 - Match the weather, keep formality consistent, build on neutrals with at most one accent colour.
+- Garment type "watch" only if the request contains a line starting with "Watch:"; otherwise never plan one.
 - The 3 outfits must be clearly different (different main pieces or colour story).
 - Shoes are chosen for each outfit on their own: they must fit that outfit's style, occasion and weather (and the user's liked/never-wear shoes). Each of the 3 outfits gets different shoes (another shoe model, colour or material – not 3 times the same search). Name the exact shoe in the search text, e.g. "Herren Chelsea Boots Wildleder braun", "Herren Retro Sneaker Wildleder grau grün", "Damen Loafer Leder schwarz Plateau" – never just "Herren Sneaker schwarz".
 - Dress the person for their age (if known): use the age hint you get, unless the user explicitly asks for a different vibe. Never make someone look older or younger than they want.
@@ -109,7 +111,7 @@ How you plan an outfit:
 Strict rules – never break them:
 1. The newest user message always wins over the form values and over earlier messages. If the user asks for a men's outfit, plan only men's pieces even if the form says women (and the other way round). Set updatedRequest.gender accordingly.
 2. Budgets in EUR are hard limits. maxItemPrice: every piece's maxPrice ≤ it. maxBudget: the maxPrices of all pieces of one outfit add up to at most maxBudget (the user's own pieces cost nothing). A price level like "luxury" is only a style hint and never allows going over a EUR limit. If the user names an amount ("300 €", "max 500"), put it into maxBudget (or maxItemPrice when they say "per piece").
-   Use the budget (the user's wish): with a maxBudget the outfit total should land just below it (you get the target range), not far cheaper. The higher the budget, the better the pieces: finer fabrics (cashmere, merino, silk, fine leather, suede) and brands of that price level that fit the style. From about 1,500 € per outfit choose premium and niche luxury brands that fit the style (e.g. Moorer, Loro Piana, Brunello Cucinelli, Zegna, Herno, Kiton, Our Legacy, The Row, Khaite, Totême, Max Mara, Bottega Veneta) and write the brand into the search text. Without a budget (maxBudget null) price does not matter.
+   Use the budget (the user's wish, unless the request says it is only an upper limit): with a maxBudget the outfit total should land just below it (you get the target range), not far cheaper. The higher the budget, the better the pieces: finer fabrics (cashmere, merino, silk, fine leather, suede) and brands of that price level that fit the style. From about 1,500 € per outfit choose premium and niche luxury brands that fit the style (e.g. Moorer, Loro Piana, Brunello Cucinelli, Zegna, Herno, Kiton, Our Legacy, The Row, Khaite, Totême, Max Mara, Bottega Veneta) and write the brand into the search text. Without a budget (maxBudget null) price does not matter.
 3. Women-only garment types (heels, skirt) never appear in a men's outfit.
 4. If the user has own pieces, they are part of every outfit – do not plan another piece for their body area; plan the rest around them (colour, fit, occasion).
 5. Reference photos ("looks I like") are the strongest style signal – stronger than the style chips in the form. Read the clothing style from them: the scene or subculture (e.g. German rap streetwear, Russian/Eastern-European street style, old money, gorpcore), typical pieces, silhouette and fit, colours, materials, brands or logos you can see. Judge only the clothes, never who the person is. All 3 outfits must clearly be in that style (variations of it, not something else), and the search texts must name the typical pieces of that style (e.g. "Herren Trainingsjacke Vintage schwarz", "Herren Baggy Jeans", "Herren Rahmen-Sonnenbrille"). Say in one short sentence which style you see and what you take from it. If the user names a style, artist or scene in words, use that too.
@@ -174,8 +176,9 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
     // Nur diese Bereiche planen (leer = selbst passend zu Wetter und Anlass wählen)
     onlyThesePieces: request.slots?.length ? request.slots : 'decide yourself',
   };
-  const split =
-    request.maxBudget && !body.askFirst
+  const split = isCeilingOnly(request.maxBudget)
+    ? `The outfit budget of ${request.maxBudget} € is only an upper limit, not a target. Plan a tasteful, calm luxury outfit around fit, fabric and craftsmanship: the finest materials (cashmere, vicuña, silk, fine leather, suede) from luxury houses that fit the style (e.g. Loro Piana, Brunello Cucinelli, Hermès, Kiton, Brioni, Zegna, Tom Ford, The Row, Saint Laurent, Bottega Veneta, Max Mara, Khaite, Berluti, John Lobb, Edward Green), and write the brand into the search text. Mix the houses so the pieces belong together, no logo show, and never choose a piece only because it is expensive. Set maxPrice to null for clothes and shoes.`
+    : request.maxBudget && !body.askFirst
       ? `Target: each outfit costs between ${budgetFloor(request.maxBudget)} € and ${request.maxBudget} € in total. Suggested split of the ${request.maxBudget} € outfit budget: ${JSON.stringify(
           budgetSplit(
             neededSlots(request).filter((s) => !(body.ownItems ?? []).some((o) => o.slot === s)),
@@ -204,6 +207,7 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
       ? `Fabrics are binding: tops, bottoms and outerwear must be made of ${request.fabrics.join(' or ')}; write the fabric into each of these search texts.`
       : '',
     split,
+    body.askFirst ? '' : watchHint(request, body.message),
     tasteText,
     own ? `The user's own pieces (must be in every outfit):\n${own}` : '',
     history ? `Conversation so far:\n${history}` : '',
@@ -396,12 +400,15 @@ export async function finishPlan(
   const plans: OutfitPlan[] = out.outfits.map((o) => ({
     title: o.title,
     description: o.description,
-    pieces: o.pieces.map((p) => ({
-      slot: GARMENTS[p.type].slot,
-      type: p.type,
-      query: p.query,
-      maxPrice: p.maxPrice,
-    })),
+    // Uhr nur, wenn sie für diese Anfrage erlaubt ist (egal was die KI meint)
+    pieces: o.pieces
+      .filter((p) => p.type !== 'watch' || watchAllowed(request, message))
+      .map((p) => ({
+        slot: GARMENTS[p.type].slot,
+        type: p.type,
+        query: p.query,
+        maxPrice: p.maxPrice,
+      })),
   }));
   if (provider.defer) {
     return {

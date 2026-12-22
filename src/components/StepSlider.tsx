@@ -20,8 +20,8 @@ interface Props {
   accessibilityLabel: string;
   /** Während des Schiebens: Seite darf nicht scrollen (Eltern setzen scrollEnabled). */
   onSlidingChange?(sliding: boolean): void;
-  /** Schrittweite für die −/+ Knöpfe (z. B. 1 € oder 1 Jahr) */
-  fineStep?: number;
+  /** Schrittweite für die −/+ Knöpfe (z. B. 1 € oder 1 Jahr), auf Wunsch je nach Wert */
+  fineStep?: number | ((value: number | null, dir: 1 | -1) => number);
 }
 
 /** Nächster Wert für −/+; `null` steht am Anfang ("egal") oder am Ende ("kein Limit"). */
@@ -80,7 +80,8 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel,
     let count = 0;
     const stepOnce = () => {
       const big = count > 20 && stops.length > 100;
-      const next = stepValue(stops, valueRef.current, dir * fineStep * (big ? 10 : 1));
+      const step = typeof fineStep === 'function' ? fineStep(valueRef.current, dir) : fineStep;
+      const next = stepValue(stops, valueRef.current, dir * step * (big ? 10 : 1));
       if (next !== valueRef.current) {
         valueRef.current = next;
         if (count === 0) tap();

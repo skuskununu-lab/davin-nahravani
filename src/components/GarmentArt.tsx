@@ -284,6 +284,19 @@ export function GarmentArt({ type, color, size = 96 }: Props) {
         </>
       );
       break;
+    case 'watch':
+      body = (
+        <>
+          <Path d="M41 8 L59 8 L62 34 L38 34 Z" fill={fill} stroke={detail} strokeWidth={sw} />
+          <Path d="M38 66 L62 66 L59 92 L41 92 Z" fill={fill} stroke={detail} strokeWidth={sw} />
+          <Rect x={69} y={47} width={5} height={6} rx={1.5} fill={detail} />
+          <Circle cx={50} cy={50} r={20} fill={shade(fill, -0.08)} stroke={detail} strokeWidth={sw} />
+          <Circle cx={50} cy={50} r={15} fill="#FBF8F2" stroke={detail} strokeWidth={0.8} />
+          <Line x1={50} y1={50} x2={50} y2={39} stroke={detail} strokeWidth={1.4} />
+          <Line x1={50} y1={50} x2={57} y2={54} stroke={detail} strokeWidth={1.4} />
+        </>
+      );
+      break;
   }
 
   return (

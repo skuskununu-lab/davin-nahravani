@@ -18,6 +18,13 @@ export const SLOT_SHARE: Record<Slot, number> = {
 
 export const OPTIONAL_SLOTS: Slot[] = ['head', 'accessory'];
 
+/**
+ * Bis hierhin ist das Budget ein Ziel (Davin 21.12.), darüber nur noch eine Obergrenze (Davin 22.12., bis 500.000 €):
+ * die Teile bleiben in der Luxus-Klasse, aber nichts wird teurer gemacht, nur um das Budget auszuschöpfen.
+ */
+export const TARGET_BUDGET_MAX = 10_000;
+export const isCeilingOnly = (max: number | null | undefined): boolean => !!max && max > TARGET_BUDGET_MAX;
+
 export function outfitTotal(items: Product[]): number {
   return items.filter((p) => p.source !== 'own').reduce((sum, p) => sum + p.price, 0);
 }
@@ -47,11 +54,12 @@ export function slotCap(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'max
 /**
  * Das Budget wird genutzt (Davin 21.12.: „orientiere dich wirklich am Budget“): bei 450 € soll das Outfit etwa
  * 350–450 € kosten, bei 3.000 € etwa 2.400–3.000 €. Spielraum nach unten: 100 €, bei großen Budgets 20 %.
- * Ohne Budget („Kein Limit“) gibt es keine Untergrenze.
+ * Ohne Budget („Kein Limit“) gibt es keine Untergrenze. Über 10.000 € wächst sie nicht weiter (s. TARGET_BUDGET_MAX).
  */
 export function budgetFloor(max: number | null | undefined): number | null {
   if (!max || max <= 0) return null;
-  return Math.max(0, Math.round(max - Math.max(100, max * 0.2)));
+  const target = Math.min(max, TARGET_BUDGET_MAX);
+  return Math.max(0, Math.round(target - Math.max(100, target * 0.2)));
 }
 
 /** Mindestpreis für ein Teil: sein Anteil an der Untergrenze, mit viel Spielraum (die Summe prüft fitToBudget) */
@@ -142,13 +150,15 @@ export function fitToBudget(
   }
   // 3. Budget nutzen (Davin 21.12.): liegt das Outfit klar unter dem Budget, teurere passende Teile aus demselben
   //    Bereich einwechseln – nie über das Budget, nie über die Grenze pro Teil
-  const floor = budgetFloor(max);
+  //    (über 10.000 € nicht: dort ist das Budget nur eine Obergrenze)
+  const floor = isCeilingOnly(max) ? null : budgetFloor(max);
   for (let round = 0; floor && round < 16; round++) {
     const total = outfitTotal(current);
     if (total >= floor) break;
     let best: { from: Product; to: Product; score: number } | null = null;
     for (const item of current) {
-      if (item.source === 'own') continue;
+      // eine Uhr wird nie teurer getauscht, nur um das Budget zu füllen (Davin 22.12.)
+      if (item.source === 'own' || item.type === 'watch') continue;
       const pool = (pools[item.slot] ?? []).filter(
         (p) =>
           p.price > item.price &&

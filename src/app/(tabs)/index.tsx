@@ -25,7 +25,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { MiniLook } from '@/components/MiniLook';
 import { RefPhotos } from '@/components/RefPhotos';
-import { AGE_STOPS, BUDGET_STOPS, SIZE_STOPS, STYLES } from '@/data/options';
+import { AGE_STOPS, BUDGET_STOPS, budgetFineStep, SIZE_STOPS, STYLES } from '@/data/options';
 import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
@@ -483,7 +483,7 @@ export default function HomeScreen() {
               <StepSlider
                 onSlidingChange={setSliding}
                 stops={BUDGET_STOPS}
-                fineStep={1}
+                fineStep={budgetFineStep}
                 value={request.maxBudget}
                 onChange={(v) => updateRequest({ maxBudget: v, maxItemPrice: null })}
                 format={money}

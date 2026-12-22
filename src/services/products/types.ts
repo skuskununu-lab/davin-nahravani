@@ -91,7 +91,7 @@ export const ADD_ITEM_ID = '__add__';
 
 // Höchstpreis in Stufen an Channel3 schicken, damit ähnliche Budgets dieselbe Suche teilen.
 // Genau gefiltert wird danach (Server und App).
-const PRICE_STEPS = [30, 50, 80, 120, 180, 250, 400, 600, 900, 1500, 2500, 4000, 6000, 10000];
+const PRICE_STEPS = [30, 50, 80, 120, 180, 250, 400, 600, 900, 1500, 2500, 4000, 6000, 10000, 20000, 50000, 100000];
 
 export function priceStep(max: number): number | null {
   return PRICE_STEPS.find((s) => s >= max) ?? null;

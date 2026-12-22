@@ -153,6 +153,13 @@ export const GARMENTS: Record<GarmentType, GarmentInfo> = {
     warmth: 4,
     formality: 3,
   },
+  watch: {
+    slot: 'accessory',
+    name: { de: 'Uhr', en: 'Watch' },
+    audiences: ['women', 'men'],
+    warmth: 1,
+    formality: 4,
+  },
 };
 
 export const GARMENT_TYPES = Object.keys(GARMENTS) as GarmentType[];

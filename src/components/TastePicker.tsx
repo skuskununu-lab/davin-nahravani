@@ -15,7 +15,7 @@ import { spacing } from '@/theme';
 type Picks = Pick<Preferences, 'likeTypes' | 'avoidTypes' | 'likeBrands'>;
 
 const SHOES: GarmentType[] = ['sneakers', 'boots', 'loafers', 'heels'];
-const NEVER: GarmentType[] = ['heels', 'skirt', 'shorts', 'hoodie', 'blazer', 'cap', 'beanie', 'bucket', 'bag', 'scarf'];
+const NEVER: GarmentType[] = ['heels', 'skirt', 'shorts', 'hoodie', 'blazer', 'cap', 'beanie', 'bucket', 'bag', 'scarf', 'watch'];
 
 export function TastePicker({ gender, value, onChange }: { gender: Audience; value: Picks; onChange: (v: Picks) => void }) {
   const { t, i18n } = useTranslation();

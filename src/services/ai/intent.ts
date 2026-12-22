@@ -17,11 +17,14 @@ const NO_BUDGET =
 
 /** "1.500" / "1 500" / "1500,00" → 1500 */
 function toNumber(raw: string): number {
+  const thousands = raw.match(/^([\d.,\s]+?)\s*(?:k|tsd\.?|tausend)$/i);
+  if (thousands) return Math.round(parseFloat(thousands[1].replace(',', '.')) * 1000);
   const cleaned = raw.replace(/[\s.](?=\d{3}\b)/g, '').replace(/[,.]\d{1,2}$/, '');
   return parseInt(cleaned.replace(/[^\d]/g, ''), 10);
 }
 
-const NUM = String.raw`(\d{1,3}(?:[.\s]\d{3})+|\d+)(?:[,.]\d{1,2})?`;
+// „50k“, „50 Tsd.“, „50 tausend“ → mal 1.000 (Budget geht bis 500.000 €)
+const NUM = String.raw`((?:\d{1,3}(?:[.\s]\d{3})+|\d+)(?:[,.]\d{1,2})?(?:\s*(?:k|tsd\.?|tausend)(?![a-zäöü]))?)`;
 const WITH_CURRENCY_AFTER = new RegExp(`${NUM}\\s*(?:€|euro?s?\\b|eur\\b|,-)`, 'i');
 const WITH_CURRENCY_BEFORE = new RegExp(`(?:€|eur\\b|euro\\b)\\s*${NUM}`, 'i');
 const WITH_KEYWORD = new RegExp(
@@ -127,6 +130,7 @@ const EXTRA_WORDS: Partial<Record<GarmentType, string[]>> = {
   coat: ['mäntel', 'mänteln'],
   heels: ['high heels', 'absätze', 'absatzschuhe'],
   shirt: ['blusen', 'hemden'],
+  watch: ['uhren', 'armbanduhr', 'armbanduhren', 'watches'],
 };
 
 const avoidCache = new Map<string, GarmentType[]>();
