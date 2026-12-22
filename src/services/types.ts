@@ -173,6 +173,8 @@ export interface BudgetCheck {
   max: number;
   total: number;
   ok: boolean;
+  /** mehr als 30 % unter dem Budget, weil sich nichts Passendes näher dran fand (Davin 22.12.) */
+  low?: boolean;
 }
 
 export interface Outfit {

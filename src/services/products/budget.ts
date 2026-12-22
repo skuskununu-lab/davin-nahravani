@@ -4,7 +4,7 @@
  *  - "Budget fürs ganze Outfit": die Summe aller gekauften Teile darf nicht drüber liegen.
  * Eigene Teile aus dem Schrank kosten nichts und zählen nicht mit.
  */
-import type { BudgetCheck, OutfitRequest, Product, Slot } from '@/services/types';
+import type { BudgetCheck, GarmentType, OutfitRequest, Product, Slot } from '@/services/types';
 
 /** Grober Anteil eines Teils am Gesamtbudget (Jacke/Mantel ist meist das teuerste Teil). */
 export const SLOT_SHARE: Record<Slot, number> = {
@@ -19,11 +19,29 @@ export const SLOT_SHARE: Record<Slot, number> = {
 export const OPTIONAL_SLOTS: Slot[] = ['head', 'accessory'];
 
 /**
- * Bis hierhin ist das Budget ein Ziel (Davin 21.12.), darüber nur noch eine Obergrenze (Davin 22.12., bis 500.000 €):
- * die Teile bleiben in der Luxus-Klasse, aber nichts wird teurer gemacht, nur um das Budget auszuschöpfen.
+ * Budget-Regel (Davin 22.12. abends, gilt für jedes Budget bis 500.000 €): nie über dem Budget, höchstens 30 %
+ * darunter und möglichst nah dran. Angepeilt werden 92 %, ab 85 % ist es gut („450.000 € → mindestens 380.000 €“).
  */
-export const TARGET_BUDGET_MAX = 10_000;
-export const isCeilingOnly = (max: number | null | undefined): boolean => !!max && max > TARGET_BUDGET_MAX;
+const BUDGET_AIM = 0.92;
+const BUDGET_GOOD = 0.85;
+const BUDGET_LOWEST = 0.7;
+
+/**
+ * So viel kosten Kleidung und Schuhe eines Luxus-Outfits ungefähr (Mantel 6.000–20.000 €, Schuhe 1.500–3.000 €).
+ * Was darüber liegt, kann nur das Accessoire tragen: eine feine Uhr oder Schmuck.
+ */
+export const CLOTHES_MAX = 15_000;
+const BIG_TYPES: GarmentType[] = ['watch', 'jewelry', 'bag'];
+
+/** Preisrahmen des Accessoires, das bei sehr hohen Budgets den Rest trägt (null = normales Budget oder normales Teil) */
+export function bigPiece(
+  type: GarmentType,
+  max: number | null | undefined,
+): { min: number; aim: number; max: number } | null {
+  if (!max || max <= CLOTHES_MAX || !BIG_TYPES.includes(type)) return null;
+  const aim = Math.round((max - CLOTHES_MAX) * BUDGET_AIM);
+  return { min: Math.round(aim * 0.7), aim, max: Math.floor(Math.max(max * 0.5, max - CLOTHES_MAX / 2)) };
+}
 
 export function outfitTotal(items: Product[]): number {
   return items.filter((p) => p.source !== 'own').reduce((sum, p) => sum + p.price, 0);
@@ -51,24 +69,27 @@ export function slotCap(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'max
   return caps.length ? Math.floor(Math.min(...caps)) : null;
 }
 
-/**
- * Das Budget wird genutzt (Davin 21.12.: „orientiere dich wirklich am Budget“): bei 450 € soll das Outfit etwa
- * 350–450 € kosten, bei 3.000 € etwa 2.400–3.000 €. Spielraum nach unten: 100 €, bei großen Budgets 20 %.
- * Ohne Budget („Kein Limit“) gibt es keine Untergrenze. Über 10.000 € wächst sie nicht weiter (s. TARGET_BUDGET_MAX).
- */
+/** Ab hier ist das Outfit nah genug am Budget: 450 € → 383 €, 450.000 € → 382.500 €. Ohne Budget keine Untergrenze. */
 export function budgetFloor(max: number | null | undefined): number | null {
-  if (!max || max <= 0) return null;
-  const target = Math.min(max, TARGET_BUDGET_MAX);
-  return Math.max(0, Math.round(target - Math.max(100, target * 0.2)));
+  return max && max > 0 ? Math.round(max * BUDGET_GOOD) : null;
+}
+
+/** Anteil eines Teils an dem, was Kleidung und Schuhe kosten sollen */
+function slotPart(slot: Slot, slots: Slot[], amount: number): number {
+  const shares = (slots.length ? slots : [slot]).reduce((sum, s) => sum + SLOT_SHARE[s], 0);
+  return Math.min(amount, CLOTHES_MAX) * (SLOT_SHARE[slot] / (shares || 1));
 }
 
 /** Mindestpreis für ein Teil: sein Anteil an der Untergrenze, mit viel Spielraum (die Summe prüft fitToBudget) */
 export function slotFloor(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'maxBudget'>): number | null {
-  const floor = budgetFloor(req.maxBudget);
-  if (!floor) return null;
-  const shares = (slots.length ? slots : [slot]).reduce((sum, s) => sum + SLOT_SHARE[s], 0);
-  const min = Math.floor(floor * (SLOT_SHARE[slot] / (shares || 1)) * 0.5);
+  if (!req.maxBudget || req.maxBudget <= 0) return null;
+  const min = Math.floor(slotPart(slot, slots, req.maxBudget) * BUDGET_GOOD * 0.5);
   return min >= 30 ? min : null;
+}
+
+/** Wunschpreis für ein Teil: kosten alle Teile ungefähr so viel, liegt das Outfit knapp unter dem Budget */
+export function slotAim(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'maxBudget'>): number | null {
+  return req.maxBudget && req.maxBudget > 0 ? Math.round(slotPart(slot, slots, req.maxBudget) * BUDGET_AIM) : null;
 }
 
 /** Faire Aufteilung des Gesamtbudgets ohne Spielraum (für Hinweise an die KI). */
@@ -150,15 +171,14 @@ export function fitToBudget(
   }
   // 3. Budget nutzen (Davin 21.12.): liegt das Outfit klar unter dem Budget, teurere passende Teile aus demselben
   //    Bereich einwechseln – nie über das Budget, nie über die Grenze pro Teil
-  //    (über 10.000 € nicht: dort ist das Budget nur eine Obergrenze)
-  const floor = isCeilingOnly(max) ? null : budgetFloor(max);
+  const floor = budgetFloor(max);
   for (let round = 0; floor && round < 16; round++) {
     const total = outfitTotal(current);
     if (total >= floor) break;
     let best: { from: Product; to: Product; score: number } | null = null;
     for (const item of current) {
-      // eine Uhr wird nie teurer getauscht, nur um das Budget zu füllen (Davin 22.12.)
-      if (item.source === 'own' || item.type === 'watch') continue;
+      // reicht Kleidung für das Budget, wird eine Uhr nie teurer getauscht, nur um es zu füllen (Davin 22.12.)
+      if (item.source === 'own' || (item.type === 'watch' && max <= CLOTHES_MAX)) continue;
       const pool = (pools[item.slot] ?? []).filter(
         (p) =>
           p.price > item.price &&
@@ -186,6 +206,8 @@ export function fitToBudget(
       max,
       total: Math.round(total * 100) / 100,
       ok: total <= max + 0.001,
+      // mehr als 30 % darunter: die App sagt es ehrlich dazu (eigene Teile kosten nichts, dann ist weniger normal)
+      ...(total < max * BUDGET_LOWEST && !current.some((p) => p.source === 'own') ? { low: true } : {}),
     },
   };
 }

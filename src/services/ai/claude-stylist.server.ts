@@ -20,7 +20,7 @@ import { COLORS } from '@/data/catalog';
 import { FABRICS, fabricsForSlot, fabricsInText, type FabricId } from '@/data/fabrics';
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { STYLE_GUIDE } from '@/data/styleGuide';
-import { budgetFloor, budgetSplit, isCeilingOnly } from '@/services/products/budget';
+import { budgetFloor, budgetSplit, CLOTHES_MAX } from '@/services/products/budget';
 import { watchAllowed, watchHint } from '@/services/products/watches';
 import { fulfillPlans } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
@@ -37,6 +37,9 @@ import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import { cachedResearch, researchKey, type StyleResearch } from './research';
 
 const MODEL = 'claude-opus-5-5';
+
+/** ab diesem Budget fürs ganze Outfit nennt der Auftrag an die KI die großen Luxus-Häuser */
+const LUXURY_BUDGET = 10_000;
 
 const StyleEnum = z.enum(['oldmoney', 'minimal', 'streetwear', 'smartcasual', 'sporty', 'classic', 'boho', 'avantgarde']);
 const OccasionEnum = z.enum(['everyday', 'office', 'date', 'party', 'wedding', 'sport', 'travel', 'interview']);
@@ -111,7 +114,7 @@ How you plan an outfit:
 Strict rules – never break them:
 1. The newest user message always wins over the form values and over earlier messages. If the user asks for a men's outfit, plan only men's pieces even if the form says women (and the other way round). Set updatedRequest.gender accordingly.
 2. Budgets in EUR are hard limits. maxItemPrice: every piece's maxPrice ≤ it. maxBudget: the maxPrices of all pieces of one outfit add up to at most maxBudget (the user's own pieces cost nothing). A price level like "luxury" is only a style hint and never allows going over a EUR limit. If the user names an amount ("300 €", "max 500"), put it into maxBudget (or maxItemPrice when they say "per piece").
-   Use the budget (the user's wish, unless the request says it is only an upper limit): with a maxBudget the outfit total should land just below it (you get the target range), not far cheaper. The higher the budget, the better the pieces: finer fabrics (cashmere, merino, silk, fine leather, suede) and brands of that price level that fit the style. From about 1,500 € per outfit choose premium and niche luxury brands that fit the style (e.g. Moorer, Loro Piana, Brunello Cucinelli, Zegna, Herno, Kiton, Our Legacy, The Row, Khaite, Totême, Max Mara, Bottega Veneta) and write the brand into the search text. Without a budget (maxBudget null) price does not matter.
+   Use the budget (the user's wish): with a maxBudget the outfit total should land just below it (you get the target range), not far cheaper. The higher the budget, the better the pieces: finer fabrics (cashmere, merino, silk, fine leather, suede) and brands of that price level that fit the style. From about 1,500 € per outfit choose premium and niche luxury brands that fit the style (e.g. Moorer, Loro Piana, Brunello Cucinelli, Zegna, Herno, Kiton, Our Legacy, The Row, Khaite, Totême, Max Mara, Bottega Veneta) and write the brand into the search text. Without a budget (maxBudget null) price does not matter.
 3. Women-only garment types (heels, skirt) never appear in a men's outfit.
 4. If the user has own pieces, they are part of every outfit – do not plan another piece for their body area; plan the rest around them (colour, fit, occasion).
 5. Reference photos ("looks I like") are the strongest style signal – stronger than the style chips in the form. Read the clothing style from them: the scene or subculture (e.g. German rap streetwear, Russian/Eastern-European street style, old money, gorpcore), typical pieces, silhouette and fit, colours, materials, brands or logos you can see. Judge only the clothes, never who the person is. All 3 outfits must clearly be in that style (variations of it, not something else), and the search texts must name the typical pieces of that style (e.g. "Herren Trainingsjacke Vintage schwarz", "Herren Baggy Jeans", "Herren Rahmen-Sonnenbrille"). Say in one short sentence which style you see and what you take from it. If the user names a style, artist or scene in words, use that too.
@@ -196,16 +199,23 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
     // Nur diese Bereiche planen (leer = selbst passend zu Wetter und Anlass wählen)
     onlyThesePieces: request.slots?.length ? request.slots : 'decide yourself',
   };
-  const split = isCeilingOnly(request.maxBudget)
-    ? `The outfit budget of ${request.maxBudget} € is only an upper limit, not a target. Plan a tasteful, calm luxury outfit around fit, fabric and craftsmanship: the finest materials (cashmere, vicuña, silk, fine leather, suede) from luxury houses that fit the style (e.g. Loro Piana, Brunello Cucinelli, Hermès, Kiton, Brioni, Zegna, Tom Ford, The Row, Saint Laurent, Bottega Veneta, Max Mara, Khaite, Berluti, John Lobb, Edward Green), and write the brand into the search text. Mix the houses so the pieces belong together, no logo show, and never choose a piece only because it is expensive. Set maxPrice to null for clothes and shoes.`
-    : request.maxBudget && !body.askFirst
-      ? `Target: each outfit costs between ${budgetFloor(request.maxBudget)} € and ${request.maxBudget} € in total. Suggested split of the ${request.maxBudget} € outfit budget: ${JSON.stringify(
+  // Nah am Budget, nie darüber (Davin 22.12. abends) – für jedes Budget
+  const max = body.askFirst ? null : request.maxBudget;
+  const target = max ? `Target: each outfit costs between ${budgetFloor(max)} € and ${max} € in total, never more.` : '';
+  const luxury =
+    max && max > LUXURY_BUDGET
+      ? ' Plan a tasteful, calm luxury outfit around fit, fabric and craftsmanship: the finest materials (cashmere, vicuña, silk, fine leather, suede) from luxury houses that fit the style (e.g. Loro Piana, Brunello Cucinelli, Hermès, Kiton, Brioni, Zegna, Tom Ford, The Row, Saint Laurent, Bottega Veneta, Max Mara, Khaite, Berluti, John Lobb, Edward Green), and write the brand into the search text. Mix the houses so the pieces belong together, no logo show.'
+      : '';
+  const split = !max
+    ? ''
+    : max > CLOTHES_MAX
+      ? `${target}${luxury} Set maxPrice to null for clothes and shoes.`
+      : `${target}${luxury} Suggested split of the ${max} € outfit budget: ${JSON.stringify(
           budgetSplit(
             neededSlots(request).filter((s) => !(body.ownItems ?? []).some((o) => o.slot === s)),
-            request.maxBudget,
+            max,
           ),
-        )}`
-      : '';
+        )}`;
   const age = ageProfile(request.age);
   return [
     `Current wishes from the form and earlier chat (defaults – the newest message wins): ${JSON.stringify(form)}`,

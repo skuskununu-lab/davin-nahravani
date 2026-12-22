@@ -6,9 +6,11 @@
 import { avoidedTypes } from '@/services/ai/intent';
 import type { OutfitRequest } from '@/services/types';
 
+import { bigPiece, CLOTHES_MAX } from './budget';
+
 /** ab diesem Budget fürs ganze Outfit darf die KI von sich aus eine Uhr vorschlagen */
 export const WATCH_BUDGET = 5000;
-/** höchstens dieser Anteil des Budgets für die Uhr – das Outfit bleibt die Hauptsache */
+/** höchstens dieser Anteil des Budgets für die Uhr – das Outfit bleibt die Hauptsache (sehr hohe Budgets: s. bigPiece) */
 const WATCH_SHARE = 0.5;
 
 // „um 20 Uhr“ ist eine Uhrzeit, keine Uhr
@@ -44,6 +46,7 @@ export const NOT_A_WATCH =
 
 /** Hinweis für die KI – nur wenn eine Uhr erlaubt ist */
 export function watchHint(req: WatchRequest, message = ''): string {
+  if (req.maxBudget && req.maxBudget > CLOTHES_MAX) return bigPieceHint(req, message);
   if (!watchAllowed(req, message)) return '';
   const cap = watchCap(req);
   const brands =
@@ -59,4 +62,29 @@ export function watchHint(req: WatchRequest, message = ''): string {
   }. Search text: "Herren"/"Damen", then "Armbanduhr", brand, metal and strap colour, matching the leather and metals of the outfit. Brands that fit this budget: ${brands}.${
     cap ? ` maxPrice for the watch: at most ${cap} €.` : ''
   }`;
+}
+
+/**
+ * Sehr hohe Budgets (Davin 22.12. abends: „nah dran am Preisziel“): Kleidung allein kommt nie in die Nähe, darum trägt
+ * das eine Accessoire den Rest – eine feine Uhr oder Schmuck, die wirklich zum Outfit passen.
+ */
+function bigPieceHint(req: WatchRequest, message: string): string {
+  if (req.slots?.length && !req.slots.includes('accessory')) return '';
+  const never = [...(req.preferences?.avoidTypes ?? []), ...avoidedTypes(req.preferences?.notes), ...avoidedTypes(message)];
+  const big = bigPiece('watch', req.maxBudget)!;
+  const kinds = [
+    watchAllowed(req, message) && 'a fine wristwatch (type "watch")',
+    !never.includes('jewelry') && 'fine jewellery (type "jewelry")',
+    !never.includes('bag') && big.aim <= 40_000 && 'a luxury leather bag (type "bag")',
+  ].filter(Boolean);
+  if (!kinds.length) return '';
+  const brands =
+    big.aim >= 100_000
+      ? 'Patek Philippe Grand Complications, Audemars Piguet, Vacheron Constantin, A. Lange & Söhne; jewellery: Van Cleef & Arpels, Tiffany, Messika, Bulgari'
+      : big.aim >= 30_000
+        ? 'Patek Philippe, Audemars Piguet, Vacheron Constantin, A. Lange & Söhne; jewellery: Cartier, Van Cleef & Arpels, Messika'
+        : 'Cartier, Jaeger-LeCoultre, IWC, Omega, Rolex, Vacheron Constantin; jewellery: Cartier, Tiffany, Bulgari';
+  return `Accessory: clothes and shoes of one outfit cost about 8000–20000 € together, so exactly one accessory per outfit carries the rest of the budget: ${kinds.join(
+    ' or ',
+  )}, between ${big.min} € and ${big.max} €, ideally about ${big.aim} €. Choose it like a stylist: it must suit this outfit in style, metal, strap and formality. The 3 outfits get 3 different ones. Search text for a watch: "Herren"/"Damen", then "Armbanduhr", brand, metal and strap colour. Brands at this price: ${brands}. Set its maxPrice to ${big.max}.`;
 }

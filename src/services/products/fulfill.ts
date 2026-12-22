@@ -13,12 +13,13 @@ import type { Trace } from '@/services/timing';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 
 import {
+  bigPiece,
   budgetFloor,
   fitToBudget,
   hardItemCap,
-  isCeilingOnly,
   OPTIONAL_SLOTS,
   outfitTotal,
+  slotAim,
   slotCap,
   slotFloor,
 } from './budget';
@@ -232,15 +233,27 @@ export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiec
   });
   const buySlots = [...bySlot.keys()];
   const hard = hardItemCap(ctx.request);
+  const max = ctx.request.maxBudget;
+  // trägt das Accessoire den großen Teil des Budgets (Uhr, Schmuck), teilen sich nur die anderen Teile den Rest
+  const clothes = buySlots.filter((s) => !bigPiece(bySlot.get(s)!.type, max));
   const pieces: PlanPiece[] = [...bySlot.values()].map((piece) => {
     const watch = piece.type === 'watch';
-    const caps = [piece.maxPrice, watch ? watchCap(ctx.request) : slotCap(piece.slot, buySlots, ctx.request), hard].filter(
-      (v): v is number => typeof v === 'number' && v > 0,
-    );
+    const big = bigPiece(piece.type, max);
+    const caps = [
+      piece.maxPrice,
+      big ? big.max : watch ? watchCap(ctx.request) : slotCap(piece.slot, buySlots, ctx.request),
+      hard,
+    ].filter((v): v is number => typeof v === 'number' && v > 0);
     const maxPrice = caps.length ? Math.floor(Math.min(...caps)) : null;
     // Budget nutzen (Davin 21.12.): Mindestpreis je Teil, damit bei 3.000 € keine 30-€-Teile kommen
-    const minPrice = watch ? watchFloor(ctx.request) : slotFloor(piece.slot, buySlots, ctx.request);
-    return { ...piece, maxPrice, minPrice: minPrice && (!maxPrice || minPrice < maxPrice) ? minPrice : null };
+    const minPrice = big ? big.min : watch ? watchFloor(ctx.request) : slotFloor(piece.slot, clothes, ctx.request);
+    const aim = big ? big.aim : watch ? null : slotAim(piece.slot, clothes, ctx.request);
+    return {
+      ...piece,
+      maxPrice,
+      minPrice: minPrice && (!maxPrice || minPrice < maxPrice) ? minPrice : null,
+      aimPrice: aim && maxPrice ? Math.min(aim, maxPrice) : aim,
+    };
   });
   own.forEach((p) =>
     pieces.push({
@@ -310,7 +323,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const list = byFabric(
         byStyle(
           byPlannedColor(shapeFound(found, piece.slot, piece.type, request, piece.maxPrice), text),
-          { type: piece.type, query: text },
+          { type: piece.type, query: text, aimPrice: piece.aimPrice },
           request,
           ctx.taste,
         ),
@@ -485,7 +498,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         const [outfit] = assemble([look], env, ids, titles);
         if (!outfit || (outfit.budget && !outfit.budget.ok)) return;
         // Farben beißen sich und es werden noch Teile geprüft: lieber kurz auf ein besseres Teil warten
-        if (styleBreaks(outfit.items).includes('farbe') && !lookKeys[index].every((k) => settled.has(k))) return;
+        // (genauso, wenn es noch weit unter dem Budget liegt)
+        const better = styleBreaks(outfit.items).includes('farbe') || outfit.budget?.low;
+        if (better && !lookKeys[index].every((k) => settled.has(k))) return;
         ids.forEach((id) => usedIds.add(id));
         titles.forEach((t) => usedTitles.add(t));
         shown.push({ index, outfit });
@@ -715,8 +730,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       if (missingRequired) continue;
       // Beste Kombination statt Teil für Teil (Davin 22.12., Phase 7): Farben, Muster, Leder, Schick, Wetter, Budget
       const max = request.maxBudget;
-      const floor = isCeilingOnly(max) ? null : budgetFloor(max);
-      const items = [...own, ...bestCombo(slotsToFill, own, { max, floor }).items];
+      const items = [...own, ...bestCombo(slotsToFill, own, { max, floor: budgetFloor(max) }).items];
 
       const allOptions = { ...options };
       const pools: Partial<Record<Slot, Product[]>> = {};

@@ -1,7 +1,7 @@
 import { BUDGET_STOPS, budgetFineStep } from '@/data/options';
 import { parseBudget } from '@/services/ai/intent';
 import { buildUserText } from '@/services/ai/claude-stylist.server';
-import { budgetFloor, fitToBudget } from '@/services/products/budget';
+import { bigPiece, budgetFloor, fitToBudget } from '@/services/products/budget';
 import { fulfillPlans, normalizePieces, shapeFound } from '@/services/products/fulfill';
 import type { ProductQuery } from '@/services/products/types';
 import { watchAllowed, watchCap, watchFloor, watchHint } from '@/services/products/watches';
@@ -57,15 +57,25 @@ describe('Budget bis 500.000 €', () => {
     expect(amount('unter 300 €')).toBe(300);
     expect(amount('höchstens 100 kg')).toBe(null);
   });
-  test('Untergrenze wächst über 10.000 € nicht weiter', () => {
-    expect(budgetFloor(10000)).toBe(8000);
-    expect(budgetFloor(500000)).toBe(8000);
+  test('nah am Budget gilt auch ganz oben (Davin 22.12. abends: 450.000 € → mindestens 380.000 €)', () => {
+    expect(budgetFloor(450000)).toBe(382500);
+    const items = [item('t', 'sweater', 900), item('w', 'watch', 150000)];
+    const pools = { accessory: [items[1], item('w2', 'watch', 390000), item('w3', 'watch', 460000)] };
+    const out = fitToBudget(items, pools, { maxBudget: 450000, maxItemPrice: null });
+    expect(out.items.map((p) => p.id)).toEqual(['t', 'w2']);
+    expect(out.budget).toEqual({ max: 450000, total: 390900, ok: true });
   });
-  test('über 10.000 € wird nichts teurer getauscht, nur um das Budget zu füllen', () => {
+  test('findet sich nichts näher dran, bleibt das Outfit und die App sagt es dazu', () => {
+    const items = [item('t', 'sweater', 900), item('b', 'trousers', 700)];
+    expect(fitToBudget(items, {}, { maxBudget: 450000, maxItemPrice: null }).budget).toMatchObject({ ok: true, low: true });
+    // ab 70 % kein Hinweis; mit eigenen Teilen aus dem Schrank auch nicht (die kosten nichts)
+    expect(fitToBudget(items, {}, { maxBudget: 2200, maxItemPrice: null }).budget?.low).toBeUndefined();
+    const own = { ...item('o', 'coat', 0), source: 'own' } as Product;
+    expect(fitToBudget([...items, own], {}, { maxBudget: 9000, maxItemPrice: null }).budget?.low).toBeUndefined();
+  });
+  test('Teile werden nur so weit teurer getauscht, dass das Budget hält', () => {
     const items = [item('t', 'sweater', 900), item('b', 'trousers', 700), item('s', 'loafers', 800)];
     const pools = { top: [items[0], item('t2', 'sweater', 9000)] };
-    expect(fitToBudget(items, pools, { maxBudget: 500000, maxItemPrice: null }).items.map((p) => p.id)).toEqual(['t', 'b', 's']);
-    // bis 10.000 € bleibt es wie bisher: Budget als Ziel, aber nie darüber
     expect(fitToBudget(items, pools, { maxBudget: 10000, maxItemPrice: null }).items.map((p) => p.id)).toEqual([
       't',
       'b',
@@ -80,13 +90,14 @@ describe('Budget bis 500.000 €', () => {
     const out = fitToBudget(items, { accessory: [watch, item('w2', 'watch', 5000)] }, { maxBudget: 9000, maxItemPrice: null });
     expect(out.items).toContain(watch);
   });
-  test('KI bekommt über 10.000 € kein Ziel, sondern eine Obergrenze', () => {
+  test('KI bekommt für jedes Budget ein Ziel, ganz oben trägt das Accessoire den Rest', () => {
     const text = (maxBudget: number) => buildUserText({ request: req({ maxBudget }) } as never, req({ maxBudget }));
-    expect(text(500000)).toContain('only an upper limit');
-    expect(text(500000)).not.toContain('Target: each outfit');
-    expect(text(3000)).toContain('Target: each outfit costs between 2400 € and 3000 €');
-    expect(text(3000)).not.toContain('Watch:');
-    expect(text(500000)).toContain('Watch:');
+    expect(text(450000)).toContain('Target: each outfit costs between 382500 € and 450000 € in total, never more');
+    expect(text(450000)).toContain('Patek Philippe Grand Complications');
+    expect(text(450000)).not.toContain('only an upper limit');
+    expect(text(3000)).toContain('Target: each outfit costs between 2550 € and 3000 €');
+    expect(text(3000)).not.toContain('wristwatch');
+    expect(text(12000)).toContain('Watch: garment type');
   });
 });
 
@@ -106,7 +117,6 @@ describe('Uhren', () => {
   test('Preisrahmen: höchstens das halbe Budget, Mindestpreis wächst nicht endlos', () => {
     expect(watchCap({ maxBudget: 10000 })).toBe(5000);
     expect(watchFloor({ maxBudget: 10000, budget: null })).toBe(1000);
-    expect(watchFloor({ maxBudget: 500000, budget: null })).toBe(5000);
     expect(watchFloor({ maxBudget: 400, budget: null })).toBeNull();
     expect(watchHint(req({ maxBudget: 300 }))).toBe('');
     const pieces = normalizePieces(
@@ -118,7 +128,18 @@ describe('Uhren', () => {
       } as never,
       { request: req({ maxBudget: 500000 }) } as never,
     );
-    expect(pieces.find((p) => p.type === 'watch')).toMatchObject({ maxPrice: 250000, minPrice: 5000 });
+    // über 15.000 € reicht Kleidung allein nicht: die Uhr darf mehr als das halbe Budget kosten (Davin 22.12. abends)
+    const big = bigPiece('watch', 500000)!;
+    expect(big).toEqual({ min: 312340, aim: 446200, max: 492500 });
+    expect(pieces.find((p) => p.type === 'watch')).toMatchObject({ maxPrice: big.max, minPrice: big.min, aimPrice: big.aim });
+    expect(bigPiece('watch', 10000)).toBeNull();
+    expect(bigPiece('scarf', 500000)).toBeNull();
+  });
+  test('sehr hohes Budget ohne Uhr: Schmuck, und wer kein Accessoire will, bekommt keins', () => {
+    const hint = watchHint(req({ maxBudget: 450000 }), 'aber keine Uhr');
+    expect(hint).toContain('fine jewellery');
+    expect(hint).not.toContain('wristwatch');
+    expect(watchHint(req({ maxBudget: 450000, slots: ['top', 'bottom', 'shoes'] }))).toBe('');
   });
   test('Zubehör, Smartwatches und Nachbauten sind keine Uhr', () => {
     const list = [
@@ -158,5 +179,33 @@ describe('Uhren', () => {
     });
     expect(asked.filter((q) => q.type === 'watch')).toHaveLength(1);
     expect(out[0].items.map((p) => p.type).sort()).toEqual(['loafers', 'sweater', 'trousers']);
+  });
+});
+
+describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
+  test.each([
+    [450, [40, 90, 150, 260]],
+    [3000, [150, 500, 900, 1600]],
+    [450000, [1500, 3000, 9000, 260000, 330000, 390000, 430000]],
+  ])('%i €: nie darüber, höchstens 30 %% darunter', async (maxBudget, prices) => {
+    const provider = {
+      id: 'demo' as const,
+      search: async (q: ProductQuery) =>
+        prices
+          .filter((v) => q.type === 'watch' || v < 20000)
+          .filter((v) => v >= (q.minPrice ?? 0) && v <= (q.maxPrice ?? Infinity))
+          .map((v) => item(`${q.type}-${v}`, q.type!, v)),
+    };
+    const types: GarmentType[] = ['coat', 'sweater', 'trousers', 'loafers', ...(maxBudget > 15000 ? (['watch'] as const) : [])];
+    const piece = (type: GarmentType) => ({ slot: GARMENTS[type].slot, type, query: `Herren ${type}`, maxPrice: null });
+    const [outfit] = await fulfillPlans([{ pieces: types.map(piece) }] as never, {
+      request: req({ maxBudget }),
+      provider: provider as never,
+      locale: 'de',
+      generatedBy: 'gemini',
+      extraShoes: false,
+    });
+    expect(outfit.budget!.total).toBeLessThanOrEqual(maxBudget);
+    expect(outfit.budget!.total).toBeGreaterThanOrEqual(maxBudget * 0.7);
   });
 });

@@ -42,6 +42,8 @@ export default function ResultsScreen() {
   const outfit = daily ?? outfits[index];
   // Reicht das Budget für kein ganzes Outfit? Dann sagen wir das klar.
   const miss = daily ? null : budgetMiss(outfits, outfit?.request?.maxBudget);
+  // weit unter dem Budget, weil nichts Passendes näher dran ist: ehrlich dazusagen (Davin 22.12.)
+  const low = !daily && outfit?.budget?.low ? outfit.budget : null;
   const euro = (v: number) => formatPrice(v, locale).replace(/[.,]00(?!\d)/, '');
 
   return (
@@ -114,9 +116,10 @@ export default function ResultsScreen() {
               })}
             </View>
           )}
-          {(lastNotice || miss || progress.active) && (
+          {(lastNotice || miss || low || progress.active) && (
             <View style={[styles.inner, styles.notes]}>
               {lastNotice && <T>{lastNotice}</T>}
+              {low && <T>{t('results.budgetLow', { max: euro(low.max), total: euro(low.total) })}</T>}
               {miss && (
                 <>
                   <T variant="title">{t('results.budgetMissTitle', { max: formatPrice(miss.max, locale) })}</T>

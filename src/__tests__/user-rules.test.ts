@@ -493,10 +493,10 @@ describe('Live-Test 21.12.: Farbe im Text passt zum echten Teil', () => {
 });
 
 describe('Budget nutzen (Davin 21.12.: „orientiere dich wirklich am Budget“)', () => {
-  it('Untergrenze: 450 € → ca. 350 €, 3.000 € → 2.400 €, ohne Budget keine', () => {
-    expect(budgetFloor(450)).toBe(350);
-    expect(budgetFloor(3000)).toBe(2400);
-    expect(budgetFloor(10000)).toBe(8000);
+  it('nah dran ab 85 % (Davin 22.12. abends): 450 € → 383 €, 3.000 € → 2.550 €, ohne Budget keine Untergrenze', () => {
+    expect(budgetFloor(450)).toBe(383);
+    expect(budgetFloor(3000)).toBe(2550);
+    expect(budgetFloor(10000)).toBe(8500);
     expect(budgetFloor(null)).toBeNull();
     // Mindestpreis je Teil: bei hohem Budget deutlich, bei kleinem keiner
     expect(slotFloor('outer', ['outer', 'top', 'bottom', 'shoes'], { maxBudget: 3000 })).toBeGreaterThan(300);

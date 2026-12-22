@@ -8,6 +8,7 @@ import { GARMENTS } from '@/data/garments';
 import type { GarmentType, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 import { colorsClash, colorsTonal, hexToHsl, isNeutralHex } from '@/utils/colorHarmony';
 
+import { CLOTHES_MAX } from './budget';
 import { colorsInText, showsColor } from './userRules';
 
 const DRESSY =
@@ -84,6 +85,8 @@ function pairPoints(a: Product, b: Product, fa: StyleFeatures, fb: StyleFeatures
 export interface Wanted {
   type: GarmentType;
   query: string;
+  /** Wunschpreis aus dem Budget (s. slotAim) */
+  aimPrice?: number | null;
 }
 
 /** Wie weit ist das Teil von „so schick wie geplant“ weg? 0 = genau wie geplant */
@@ -126,6 +129,12 @@ export function pieceScore(
   // die Shop-Suche liefert kurze Hosen auch für „Hose“
   if (wanted.type !== 'shorts' && p.slot === 'bottom' && SHORTS.test(title)) s -= 3;
   s += 0.4 * Math.min(2, wordsOf(wanted.query).filter((w) => title.includes(w.slice(0, 7))).length);
+  // nah am Budget (Davin 22.12.): halber oder doppelter Wunschpreis kostet so viel wie ein kleiner Stil-Unterschied
+  // (trägt ein Teil fast das ganze Budget, wie die Uhr bei 450.000 €, zählt sein Preis stärker)
+  if (wanted.aimPrice) {
+    const weight = wanted.aimPrice > CLOTHES_MAX ? 3 : 0.6;
+    s -= Math.min(1.5, weight * Math.abs(Math.log2(p.price / wanted.aimPrice)));
+  }
   const t = request.temperature;
   if (t !== null && t !== undefined) {
     if (t >= 22 && f.warmth > plan.warmth) s -= 0.7;
@@ -165,7 +174,7 @@ const DROP_POINTS = -1.2;
 
 /**
  * Die beste Kombination aus geprüften Teilen. `fixed` = eigene Teile, die immer dabei sind.
- * Budget: Kombinationen im Budget gehen vor; ist das Budget ein Ziel (floor), zählt auch, dass es genutzt wird.
+ * Budget: Kombinationen im Budget gehen vor; darunter zählt, wie nah sie dran sind (floor).
  */
 export function bestCombo(
   slots: ComboSlot[],
@@ -193,7 +202,7 @@ export function bestCombo(
     if (i === lists.length) {
       let total = points;
       if (money.max && price > money.max) total -= 6 + 6 * (price / money.max - 1);
-      else if (money.floor && price < money.floor) total -= 2 * (1 - price / money.floor);
+      else if (money.floor && price < money.floor) total -= 5 * (1 - price / money.floor);
       if (total > best.points) best = { items: items.slice(fixed.length), points: total };
       return;
     }

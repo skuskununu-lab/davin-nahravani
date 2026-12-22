@@ -25,6 +25,8 @@ export interface PlanPiece {
   maxPrice: number | null;
   /** Mindestpreis in €, damit das Outfit das Budget nutzt (setzt die App selbst, s. slotFloor) */
   minPrice?: number | null;
+  /** Wunschpreis in €: Teile nahe daran kommen zuerst, so liegt das Outfit nah am Budget (setzt die App selbst) */
+  aimPrice?: number | null;
   /** ID eines eigenen Teils aus dem Schrank (dann wird nichts gesucht) */
   ownItemId?: string | null;
 }
