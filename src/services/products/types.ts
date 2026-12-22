@@ -86,6 +86,15 @@ export function photoPrint(p: Partial<Pick<Product, 'gallery' | 'imageUrl'>>): s
   return (h >>> 0).toString(36);
 }
 
+/** so viele Fotos je Teil sieht die Prüfung höchstens an */
+export const PHOTOS_PER_PRODUCT = 2;
+/** Schuhe: mehr Fotos als bei Kleidung (das Paar von vorne/schräg vorne ist oft nicht das erste) */
+export const SHOE_PHOTOS = 4;
+/** nur Fotos vom Bild-Server von Channel3 werden geprüft */
+export const CHECKABLE_PHOTO = /^https:\/\/cdn\.trychannel3\.com\//;
+/** Foto-Adresse → Bild als base64 */
+export type PhotoData = Record<string, string>;
+
 /** Platzhalter beim Tauschen: es wird ein Teil HINZUGEFÜGT (z. B. Schuhe, wenn das Outfit noch keine hat) */
 export const ADD_ITEM_ID = '__add__';
 

@@ -7,6 +7,7 @@ import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } fro
 import { postApi } from '@/services/api';
 import { blockedByQuota, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
 import { fulfillPlans } from '@/services/products/fulfill';
+import { loadPhotoData } from '@/services/products/photoData';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import i18n from '@/i18n';
 import { euroText, raisedBudget, withinRaised } from '@/services/products/budget';
@@ -255,7 +256,11 @@ export async function checkPhoto(product: Product): Promise<string | null | unde
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 40_000);
   try {
-    const res = await postApi('/api/photo-check', { products: [product] }, controller.signal);
+    const res = await postApi(
+      '/api/photo-check',
+      { products: [product], photos: await loadPhotoData([product]) },
+      controller.signal,
+    );
     if (!res.ok) return undefined;
     const data = (await res.json()) as { results?: Record<string, string | null> | null };
     if (!data.results || !(product.id in data.results)) return undefined;

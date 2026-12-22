@@ -7,6 +7,7 @@ import { postApi } from '@/services/api';
 import { measure, type Trace } from '@/services/timing';
 import type { Product } from '@/services/types';
 
+import { loadPhotoData } from './photoData';
 import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
 import { photoVerdictKey, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 
@@ -96,7 +97,7 @@ export function remoteProvider(trace?: Trace): ProductProvider {
               model?: string | null;
               usage?: { tokens?: Record<string, { in: number; out: number }> };
               error?: string | null;
-            }>('/api/photo-check', { products: batch }, PHOTO_TIMEOUT_MS, trace);
+            }>('/api/photo-check', { products: batch, photos: await loadPhotoData(batch) }, PHOTO_TIMEOUT_MS, trace);
             // keine Antwort der KI = fehlgeschlagener Schritt (die Teile bleiben dann draußen, wie bisher)
             if (!d.results) throw new Error(d.error ? `photo-check: ${d.error.slice(0, 40)}` : 'no result');
             return d;

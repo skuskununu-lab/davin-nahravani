@@ -6,7 +6,15 @@
  */
 import { loadVerdicts, saveVerdicts } from '@/services/photoStore.server';
 import { scope, type RequestScope } from '@/services/requestScope.server';
-import { markShoe, photoVerdictKey, withoutMark } from '@/services/products/types';
+import {
+  CHECKABLE_PHOTO,
+  markShoe,
+  PHOTOS_PER_PRODUCT,
+  photoVerdictKey,
+  SHOE_PHOTOS,
+  withoutMark,
+  type PhotoData,
+} from '@/services/products/types';
 import type { Product } from '@/services/types';
 
 import { generate, thinking } from './gemini-stylist.server';
@@ -30,7 +38,7 @@ const PAUSE_MS: Record<number, number> = { 429: 10 * 60_000, 404: 60 * 60_000, 4
 
 /** nur Fotos vom Bild-Server von Channel3 werden geprüft (gleich für Foto-Prüfung und gemeinsamen Outfit-Vorrat) */
 export function checkableGallery(p: Product): Product {
-  return { ...p, gallery: (p.gallery ?? []).filter((u) => /^https:\/\/cdn\.trychannel3\.com\//.test(u)) };
+  return { ...p, gallery: (p.gallery ?? []).filter((u) => CHECKABLE_PHOTO.test(u)) };
 }
 
 /** Fehler/Modell der Foto-Prüfung in DIESER Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
@@ -39,9 +47,6 @@ export function photoCheckDiag(): RequestScope['photo'] {
 }
 // ein Modell, das länger braucht, ist meist überlastet → nach 15 s das nächste (Davin: keine Minuten warten)
 const TIMEOUT_MS = 15_000;
-const PHOTOS_PER_PRODUCT = 2;
-/** Schuhe: mehr Fotos als bei Kleidung (das Paar von vorne/schräg vorne ist oft nicht das erste) */
-const SHOE_PHOTOS = 4;
 
 /**
  * Jedes Foto nur einmal prüfen (Kosten, Davin 16.12.: ca. 5 ct pro Anfrage): Ergebnis pro Teil merken,
@@ -173,8 +178,9 @@ export function hasPhotoCheck(): boolean {
 /**
  * Ergebnis pro Produkt-ID: das passende Foto (URL) oder null (kein Foto passt).
  * Fehlt ein Produkt im Ergebnis, wurde es nicht geprüft. Klappt die Prüfung gar nicht → null.
+ * data = vom Gerät mitgeschickte Fotos (photoData.ts); ohne sie holt Google die Fotos über ihre Adresse.
  */
-export async function pickPhotos(products: Product[]): Promise<Map<string, string | null> | null> {
+export async function pickPhotos(products: Product[], data?: PhotoData): Promise<Map<string, string | null> | null> {
   if (!hasPhotoCheck() || !products.length) return null;
   const cached = new Map<string, string | null>();
   products.forEach((p) => verdictCache.has(cacheKey(p)) && cached.set(p.id, verdictCache.get(cacheKey(p)) ?? null));
@@ -194,7 +200,7 @@ export async function pickPhotos(products: Product[]): Promise<Map<string, strin
   });
   const fresh = open.filter((p) => !cached.has(p.id));
   if (!fresh.length) return cached;
-  const found = await checkPhotos(fresh);
+  const found = await checkPhotos(fresh, data);
   if (!found) return cached.size ? cached : null;
   const toSave: [string, string | null][] = [];
   fresh.forEach((p) => {
@@ -219,27 +225,37 @@ export type Verdict = { url: string | null; tier: 'ok' | 'fallback' | null; turn
 
 const galleryOf = (p: Product) => (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []);
 
-async function checkPhotos(products: Product[]): Promise<Map<string, string | null> | null> {
+/** Bildart am Anfang der Daten erkennen; alles andere wird nicht an die KI geschickt */
+function imageType(base64: unknown): string | null {
+  if (typeof base64 !== 'string') return null;
+  if (base64.startsWith('UklGR')) return 'image/webp';
+  if (base64.startsWith('/9j/')) return 'image/jpeg';
+  return base64.startsWith('iVBORw0KGgo') ? 'image/png' : null;
+}
+
+async function checkPhotos(products: Product[], data?: PhotoData): Promise<Map<string, string | null> | null> {
+  // mitgeschickte Fotos: nur diese ansehen (eine gesperrte Adresse ließe sonst das ganze Paket scheitern)
+  const usable = (photos: string[]) => (data ? photos.filter((u) => imageType(data[u])) : photos);
   // die App wartet höchstens 30 s auf die Antwort
   const deadline = Date.now() + 27_000;
-  const first: Entry[] = products.map((p) => ({
-    product: p,
-    photos: galleryOf(p).slice(0, p.slot === 'shoes' ? 1 : PHOTOS_PER_PRODUCT),
-  }));
-  const one = await judge(first, deadline, 4);
+  const first: Entry[] = products
+    .map((p) => ({ product: p, photos: usable(galleryOf(p).slice(0, p.slot === 'shoes' ? 1 : PHOTOS_PER_PRODUCT)) }))
+    // Foto nicht mitgekommen → Teil bleibt ungeprüft (nicht „passt nicht“ speichern)
+    .filter((e) => e.photos.length || !galleryOf(e.product).length);
+  const one = await judge(first, deadline, 4, data);
   if (!one) return null;
   const out = new Map<string, string | null>();
   const unclear: Entry[] = [];
   first.forEach(({ product }) => {
     const v = one.get(product.id);
     if (!v) return; // keine Antwort zu diesem Teil → bleibt ungeprüft
-    const rest = galleryOf(product).slice(1, SHOE_PHOTOS);
+    const rest = usable(galleryOf(product).slice(1, SHOE_PHOTOS));
     if (product.slot !== 'shoes' || v.final || !rest.length) out.set(product.id, v.url);
     else unclear.push({ product, photos: rest });
   });
   // weitere Fotos nur, wenn noch genug Zeit ist; sonst bleiben diese Schuhe ungeprüft (nicht „passt nicht“ speichern)
   if (unclear.length && deadline - Date.now() > 8_000) {
-    const two = await judge(unclear, deadline, 2);
+    const two = await judge(unclear, deadline, 2, data);
     if (two)
       unclear.forEach(({ product }) => {
         const a = one.get(product.id)!;
@@ -247,6 +263,11 @@ async function checkPhotos(products: Product[]): Promise<Map<string, string | nu
         out.set(product.id, b ? better(a, b).url : a.url);
       });
   }
+  // „kein Foto passt“ nur merken, wenn wirklich alle Fotos angesehen wurden
+  products.forEach((p) => {
+    const all = galleryOf(p).slice(0, p.slot === 'shoes' ? SHOE_PHOTOS : PHOTOS_PER_PRODUCT);
+    if (out.get(p.id) === null && usable(all).length < all.length) out.delete(p.id);
+  });
   return out;
 }
 
@@ -258,15 +279,28 @@ export function better(a: Verdict, b: Verdict): Verdict {
 }
 
 /** Eine Gemini-Anfrage für diese Teile und Fotos. null = Prüfung lief nicht. */
-async function judge(loaded: Entry[], deadline: number, maxModels: number): Promise<Map<string, Verdict> | null> {
-  type Part = { text: string } | { file_data: { mime_type: string; file_uri: string } };
+async function judge(
+  loaded: Entry[],
+  deadline: number,
+  maxModels: number,
+  data?: PhotoData,
+): Promise<Map<string, Verdict> | null> {
+  type Part =
+    | { text: string }
+    | { file_data: { mime_type: string; file_uri: string } }
+    | { inline_data: { mime_type: string; data: string } };
   const parts: Part[] = [];
   loaded.forEach(({ product, photos }, i) => {
     if (!photos.length) return;
     parts.push({ text: `Product ${i} – ${product.type} (${product.slot}), sold as ${product.gender}: ${product.name.de}` });
     photos.forEach((url, j) => {
       parts.push({ text: `Product ${i}, photo ${j}:` });
-      parts.push({ file_data: { mime_type: 'image/webp', file_uri: url } });
+      const type = data && imageType(data[url]);
+      parts.push(
+        type
+          ? { inline_data: { mime_type: type, data: data[url] } }
+          : { file_data: { mime_type: 'image/webp', file_uri: url } },
+      );
     });
   });
   if (!parts.length) {
@@ -318,8 +352,11 @@ async function judge(loaded: Entry[], deadline: number, maxModels: number): Prom
             required: ['results'],
           },
           // Kleidung (Model ja/nein, ganz zu sehen) braucht kaum Nachdenken → spart Antwort-Bausteine;
-          // Schuhe (Blickwinkel) behalten das normale Nachdenken
-          thinkingConfig: loaded.every((e) => e.product.slot === 'shoes') ? thinking(model, 0) : { thinkingLevel: 'minimal' },
+          // Schuhe (Blickwinkel) behalten das normale Nachdenken. 3.8-flash kennt „minimal“ nicht (Fehler 400) → „low“
+          thinkingConfig:
+            model === 'gemini-3.8-flash' || loaded.every((e) => e.product.slot === 'shoes')
+              ? thinking(model, 0)
+              : { thinkingLevel: 'minimal' },
           // Volle Auflösung kostet 1120 Bausteine je Foto, niedrige 280 – für „nur das Teil, kein Model,
           // Paar von vorne“ reicht die niedrige (4× billiger und schneller; Davin: ca. 5 ct pro Anfrage)
           mediaResolution: 'MEDIA_RESOLUTION_LOW',
@@ -345,7 +382,7 @@ async function judge(loaded: Entry[], deadline: number, maxModels: number): Prom
         lastError = error;
         const status = (error as { status?: number }).status;
         if (status && PAUSE_MS[status]) pausedUntil.set(model, Date.now() + PAUSE_MS[status]);
-        photoCheckDiag().error = `${photoCheckDiag().error ?? ''} | ${error instanceof Error ? error.message.slice(0, 160) : String(error)}`;
+        photoCheckDiag().error = `${photoCheckDiag().error ?? ''} | ${error instanceof Error ? error.message.slice(0, 300) : String(error)}`;
       }
     }
     if (text === null) throw lastError ?? new Error('no photo-check model available');

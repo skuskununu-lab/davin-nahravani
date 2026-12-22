@@ -1,0 +1,57 @@
+/**
+ * Shop-Fotos für die Foto-Prüfung auf dem Gerät laden und als Daten mitschicken (Davin 22.12.):
+ * der Foto-Server von Channel3 sperrt automatische Abrufer, darum kann Google die Fotos nicht selbst holen.
+ * Das Gerät lädt dieselben Fotos wie beim Anzeigen und schickt sie unverändert mit → gleiche Prüfung, gleiche Regeln.
+ */
+import type { Product } from '@/services/types';
+import { shrinkImage } from '@/utils/images';
+
+import { CHECKABLE_PHOTO, PHOTOS_PER_PRODUCT, SHOE_PHOTOS, type PhotoData } from './types';
+
+/** größere Fotos werden vor dem Schicken verkleinert (üblich sind 10–150 KB) */
+const MAX_PHOTO_BYTES = 600_000;
+
+const LOAD_TIMEOUT_MS = 8_000;
+const MAX_PARALLEL = 8;
+
+let running = 0;
+const waiting: (() => void)[] = [];
+
+function toBase64(bytes: Uint8Array): string {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(text);
+}
+
+/** ein Foto; null = nicht geladen (das Teil wird dann mit den übrigen Fotos geprüft) */
+async function load(url: string): Promise<string | null> {
+  if (running >= MAX_PARALLEL) await new Promise<void>((go) => waiting.push(go));
+  running++;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length <= MAX_PHOTO_BYTES) return bytes.length ? toBase64(bytes) : null;
+    return (await shrinkImage(url)).base64;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    running--;
+    waiting.shift()?.();
+  }
+}
+
+/** alle Fotos, die die Prüfung für diese Teile ansehen darf. undefined = keins geladen (dann wie früher nur die Adressen) */
+export async function loadPhotoData(products: Product[]): Promise<PhotoData | undefined> {
+  const urls = products.flatMap((p) =>
+    (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : [])
+      .filter((u) => CHECKABLE_PHOTO.test(u))
+      .slice(0, p.slot === 'shoes' ? SHOE_PHOTOS : PHOTOS_PER_PRODUCT),
+  );
+  const loaded = await Promise.all([...new Set(urls)].map(async (url) => [url, await load(url)] as const));
+  const ok = loaded.filter((e): e is [string, string] => e[1] !== null);
+  return ok.length ? Object.fromEntries(ok) : undefined;
+}

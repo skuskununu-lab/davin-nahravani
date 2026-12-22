@@ -426,3 +426,56 @@ it('lehnt zerknitterte und am Bildrand abgeschnittene Fotos ab (Davin 19.12.)', 
   expect(PHOTO_PROMPT).toMatch(/NOT crumpled/);
   expect(PHOTO_PROMPT).toMatch(/no part of it is cut off by the photo edge/);
 });
+
+describe('mitgeschickte Fotos (Foto-Server sperrt Google aus)', () => {
+  const WEBP = 'UklGRtest';
+  const bodies = () => fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+
+  it('schickt die Bilddaten statt der Adresse; das Ergebnis bleibt die Foto-Adresse', async () => {
+    fetchMock.mockImplementation(async () => gemini([{ product: 0, photo: 1 }]));
+    const found = await pickPhotos([product('a', ['https://img/a1', 'https://img/a2'])], {
+      'https://img/a1': WEBP,
+      'https://img/a2': '/9j/foto',
+    });
+    expect(found?.get('a')).toBe('https://img/a2');
+    const parts = bodies()[0].contents[0].parts as { inline_data?: { mime_type: string }; file_data?: unknown }[];
+    expect(parts.some((p) => p.file_data)).toBe(false);
+    expect(parts.flatMap((p) => (p.inline_data ? [p.inline_data.mime_type] : []))).toEqual(['image/webp', 'image/jpeg']);
+  });
+
+  it('ein fehlendes Foto stoppt die anderen Teile nicht, und „passt nicht“ wird dann nicht gemerkt', async () => {
+    fetchMock.mockImplementation(async () =>
+      gemini([
+        { product: 0, photo: -1 },
+        { product: 1, photo: 0 },
+      ]),
+    );
+    const found = await pickPhotos(
+      [product('ohne', ['https://img/x']), product('halb', ['https://img/h1', 'https://img/h2']), product('ok', ['https://img/o'])],
+      { 'https://img/h2': WEBP, 'https://img/o': WEBP, 'https://img/x': '<html>' },
+    );
+    expect([...(found ?? [])]).toEqual([['ok', 'https://img/o']]);
+  });
+
+  it('Schuhe: weiterhin erst ein Foto, dann die übrigen – alle als Daten', async () => {
+    fetchMock.mockImplementation(
+      stages(
+        [{ product: 0, photo: -1 }],
+        [{ product: 0, photo: 0, view: 'front', toeToHeel: false, fromAbove: false, toesToCamera: true, turn: 0, shoeBoxes: FRONT }],
+      ),
+    );
+    const shoe = { ...product('s', ['https://img/s1', 'https://img/s2']), slot: 'shoes' as const };
+    const found = await pickPhotos([shoe], { 'https://img/s1': WEBP, 'https://img/s2': WEBP });
+    expect(found?.get('s')).toContain('https://img/s2');
+    expect(bodies().map((b) => b.contents[0].parts.filter((p: { inline_data?: unknown }) => p.inline_data).length)).toEqual([1, 1]);
+  });
+});
+
+it('gemini-3.8-flash bekommt nie „minimal“ (das Modell lehnt es mit Fehler 400 ab)', async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    url.includes('gemini-3-flash-preview:') ? new Response('busy', { status: 503 }) : gemini([{ product: 0, photo: 0 }]),
+  );
+  await pickPhotos([product('a', ['https://img/a1'])]);
+  const call = fetchMock.mock.calls.find(([u]) => String(u).includes('gemini-3.8-flash:'))!;
+  expect(JSON.parse((call[1] as RequestInit).body as string).generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
+});
