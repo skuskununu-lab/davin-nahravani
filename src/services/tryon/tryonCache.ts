@@ -2,7 +2,8 @@
  * Fertige „Am Model“-Fotos auf dem Handy merken, damit kein Outfit zweimal bezahlt wird:
  * - dasselbe Outfit (gleiche Teile, gleiches Geschlecht) → gespeichertes Foto, auch nach einem Neustart
  * - zweimal tippen oder kurz die Ansicht wechseln, während das Foto entsteht → nur EINE Anfrage
- * Jedes Foto liegt unter einem eigenen Schlüssel (~0,5 MB), es werden die letzten KEEP behalten.
+ * Jedes Foto liegt unter einem eigenen Schlüssel (~0,5 MB), es werden die letzten KEEP behalten
+ * – und die Fotos der Favoriten (pinTryOns), damit ein gespeichertes Outfit sein Model-Bild behält.
  */
 import type { Outfit } from '@/services/types';
 import { loadJson, removeKey, saveJson } from '@/state/storage';
@@ -10,8 +11,11 @@ import { loadJson, removeKey, saveJson } from '@/state/storage';
 const INDEX = 'ob.tryon.v2.index';
 const imageKey = (key: string) => `ob.tryon.v2.img.${key}`;
 export const KEEP = 12;
+/** so viele Favoriten behalten ihr Foto zusätzlich (ca. 0,5 MB pro Foto) */
+const KEEP_PINNED = 40;
 
 const memory = new Map<string, string>();
+let pinned = new Set<string>();
 const pending = new Map<string, Promise<string | null>>();
 
 /** Kurzer, stabiler Schlüssel aus Geschlecht + Teilen (Reihenfolge egal). */
@@ -47,13 +51,23 @@ export function knownTryOn(key: string): string | null {
   return memory.get(key) ?? null;
 }
 
+/** Fotos dieser Outfits (Favoriten, neueste zuerst) nicht wegräumen */
+export function pinTryOns(keys: string[]): void {
+  pinned = new Set(keys.slice(0, KEEP_PINNED));
+}
+
 async function remember(key: string, image: string) {
   memory.set(key, image);
   await saveJson(imageKey(key), image);
   const index = await loadJson<string[]>(INDEX, []);
   const next = [key, ...index.filter((k) => k !== key)];
-  await Promise.all(next.slice(KEEP).map((k) => removeKey(imageKey(k))));
-  await saveJson(INDEX, next.slice(0, KEEP));
+  const free = next.filter((k) => !pinned.has(k));
+  const drop = new Set(free.slice(KEEP));
+  await Promise.all([...drop].map((k) => removeKey(imageKey(k))));
+  await saveJson(
+    INDEX,
+    next.filter((k) => !drop.has(k)),
+  );
 }
 
 /**

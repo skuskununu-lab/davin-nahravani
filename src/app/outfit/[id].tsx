@@ -1,6 +1,6 @@
 /** Ein einzelnes (z. B. gespeichertes) Outfit. */
 import { router, useLocalSearchParams } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,7 +16,11 @@ export default function OutfitScreen() {
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { findOutfit } = useApp();
-  const outfit = id ? findOutfit(id) : undefined;
+  const found = id ? findOutfit(id) : undefined;
+  // Herz weggenommen: das Outfit bleibt hier offen (und lässt sich gleich wieder speichern), statt einer leeren Seite
+  const [last, setLast] = useState(found);
+  if (found && found !== last) setLast(found);
+  const outfit = found ?? last;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>

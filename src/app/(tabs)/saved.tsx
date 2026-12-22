@@ -1,11 +1,11 @@
 /**
- * Gespeichert: oben umschalten zwischen „Outfits“ (gespeicherte Outfits) und „Teile“ (Merkliste, Davin 20.12.).
+ * Favoriten: oben umschalten zwischen „Outfits“ (ganze Outfits, Davin 22.12.) und „Teile“ (Merkliste, Davin 20.12.).
  * Merkliste: Teil wiederfinden, im Shop öffnen, 3 neue Outfits damit bauen oder entfernen.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -16,7 +16,7 @@ import { ProductImage } from '@/components/ProductImage';
 import { openShop } from '@/components/ProductRow';
 import { Button, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
-import { sizeForBrand, type Locale, type Slot } from '@/services/types';
+import { sizeForBrand, type Locale, type Outfit, type Slot } from '@/services/types';
 import { useApp, type WishItem } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
@@ -26,10 +26,20 @@ const SLOT_ORDER: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessor
 export default function SavedScreen() {
   const styles = useStyles();
   const colors = useColors();
-  const { t, i18n } = useTranslation();
-  const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { saved, removeSaved, wishlist } = useApp();
+  const { t } = useTranslation();
+  const { saved, removeSaved, restoreSaved, wishlist } = useApp();
   const [tab, setTab] = useState<Tab>('outfits');
+  // zuletzt entfernt → „Rückgängig“
+  const [removed, setRemoved] = useState<{ outfit: Outfit; index: number } | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(null), 7000);
+    return () => clearTimeout(timer);
+  }, [removed]);
+  const { width: windowWidth } = useWindowDimensions();
+  const inner = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
+  const columns = inner >= 560 ? 3 : 2;
+  const cardWidth = Math.floor((inner - spacing.md * (columns - 1)) / columns);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -70,37 +80,16 @@ export default function SavedScreen() {
                 </View>
               )}
               <View style={styles.grid}>
-                {saved.map((o) => (
-                  <View key={o.id} style={styles.card}>
-                    <Pressable
-                      onPress={() => {
-                        tap();
-                        router.push({
-                          pathname: '/outfit/[id]',
-                          params: { id: o.id },
-                        });
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={o.title}
-                      style={({ pressed }) => pressed && { opacity: 0.85 }}
-                    >
-                      <MiniLook items={o.items} width={156} height={240} />
-                      <View style={styles.cardBody}>
-                        <T variant="heading" numberOfLines={1} style={{ fontSize: 15 }}>
-                          {o.title}
-                        </T>
-                        <T variant="small">{formatPrice(outfitTotal(o.items), locale)}</T>
-                      </View>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => removeSaved(o.id)}
-                      hitSlop={8}
-                      style={styles.remove}
-                      accessibilityLabel={t('saved.remove')}
-                    >
-                      <Ionicons name="close" size={14} color={colors.ink} />
-                    </Pressable>
-                  </View>
+                {saved.map((o, index) => (
+                  <FavouriteCard
+                    key={o.id}
+                    outfit={o}
+                    width={cardWidth}
+                    onRemove={() => {
+                      removeSaved(o.id);
+                      setRemoved({ outfit: o, index });
+                    }}
+                  />
                 ))}
               </View>
             </>
@@ -109,7 +98,83 @@ export default function SavedScreen() {
           )}
         </View>
       </ScrollView>
+      {removed && tab === 'outfits' && (
+        <View style={styles.undo}>
+          <T variant="small" numberOfLines={1} style={styles.undoText}>
+            {t('saved.removed', { title: removed.outfit.title })}
+          </T>
+          <Pressable
+            onPress={() => {
+              tap();
+              restoreSaved(removed.outfit, removed.index);
+              setRemoved(null);
+            }}
+            hitSlop={10}
+            accessibilityRole="button"
+          >
+            <T style={styles.undoAction}>{t('saved.undo')}</T>
+          </Pressable>
+          <Pressable onPress={() => setRemoved(null)} hitSlop={10} accessibilityLabel={t('common.close')}>
+            <Ionicons name="close" size={18} color={colors.onInk} />
+          </Pressable>
+        </View>
+      )}
     </SafeAreaView>
+  );
+}
+
+/** ein ganzes Outfit: ausgelegtes Bild, Titel, Marken, Preis und wann es gespeichert wurde */
+function FavouriteCard({ outfit, width, onRemove }: { outfit: Outfit; width: number; onRemove: () => void }) {
+  const styles = useStyles();
+  const colors = useColors();
+  const { t, i18n } = useTranslation();
+  const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
+  const look = width - 18;
+  const brands = [...new Set(outfit.items.map((p) => p.brand).filter(Boolean))].join(', ');
+  const date = new Date(outfit.savedAt ?? outfit.createdAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'de-DE', {
+    day: 'numeric',
+    month: 'short',
+  });
+  return (
+    <View style={[styles.card, { width }]}>
+      <Pressable
+        onPress={() => {
+          tap();
+          router.push({ pathname: '/outfit/[id]', params: { id: outfit.id } });
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={outfit.title}
+        style={({ pressed }) => pressed && { opacity: 0.85 }}
+      >
+        <MiniLook items={outfit.items} width={look} height={Math.round(look * 1.54)} />
+        <View style={styles.cardBody}>
+          <T variant="heading" numberOfLines={2} style={styles.cardTitle}>
+            {outfit.title}
+          </T>
+          <T variant="small" numberOfLines={1}>
+            {brands}
+          </T>
+          <View style={styles.cardFoot}>
+            <T style={styles.cardPrice}>
+              {outfit.closet ? t('closet.badge') : formatPrice(outfitTotal(outfit.items), locale)}
+            </T>
+            <T variant="small">{date}</T>
+          </View>
+        </View>
+      </Pressable>
+      <Pressable
+        onPress={() => {
+          tap();
+          onRemove();
+        }}
+        hitSlop={8}
+        style={styles.remove}
+        accessibilityRole="button"
+        accessibilityLabel={t('saved.remove')}
+      >
+        <Ionicons name="heart" size={17} color={colors.accent} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -277,25 +342,42 @@ const useStyles = makeStyles((colors) =>
     },
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
     card: {
-      width: 172,
       backgroundColor: colors.surface,
       borderRadius: radius.lg,
       padding: 8,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.line,
     },
-    cardBody: { paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4, gap: 2 },
+    cardBody: { paddingHorizontal: 4, paddingTop: 10, paddingBottom: 4, gap: 3 },
+    cardTitle: { fontSize: 15, lineHeight: 20 },
+    cardFoot: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 4 },
+    cardPrice: { fontSize: 15, fontWeight: '700', color: colors.ink },
     remove: {
       position: 'absolute',
       top: 14,
       right: 14,
-      width: 26,
-      height: 26,
-      borderRadius: 13,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
       backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
     },
+    undo: {
+      position: 'absolute',
+      left: spacing.lg,
+      right: spacing.lg,
+      bottom: spacing.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      backgroundColor: colors.ink,
+      borderRadius: radius.md,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 14,
+    },
+    undoText: { flex: 1, color: colors.onInk },
+    undoAction: { fontSize: 14, fontWeight: '700', color: colors.onInk, textDecorationLine: 'underline' },
     wish: {
       flexDirection: 'row',
       gap: spacing.md,

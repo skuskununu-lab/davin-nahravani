@@ -174,6 +174,8 @@ export interface Outfit {
   /** Produkt-IDs in Flat-Lay-Reihenfolge */
   items: Product[];
   createdAt: number;
+  /** wann es als Favorit gespeichert wurde */
+  savedAt?: number;
   request: OutfitRequest;
   /** Wer das Outfit gebaut hat – echte KI oder Demo-Logik */
   generatedBy: 'claude' | 'gemini' | 'demo';

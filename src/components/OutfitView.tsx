@@ -44,7 +44,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { saveOutfit, isSaved, swapItem, addSwapOptions, refreshOutfit, taste, ratings, rateOutfit } = useApp();
+  const { saveOutfit, removeSaved, favouriteOf, swapItem, addSwapOptions, refreshOutfit, taste, ratings, rateOutfit } = useApp();
   const { width: windowWidth } = useWindowDimensions();
   const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
@@ -189,7 +189,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   };
 
   const total = outfitTotal(outfit.items);
-  const saved = isSaved(outfit.id);
+  const favourite = favouriteOf(outfit);
   const hasDemo = outfit.items.some((p) => p.source === 'demo');
   const hasLive = outfit.items.some((p) => p.source === 'channel3' || p.source === 'affiliate');
   const budget = outfit.budget;
@@ -254,10 +254,10 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
 
       <View style={styles.actions}>
         <Button
-          title={saved ? t('results.saved') : t('results.save')}
-          variant={saved ? 'secondary' : 'primary'}
-          icon={<Ionicons name={saved ? 'heart' : 'heart-outline'} size={18} color={saved ? colors.accent : colors.onInk} />}
-          onPress={() => saveOutfit(outfit)}
+          title={favourite ? t('results.saved') : t('results.save')}
+          variant={favourite ? 'secondary' : 'primary'}
+          icon={<Ionicons name={favourite ? 'heart' : 'heart-outline'} size={18} color={favourite ? colors.accent : colors.onInk} />}
+          onPress={() => (favourite ? removeSaved(favourite.id) : saveOutfit(outfit))}
           style={{ flex: 1 }}
           small
         />

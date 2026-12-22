@@ -37,7 +37,8 @@ import { fetchFresh, freshOutfit, needsRefresh } from '@/services/products/fresh
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { clearAdminCode } from '@/services/admin';
-import { forgetTryOns } from '@/services/tryon/tryonCache';
+import { addFavourite, favouritesToStore, findFavourite } from '@/services/favourites';
+import { forgetTryOns, pinTryOns, tryOnKey } from '@/services/tryon/tryonCache';
 import { restBudget, restoreOwnAndWished, toggleWishList, wishPayload, type WishItem } from '@/services/wishlist';
 import {
   learnFromChoices,
@@ -148,7 +149,9 @@ interface AppState {
   removeChatOwnItem(id: string): void;
   saveOutfit(outfit: Outfit): void;
   removeSaved(outfitId: string): void;
-  isSaved(outfitId: string): boolean;
+  restoreSaved(outfit: Outfit, index: number): void;
+  /** der gespeicherte Favorit zu diesem Outfit (gleiche ID oder gleiche Teile) */
+  favouriteOf(outfit: Outfit): Outfit | undefined;
   /** Teil auf die Merkliste setzen oder wieder herunternehmen */
   toggleWish(product: Product): void;
   isWished(productId: string): boolean;
@@ -204,22 +207,6 @@ function assistantMessage(result: StylistResponseBody): ChatMessage {
 }
 
 /** Eigene Teile aus einer Chat-Nachricht mit Foto ("mit meinen Schuhen" + Foto). */
-/**
- * Gespeicherte Outfits ohne die langen Tausch-Listen (Davin 17.12., F2: bis zu 150 Schuhe je Outfit
- * füllten den Handy-Speicher). Die besten Alternativen stehen vorne und bleiben zum Tauschen da.
- */
-const KEEP_OPTIONS = { shoes: 40, other: 12 };
-function slimOutfit(outfit: Outfit): Outfit {
-  if (!outfit.options) return outfit;
-  const options = Object.fromEntries(
-    Object.entries(outfit.options).map(([slot, list]) => [
-      slot,
-      (list ?? []).slice(0, slot === 'shoes' ? KEEP_OPTIONS.shoes : KEEP_OPTIONS.other),
-    ]),
-  ) as Outfit['options'];
-  return { ...outfit, options };
-}
-
 function ownFromChat(text: string, images: ReferenceImage[], wardrobe: WardrobeItem[], ownIds: string[]): WardrobeItem[] {
   const photos = images.filter((i) => i.base64);
   if (!photos.length) return [];
@@ -385,11 +372,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // ---- Speichern, wenn sich etwas ändert ----
   useEffect(() => {
-    if (ready && user) saveJsonSplit(keys.saved(user.id), saved.map(slimOutfit));
+    if (ready && user) saveJsonSplit(keys.saved(user.id), favouritesToStore(saved));
   }, [saved, user, ready]);
   // freigestellte Bilder gespeicherter Outfits auf dem Handy behalten (keyedImage.native.ts)
   useEffect(() => {
-    if (ready) pinCutouts('saved', cutoutKeysOf(saved.flatMap((o) => o.items)));
+    if (!ready) return;
+    pinCutouts('saved', cutoutKeysOf(saved.flatMap((o) => o.items)));
+    // Am-Model-Fotos der Favoriten nicht wegräumen (sonst müsste das Foto neu bezahlt werden)
+    pinTryOns(saved.map(tryOnKey));
   }, [saved, ready]);
   useEffect(() => {
     if (ready && user) saveJson(keys.wishlist(user.id), wishlist);
@@ -849,7 +839,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const saveOutfit = useCallback((outfit: Outfit) => {
     track('outfit_saved');
-    setSaved((prev) => (prev.some((o) => o.id === outfit.id) ? prev : [outfit, ...prev]));
+    setSaved((prev) => addFavourite(prev, outfit));
     setTaste((t) =>
       learnFromSave(
         t,
@@ -878,7 +868,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSaved((prev) => prev.filter((o) => o.id !== outfitId));
   }, []);
 
-  const isSaved = useCallback((outfitId: string) => saved.some((o) => o.id === outfitId), [saved]);
+  /** „Rückgängig“ nach dem Entfernen: wieder an dieselbe Stelle */
+  const restoreSaved = useCallback((outfit: Outfit, index: number) => {
+    setSaved((prev) => (findFavourite(prev, outfit) ? prev : [...prev.slice(0, index), outfit, ...prev.slice(index)]));
+  }, []);
+
+  const favouriteOf = useCallback((outfit: Outfit) => findFavourite(saved, outfit), [saved]);
 
   const toggleWish = useCallback(
     (product: Product) => {
@@ -1050,7 +1045,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const timer = setTimeout(() => {
       pushAccount(
         toBlob({
-          saved: saved.map(slimOutfit),
+          saved: favouritesToStore(saved),
           wishlist,
           taste,
           prefs: preferences,
@@ -1122,7 +1117,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeChatOwnItem,
       saveOutfit,
       removeSaved,
-      isSaved,
+      restoreSaved,
+      favouriteOf,
       toggleWish,
       isWished,
       outfitsWithPiece,
@@ -1194,7 +1190,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeChatOwnItem,
       saveOutfit,
       removeSaved,
-      isSaved,
+      restoreSaved,
+      favouriteOf,
       toggleWish,
       isWished,
       outfitsWithPiece,
