@@ -2,7 +2,7 @@
  * Startseite (Davin 22.12. abends: Aufbau und Farben vom ersten Design, dazu alles Neue, etwas ruhiger):
  *  - Hero-Karte mit Begrüßung und wechselnden echten Looks zum Nachbauen
  *  - Anlass: ein Tipp auf eine Kachel wählt nur aus, noch ein Tipp nimmt die Wahl zurück; erstellt wird mit dem Knopf unten
- *  - Formular (Stil in eigenen Worten, Stil-Beispiele, Budget-Regler, Wetter; der Rest unter „Mehr Wünsche“)
+ *  - Formular (Stil zum Antippen oder in eigenen Worten, Stil-Beispiele, Budget-Regler, Wetter; der Rest unter „Mehr Wünsche“)
  *  - Ideen-Feed mit Fotos
  *  - Knopf "Outfits erstellen" bleibt unten immer sichtbar
  * Der KI-Chat hat einen eigenen Tab.
@@ -28,7 +28,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { MiniLook } from '@/components/MiniLook';
 import { RefPhotos } from '@/components/RefPhotos';
-import { AGE_STOPS, BUDGET_STOPS, budgetFineStep, SIZE_STOPS } from '@/data/options';
+import { AGE_STOPS, BUDGET_STOPS, budgetFineStep, HOME_STYLES, SIZE_STOPS } from '@/data/options';
 import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, Field, T, formatPrice, tap } from '@/components/ui';
@@ -38,7 +38,7 @@ import { inspirationsFor, type Inspiration } from '@/data/inspiration';
 import { OCCASION_PHOTOS } from '@/data/photos';
 import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
-import { stylesInText } from '@/services/niches';
+import { withStyleWords } from '@/services/niches';
 import { STYLE_TEXT_MAX, type Audience, type OccasionId, type Outfit, type Slot } from '@/services/types';
 import { localWeather, locationState, type LocalWeather } from '@/services/weather';
 import { quotaHit, useQuota } from '@/services/quota';
@@ -139,7 +139,8 @@ export default function HomeScreen() {
   const outfitsQuota = useQuota().quota?.outfits;
   const [more, setMore] = useState(false);
   const ownIds = request.ownItemIds ?? [];
-  const styleWords = request.styleText || request.styles.map((s) => t(`styles.${s}`)).join(', ');
+  // dazu die, die man im Einstieg gewählt hat
+  const styleList = [...HOME_STYLES, ...request.styles.filter((s) => !HOME_STYLES.includes(s))];
   const [fabricQuery, setFabricQuery] = useState('');
   const [allFabrics, setAllFabrics] = useState(false);
   const foundFabrics = findFabrics(fabricQuery);
@@ -273,10 +274,9 @@ export default function HomeScreen() {
     let alive = true;
     liveDailyOutfit(
       {
-        ...request,
+        // Davin 20.12.: passend zum Stil des Nutzers und zum Wetter
+        ...withStyleWords(request, (s) => t(`styles.${s}`)),
         occasion: null,
-        // Davin 20.12.: passend zum Stil des Nutzers (Stile aus dem Einstieg) und zum Wetter
-        styles: request.styles,
         temperature: dailyTemperature,
         rain: dailyRain,
         maxBudget: null,
@@ -484,14 +484,24 @@ export default function HomeScreen() {
           </View>
 
           <Card style={[styles.form, shadowStrong]}>
-            {/* Davin 22.12.: keine feste Liste mehr, man sagt der KI den Stil in eigenen Worten oder schickt Bilder */}
+            {/* Davin 22.12.: 5 Richtungen zum Antippen, dazu auf Wunsch eigene Worte oder Bilder */}
             <Section label={t('home.style')}>
+              <ChipRow>
+                {styleList.map((s) => (
+                  <Chip
+                    key={s}
+                    label={t(`styles.${s}`)}
+                    selected={request.styles.includes(s)}
+                    onPress={() => updateRequest({ styles: toggle(request.styles, s, 3) })}
+                  />
+                ))}
+              </ChipRow>
               <Field
-                value={styleWords}
-                onChangeText={(text) => updateRequest({ styleText: text, styles: stylesInText(text) })}
+                value={request.styleText ?? ''}
+                onChangeText={(text) => updateRequest({ styleText: text })}
                 placeholder={t('home.stylePlaceholder')}
                 accessibilityLabel={t('home.style')}
-                maxLength={STYLE_TEXT_MAX}
+                maxLength={STYLE_TEXT_MAX - 40} // Platz für die angetippten Richtungen
                 multiline
                 submitBehavior="blurAndSubmit"
                 returnKeyType="done"

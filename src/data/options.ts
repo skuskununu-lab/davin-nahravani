@@ -2,6 +2,8 @@
 import type { StyleId } from '@/services/types';
 
 export const STYLES: StyleId[] = ['oldmoney', 'minimal', 'streetwear', 'smartcasual', 'classic', 'sporty', 'boho', 'avantgarde'];
+/** die 5 Richtungen auf der Startseite (Davin 22.12.), alles andere beschreibt man selbst */
+export const HOME_STYLES: StyleId[] = ['oldmoney', 'streetwear', 'minimal', 'smartcasual', 'sporty'];
 
 /** Alters-Regler in 1-Jahres-Schritten: null = egal, 80 = 80+ */
 export const AGE_STOPS: (number | null)[] = [null, ...range(14, 80, 1)];

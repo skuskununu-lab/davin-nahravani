@@ -8,7 +8,7 @@ import de from '@/i18n/de';
 import en from '@/i18n/en';
 import { buildUserText, researchWords } from '@/services/ai/claude-stylist.server';
 import { trendPlan } from '@/services/ai/plan';
-import { stylesInText } from '@/services/niches';
+import { stylesInText, withStyleWords } from '@/services/niches';
 import { defaultRequest, emptyTaste, normalizeRequest, STYLE_TEXT_MAX, type OutfitRequest } from '@/services/types';
 
 const request = (patch: Partial<OutfitRequest>) => normalizeRequest({ ...defaultRequest(), gender: 'men', ...patch });
@@ -82,11 +82,23 @@ describe('Stil in eigenen Worten', () => {
     expect(researchWords(' hi ', request({ styleText: 'Gothic' }))).toBe('hi. Style: Gothic');
     expect(researchWords('hi', request({}))).toBe('hi');
   });
-  it('höchstens 160 Zeichen, leer zählt nicht', () => {
+  it('höchstens 200 Zeichen, leer zählt nicht', () => {
     expect(request({ styleText: 'x'.repeat(500) }).styleText).toHaveLength(STYLE_TEXT_MAX);
     expect(request({ styleText: '   ' }).styleText).toBeNull();
   });
-  it('die Namen der festen Stile werden wiedererkannt (steht im Feld schon einer aus dem Einstieg)', () => {
+  it('angetippte Richtungen und eigene Worte gehen zusammen an die KI', () => {
+    const both = (r: Partial<OutfitRequest>) => withStyleWords(request(r), (s) => de.styles[s]);
+    const r = both({ styles: ['streetwear'], styleText: 'mit viel Silber' });
+    expect(r.styleText).toBe('Streetwear, mit viel Silber');
+    expect(r.styles).toEqual(['streetwear']);
+    expect(text(r)).toContain('"Streetwear, mit viel Silber"');
+    // nur angetippt: wie früher als feste Richtung, nur Worte: genau die Worte
+    expect(both({ styles: ['streetwear'] })).toMatchObject({ styles: ['streetwear'], styleText: null });
+    expect(both({ styleText: 'Gothic' })).toMatchObject({ styles: ['avantgarde'], styleText: 'Gothic' });
+    // steht die Richtung schon im Text, kommt sie nicht doppelt
+    expect(both({ styles: ['oldmoney'], styleText: 'Old Money in Blau' }).styleText).toBe('Old Money in Blau');
+  });
+  it('die Namen der festen Stile werden wiedererkannt', () => {
     STYLES.forEach((s) => {
       expect(stylesInText(de.styles[s])).toEqual([s]);
       expect(stylesInText(en.styles[s])).toEqual([s]);

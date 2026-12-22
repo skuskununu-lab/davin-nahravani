@@ -87,7 +87,7 @@ const de = {
     forWhom: 'Für',
     occasion: 'Anlass',
     style: 'Stil',
-    stylePlaceholder: 'z. B. Gothic mit viel Silber',
+    stylePlaceholder: 'Oder Stil beschreiben, z. B. Gothic',
     budget: 'Budget',
     budgetAny: 'egal',
     pieces: 'Welche Teile',

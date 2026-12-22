@@ -269,7 +269,7 @@ export const emptyTaste = (): TasteProfile => ({
 });
 
 /** so lang darf der Stil in eigenen Worten sein */
-export const STYLE_TEXT_MAX = 160;
+export const STYLE_TEXT_MAX = 200;
 
 export const defaultRequest = (): OutfitRequest => ({
   gender: 'women',

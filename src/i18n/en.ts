@@ -89,7 +89,7 @@ const en: Translation = {
     forWhom: 'For',
     occasion: 'Occasion',
     style: 'Style',
-    stylePlaceholder: 'e.g. gothic with lots of silver',
+    stylePlaceholder: 'Or describe the style, e.g. gothic',
     budget: 'Budget',
     budgetAny: 'any',
     pieces: 'Which pieces',

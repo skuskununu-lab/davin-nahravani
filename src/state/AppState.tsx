@@ -32,6 +32,7 @@ import { ownedTypes } from '@/services/ai/intent';
 import { buildClosetOutfits } from '@/services/closet';
 import { forgetBuys } from '@/services/closetBuys';
 import { localDay, rememberForDaily } from '@/services/daily';
+import { withStyleWords } from '@/services/niches';
 import { track } from '@/services/stats';
 import { forgetBadLinks } from '@/services/products/badLinks';
 import { applyFresh, fetchFresh, freshOutfit, needsRefresh, type Fresh } from '@/services/products/fresh';
@@ -330,7 +331,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   useEffect(() => {
     latest.current = {
-      request,
+      request: withStyleWords(request, (s) => i18n.t(`styles.${s}`)),
       chatRequest,
       messages,
       taste,

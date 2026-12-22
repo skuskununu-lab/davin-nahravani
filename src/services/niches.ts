@@ -3,7 +3,7 @@
  * Erkannt an Wörtern in Chat-Nachrichten, Inspirationen und Teilenamen. Läuft auf dem Handy und dem Server,
  * ohne KI (kostet nichts).
  */
-import type { Product, StyleId } from '@/services/types';
+import type { OutfitRequest, Product, StyleId } from '@/services/types';
 
 export const NICHES = {
   oldmoney: { en: 'Old Money', de: 'Old Money', words: /old.?money|country.?club|ivy.?league/ },
@@ -57,6 +57,18 @@ const STYLE_WORDS: Record<StyleId, RegExp> = {
 export function stylesInText(text: string): StyleId[] {
   const t = text.toLowerCase();
   return (Object.keys(STYLE_WORDS) as StyleId[]).filter((id) => STYLE_WORDS[id].test(t)).slice(0, 3);
+}
+
+/**
+ * Angetippte Richtungen und eigene Worte zusammen (Davin 22.12.): „Streetwear“ + „mit viel Silber“ → „Streetwear, mit viel Silber“.
+ * So bekommt die KI beides in einem Satz, ohne zusätzlichen Aufruf.
+ */
+export function withStyleWords(request: OutfitRequest, name: (style: StyleId) => string): OutfitRequest {
+  const text = request.styleText?.trim();
+  if (!text) return request;
+  const inText = stylesInText(text);
+  const picked = request.styles.filter((s) => !inText.includes(s));
+  return { ...request, styles: [...picked, ...inText].slice(0, 3), styleText: [...picked.map(name), text].join(', ') };
 }
 
 /** Welche Nischen kommen in diesem Text vor? (jede höchstens einmal) */
