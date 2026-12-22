@@ -46,7 +46,7 @@ PROPORTIONS
 - Cropped jackets (bomber, trucker) with high-rise or wide trousers; long coats over slim or straight trousers.
 - Trouser hem fits the shoe: slim or cropped hem for loafers and low sneakers; straight or wide hem over chunky sneakers and boots; no long stacking over loafers.
 MIXING STYLES (e.g. "old money with streetwear"): two directions at most. One leads (silhouette, trousers, shoes), the other adds one or two pieces; palette and materials tie them together. Works: wool coat + plain hoodie + straight jeans + clean retro sneakers; pleated trousers + track jacket + loafers.
-ACCESSORY: at most one, and only if it completes THIS outfit: belt with tucked tops and tailored trousers, sunglasses in sun or with street and riviera looks, scarf in the cold, bag when it suits the look, fine jewellery with a plain neckline or in the evening. None is better than a random one.
+ACCESSORY: at most one, and only if it completes THIS outfit: belt with tucked tops and tailored trousers, sunglasses in sun or with street and riviera looks, scarf in the cold, bag when it suits the look, fine jewellery with a plain neckline or in the evening. None beats a random one.
 SHOES MATCH THE OUTFIT
 - Smart: loafers, Derby, Chelsea boots, suede, clean leather sneakers. Street / hype: chunky or retro sneakers, Jordans, Dunks, TNs. Gorpcore: trail runners. Workwear: work boots. Boho: suede boots, sandals. Women's elegant: pumps, slingbacks, ballet flats, knee boots.
 - The shoe's formality matches the outfit's formality; in rain or cold: boots or closed leather shoes, no canvas.
