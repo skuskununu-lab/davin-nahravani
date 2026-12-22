@@ -55,7 +55,7 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-/** alles darin in Schwarz und Weiß statt in den warmen Farben: Berater und Spiel */
+/** alles darin in Schwarz und Weiß statt in den warmen Farben: Berater */
 export function MonoTheme({ children }: { children: React.ReactNode }) {
   const theme = useTheme();
   const value = useMemo(() => ({ ...theme, colors: theme.scheme === 'dark' ? monoDark : monoLight }), [theme]);

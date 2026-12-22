@@ -26,7 +26,7 @@ import { tap } from '@/components/ui';
 import { loadJson, saveJson } from '@/state/storage';
 import { fonts, makeStyles, radius, spacing } from '@/theme';
 
-import { Backdrop, Dust, FIELD_H, GROUND, LandPiece, Obstacle, TapHint, Zone } from './Desert';
+import { Backdrop, Dust, FIELD_H, GROUND, LandPiece, Obstacle, TapHint, useGameColors, Zone } from './Desert';
 import { newWorld, press, step, type World } from './engine';
 import { Zik } from './Zik';
 
@@ -74,6 +74,7 @@ export function AlienGame({
   onClose: () => void;
 }) {
   const styles = useStyles();
+  const [sky] = useGameColors().sky;
   const { t } = useTranslation();
   const [phase, setPhase] = useState<Phase>('start');
   const [paused, setPaused] = useState(false);
@@ -160,7 +161,7 @@ export function AlienGame({
 
   const why = crash === 'early' ? 'game.early' : 'game.late';
   return (
-    <Animated.View entering={FadeInDown.duration(260)} exiting={FadeOut.duration(160)} style={[styles.card, { width }]}>
+    <Animated.View entering={FadeInDown.duration(260)} exiting={FadeOut.duration(160)} style={[styles.card, { width, backgroundColor: sky }]}>
       <View style={styles.bar}>
         <Score world={world} best={best} />
         <View style={styles.words}>
@@ -229,7 +230,7 @@ export function AlienGame({
         )}
 
         {asking && (
-          <Animated.View entering={FadeIn.duration(200)} style={[styles.message, styles.veil]}>
+          <Animated.View entering={FadeIn.duration(200)} style={[styles.message, styles.veil, { backgroundColor: `${sky}E6` }]}>
             <Text style={styles.title}>{t('game.ready')}</Text>
             <View style={styles.readyRow}>
               <Pressable
@@ -260,12 +261,11 @@ export function AlienGame({
 
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
-    // Schwarz und Weiß auf einer eigenen Karte, die Seite dahinter ist warm (Davin 22.12. abends)
+    // Beige wie die Knöpfe (Davin 22.12. abends)
     card: {
       overflow: 'hidden',
       marginBottom: spacing.md,
       paddingTop: spacing.md,
-      backgroundColor: colors.background,
       borderRadius: radius.lg,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.line,
@@ -276,10 +276,10 @@ const useStyles = makeStyles((colors) =>
     title: { fontFamily: fonts.light, fontSize: 27, lineHeight: 33, letterSpacing: -0.4, color: colors.ink },
     text: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, color: colors.ink },
     nowText: { fontFamily: fonts.regular, fontSize: 19, lineHeight: 26, color: colors.ink },
-    veil: { bottom: 0, backgroundColor: `${colors.background}E6`, justifyContent: 'center', paddingTop: 0, gap: spacing.md },
+    veil: { bottom: 0, justifyContent: 'center', paddingTop: 0, gap: spacing.md },
     readyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
-    view: { backgroundColor: colors.ink, borderRadius: radius.pill, paddingHorizontal: 20, height: 42, justifyContent: 'center' },
-    viewText: { fontFamily: fonts.regular, fontSize: 16, color: colors.onInk },
+    view: { backgroundColor: colors.accentFill, borderRadius: radius.pill, paddingHorizontal: 20, height: 42, justifyContent: 'center' },
+    viewText: { fontFamily: fonts.regular, fontSize: 16, color: colors.onAccent },
     keepText: { fontFamily: fonts.regular, fontSize: 16, color: colors.ink, textDecorationLine: 'underline' },
     words: { flexDirection: 'row', gap: 20 },
     show: { fontSize: 16, lineHeight: 22, textDecorationLine: 'underline' },

@@ -1,4 +1,4 @@
-/** Text, Auswahl und Zeile für den Berater und das Spiel: dünne Schrift, Schwarz und Weiß (innerhalb von `MonoTheme`). */
+/** Text, Auswahl und Zeile für den Berater (Schwarz und Weiß durch `MonoTheme`) und Text für das Spiel: dünne Schrift. */
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View, type TextProps, type TextStyle } from 'react-native';

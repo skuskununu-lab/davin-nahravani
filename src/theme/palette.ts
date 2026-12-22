@@ -34,7 +34,7 @@ export const lightColors = {
 
 export type Palette = typeof lightColors;
 
-/** Berater und Spiel (Davin 22.12.: „von der KI machst du es so wie bei der jetzigen Version“): Weiß oder fast Schwarz, eine Tinte */
+/** Berater (Davin 22.12.: „von der KI machst du es so wie bei der jetzigen Version“): Weiß oder fast Schwarz, eine Tinte */
 export const monoLight: Palette = {
   ...lightColors,
   background: '#FFFFFF',

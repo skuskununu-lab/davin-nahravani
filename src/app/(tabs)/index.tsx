@@ -44,7 +44,7 @@ import { localWeather, locationState, type LocalWeather } from '@/services/weath
 import { quotaHit, useQuota } from '@/services/quota';
 import { track } from '@/services/stats';
 import { isRealAi, useApp } from '@/state/AppState';
-import { fonts, makeStyles, MAX_CONTENT_WIDTH, MonoTheme, radius, shadowStrong, spacing, useColors } from '@/theme';
+import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 import { cutoutKeysOf, pinCutouts } from '@/utils/cutoutPins';
 
 const GENDERS: Audience[] = ['women', 'men'];
@@ -761,16 +761,14 @@ export default function HomeScreen() {
           </Animated.View>
         )}
         {game ? (
-          <MonoTheme>
-            <AlienGame
-              width={Math.min(width, MAX_CONTENT_WIDTH) - spacing.lg * 2}
-              focused={focused}
-              ready={gameReady}
-              onView={() => closeGame(true)}
-              onKeep={() => setGameReady('later')}
-              onClose={() => closeGame(gameReady !== 'no')}
-            />
-          </MonoTheme>
+          <AlienGame
+            width={Math.min(width, MAX_CONTENT_WIDTH) - spacing.lg * 2}
+            focused={focused}
+            ready={gameReady}
+            onView={() => closeGame(true)}
+            onKeep={() => setGameReady('later')}
+            onClose={() => closeGame(gameReady !== 'no')}
+          />
         ) : (
           offer && (
             <Animated.View entering={FadeIn.duration(300)} style={styles.gamePill}>

@@ -1,6 +1,6 @@
 /**
- * Die Welt von Zik: Wüste (Davin 22.12., Wahl „C 2“), seit 22.12. abends nur noch Schwarz und Weiß wie die App.
- * Hell: Tinte auf Papier, dunkel: umgekehrt. Leuchtet der Balken auf der Strecke dick auf, heißt das springen. Alles wird einmal gezeichnet und nur verschoben.
+ * Die Welt von Zik: Wüste (Davin 22.12., Wahl „C 2“), Farben wie die Knöpfe der App: Beige und Espresso.
+ * Leuchtet der Balken auf der Strecke dick auf, heißt das springen. Alles wird einmal gezeichnet und nur verschoben.
  */
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -16,44 +16,48 @@ export const FIELD_H = 216;
 export const GROUND = 166;
 
 const DAY = {
-  sky: ['#FFFFFF', '#F1F1F0'],
-  sun: '#E9E9E8',
-  far: '#EAEAE9',
-  near: '#DADAD8',
-  /** Strecke, Kristalle und Blöcke */
-  track: '#111111',
-  shade: '#565654',
+  /** oben zugleich die Farbe der Karte */
+  sky: ['#F8F1E5', '#F3E8D6'],
+  sun: '#E9D7B8',
+  far: '#F0E4D1',
+  near: '#EADBC3',
+  /** Strecke */
+  track: '#CDB48C',
+  /** Kristalle und Blöcke, mit Schattenseite */
+  block: '#2B241E',
+  shade: '#5C5045',
   /** Kanten von Stufen und Schluchten */
-  edge: '#A3A3A0',
+  edge: '#A07E58',
   /** Sprung-Balken auf der Strecke */
-  zone: '#FFFFFF',
-  dust: '#BDBDBA',
+  zone: '#2B241E',
+  dust: '#BFA47A',
   // Zik
-  skin: '#FFFFFF',
-  line: '#111111',
-  limb: '#111111',
-  farLimb: '#8C8C89',
-  suit: '#111111',
-  scarf: '#D2D2CF',
+  skin: '#FFFDF9',
+  line: '#2B241E',
+  limb: '#2B241E',
+  farLimb: '#A08E7A',
+  suit: '#2B241E',
+  scarf: '#D9BF97',
 };
 export type GameColors = typeof DAY;
 
 const NIGHT: GameColors = {
-  sky: ['#0F0F10', '#19191B'],
-  sun: '#2A2A2C',
-  far: '#1D1D1F',
-  near: '#2A2A2D',
-  track: '#F4F4F2',
-  shade: '#ABABA8',
-  edge: '#77777A',
-  zone: '#111111',
-  dust: '#6A6A6D',
-  skin: '#F4F4F2',
-  line: '#0F0F10',
-  limb: '#F4F4F2',
-  farLimb: '#8C8C89',
-  suit: '#4A4A4D',
-  scarf: '#B4B4B1',
+  sky: ['#1C1915', '#27211B'],
+  sun: '#40362A',
+  far: '#2B251E',
+  near: '#383026',
+  track: '#CDB790',
+  block: '#F0E4CF',
+  shade: '#B79F7A',
+  edge: '#8C7450',
+  zone: '#2B241E',
+  dust: '#7A6A52',
+  skin: '#F6EEE0',
+  line: '#1C1915',
+  limb: '#F6EEE0',
+  farLimb: '#96866F',
+  suit: '#7A6548',
+  scarf: '#E6D6BD',
 };
 
 export const useGameColors = (): GameColors => (useTheme().scheme === 'dark' ? NIGHT : DAY);
@@ -152,14 +156,14 @@ function Art({ kind }: { kind: Kind }) {
   if (kind === 'block') {
     return (
       <Svg width={w} height={h}>
-        <Rect width={w} height={h} fill={c.track} />
+        <Rect width={w} height={h} fill={c.block} />
         <Rect x={w * 0.7} width={w * 0.3} height={h} fill={c.shade} />
       </Svg>
     );
   }
   const crystal = (x: number, width: number) => (
     <G key={x} x={x}>
-      <Path d={`M0 ${h} L${width / 2} 0 L${width} ${h}Z`} fill={c.track} />
+      <Path d={`M0 ${h} L${width / 2} 0 L${width} ${h}Z`} fill={c.block} />
       <Path d={`M${width / 2} 0 L${width} ${h} H${width * 0.58}Z`} fill={c.shade} />
     </G>
   );
