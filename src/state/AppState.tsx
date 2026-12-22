@@ -36,6 +36,7 @@ import { track } from '@/services/stats';
 import { fetchFresh, freshOutfit, needsRefresh } from '@/services/products/fresh';
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
+import { clearAdminCode } from '@/services/admin';
 import { forgetTryOns } from '@/services/tryon/tryonCache';
 import { restBudget, restoreOwnAndWished, toggleWishList, wishPayload, type WishItem } from '@/services/wishlist';
 import {
@@ -1037,6 +1038,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Davin 17.12. (F4): wirklich alles – auch Am-Model-Fotos, Foto-Prüfungen, Outfit des Tages, Kaufideen
     await signOut();
     await removeAllAppData();
+    await clearAdminCode();
     forgetTryOns();
     forgetVerdicts();
     forgetBuys();

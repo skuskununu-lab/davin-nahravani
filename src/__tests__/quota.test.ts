@@ -90,7 +90,9 @@ test('Am Model: nach dem Limit 429 mit Grund „quota“ – die Bild-KI wird ni
   process.env.GEMINI_API_KEY = 'test-key';
   const fetchMock = jest.fn(
     async () =>
-      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'QUJD' } }] } }] })),
+      new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'QUJD' } }] } }] }),
+      ),
   );
   global.fetch = fetchMock as unknown as typeof fetch;
   const ask = () =>
@@ -149,6 +151,7 @@ describe('Admin ohne Limits (Davin 22.12.) – nie eine allgemeine Nutzerregel',
       ['', CODE],
       ['', ''],
       ['kurz', 'kurz'],
+      ['----------------------------------------', '++++++++++++++++++++++++++++++++++++++++'],
     ]) {
       resetQuotaMemory();
       resetGuardMemory();
@@ -159,6 +162,11 @@ describe('Admin ohne Limits (Davin 22.12.) – nie eine allgemeine Nutzerregel',
       for (let i = 0; i < DAILY_LIMITS.tryon; i++) expect(await guard(admin(sent), 'tryon', DAY)).toBeNull();
       expect((await guard(admin(sent), 'tryon', DAY))?.status).toBe(429);
     }
+  });
+
+  test('Leerzeichen, Striche und Kleinbuchstaben beim Eintippen sind egal', async () => {
+    process.env.ADMIN_CODE = 'K7MX-4QPD-9TRW-2HJB';
+    expect((await peekQuota(admin('k7mx 4qpd 9trw 2hjb'), DAY)).outfits.unlimited).toBe(true);
   });
 
   test('Admin-Code ersetzt nicht das Erkennungszeichen der App', async () => {

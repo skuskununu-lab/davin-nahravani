@@ -353,6 +353,16 @@ const en: Translation = {
     tab_outfits: 'Outfits ({{n}})',
     tab_pieces: 'Pieces ({{n}})',
   },
+  admin: {
+    title: 'Admin',
+    active: 'No limit for outfits and model photos on this phone.',
+    hint: 'Enter your admin code. It stays on this phone only.',
+    placeholder: 'Admin code',
+    check: 'Check',
+    off: 'Turn off admin on this phone',
+    wrong: 'That code is not right. Please type it again.',
+    offline: "The server can't be reached right now. Please try again in a moment.",
+  },
   brandSizes: {
     title: 'Your size per brand',
     hint: 'Does a brand run small or large? Then the buy button shows the right size.',

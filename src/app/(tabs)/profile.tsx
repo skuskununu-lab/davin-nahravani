@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountSheet } from '@/components/AccountSheet';
+import { AdminCode } from '@/components/AdminCode';
 import { Badge, Button, Card, ChipRow, T } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
 import { topPreferences } from '@/services/taste';
@@ -22,19 +23,21 @@ export default function ProfileScreen() {
   const loc = i18n.language === 'en' ? 'en' : 'de';
   const isGuest = !user || user.provider === 'demo';
   const [accountOpen, setAccountOpen] = useState(false);
+  // Admin-Code: versteckt hinter 5-mal Tippen auf den runden Buchstaben
+  const [taps, setTaps] = useState(0);
 
   // Gast: Name in der App-Sprache (gespeichert ist „Gast“, auf Englisch soll „Guest“ stehen)
   const shownName = isGuest ? t('profile.guestName') : user?.name;
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
           <T variant="display">{t('profile.title')}</T>
 
           <Card style={styles.userCard}>
-            <View style={styles.avatar}>
+            <Pressable onPress={() => setTaps((n) => n + 1)} accessible={false} style={styles.avatar}>
               <T style={styles.avatarText}>{(shownName ?? '?').slice(0, 1).toUpperCase()}</T>
-            </View>
+            </Pressable>
             <View style={{ flex: 1 }}>
               <T variant="heading">{shownName}</T>
               {!!user?.email && <T variant="small">{user.email}</T>}
@@ -45,6 +48,8 @@ export default function ProfileScreen() {
               </T>
             </View>
           </Card>
+
+          {taps >= 5 && <AdminCode />}
 
           {isGuest && (
             <Card style={styles.section}>

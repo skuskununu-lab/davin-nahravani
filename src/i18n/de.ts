@@ -353,6 +353,16 @@ const de = {
     tab_outfits: 'Outfits ({{n}})',
     tab_pieces: 'Teile ({{n}})',
   },
+  admin: {
+    title: 'Admin',
+    active: 'Kein Limit für Outfits und Model-Bilder auf diesem Handy.',
+    hint: 'Gib deinen Admin-Code ein. Er bleibt nur auf diesem Handy.',
+    placeholder: 'Admin-Code',
+    check: 'Prüfen',
+    off: 'Admin auf diesem Handy ausschalten',
+    wrong: 'Der Code stimmt nicht. Bitte noch einmal eintippen.',
+    offline: 'Der Server ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.',
+  },
   brandSizes: {
     title: 'Deine Größe bei Marken',
     hint: 'Fällt eine Marke kleiner oder größer aus? Dann steht beim Kaufen gleich die richtige Größe.',

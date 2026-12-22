@@ -6,8 +6,10 @@
  */
 export const APP_HEADER = 'x-outfitbuilder-app';
 export const DEVICE_HEADER = 'x-outfitbuilder-device';
-/** nur Davins Test-Version schickt das mit (admin.server.ts) */
+/** Admin-Code, einmal von Davin in der App eingetippt (admin.ts, admin.server.ts) */
 export const ADMIN_HEADER = 'x-outfitbuilder-admin';
+/** „k7mx 4qpd-…“ → „K7MX4QPD…“ */
+export const normalizeAdminCode = (text: string) => text.replace(/[^a-z0-9]/gi, '').toUpperCase();
 export const APP_TOKEN = 'ob-app-2026-12';
 
 /** Geräte-Nummer: 8–64 Zeichen, nur Buchstaben, Ziffern und Bindestrich */
