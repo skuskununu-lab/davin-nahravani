@@ -53,5 +53,14 @@ export function TapeCanvas({ width, height, dark, t, energy, front, cam, running
     draw();
     return () => cancelAnimationFrame(id);
   }, [width, height, dark, running, t, energy, front, cam]);
-  return <canvas ref={ref} width={Math.round(width)} height={Math.round(height)} style={{ width, height, display: 'block' }} />;
+  // so fein wie auf dem Handy (TapeCanvas.tsx)
+  const fine = Math.min(1.5, window.devicePixelRatio || 1);
+  return (
+    <canvas
+      ref={ref}
+      width={Math.round(width * fine)}
+      height={Math.round(height * fine)}
+      style={{ width, height, display: 'block' }}
+    />
+  );
 }

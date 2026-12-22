@@ -24,7 +24,7 @@ vec3 along(vec3 p) {
   float w = atan(p.z, p.x);
   float ring = 1.0 + 0.10 * sin(2.0 * w + t * 0.31);
   float lift = 0.13 * sin(3.0 * w - t * 0.23);
-  return vec3(turn(vec2(length(p.xz) - ring, p.y - lift), w * 1.5 + t * 0.16), w);
+  return vec3(turn(vec2(length(p.xz) - ring, p.y - lift), w + t * 0.16), w);
 }
 
 float tape(vec3 p) {
@@ -36,14 +36,14 @@ float tape(vec3 p) {
 vec3 pose(vec3 p) {
   p.xy = turn(p.xy, 0.30 + 0.05 * sin(t * 0.17));
   p.yz = turn(p.yz, 0.74 + 0.10 * sin(t * 0.13) + cam.y * 0.9);
-  p.xz = turn(p.xz, t * 0.10 + cam.x * 1.3);
+  p.xz = turn(p.xz, t * 0.17 + cam.x * 1.3);
   return p;
 }
 
 vec4 scene(vec2 px) {
   /* im Gespräch rückt das Band in die Mitte und wird leise */
-  float size = mix(0.52, 0.335, f) * min(1.0, r.y / r.x / 2.16);
-  vec2 uv = (px - vec2(0.5 * r.x, mix(0.42, 0.2, f) * r.y)) / r.x * vec2(1.0, -1.0) / size;
+  float size = mix(0.52, 0.3, f) * min(1.0, r.y / r.x / 2.16);
+  vec2 uv = (px - vec2(0.5 * r.x, mix(0.42, 0.195, f) * r.y)) / r.x * vec2(1.0, -1.0) / size;
   float blur = 1.0 / (r.x * size);
 
   vec3 paper = mix(mix(vec3(1.0), vec3(0.945, 0.945, 0.941), smoothstep(0.1, 1.0, px.y / r.y)), mix(vec3(0.072, 0.072, 0.076), vec3(0.050, 0.050, 0.053), smoothstep(0.0, 0.9, px.y / r.y)), d);
@@ -104,7 +104,7 @@ vec4 scene(vec2 px) {
 
       /* Striche und Rand wie auf einem Maßband; die Skala läuft langsam durch */
       vec3 l = along(p);
-      float go = l.z * 60.0 / 6.2831853 + t * 0.55;
+      float go = l.z * 60.0 / 6.2831853 + t * 0.9;
       float cell = floor(go + 0.5);
       float big = step(mod(cell, 5.0), 0.5);
       float huge = step(mod(cell, 10.0), 0.5);
@@ -115,7 +115,7 @@ vec4 scene(vec2 px) {
       ink = max(ink, smoothstep(0.006 + blur, 0.006, abs(l.x - WIDE + 0.03))) * step(0.0, hit);
 
       vec3 light = vec3(0.70 + 0.12 * dome + 0.22 * key) * mix(0.80, 1.0, room) + 0.08 * shine - 0.07 * rim;
-      vec3 satin = vec3(0.075 + 0.060 * dome + 0.17 * key) * mix(0.5, 1.0, room) + vec3(0.55) * shine + vec3(0.26) * sheen * room + vec3(0.30) * rim * dome;
+      vec3 satin = vec3(0.095 + 0.070 * dome + 0.19 * key) * mix(0.5, 1.0, room) + vec3(0.55) * shine + vec3(0.26) * sheen * room + vec3(0.30) * rim * dome;
       vec3 tone = mix(light, satin, d);
       tone = mix(tone, mix(vec3(0.07) + 0.10 * key, tone + vec3(0.62) * mix(0.5, 1.0, key), d), ink * 0.92);
       tone *= 1.0 + 0.10 * a;
