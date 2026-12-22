@@ -9,15 +9,16 @@
  * Der KI-Chat hat einen eigenen Tab.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AlienGame } from '@/components/game/AlienGame';
 import { InspirationCard } from '@/components/InspirationCard';
 import { Logo } from '@/components/Logo';
 import { ProductImage } from '@/components/ProductImage';
@@ -151,18 +152,48 @@ export default function HomeScreen() {
   const { width } = useWindowDimensions();
   const rowPad = Math.max(spacing.lg, (width - MAX_CONTENT_WIDTH) / 2 + spacing.lg);
 
+  // Spiel zum Warten (Davin 22.12.): kleiner Knopf nur, während Outfits entstehen
+  const [offer, setOffer] = useState(false);
+  const [game, setGame] = useState(false);
+  const [gameReady, setGameReady] = useState<'no' | 'ask' | 'later'>('no');
+  const focused = useIsFocused();
+  const playing = useRef(false);
+  useEffect(() => {
+    playing.current = game && focused;
+  }, [game, focused]);
+
   const onCreate = async (override?: { occasion: OccasionId }) => {
     setFailed(false);
     if (override) updateRequest(override);
     // Outfit 1 zuerst: sobald der erste Look fertig und geprüft ist, Ergebnisse zeigen (Davin 21.12.)
     let shown = false;
-    const ok = await createOutfits(override, () => {
+    const show = () => {
       shown = true;
+      // Beim Spielen nicht einfach wegspringen: das Spiel hält an und fragt (Davin 22.12.)
+      if (playing.current) {
+        setGameReady('ask');
+        return;
+      }
+      setGame(false);
       router.push('/results');
-    });
-    if (ok && !shown) router.push('/results');
-    // Tageslimit: dafür kommt schon die eigene Meldung (LimitSheet)
-    else if (!quotaHit()) setFailed(true);
+    };
+    setOffer(true);
+    setGameReady('no');
+    const ok = await createOutfits(override, show);
+    setOffer(false);
+    if (ok && !shown) show();
+    if (!ok && !shown) {
+      setGame(false);
+      // Tageslimit: dafür kommt schon die eigene Meldung (LimitSheet)
+      if (!quotaHit()) setFailed(true);
+    }
+  };
+  const closeGame = (view: boolean) => {
+    tap();
+    setGame(false);
+    setGameReady('no');
+    // Outfit ist schon da → nach dem Spiel gleich zeigen
+    if (view) router.push('/results');
   };
   const money = (v: number | null) => (v === null ? t('home.budgetNone') : formatPrice(v, locale).replace(/[.,]00(?!\d)/, ''));
 
@@ -286,7 +317,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <KeyboardAwareScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, game && styles.scrollGame]}
         keyboardShouldPersistTaps="handled"
         bottomOffset={24}
         scrollEnabled={!sliding}
@@ -721,6 +752,45 @@ export default function HomeScreen() {
             </T>
           </View>
         )}
+        {game ? (
+          <AlienGame
+            width={Math.min(width, MAX_CONTENT_WIDTH) - spacing.lg * 2}
+            focused={focused}
+            ready={gameReady}
+            onView={() => closeGame(true)}
+            onKeep={() => setGameReady('later')}
+            onClose={() => closeGame(gameReady !== 'no')}
+          />
+        ) : (
+          offer && (
+            <Animated.View entering={FadeIn.duration(300)} style={styles.gamePill}>
+              <Pressable
+                onPress={() => {
+                  tap();
+                  setGame(true);
+                }}
+                accessibilityRole="button"
+                hitSlop={{ top: 8, bottom: 6, left: 10 }}
+                style={({ pressed }) => [styles.gameChoice, pressed && { opacity: 0.6 }]}
+              >
+                <Ionicons name="game-controller" size={13} color={colors.ink} />
+                <T style={styles.gameText}>{t('game.play')}</T>
+              </Pressable>
+              <View style={styles.gameLine} />
+              <Pressable
+                onPress={() => {
+                  tap();
+                  setOffer(false);
+                }}
+                accessibilityRole="button"
+                hitSlop={{ top: 8, bottom: 6, right: 10 }}
+                style={({ pressed }) => [styles.gameChoice, pressed && { opacity: 0.6 }]}
+              >
+                <T style={[styles.gameText, { color: colors.muted }]}>{t('game.wait')}</T>
+              </Pressable>
+            </Animated.View>
+          )
+        )}
         {busy ? (
           <LoadingCard />
         ) : (
@@ -741,6 +811,7 @@ const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: 136 },
+    scrollGame: { paddingBottom: 320 },
     inner: {
       paddingHorizontal: spacing.lg,
       width: '100%',
@@ -909,6 +980,20 @@ const useStyles = makeStyles((colors) =>
       backgroundColor: colors.background + 'E6',
     },
     quotaText: { color: colors.muted, fontSize: 12 },
+    // klein und leicht durchsichtig, damit die Seite dahinter sichtbar bleibt
+    gamePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      height: 28,
+      marginBottom: 6,
+      borderRadius: radius.pill,
+      backgroundColor: colors.background + 'D9',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    gameChoice: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: 11 },
+    gameText: { fontSize: 12.5, lineHeight: 16, fontWeight: '600', color: colors.ink },
+    gameLine: { width: StyleSheet.hairlineWidth, height: 14, backgroundColor: colors.line },
     ctaNotice: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2, marginBottom: spacing.sm },
     loading: {
       width: '100%',
