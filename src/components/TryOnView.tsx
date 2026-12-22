@@ -17,7 +17,7 @@ import { dropTryOn, getTryOn, knownTryOn, savedTryOn, tryOnKey, tryOnRunning } f
 import type { Outfit } from '@/services/types';
 import { track } from '@/services/stats';
 import { useApp } from '@/state/AppState';
-import { makeStyles, spacing, useColors } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { ReportSheet } from './ReportSheet';
 import { Button, T, tap } from './ui';
@@ -112,26 +112,19 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
           <T variant="title" style={styles.center}>
             {t('tryon.offTitle')}
           </T>
-          <T style={styles.center}>
-            {t('tryon.offText')}
-          </T>
+          <T style={styles.center}>{t('tryon.offText')}</T>
         </>
       ) : state === 'loading' ? (
         <>
           <ActivityIndicator color={colors.ink} />
-          <T style={styles.center}>
-            {t('tryon.loading')}
-          </T>
+          <T style={styles.center}>{t('tryon.loading')}</T>
         </>
       ) : (
         <>
           <T style={styles.center}>
             {reportedKey === key ? t('report.thanks') : state === 'error' ? t('tryon.error') : t('tryon.text')}
           </T>
-          <Button
-            title={t('tryon.start')}
-            onPress={start}
-          />
+          <Button title={t('tryon.start')} onPress={start} />
           {/* Tageslimit sichtbar (Davin 21.12.) */}
           {modelQuota && (
             <T variant="small" style={styles.center}>
@@ -150,7 +143,7 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
 
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
-    frame: { backgroundColor: colors.surfaceMuted, alignSelf: 'center' },
+    frame: { borderRadius: radius.board, backgroundColor: colors.surfaceMuted, overflow: 'hidden', alignSelf: 'center' },
     empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.lg, padding: spacing.xxl },
     center: { textAlign: 'center' },
     flag: {

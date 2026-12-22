@@ -459,7 +459,7 @@ export default function HomeScreen() {
                   accessibilityLabel={`${t('home.dailyTitle')}: ${daily.title}`}
                   style={({ pressed }) => [styles.daily, pressed && { opacity: 0.8 }]}
                 >
-                  <MiniLook items={daily.items} width={150} height={212} max={4} />
+                  <MiniLook items={daily.items} width={112} height={150} max={4} />
                   <View style={styles.dailyText}>
                     <T variant="label">{t('home.dailyTitle')}</T>
                     <T variant="title" numberOfLines={3} style={styles.dailyName}>

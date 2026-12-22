@@ -19,6 +19,9 @@ export const spacing = {
 export const radius = {
   /** Bilder und Flächen sind eckig */
   none: 0,
+  /** Nur für die Ausgelegt-Fläche (Regel 6q): groß und klein */
+  board: 22,
+  boardSmall: 14,
   pill: 999,
 } as const;
 

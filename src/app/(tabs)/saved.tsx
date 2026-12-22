@@ -22,7 +22,6 @@ import { useApp, type WishItem } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, spacing, useColors } from '@/theme';
 
 type Tab = 'outfits' | 'pieces';
-const GAP = 14;
 const SLOT_ORDER: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
 
 export default function SavedScreen() {
@@ -39,9 +38,11 @@ export default function SavedScreen() {
     return () => clearTimeout(timer);
   }, [removed]);
   const { width: windowWidth } = useWindowDimensions();
-  const inner = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.page * 2;
-  const columns = inner >= 560 ? 3 : 2;
-  const cardWidth = Math.floor((inner - GAP * (columns - 1)) / columns);
+  const page = Math.min(windowWidth, MAX_CONTENT_WIDTH);
+  const columns = page - spacing.lg * 2 >= 560 ? 3 : 2;
+  // Ausgelegt in genau der Größe wie vor dem neuen Design (Regel 6q), der Rest der Breite wird Abstand
+  const cardWidth = Math.floor((page - spacing.lg * 2 - spacing.md * (columns - 1)) / columns) - 18;
+  const gap = Math.floor((page - spacing.page * 2 - cardWidth * columns) / (columns - 1));
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -68,7 +69,7 @@ export default function SavedScreen() {
                   <Button title={t('saved.emptyCta')} onPress={() => router.navigate('/')} />
                 </View>
               )}
-              <View style={styles.grid}>
+              <View style={[styles.grid, { columnGap: gap }]}>
                 {saved.map((o, index) => (
                   <FavouriteCard
                     key={o.id}
@@ -134,7 +135,7 @@ function FavouriteCard({ outfit, width, onRemove }: { outfit: Outfit; width: num
         accessibilityLabel={outfit.title}
         style={({ pressed }) => pressed && { opacity: 0.7 }}
       >
-        <MiniLook items={outfit.items} width={width} height={Math.round(width * 1.5)} />
+        <MiniLook items={outfit.items} width={width} height={Math.round(width * 1.54)} />
         <View style={styles.cardBody}>
           <T numberOfLines={2} style={styles.cardTitle}>
             {outfit.title}
@@ -320,7 +321,7 @@ const useStyles = makeStyles((colors) =>
       alignSelf: 'center',
     },
     empty: { gap: spacing.xl, paddingTop: spacing.xxl },
-    grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: spacing.xl },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.xl },
     cardBody: { paddingTop: 10 },
     cardTitle: { color: colors.ink },
     cardFoot: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },

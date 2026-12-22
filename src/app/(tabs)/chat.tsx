@@ -37,8 +37,8 @@ import { shrinkImage } from '@/utils/images';
 import { askPhotoConsent } from '@/utils/photoConsent';
 
 const MAX_PHOTOS = 3;
-const LOOK_W = 156;
-const LOOK_H = 204;
+const LOOK_W = 136;
+const LOOK_H = 176;
 
 function OutfitPreview({ message }: { message: ChatMessage }) {
   const styles = useStyles();

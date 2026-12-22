@@ -46,7 +46,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const { saveOutfit, removeSaved, favouriteOf, swapItem, addSwapOptions, refreshOutfit, taste, ratings, rateOutfit } = useApp();
   const { width: windowWidth } = useWindowDimensions();
-  const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH);
+  // Ausgelegt-Fläche mit Rand, genau wie vor dem neuen Design (Regel 6q)
+  const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
   const [view, setView] = useState<'flat' | 'model'>('flat');
 
@@ -209,11 +210,13 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
 
   return (
     <View style={styles.container}>
-      {view === 'flat' ? (
-        <OutfitBoard items={outfit.items} width={pageWidth} numbered={false} onUncuttable={replaceUncuttable} />
-      ) : (
-        <TryOnView outfit={outfit} width={pageWidth} />
-      )}
+      <View style={styles.board}>
+        {view === 'flat' ? (
+          <OutfitBoard items={outfit.items} width={pageWidth} numbered={false} onUncuttable={replaceUncuttable} />
+        ) : (
+          <TryOnView outfit={outfit} width={pageWidth} />
+        )}
+      </View>
 
       <View style={styles.inner}>
         <View style={styles.bar}>
@@ -268,7 +271,9 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           <Button
             title={favourite ? t('results.saved') : t('results.save')}
             variant={favourite ? 'secondary' : 'primary'}
-            icon={<Ionicons name={favourite ? 'heart' : 'heart-outline'} size={18} color={favourite ? colors.ink : colors.onInk} />}
+            icon={
+              <Ionicons name={favourite ? 'heart' : 'heart-outline'} size={18} color={favourite ? colors.ink : colors.onInk} />
+            }
             onPress={() => (favourite ? removeSaved(favourite.id) : saveOutfit(outfit))}
             style={styles.action}
           />
@@ -340,30 +345,12 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
             onPress={() => openSwap({ ...shoeOptions[0], id: ADD_ITEM_ID })}
           />
         )}
-        {!!pieceMessage && (
-          <T style={{ color: colors.ink }}>
-            {pieceMessage}
-          </T>
-        )}
+        {!!pieceMessage && <T style={{ color: colors.ink }}>{pieceMessage}</T>}
         {outfit.closet && <ClosetBuys outfit={outfit} />}
 
-        {onRefine && (
-          <Button
-            title={t('results.refine')}
-            variant="secondary"
-            onPress={onRefine}
-          />
-        )}
-        {hasLive && (
-          <T variant="small">
-            {t('results.affiliate')}
-          </T>
-        )}
-        {hasDemo && (
-          <T variant="small">
-            {t('results.demoProducts')}
-          </T>
-        )}
+        {onRefine && <Button title={t('results.refine')} variant="secondary" onPress={onRefine} />}
+        {hasLive && <T variant="small">{t('results.affiliate')}</T>}
+        {hasDemo && <T variant="small">{t('results.demoProducts')}</T>}
       </View>
 
       <SwapSheet
@@ -390,6 +377,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     container: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+    board: { alignItems: 'center' },
     inner: { gap: spacing.xl, paddingHorizontal: spacing.page },
     bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.md },
     head: { gap: spacing.sm },
