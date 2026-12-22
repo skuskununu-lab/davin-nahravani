@@ -378,8 +378,45 @@ describe('Outfit 1 zuerst (Davin 21.12. abends)', () => {
     return { outfits, checkedIds, checksBeforeRelease, shown };
   }
 
+  it('Schuhe von Outfit 1 werden geprüft, während die anderen Schuh-Suchen noch laufen; insgesamt zuerst 8 (Davin 22.12.)', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let open = false;
+    const early: string[] = [];
+    const batches: string[][] = [];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search(query) {
+        if (query.slot === 'shoes' && / [bc]$/.test(query.text ?? '')) await gate;
+        return Array.from({ length: 8 }, (_, i) => toProduct(c3(`${query.slot}-${query.text}-${i}`.replace(/\s/g, '_')), query)!);
+      },
+      async pickPhotos(products) {
+        const shoes = products.filter((p) => p.slot === 'shoes').map((p) => p.id);
+        if (shoes.length) batches.push(shoes);
+        if (!open) early.push(...shoes);
+        return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
+      },
+    };
+    const done = fulfillPlans(plans, {
+      request: { ...defaultRequest(), gender: 'men' as const },
+      provider,
+      locale: 'de',
+      generatedBy: 'demo',
+      onOutfit: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    open = true;
+    release();
+    expect(await done).toHaveLength(3);
+    expect(early).toHaveLength(4);
+    expect(early.every((id) => /_a-\d$/.test(id))).toBe(true);
+    // zusammen 8 Schuhe wie bisher, keiner doppelt
+    expect(batches.flat()).toHaveLength(8);
+    expect(new Set(batches.flat()).size).toBe(8);
+  });
+
   it('Foto-Prüfung für Outfit 1 startet, sobald seine Suchen fertig sind – nicht erst nach allen Suchen', async () => {
-    const run = await runWith(true, false);
+    const run = await runWith(true, true);
     // Look 1 war schon geprüft und gezeigt, während die Suchen von Look b/c noch liefen
     expect(run.checksBeforeRelease).toBeGreaterThan(0);
     // danach kommen Look 2 und 3 dazu, sobald sie fertig sind (Davin 22.12., Phase 4)

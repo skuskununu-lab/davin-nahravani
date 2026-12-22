@@ -98,6 +98,8 @@ export const PHOTOS_PER_PRODUCT = 2;
 export const SHOE_PHOTOS = 4;
 /** nur Fotos vom Bild-Server von Channel3 werden geprüft */
 export const CHECKABLE_PHOTO = /^https:\/\/cdn\.trychannel3\.com\//;
+/** Schuhe in zwei Schritten: 'first' = nur das erste Foto, 'rest' = die weiteren (nur bei unklaren Schuhen) */
+export type ShoeLook = 'first' | 'rest';
 /** Foto-Adresse → Bild als base64 */
 export type PhotoData = Record<string, string>;
 

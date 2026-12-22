@@ -93,6 +93,22 @@ describe('Such-Speicher (24 h für alle)', () => {
     expect(Object.keys(JSON.parse(entry.value))).toEqual(['q', 'products']);
   });
 
+  it('ohne Upstash: dieselbe Server-Instanz merkt sich Suchen über Anfragen hinweg, höchstens 1 Stunde', async () => {
+    const c3fetch = jest.fn(async () => Response.json({ products: [c3('p1')] }));
+    const cache = new Map();
+    const ask = () => {
+      resetSubrequests();
+      return channel3Provider({ apiKey: 'k', fetchImpl: c3fetch as never, sharedCache: false, cache }).search(query);
+    };
+    await ask();
+    await ask();
+    expect(c3fetch).toHaveBeenCalledTimes(1);
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 61 * 60_000);
+    await ask();
+    clock.mockRestore();
+    expect(c3fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('Eintrag gehört zu einer ANDEREN Suche (gleicher Fingerabdruck) → nicht benutzen, normal suchen', async () => {
     const c3fetch = jest.fn(async () => Response.json({ products: [c3('p1')] }));
     await channel3Provider({ apiKey: 'k', fetchImpl: c3fetch as never }).search(query);

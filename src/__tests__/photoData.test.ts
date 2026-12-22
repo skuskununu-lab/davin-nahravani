@@ -26,6 +26,13 @@ it('lädt nur die Fotos, die geprüft werden (Kleidung 2, Schuhe 4), und nur vom
   expect(data![url('a1')]).toBe(btoa('RIFF'));
 });
 
+it('Schuhe in zwei Schritten: erst nur das erste Foto, danach nur die weiteren (nichts doppelt)', async () => {
+  fetchMock.mockImplementation(async () => answer(new Uint8Array([82, 73, 70, 70])));
+  const shoe = [item('shoes', [url('s1'), url('s2'), url('s3'), url('s4'), url('s5')])];
+  expect(Object.keys((await loadPhotoData(shoe, 'first'))!)).toEqual([url('s1')]);
+  expect(Object.keys((await loadPhotoData(shoe, 'rest'))!)).toEqual(['s2', 's3', 's4'].map(url));
+});
+
 it('nicht ladbare Fotos fehlen einfach; geht gar keins, kommt undefined', async () => {
   fetchMock.mockImplementation(async (u: string) => {
     if (u.endsWith('a1')) throw new Error('weg');

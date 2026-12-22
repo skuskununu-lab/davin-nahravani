@@ -6,7 +6,7 @@
 import type { Product } from '@/services/types';
 import { shrinkImage } from '@/utils/images';
 
-import { CHECKABLE_PHOTO, PHOTOS_PER_PRODUCT, SHOE_PHOTOS, type PhotoData } from './types';
+import { CHECKABLE_PHOTO, PHOTOS_PER_PRODUCT, SHOE_PHOTOS, type PhotoData, type ShoeLook } from './types';
 
 /** größere Fotos werden vor dem Schicken verkleinert (üblich sind 10–150 KB) */
 const MAX_PHOTO_BYTES = 600_000;
@@ -44,12 +44,15 @@ async function load(url: string): Promise<string | null> {
   }
 }
 
-/** alle Fotos, die die Prüfung für diese Teile ansehen darf. undefined = keins geladen (dann wie früher nur die Adressen) */
-export async function loadPhotoData(products: Product[]): Promise<PhotoData | undefined> {
+/**
+ * alle Fotos, die die Prüfung für diese Teile ansehen darf. undefined = keins geladen (dann wie früher nur die Adressen)
+ * look: 'first' = nur das erste Foto jedes Schuhs, 'rest' = nur seine weiteren (es wird nichts geladen, was niemand ansieht)
+ */
+export async function loadPhotoData(products: Product[], look?: ShoeLook): Promise<PhotoData | undefined> {
   const urls = products.flatMap((p) =>
     (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : [])
       .filter((u) => CHECKABLE_PHOTO.test(u))
-      .slice(0, p.slot === 'shoes' ? SHOE_PHOTOS : PHOTOS_PER_PRODUCT),
+      .slice(...(p.slot !== 'shoes' ? [0, PHOTOS_PER_PRODUCT] : look === 'first' ? [0, 1] : [look ? 1 : 0, SHOE_PHOTOS])),
   );
   const loaded = await Promise.all([...new Set(urls)].map(async (url) => [url, await load(url)] as const));
   const ok = loaded.filter((e): e is [string, string] => e[1] !== null);

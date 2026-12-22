@@ -8,12 +8,15 @@ import { loadVerdicts, saveVerdicts } from '@/services/photoStore.server';
 import { scope, type RequestScope } from '@/services/requestScope.server';
 import {
   CHECKABLE_PHOTO,
+  isAngledFallback,
   markShoe,
   PHOTOS_PER_PRODUCT,
   photoVerdictKey,
   SHOE_PHOTOS,
+  turnOf,
   withoutMark,
   type PhotoData,
+  type ShoeLook,
 } from '@/services/products/types';
 import type { Product } from '@/services/types';
 
@@ -179,8 +182,14 @@ export function hasPhotoCheck(): boolean {
  * Ergebnis pro Produkt-ID: das passende Foto (URL) oder null (kein Foto passt).
  * Fehlt ein Produkt im Ergebnis, wurde es nicht geprüft. Klappt die Prüfung gar nicht → null.
  * data = vom Gerät mitgeschickte Fotos (photoData.ts); ohne sie holt Google die Fotos über ihre Adresse.
+ * step = Schuhe in zwei Anfragen prüfen (Davin 22.12.: klare Paare sind sofort da, die weiteren Fotos lädt das Handy
+ * nur bei unklaren Schuhen). Gleiche Regeln wie in einer Anfrage: ein unklarer Schuh gilt erst nach dem zweiten Blick.
  */
-export async function pickPhotos(products: Product[], data?: PhotoData): Promise<Map<string, string | null> | null> {
+export async function pickPhotos(
+  products: Product[],
+  data?: PhotoData,
+  step?: ShoeStep,
+): Promise<Map<string, string | null> | null> {
   if (!hasPhotoCheck() || !products.length) return null;
   const cached = new Map<string, string | null>();
   products.forEach((p) => verdictCache.has(cacheKey(p)) && cached.set(p.id, verdictCache.get(cacheKey(p)) ?? null));
@@ -200,7 +209,7 @@ export async function pickPhotos(products: Product[], data?: PhotoData): Promise
   });
   const fresh = open.filter((p) => !cached.has(p.id));
   if (!fresh.length) return cached;
-  const found = await checkPhotos(fresh, data);
+  const found = await checkPhotos(fresh, data, step);
   if (!found) return cached.size ? cached : null;
   const toSave: [string, string | null][] = [];
   fresh.forEach((p) => {
@@ -221,6 +230,11 @@ export async function pickPhotos(products: Product[], data?: PhotoData): Promise
 const CLEAR_TURN = 20;
 
 type Entry = { product: Product; photos: string[] };
+export interface ShoeStep {
+  look: ShoeLook;
+  /** 'first' füllt es: Schuhe, die den zweiten Blick brauchen · 'rest' liest es (Ergebnis des ersten Fotos je Schuh) */
+  unclear: Record<string, string | null>;
+}
 export type Verdict = { url: string | null; tier: 'ok' | 'fallback' | null; turn: number; final: boolean };
 
 const galleryOf = (p: Product) => (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []);
@@ -233,11 +247,33 @@ function imageType(base64: unknown): string | null {
   return base64.startsWith('iVBORw0KGgo') ? 'image/png' : null;
 }
 
-async function checkPhotos(products: Product[], data?: PhotoData): Promise<Map<string, string | null> | null> {
+/** Ergebnis des ersten Fotos aus der vorigen Anfrage; es muss wirklich das erste Foto dieses Schuhs sein */
+function firstVerdict(p: Product, url: string | null | undefined): Verdict {
+  if (!url || withoutMark(url) !== galleryOf(p)[0]) return { url: null, tier: null, turn: 90, final: false };
+  return { url, tier: isAngledFallback(url) ? 'fallback' : 'ok', turn: turnOf(url), final: false };
+}
+
+async function checkPhotos(products: Product[], data?: PhotoData, step?: ShoeStep): Promise<Map<string, string | null> | null> {
   // mitgeschickte Fotos: nur diese ansehen (eine gesperrte Adresse ließe sonst das ganze Paket scheitern)
   const usable = (photos: string[]) => (data ? photos.filter((u) => imageType(data[u])) : photos);
   // die App wartet höchstens 30 s auf die Antwort
   const deadline = Date.now() + 27_000;
+  if (step?.look === 'rest') {
+    const rest = products.map((p) => ({ product: p, photos: usable(galleryOf(p).slice(1, SHOE_PHOTOS)) }));
+    const looked = rest.filter((e) => e.photos.length);
+    const two = looked.length ? await judge(looked, deadline, 4, data) : new Map<string, Verdict>();
+    if (!two) return null;
+    const out = new Map<string, string | null>();
+    rest.forEach(({ product, photos }) => {
+      const a = firstVerdict(product, step.unclear[product.id]);
+      const b = two.get(product.id);
+      if (photos.length && !b) return; // keine Antwort zu diesem Teil → bleibt ungeprüft
+      const { url } = b ? better(a, b) : a;
+      // „kein Foto passt“ nur merken, wenn wirklich alle Fotos angesehen wurden
+      if (url || photos.length === galleryOf(product).slice(1, SHOE_PHOTOS).length) out.set(product.id, url);
+    });
+    return out;
+  }
   const first: Entry[] = products
     .map((p) => ({ product: p, photos: usable(galleryOf(p).slice(0, p.slot === 'shoes' ? 1 : PHOTOS_PER_PRODUCT)) }))
     // Foto nicht mitgekommen → Teil bleibt ungeprüft (nicht „passt nicht“ speichern)
@@ -249,8 +285,10 @@ async function checkPhotos(products: Product[], data?: PhotoData): Promise<Map<s
   first.forEach(({ product }) => {
     const v = one.get(product.id);
     if (!v) return; // keine Antwort zu diesem Teil → bleibt ungeprüft
-    const rest = usable(galleryOf(product).slice(1, SHOE_PHOTOS));
+    // im ersten von zwei Schritten sind die weiteren Fotos noch nicht mitgekommen
+    const rest = step ? galleryOf(product).slice(1, SHOE_PHOTOS) : usable(galleryOf(product).slice(1, SHOE_PHOTOS));
     if (product.slot !== 'shoes' || v.final || !rest.length) out.set(product.id, v.url);
+    else if (step) step.unclear[product.id] = v.url;
     else unclear.push({ product, photos: rest });
   });
   // weitere Fotos nur, wenn noch genug Zeit ist; sonst bleiben diese Schuhe ungeprüft (nicht „passt nicht“ speichern)
@@ -266,7 +304,8 @@ async function checkPhotos(products: Product[], data?: PhotoData): Promise<Map<s
   // „kein Foto passt“ nur merken, wenn wirklich alle Fotos angesehen wurden
   products.forEach((p) => {
     const all = galleryOf(p).slice(0, p.slot === 'shoes' ? SHOE_PHOTOS : PHOTOS_PER_PRODUCT);
-    if (out.get(p.id) === null && usable(all).length < all.length) out.delete(p.id);
+    // (im ersten von zwei Schritten steht null nur bei Kinder- oder falschen Damen/Herren-Schuhen: das bleibt so)
+    if (out.get(p.id) === null && usable(all).length < all.length && !(step && p.slot === 'shoes')) out.delete(p.id);
   });
   return out;
 }
@@ -277,6 +316,24 @@ export function better(a: Verdict, b: Verdict): Verdict {
   const diff = rank(a) - rank(b) || a.turn - b.turn;
   return diff <= 0 ? a : b;
 }
+
+const BOOL = { type: 'boolean' };
+const CLOTHES_FIELDS = {
+  product: { type: 'integer' },
+  photo: { type: 'integer' },
+  view: { type: 'string', enum: ['front', 'top', 'side', 'back', 'angled', 'other'] },
+  audience: { type: 'string', enum: ['men', 'women', 'kids', 'unisex'] },
+};
+const { audience, ...SEEN } = CLOTHES_FIELDS;
+const SHOE_FIELDS = {
+  ...SEEN,
+  toeToHeel: BOOL,
+  shoeBoxes: { type: 'array', items: { type: 'array', items: { type: 'integer' } } },
+  audience,
+  fromAbove: BOOL,
+  toesToCamera: BOOL,
+  turn: { type: 'integer' },
+};
 
 /** Eine Gemini-Anfrage für diese Teile und Fotos. null = Prüfung lief nicht. */
 async function judge(
@@ -309,6 +366,9 @@ async function judge(
   }
   photoCheckDiag().error = null;
 
+  // Kleidung: nur die Felder abfragen, die wir auswerten (Davin 22.12.: weniger Antwort-Bausteine = schneller und
+  // günstiger). Die Schuh-Felder wurden bei Kleidung nie gelesen; das Foto wählt die KI weiter zuerst.
+  const fields = loaded.some((e) => e.product.slot === 'shoes') ? SHOE_FIELDS : CLOTHES_FIELDS;
   const request = (model: string, timeoutMs: number) =>
     generate(
       model,
@@ -324,28 +384,8 @@ async function judge(
                 type: 'array',
                 items: {
                   type: 'object',
-                  properties: {
-                    product: { type: 'integer' },
-                    photo: { type: 'integer' },
-                    view: { type: 'string', enum: ['front', 'top', 'side', 'back', 'angled', 'other'] },
-                    toeToHeel: { type: 'boolean' },
-                    shoeBoxes: { type: 'array', items: { type: 'array', items: { type: 'integer' } } },
-                    audience: { type: 'string', enum: ['men', 'women', 'kids', 'unisex'] },
-                    fromAbove: { type: 'boolean' },
-                    toesToCamera: { type: 'boolean' },
-                    turn: { type: 'integer' },
-                  },
-                  required: [
-                    'product',
-                    'photo',
-                    'view',
-                    'toeToHeel',
-                    'shoeBoxes',
-                    'audience',
-                    'fromAbove',
-                    'toesToCamera',
-                    'turn',
-                  ],
+                  properties: fields,
+                  required: Object.keys(fields),
                 },
               },
             },

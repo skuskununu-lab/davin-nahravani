@@ -3,6 +3,7 @@
  * Erst wird der Server gefragt (dort können die echte KI und echte Produkte laufen).
  * Ist der Server nicht erreichbar, rechnet die Demo-KI direkt im Handy.
  */
+import type { AiTokens } from './aiCost';
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
 import { postApi } from '@/services/api';
 import { blockedByQuota, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
@@ -12,7 +13,7 @@ import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdi
 import i18n from '@/i18n';
 import { euroText, raisedBudget, withinRaised } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
-import { addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
+import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
 import { photoVerdictKey, ProductSourceError, withoutMark } from '@/services/products/types';
 import { type Outfit, type Product } from '@/services/types';
 
@@ -77,6 +78,7 @@ export async function askStylist(
       body.locale,
     );
     if (result.outfits.length) markSince(trace, 'all');
+    if (trace) trace.looks = result.outfits.length;
     return result;
   } catch (error) {
     addStep(trace, 'error', Date.now() - askStart, false, reasonOf(error));
@@ -120,9 +122,12 @@ function withoutDemo(result: StylistResponseBody, locale?: string): StylistRespo
 /** Zeiten des Servers (Recherche, Planen) übernehmen + die ganze Server-Anfrage aus Sicht der App */
 function serverSteps(trace: Trace | undefined, data: StylistResponseBody, ms: number) {
   if (!trace) return;
-  const steps = (data as { usage?: { steps?: { step: string; ms: number; ok: boolean; note?: string }[] } }).usage?.steps;
+  const usage = (data as { usage?: { steps?: { step: string; ms: number; ok: boolean; note?: string }[]; calls?: AiTokens[] } })
+    .usage;
+  const steps = usage?.steps;
   (Array.isArray(steps) ? steps : []).forEach((s) => addStep(trace, s.step, s.ms, s.ok, s.note));
   addStep(trace, 'stylist', ms, true);
+  addAi(trace, 'plan', usage?.calls);
 }
 
 async function completeDeferred(

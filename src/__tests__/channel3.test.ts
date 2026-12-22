@@ -831,6 +831,7 @@ it('Zeitgrenze: dauert die Foto-Prüfung lange, startet keine weitere Runde (Dav
   let now = 1_000_000;
   const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
   let calls = 0;
+  let checked = 0;
   const provider: ProductProvider = {
     id: 'channel3',
     async search(q) {
@@ -839,7 +840,11 @@ it('Zeitgrenze: dauert die Foto-Prüfung lange, startet keine weitere Runde (Dav
     // jede Prüfung „dauert“ 25 s; kein Foto passt → ohne Zeitgrenze kämen weitere Runden
     async pickPhotos(products) {
       // Nachsuche mit einfachem Suchtext („Herren …“) zählt nicht: die läuft für alle Teile gleichzeitig
-      if (!products.some((p) => p.id.includes('Herren'))) calls++;
+      if (!products.some((p) => p.id.includes('Herren'))) {
+        calls++;
+        checked += products.length;
+      }
+      await new Promise((r) => setTimeout(r, 0)); // alle Suchen sind da, bevor die erste Prüfung fertig ist
       now += 25_000;
       return new Map(products.map((p) => [p.id, null]));
     },
@@ -847,8 +852,10 @@ it('Zeitgrenze: dauert die Foto-Prüfung lange, startet keine weitere Runde (Dav
   const request = { ...defaultRequest(), gender: 'men' as const };
   await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
   clock.mockRestore();
-  // nur Runde 1 (Kleidung) + Schuhe gleichzeitig, keine zweite Runde, keine weiteren Schuh-Runden
-  expect(calls).toBe(2);
+  // nur Runde 1: 12 Kleidungs-Teile in 3 Paketen + 8 Schuhe in 2 Paketen gleichzeitig, keine zweite Runde,
+  // keine weiteren Schuh-Runden
+  expect(calls).toBe(5);
+  expect(checked).toBe(20);
 });
 
 it('Zusatz-Schuh-Suchen nur bei Bedarf: reichen die Schuhe des Plans, wird nicht extra gesucht (Live-Test 21.12.)', async () => {

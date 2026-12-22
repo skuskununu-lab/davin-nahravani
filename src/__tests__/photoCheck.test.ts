@@ -451,7 +451,11 @@ describe('mitgeschickte Fotos (Foto-Server sperrt Google aus)', () => {
       ]),
     );
     const found = await pickPhotos(
-      [product('ohne', ['https://img/x']), product('halb', ['https://img/h1', 'https://img/h2']), product('ok', ['https://img/o'])],
+      [
+        product('ohne', ['https://img/x']),
+        product('halb', ['https://img/h1', 'https://img/h2']),
+        product('ok', ['https://img/o']),
+      ],
       { 'https://img/h2': WEBP, 'https://img/o': WEBP, 'https://img/x': '<html>' },
     );
     expect([...(found ?? [])]).toEqual([['ok', 'https://img/o']]);
@@ -461,14 +465,103 @@ describe('mitgeschickte Fotos (Foto-Server sperrt Google aus)', () => {
     fetchMock.mockImplementation(
       stages(
         [{ product: 0, photo: -1 }],
-        [{ product: 0, photo: 0, view: 'front', toeToHeel: false, fromAbove: false, toesToCamera: true, turn: 0, shoeBoxes: FRONT }],
+        [
+          {
+            product: 0,
+            photo: 0,
+            view: 'front',
+            toeToHeel: false,
+            fromAbove: false,
+            toesToCamera: true,
+            turn: 0,
+            shoeBoxes: FRONT,
+          },
+        ],
       ),
     );
     const shoe = { ...product('s', ['https://img/s1', 'https://img/s2']), slot: 'shoes' as const };
     const found = await pickPhotos([shoe], { 'https://img/s1': WEBP, 'https://img/s2': WEBP });
     expect(found?.get('s')).toContain('https://img/s2');
-    expect(bodies().map((b) => b.contents[0].parts.filter((p: { inline_data?: unknown }) => p.inline_data).length)).toEqual([1, 1]);
+    expect(bodies().map((b) => b.contents[0].parts.filter((p: { inline_data?: unknown }) => p.inline_data).length)).toEqual([
+      1, 1,
+    ]);
   });
+});
+
+describe('Schuhe in zwei Anfragen (Davin 22.12., Tempo): gleiche Regeln wie in einer', () => {
+  const WEBP = 'UklGRtest';
+  const seen = { view: 'front', toeToHeel: false, fromAbove: false, toesToCamera: true, audience: 'men', shoeBoxes: FRONT };
+  const urls = (id: string) => [1, 2, 3, 4].map((n) => `https://img/${id}${n}`);
+  const shoe = (id: string) => ({ ...product(id, urls(id)), slot: 'shoes' as const, type: 'sneakers' as const });
+  const data = (...list: string[]) => Object.fromEntries(list.map((u) => [u, WEBP]));
+
+  it('klares Paar ist nach dem ersten Foto fertig, das unklare geht mit den weiteren Fotos in die zweite Anfrage', async () => {
+    fetchMock.mockImplementationOnce(async () =>
+      gemini([
+        { product: 0, photo: 0, turn: 4, ...seen },
+        { product: 1, photo: 0, turn: 28, ...seen, view: 'angled' },
+        { product: 2, photo: -1, turn: 90, ...seen, view: 'side' },
+      ]),
+    );
+    const list = [shoe('klar'), shoe('schraeg'), shoe('seite')];
+    const step = { look: 'first' as const, unclear: {} as Record<string, string | null> };
+    const first = await pickPhotos(list, data(...list.map((p) => p.gallery![0])), step);
+    expect([...first!]).toEqual([['klar', 'https://img/klar1#turn-4']]);
+    // unklar = noch NICHT geprüft, nur vorgemerkt
+    expect(step.unclear).toEqual({ schraeg: expect.stringContaining('https://img/schraeg1'), seite: null });
+
+    fetchMock.mockImplementationOnce(async () =>
+      gemini([
+        { product: 0, photo: 1, turn: 2, ...seen },
+        { product: 1, photo: -1, turn: 90, ...seen, view: 'side' },
+      ]),
+    );
+    const open = [shoe('schraeg'), shoe('seite')];
+    const rest = await pickPhotos(open, data(...open.flatMap((p) => p.gallery!.slice(1))), { ...step, look: 'rest' });
+    // das frontalere Foto gewinnt; ohne passendes Foto bleibt der Schuh draußen
+    expect(rest?.get('schraeg')).toBe('https://img/schraeg3#turn-2');
+    expect(rest?.get('seite')).toBeNull();
+    // erste Anfrage 3 Fotos, zweite 2 × 3 – jedes Foto nur einmal
+    const sent = fetchMock.mock.calls.map(
+      ([, init]) => JSON.parse(init.body).contents[0].parts.filter((p: { inline_data?: unknown }) => p.inline_data).length,
+    );
+    expect(sent).toEqual([3, 6]);
+  });
+
+  it('ist kein weiteres Foto besser, bleibt das erste; eine fremde Foto-Adresse zählt nie', async () => {
+    fetchMock.mockImplementation(async () => gemini([{ product: 0, photo: -1, turn: 90, ...seen, view: 'side' }]));
+    const rest = (id: string, url: string) =>
+      pickPhotos([shoe(id)], data(...urls(id).slice(1)), { look: 'rest', unclear: { [id]: url } });
+    expect((await rest('a', 'https://img/a1#turn-24'))?.get('a')).toBe('https://img/a1#turn-24');
+    expect((await rest('b', 'https://img/fremd#turn-0'))?.get('b')).toBeNull();
+  });
+
+  it('fehlt ein weiteres Foto, wird „passt nicht“ nicht gemerkt (der Schuh bleibt ungeprüft)', async () => {
+    fetchMock.mockImplementation(async () => gemini([{ product: 0, photo: -1, turn: 90, ...seen, view: 'side' }]));
+    const found = await pickPhotos([shoe('c')], data('https://img/c2'), { look: 'rest', unclear: { c: null } });
+    expect(found?.has('c')).toBe(false);
+  });
+});
+
+it('Kleidung: fragt nur die Felder ab, die ausgewertet werden; bei Schuhen bleiben alle', async () => {
+  fetchMock.mockImplementation(async () => gemini([{ product: 0, photo: 0, view: 'front', audience: 'men' }]));
+  await pickPhotos([product('hemd', ['https://img/h1'])]);
+  await pickPhotos([{ ...product('schuh', ['https://img/s1']), slot: 'shoes' as const }]);
+  const required = fetchMock.mock.calls.map(
+    ([, init]) => JSON.parse(init.body).generationConfig.responseJsonSchema.properties.results.items.required,
+  );
+  expect(required[0]).toEqual(['product', 'photo', 'view', 'audience']);
+  expect(required[1]).toEqual([
+    'product',
+    'photo',
+    'view',
+    'toeToHeel',
+    'shoeBoxes',
+    'audience',
+    'fromAbove',
+    'toesToCamera',
+    'turn',
+  ]);
 });
 
 it('gemini-3.8-flash bekommt nie „minimal“ (das Modell lehnt es mit Fehler 400 ab)', async () => {

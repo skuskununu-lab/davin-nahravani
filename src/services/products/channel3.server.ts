@@ -23,6 +23,9 @@ const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
 // Gleiche Suchen 24 Stunden wiederverwenden (für alle Nutzer, Davin 21.12.) → spart Guthaben.
 // Die Liste enthält nur Teile, die bei der Suche lieferbar waren; der Shop-Link zeigt immer den aktuellen Preis.
 const CACHE_MS = 24 * 60 * 60 * 1000;
+/** im Speicher des Servers kürzer (Preise!) und nicht unbegrenzt viele; gezeigte Teile prüft die App zusätzlich frisch */
+const MEMORY_MS = 60 * 60 * 1000;
+const MEMORY_MAX = 100;
 /** hochzählen, wenn sich das Format der gespeicherten Treffer ändert (s2: die Suche selbst steht mit im Eintrag) */
 const SEARCH_CACHE_VERSION = 's2';
 // Höchstpreis in Stufen schicken, damit ähnliche Budgets dieselbe Suche teilen.
@@ -57,8 +60,12 @@ export interface C3Product {
   offers?: C3Offer[] | null;
 }
 
+type SearchCache = Map<string, { at: number; products: C3Product[] }>;
+
 export interface Channel3Config {
   apiKey: string;
+  /** gemerkte Suchen (sonst nur für diese Produktquelle) */
+  cache?: SearchCache;
   country?: string;
   currency?: string;
   language?: string;
@@ -293,12 +300,12 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
   const language = config.language ?? 'de';
   const doFetch = config.fetchImpl ?? fetch;
   const endpoint = config.endpoint ?? DEFAULT_ENDPOINT;
-  const cache = new Map<string, { at: number; products: C3Product[] }>();
+  const cache: SearchCache = config.cache ?? new Map();
 
   async function rawSearch(body: Record<string, unknown>): Promise<C3Product[]> {
     const key = JSON.stringify(body);
     const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < CACHE_MS) return hit.products;
+    if (hit && Date.now() - hit.at < MEMORY_MS) return hit.products;
     // gemeinsamer Speicher für alle Nutzer (Upstash, wenn eingerichtet): gleiche Suche → kein Channel3-Guthaben
     // zwei Fingerabdrücke (vorwärts + rückwärts) → praktisch keine Verwechslung zweier Suchen
     const sharedKey = `c3:${SEARCH_CACHE_VERSION}:${photoPrint({ gallery: [key] })}${photoPrint({ gallery: [[...key].reverse().join('')] })}`;
@@ -339,6 +346,7 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
     if (!res.ok) throw new ProductSourceError('http', `Channel3 HTTP ${res.status}`);
     const data = (await res.json()) as { products?: C3Product[] };
     const products = Array.isArray(data.products) ? data.products : [];
+    if (cache.size >= MEMORY_MAX) cache.delete(cache.keys().next().value!);
     cache.set(key, { at: Date.now(), products });
     // nur kaufbare Treffer sind in der Liste (Filter „InStock“); lange Beschreibungen gekürzt (Speicherplatz)
     if (config.sharedCache !== false)
@@ -383,6 +391,9 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
   };
 }
 
+/** gilt für alle Anfragen dieser Server-Instanz (vorher je Anfrage neu und damit immer leer) */
+const searchMemory: SearchCache = new Map();
+
 export function channel3FromEnv(): ProductProvider | null {
   const apiKey = channel3Key();
   if (!apiKey) return null;
@@ -392,6 +403,7 @@ export function channel3FromEnv(): ProductProvider | null {
     currency: process.env.CHANNEL3_CURRENCY || 'EUR',
     language: process.env.CHANNEL3_LANGUAGE || 'de',
     endpoint: process.env.CHANNEL3_API_URL || undefined,
+    cache: searchMemory,
   });
   // Mit Gemini-Schlüssel: Shop-Fotos prüfen (nur das Teil, ausgelegt, Schuhe als Paar)
   return hasPhotoCheck() ? { ...provider, pickPhotos: (products) => pickPhotos(products) } : provider;

@@ -78,6 +78,43 @@ it('erkennt erst den Style (mit Google-Suche) und plant dann 3 Outfits damit', a
   expect(res.request.gender).toBe('men');
 });
 
+it('nur Knöpfe getippt: die KI schreibt nur die Outfits, die Wünsche bleiben genau wie im Formular (Davin 22.12.)', async () => {
+  fetchMock.mockImplementation(async () => reply(JSON.stringify({ outfits: plan.outfits })));
+  const request = {
+    ...defaultRequest(),
+    gender: 'men' as const,
+    occasion: 'office' as const,
+    styles: ['minimal' as const],
+    maxBudget: 900,
+    rain: true,
+  };
+  const fields = () =>
+    Object.keys(JSON.parse(fetchMock.mock.calls.at(-1)![1].body).generationConfig.responseJsonSchema.properties);
+  const res = await geminiStylist({ locale: 'de', request }, { ...demoProvider, defer: true });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fields()).toEqual(['outfits']);
+  expect(res.request).toMatchObject({ gender: 'men', occasion: 'office', styles: ['minimal'], maxBudget: 900, rain: true });
+  expect(res.deferred?.plans).toHaveLength(1);
+});
+
+it('mit Fotos, eigenen Style-Worten, Chat oder Rückfrage bleibt die ganze Antwort (auch die verstandenen Wünsche)', async () => {
+  fetchMock.mockImplementation(async () => reply(JSON.stringify(plan)));
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  const cases = [
+    { request, message: 'etwas wärmer' },
+    { request, images: [{ base64: 'AAAA', mimeType: 'image/png' }] },
+    { request, askFirst: true },
+    { request, history: [{ role: 'user' as const, text: 'bis 200 €' }] },
+    { request: { ...request, styleText: 'Dark Academia' } },
+  ];
+  for (const body of cases) {
+    resetSubrequests();
+    await geminiStylist({ locale: 'de', ...body }, { ...demoProvider, defer: true });
+    const schema = JSON.parse(fetchMock.mock.calls.at(-1)![1].body).generationConfig.responseJsonSchema;
+    expect(Object.keys(schema.properties)).toEqual(['reply', 'suggestions', 'updatedRequest', 'outfits']);
+  }
+});
+
 it('versucht es ohne Schema-Zwang noch einmal, wenn das Modell das Schema ablehnt', async () => {
   fetchMock.mockResolvedValueOnce(reply('', 400)).mockResolvedValueOnce(reply('```json\n' + JSON.stringify(plan) + '\n```'));
   const res = await geminiStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men' } }, demoProvider);

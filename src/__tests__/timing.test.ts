@@ -1,9 +1,11 @@
 /**
  * Zeitmessung pro Schritt (Davin 21.12.): misst, ohne am Ergebnis etwas zu ändern, und schickt nichts Persönliches.
  */
+import { centsFor } from '@/services/ai/aiCost';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { cleanTimings } from '@/services/stats.shared';
 import {
+  addAi,
   addStep,
   finishTrace,
   markSince,
@@ -52,6 +54,32 @@ it('misst Schritte mit Dauer, Fehlern und abgebrochenen Anfragen', async () => {
   expect(recentTimings().map((t) => t.id)).toEqual([first.id, second.id]);
   expect(takeTimingsForStats().map((t) => t.id)).toEqual([first.id, second.id]);
   expect(takeTimingsForStats()).toEqual([]);
+});
+
+it('schreibt KI-Aufrufe, Tokens und geschätzte Kosten je Schritt mit', () => {
+  const trace = newTrace();
+  addAi(trace, 'plan', [{ model: 'gemini-3.8-flash', in: 4000, out: 600 }]);
+  addAi(trace, 'kleidung', [{ model: 'gemini-3-flash-preview', in: 2000, out: 100 }]);
+  addAi(trace, 'kleidung', [{ model: 'gemini-3-flash-preview', in: 2000, out: 100 }]);
+  trace.looks = 3;
+  const { ai, looks } = summarize(trace);
+  expect(looks).toBe(3);
+  expect(ai?.kleidung).toEqual({ n: 2, in: 4000, out: 200, ct: 0.26 });
+  expect(ai?.all).toMatchObject({ n: 3, in: 8000, out: 800 });
+  // so kommt es auch im Server-Log an
+  expect(cleanTimings([summarize(trace)])[0]).toMatchObject({
+    looks: 3,
+    ai: { kleidung: { n: 2, in: 4000, out: 200, ct: 0.26 } },
+  });
+  // Modell ohne hinterlegten Preis: keine erfundene Zahl
+  addAi(trace, 'schuhe', [{ model: 'neues-modell', in: 1000, out: 10 }]);
+  expect(summarize(trace).ai).toMatchObject({ schuhe: { n: 1, ct: null }, all: { n: 4, ct: null } });
+});
+
+it('rechnet mit den Listenpreisen von Google, ab 2027 mit den neuen', () => {
+  const call = [{ model: 'gemini-3.8-flash', in: 1_000_000, out: 1_000_000 }];
+  expect(centsFor(call, new Date('2026-12-31T12:00:00Z'))).toBeCloseTo(450);
+  expect(centsFor(call, new Date('2027-01-01T12:00:00Z'))).toBeCloseTo(900);
 });
 
 it('ohne Messung (trace fehlt) läuft alles genau wie vorher', async () => {

@@ -85,6 +85,18 @@ export const StylistPlan = z.object({
 
 export type StylistPlanOutput = z.infer<typeof StylistPlan>;
 
+/**
+ * Nur Knöpfe getippt (keine Nachricht, keine Fotos, keine eigenen Style-Worte, keine Rückfrage): die Wünsche stehen
+ * genau im Formular und eine Chat-Antwort zeigt niemand an → die KI schreibt nur die Outfits (Davin 22.12., Tempo).
+ */
+export const OutfitsPlan = StylistPlan.pick({ outfits: true });
+export type AnyPlan = z.infer<typeof OutfitsPlan> & Partial<StylistPlanOutput>;
+export function formOnly(body: StylistRequestBody): boolean {
+  return (
+    !body.askFirst && !body.message?.trim() && !body.images?.length && !body.history?.length && !body.request.styleText?.trim()
+  );
+}
+
 export function hasClaudeCredentials(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 }
@@ -378,7 +390,7 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
  * neuesten Nachricht erzwingen, echte Teile suchen und alles streng prüfen.
  */
 export async function finishPlan(
-  out: StylistPlanOutput,
+  out: AnyPlan,
   body: StylistRequestBody,
   baseRequest: OutfitRequest,
   provider: ProductProvider,
@@ -388,19 +400,21 @@ export async function finishPlan(
   const u = out.updatedRequest;
   const request: OutfitRequest = normalizeRequest({
     ...baseRequest,
-    gender: u.gender,
-    age: u.age ?? baseRequest.age,
-    size: u.size ?? baseRequest.size,
-    occasion: u.occasion,
-    styles: u.styles,
-    budget: u.priceLevel,
-    maxBudget: u.maxBudget,
-    maxItemPrice: u.maxItemPrice,
-    temperature: u.temperature,
-    rain: u.rain,
-    // ohne Nachricht gilt genau die Auswahl aus dem Formular
-    fabrics: body.message?.trim() ? fabricsInText(u.fabrics.join(' ')) : baseRequest.fabrics,
-    colors: u.colors,
+    ...(u && {
+      gender: u.gender,
+      age: u.age ?? baseRequest.age,
+      size: u.size ?? baseRequest.size,
+      occasion: u.occasion,
+      styles: u.styles,
+      budget: u.priceLevel,
+      maxBudget: u.maxBudget,
+      maxItemPrice: u.maxItemPrice,
+      temperature: u.temperature,
+      rain: u.rain,
+      // ohne Nachricht gilt genau die Auswahl aus dem Formular
+      fabrics: body.message?.trim() ? fabricsInText(u.fabrics.join(' ')) : baseRequest.fabrics,
+      colors: u.colors,
+    }),
     note: body.message ?? baseRequest.note,
   });
 
@@ -421,12 +435,13 @@ export async function finishPlan(
     else request.maxBudget = budget.amount;
   }
 
-  const suggestions = out.suggestions.filter((s) => s.trim()).slice(0, 4);
+  const reply = out.reply ?? '';
+  const suggestions = (out.suggestions ?? []).filter((s) => s.trim()).slice(0, 4);
   if (body.askFirst) {
     return {
       mode,
       products: provider.id,
-      reply: out.reply,
+      reply,
       request,
       outfits: [],
       suggestions,
@@ -450,11 +465,11 @@ export async function finishPlan(
     return {
       mode,
       products: provider.id,
-      reply: out.reply,
+      reply,
       request,
       outfits: [],
       suggestions,
-      deferred: { plans, usePlanText: true, replyBase: out.reply },
+      deferred: { plans, usePlanText: true, replyBase: reply },
     };
   }
   const outfits = await fulfillPlans(plans, {
@@ -470,7 +485,7 @@ export async function finishPlan(
   return {
     mode,
     products: provider.id,
-    reply: aiReply(out.reply, outfits, request, locale),
+    reply: aiReply(reply, outfits, request, locale),
     request,
     outfits,
     suggestions,

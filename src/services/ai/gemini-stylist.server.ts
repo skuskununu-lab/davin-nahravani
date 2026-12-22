@@ -19,10 +19,12 @@ import {
   buildSystemPrompt,
   buildUserText,
   finishPlan,
+  formOnly,
+  OutfitsPlan,
   RESEARCH_PROMPT,
   researchWords,
   StylistPlan,
-  type StylistPlanOutput,
+  type AnyPlan,
 } from './claude-stylist.server';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import { cachedResearch, researchKey, type StyleResearch } from './research';
@@ -123,8 +125,10 @@ export async function generate(model: string, body: Record<string, unknown>, tim
     .trim();
 }
 
+type PlanShape = typeof StylistPlan | typeof OutfitsPlan;
+
 /** JSON-Schema der Antwort für Gemini (ohne Felder, die Gemini nicht kennt). */
-function planSchema(): unknown {
+function planSchema(shape: PlanShape): unknown {
   const strip = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(strip);
     if (node && typeof node === 'object') {
@@ -137,21 +141,21 @@ function planSchema(): unknown {
     }
     return node;
   };
-  return strip(z.toJSONSchema(StylistPlan));
+  return strip(z.toJSONSchema(shape));
 }
 
 /** Gemini-Antwort lesen: manchmal mit ```json … ``` drumherum. */
-export function parsePlan(text: string): StylistPlanOutput | null {
+export function parsePlan(text: string, shape: PlanShape = StylistPlan): AnyPlan | null {
   const raw = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try {
-    const parsed = StylistPlan.safeParse(JSON.parse(raw));
+    const parsed = shape.safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
 }
 
-async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
+async function plan(system: string, parts: Part[], shape: PlanShape): Promise<AnyPlan> {
   const base = {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts }],
@@ -165,7 +169,7 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
         ...base,
         generationConfig: {
           responseMimeType: 'application/json',
-          responseJsonSchema: planSchema(),
+          responseJsonSchema: planSchema(shape),
           thinkingConfig: thinking(model, 512),
         },
       },
@@ -180,7 +184,7 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
         contents: [
           {
             role: 'user',
-            parts: [...parts, { text: `Answer ONLY with JSON matching this JSON schema:\n${JSON.stringify(planSchema())}` }],
+            parts: [...parts, { text: `Answer ONLY with JSON matching this JSON schema:\n${JSON.stringify(planSchema(shape))}` }],
           },
         ],
         generationConfig: { responseMimeType: 'application/json', thinkingConfig: thinking(model, 512) },
@@ -203,7 +207,7 @@ async function plan(system: string, parts: Part[]): Promise<StylistPlanOutput> {
     // Zeit fast um: lieber aufhören (die App zeigt dann die Demo-Outfits) als minutenlang warten
     if (left() < 4_000) break;
     try {
-      const out = parsePlan(await attempt.run());
+      const out = parsePlan(await attempt.run(), shape);
       if (out) return out;
       lastError = new Error('Gemini answer did not match the plan format');
       reasons.push(`${attempt.model}: wrong format`);
@@ -275,7 +279,8 @@ export async function geminiStylist(body: StylistRequestBody, provider: ProductP
   parts.push({ text: buildUserText(body, baseRequest) });
 
   // Schritt 2: planen
-  const out = await timed('plan', () => plan(buildSystemPrompt(locale, provider.id), parts));
+  const shape = formOnly(body) ? OutfitsPlan : StylistPlan;
+  const out = await timed('plan', () => plan(buildSystemPrompt(locale, provider.id), parts, shape));
   const result = await finishPlan(out, body, baseRequest, provider, 'gemini');
   return research ? { ...result, research } : result;
 }

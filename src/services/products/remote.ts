@@ -4,12 +4,13 @@
  * ein ganzes Outfit braucht aber ca. 20 Suchen.
  */
 import { postApi } from '@/services/api';
-import { measure, type Trace } from '@/services/timing';
+import type { AiTokens } from '@/services/ai/aiCost';
+import { addAi, measure, type Trace } from '@/services/timing';
 import type { Product } from '@/services/types';
 
 import { loadPhotoData } from './photoData';
 import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
-import { photoVerdictKey, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import { photoVerdictKey, ProductSourceError, type ProductProvider, type ProductQuery, type ShoeLook } from './types';
 
 const SEARCH_TIMEOUT_MS = 15_000;
 const PHOTO_TIMEOUT_MS = 30_000;
@@ -83,61 +84,68 @@ export function remoteProvider(trace?: Trace): ProductProvider {
       if (!open.length) return out;
       // schon bekannte Teile sofort melden, jedes weitere Paket, sobald es fertig ist (Davin 22.12., Phase 4)
       if (out.size) onPart?.(new Map(out));
-      // Schuhe: mehr Fotos pro Schuh (das Foto von vorne ist oft weiter hinten) → kleinere Pakete, sonst dauert es zu lange
       const batches: Product[][] = [];
       const shoes = open.filter((p) => p.slot === 'shoes');
       const rest = open.filter((p) => p.slot !== 'shoes');
       for (let i = 0; i < shoes.length; i += SHOE_BATCH) batches.push(shoes.slice(i, i + SHOE_BATCH));
       for (let i = 0; i < rest.length; i += PHOTO_BATCH) batches.push(rest.slice(i, i + PHOTO_BATCH));
-      const answers = await Promise.all(
-        batches.map((batch) => {
-          const started = Date.now();
-          photoCheckStats.calls++;
-          return measure(trace, 'photo-check', async () => {
-            const d = await post<{
-              results?: Record<string, string | null> | null;
-              model?: string | null;
-              usage?: { tokens?: Record<string, { in: number; out: number }> };
-              error?: string | null;
-            }>('/api/photo-check', { products: batch, photos: await loadPhotoData(batch) }, PHOTO_TIMEOUT_MS, trace);
+      type Answer = {
+        results?: Record<string, string | null> | null;
+        /** Schuhe, bei denen erst die weiteren Fotos entscheiden (Ergebnis des ersten Fotos) */
+        unclear?: Record<string, string | null>;
+        model?: string | null;
+        usage?: { tokens?: Record<string, { in: number; out: number }>; calls?: AiTokens[] };
+        error?: string | null;
+      };
+      /** eine Prüf-Anfrage; fertige Teile zählen sofort und werden gemerkt (auch wenn die App danach geschlossen wird) */
+      const ask = async (batch: Product[], look?: ShoeLook, unclear?: Answer['unclear']): Promise<Answer | null> => {
+        const started = Date.now();
+        photoCheckStats.calls++;
+        try {
+          // Laden der Fotos und die Prüfung selbst einzeln messen (Davin 22.12.: wo geht die Zeit hin?)
+          const photos = await measure(trace, 'photo-load', () => loadPhotoData(batch, look));
+          const d = await measure(trace, 'photo-check', async () => {
+            const a = await post<Answer>(
+              '/api/photo-check',
+              { products: batch, photos: photos ?? (look && {}), look, unclear },
+              PHOTO_TIMEOUT_MS,
+              trace,
+            );
+            addAi(trace, batch[0].slot === 'shoes' ? 'schuhe' : 'kleidung', a.usage?.calls);
             // keine Antwort der KI = fehlgeschlagener Schritt (die Teile bleiben dann draußen, wie bisher)
-            if (!d.results) throw new Error(d.error ? `photo-check: ${d.error.slice(0, 40)}` : 'no result');
-            return d;
-          })
-            .then((d) => {
-              if (d.model) photoCheckStats.models[d.model] = (photoCheckStats.models[d.model] ?? 0) + 1;
-              Object.entries(d.usage?.tokens ?? {}).forEach(([m, t]) => {
-                const sum = (photoCheckStats.tokens[m] ??= { in: 0, out: 0 });
-                sum.in += t.in;
-                sum.out += t.out;
-              });
-              return d.results ?? null;
-            })
-            .then((results) => {
-              if (results) onPart?.(new Map(Object.entries(results)));
-              return results;
-            })
-            .catch(() => {
-              photoCheckStats.failed++;
-              return null;
-            })
-            .finally(() => {
-              photoCheckStats.slowestMs = Math.max(photoCheckStats.slowestMs, Date.now() - started);
-            });
+            if (!a.results) throw new Error(a.error ? `photo-check: ${a.error.slice(0, 40)}` : 'no result');
+            return a;
+          });
+          if (d.model) photoCheckStats.models[d.model] = (photoCheckStats.models[d.model] ?? 0) + 1;
+          Object.entries(d.usage?.tokens ?? {}).forEach(([m, t]) => {
+            const sum = (photoCheckStats.tokens[m] ??= { in: 0, out: 0 });
+            sum.in += t.in;
+            sum.out += t.out;
+          });
+          const part = new Map(Object.entries(d.results!));
+          part.forEach((url, id) => out.set(id, url));
+          void rememberVerdicts(batch.filter((p) => part.has(p.id)).map((p) => [p, part.get(p.id) ?? null]));
+          if (part.size) onPart?.(part);
+          return d;
+        } catch {
+          photoCheckStats.failed++;
+          return null;
+        } finally {
+          photoCheckStats.slowestMs = Math.max(photoCheckStats.slowestMs, Date.now() - started);
+        }
+      };
+      const answers = await Promise.all(
+        batches.map(async (batch) => {
+          if (batch[0].slot !== 'shoes') return ask(batch);
+          // Schuhe: erst nur das erste Foto (klare Paare sind sofort da), dann die weiteren der unklaren
+          const first = await ask(batch, 'first');
+          const unclear = first?.unclear ?? {};
+          const more = batch.filter((p) => p.id in unclear);
+          if (more.length) await ask(more, 'rest', unclear);
+          return first;
         }),
       );
       if (answers.every((a) => !a)) return out.size ? out : null;
-      const learned: [Product, string | null][] = [];
-      answers.forEach(
-        (a) =>
-          a &&
-          Object.entries(a).forEach(([id, url]) => {
-            out.set(id, url);
-            const p = open.find((x) => x.id === id);
-            if (p) learned.push([p, url]);
-          }),
-      );
-      await rememberVerdicts(learned);
       return out;
     },
   };

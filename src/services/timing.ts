@@ -3,13 +3,16 @@
  *
  * Jede Outfit-Anfrage bekommt eine zufällige Nummer („r-…“, nicht mit Gerät oder Person verbunden). Die App
  * schickt sie bei jeder Server-Anfrage mit (Kopfzeile x-ob-trace) – so stehen App- und Server-Zeiten einer
- * Anfrage zusammen in den Server-Logs. Gemessen werden nur Dauer, ok/Fehler und ein kurzer Fehlercode.
+ * Anfrage zusammen in den Server-Logs. Gemessen werden nur Dauer, ok/Fehler und ein kurzer Fehlercode,
+ * dazu je KI-Schritt Aufrufe, Tokens und die daraus geschätzten Cent (aiCost.ts).
  *
  * Wohin die Werte gehen (alles ohne zusätzliche Anfrage und ohne Upstash):
  * - die letzten 20 Anfragen bleiben auf dem Handy (ob.timings.v1),
  * - die Zusammenfassung reist mit der ohnehin geplanten Statistik-Sendung mit und landet im Server-Log.
  */
 import { loadJson, saveJson } from '@/state/storage';
+
+import { centsFor, type AiTokens } from './ai/aiCost';
 
 export type TimingStep = 'research' | 'plan' | 'search' | 'photo-check' | 'nachsuche' | 'assembly' | 'cutout' | 'look1' | 'all';
 
@@ -21,12 +24,24 @@ export interface TimingEntry {
   note?: string;
 }
 
+/** n = Aufrufe, in/out = Tokens laut Google, ct = geschätzte US-Cent (null = Preis unbekannt) */
+export interface AiUse {
+  n: number;
+  in: number;
+  out: number;
+  ct: number | null;
+}
+
 export interface Trace {
   id: string;
   started: number;
   /** nach den ersten Suchen: weitere Suchen zählen als „Nachsuche“ */
   phase: 'search' | 'nachsuche';
   steps: TimingEntry[];
+  /** KI-Verbrauch je Schritt (Plan, Prüfung Kleidung, Prüfung Schuhe) */
+  ai: Record<string, AiUse>;
+  /** so viele Outfits kamen heraus (für die Kosten pro Outfit) */
+  looks?: number;
   finished: boolean;
   finishedAt?: number;
   aborted?: boolean;
@@ -51,6 +66,7 @@ export function newTrace(): Trace {
     started: Date.now(),
     phase: 'search',
     steps: [],
+    ai: {},
     finished: false,
   };
   return current;
@@ -70,6 +86,19 @@ export function addStep(
 ): void {
   if (!trace) return;
   trace.steps.push(note ? { step, ms: Math.round(ms), ok, note } : { step, ms: Math.round(ms), ok });
+}
+
+/** KI-Aufrufe einer Server-Antwort zum Schritt dazuzählen */
+export function addAi(trace: Trace | null | undefined, step: string, calls: AiTokens[] | undefined): void {
+  if (!trace || !Array.isArray(calls) || !calls.length) return;
+  const e = (trace.ai[step] ??= { n: 0, in: 0, out: 0, ct: 0 });
+  const ct = centsFor(calls);
+  e.n += calls.length;
+  calls.forEach((c) => {
+    e.in += c.in;
+    e.out += c.out;
+  });
+  e.ct = e.ct === null || ct === null ? null : e.ct + ct;
 }
 
 /** Zeitpunkt seit Beginn der Anfrage (Look 1 sichtbar, alle sichtbar) */
@@ -121,6 +150,9 @@ export interface TraceSummary {
   look1?: number;
   all?: number;
   steps: Record<string, { n: number; ms: number; max: number; fail: number; notes?: string[] }>;
+  /** KI je Schritt und zusammen (`all`), looks = fertige Outfits */
+  ai?: Record<string, AiUse>;
+  looks?: number;
 }
 
 export function summarize(trace: Trace): TraceSummary {
@@ -144,6 +176,19 @@ export function summarize(trace: Trace): TraceSummary {
     look1: (trace.steps.find((s) => s.step === 'look1') ?? trace.steps.find((s) => s.step === 'all'))?.ms,
     all: trace.steps.find((s) => s.step === 'all')?.ms,
     steps,
+    ...(Object.keys(trace.ai).length ? { ai: aiSum(trace.ai) } : {}),
+    ...(trace.looks !== undefined ? { looks: trace.looks } : {}),
+  };
+}
+
+function aiSum(ai: Record<string, AiUse>): Record<string, AiUse> {
+  const round = (ct: number | null) => (ct === null ? null : Math.round(ct * 1000) / 1000);
+  const uses = Object.values(ai);
+  const sum = (k: 'n' | 'in' | 'out') => uses.reduce((n, u) => n + u[k], 0);
+  const ct = uses.some((u) => u.ct === null) ? null : uses.reduce((n, u) => n + (u.ct ?? 0), 0);
+  return {
+    ...Object.fromEntries(Object.entries(ai).map(([step, u]) => [step, { ...u, ct: round(u.ct) }])),
+    all: { n: sum('n'), in: sum('in'), out: sum('out'), ct: round(ct) },
   };
 }
 

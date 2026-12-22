@@ -89,6 +89,8 @@ const FIRST_SHOES = 8;
 /** fehlen danach noch Paare: automatisch weitere Runden mit je so vielen Schuhen (nie ein schlechtes Paar nehmen) */
 const SHOE_MORE_ROUNDS = 4;
 const SHOE_ROUND = 4;
+/** Kleidung: so viele Teile gehen zusammen in ein Prüf-Paket (wie PHOTO_BATCH in remote.ts) */
+const CLOTHES_PACK = 4;
 /** Outfit des Tages: fehlen Schuhe, so viele auf einmal nachprüfen */
 const DAILY_SHOES = 8;
 
@@ -509,6 +511,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       return all.filter((p, i) => all.findIndex((q) => q.id === p.id) === i);
     };
     const okShoeCount = () => allShoes().filter(isOk).length;
+    const shoeKeys = [...unique.keys()].filter((k) => slotOf(k) === 'shoes');
 
     /** Suchen, für die keine weitere Prüf-Runde mehr kommt */
     const settled = new Set<string>();
@@ -578,7 +581,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       }
     };
     const isOpen = (p: Product) => !verdict.has(p.id) && !inFlight.has(p.id);
-    const round = async (reserve: number, keys: string[]) => {
+    /** die nächsten zu prüfenden Teile dieser Suchen */
+    const nextFor = (reserve: number, keys: string[], known: Product[] = []) => {
       const todo: Product[] = [];
       keys.forEach((key) => {
         const n = needed.get(key) ?? 0;
@@ -586,12 +590,12 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         const extra = lead ? reserve - 1 : reserve;
         if (okCount(key) >= n) return;
         (results.get(key) ?? [])
-          .filter((p) => isOpen(p) && !todo.some((t) => t.id === p.id))
+          .filter((p) => isOpen(p) && ![...known, ...todo].some((t) => t.id === p.id))
           // Schuhe: mehr prüfen, viele Shops zeigen nur einen Schuh (wir brauchen ein Paar-Foto)
           .slice(0, n - okCount(key) + extra + (slotOf(key) === 'shoes' ? 3 : 0))
           .forEach((p) => todo.push(p));
       });
-      await check(todo);
+      return todo;
     };
     /** prüft bis zu `limit` noch ungeprüfte Schuhe; false = keine mehr da */
     const checkShoes = async (limit: number) => {
@@ -628,59 +632,119 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // von vorne → Schuhe aller Schuh-Suchen in eigenen Runden prüfen (läuft gleichzeitig mit der Kleidung, spart Zeit).
     // Outfit des Tages (ohne Extra-Schuhe): Schuhe wie Kleidung prüfen, nur bei Bedarf mehr.
     const sweep = ctx.extraShoes !== false;
-    const shoeKeys = [...unique.keys()].filter((k) => slotOf(k) === 'shoes');
-    // Outfit 1 zuerst: seine Kleidung in einer eigenen Gruppe, Outfit 2 und 3 zusammen (so viele KI-Pakete wie bisher).
-    // Jede Gruppe startet, sobald IHRE Suchen fertig sind, und wartet danach auf keine andere (Davin 22.12., Phase 4).
     const clothesKeys = [...needed.keys()].filter((k) => !sweep || slotOf(k) !== 'shoes');
-    const isFirst = (key: string) => !!ctx.onOutfit && lookKeys[0].includes(key);
-    const groups = [clothesKeys.filter(isFirst), clothesKeys.filter((k) => !isFirst(k))].filter((keys) => keys.length);
-    const starts = groups.map(() => 0);
-    const firstRounds = groups.map((keys, i) =>
-      whenSearched(keys).then(async () => {
+    let clothesStart = 0;
+    const clothesTime = () => !clothesStart || budgetFrom(clothesStart)();
+    /**
+     * Kleidung (Davin 22.12., Tempo): Pakete von 4 Teilen gehen los, sobald genug Suchen fertig sind – nicht erst nach
+     * der letzten Suche. Eine Gruppe (mit Vorab-Anzeige jedes Outfit für sich, sonst alle zusammen) wartet auf keine
+     * andere: sind ihre Suchen da, geht ihr Rest raus; ist sie geprüft und es fehlt noch ein Teil, kommt ihre zweite Runde.
+     */
+    const groups = (ctx.onOutfit ? lookKeys : [clothesKeys]).map((keys) => keys.filter((k) => clothesKeys.includes(k)));
+    // Outfit des Tages (Schuhe und Kleidung zusammen): in einem Rutsch, damit die Pakete voll sind
+    const packSize = sweep ? CLOTHES_PACK : Infinity;
+    const queue: Product[] = [];
+    /** erste Runde: diese Teile sind eingereiht oder werden gerade geprüft */
+    const waiting = new Set<string>();
+    const queued = new Set<string>();
+    const again = new Set<string>();
+    const jobs: Promise<unknown>[] = [];
+    const secondRound = () => {
+      const judged = (k: string) => queued.has(k) && !(results.get(k) ?? []).some((p) => waiting.has(p.id));
+      const keys = [...new Set(groups.filter((g) => g.every(judged)).flat())].filter((k) => !again.has(k));
+      if (!keys.length || searchFailed) return;
+      keys.forEach((k) => again.add(k));
+      jobs.push(
+        check(clothesTime() ? nextFor(2, keys) : []).then(() => {
+          keys.forEach((k) => settled.add(k));
+          showReady();
+        }),
+      );
+    };
+    const clothesSearched = clothesKeys.map((key) =>
+      whenSearched([key]).then(() => {
         if (searchFailed) return;
-        starts[i] = Date.now();
-        await round(1, keys);
+        const todo = nextFor(1, [key], queue);
+        todo.forEach((p) => waiting.add(p.id));
+        queue.push(...todo);
+        queued.add(key);
+        // die Zeitgrenze zählt wie vorher ab der letzten fertigen Suche
+        clothesStart = Date.now();
+        const rest = groups.some((g) => g.includes(key) && g.every((k) => queued.has(k)));
+        while (queue.length >= packSize || (rest && queue.length)) {
+          const pack = queue.splice(0, packSize);
+          jobs.push(
+            check(pack).then(() => {
+              pack.forEach((p) => waiting.delete(p.id));
+              secondRound();
+            }),
+          );
+        }
+        secondRound();
       }),
     );
-    const secondRounds = groups.map((keys, i) =>
-      firstRounds[i].then(async () => {
+    /** wartet, bis alle (auch inzwischen dazugekommene) Prüfungen fertig sind */
+    const clothesDone = async () => {
+      await Promise.all(clothesSearched);
+      for (let n = -1; n !== jobs.length; await Promise.all(jobs)) n = jobs.length;
+    };
+
+    const shoeNeed = shoeKeys.reduce((n, k) => n + (needed.get(k) ?? 0), 0);
+    const shoeRounds = async () => {
+      let start = 0;
+      let taken = 0;
+      // die Schuhe für Outfit 1 zuerst, sobald SEINE Schuh-Suche fertig ist; die der anderen Outfits danach zusammen
+      const own = shoeKeys.filter((k) => lookKeys[0].includes(k));
+      const first = [own, shoeKeys.filter((k) => !own.includes(k))].filter((keys) => keys.length);
+      await Promise.all(
+        first.map(async (keys) => {
+          await whenSearched(keys);
+          if (searchFailed) return;
+          // die Zeitgrenze zählt wie vorher ab der letzten fertigen Suche
+          start = Date.now();
+          const list = interleave(keys.map((k) => results.get(k) ?? []))
+            .filter(isOpen)
+            .slice(0, FIRST_SHOES / first.length);
+          taken += list.length;
+          await check(list);
+        }),
+      );
+      if (searchFailed) return;
+      // hatte eine Suche zu wenige Schuhe: aus den anderen auffüllen, damit immer gleich viele angesehen werden
+      if (taken < FIRST_SHOES) await checkShoes(FIRST_SHOES - taken);
+      shoePasses++;
+      showReady();
+      const timeLeft = budgetFrom(start);
+      // Paar-Fotos von vorne sind selten (Davin: nie von der Seite/oben/hinten): so lange weitere Schuhe prüfen,
+      // bis jedes Outfit ein eigenes Paar hat – in Runden, damit nur so viel geprüft wird wie nötig (Kosten).
+      // Auch die 3/4-Notlösung zählt: in Lauf v hatte keiner von ~28 Shops ein Paar genau von vorne,
+      // weiteres Suchen kostete nur Geld (Davin: Preis runter)
+      const rounds = SHOE_MORE_ROUNDS + Number(!okShoeCount());
+      for (let r = 0; r < rounds && okShoeCount() < shoeNeed && !searchFailed && timeLeft(); r++) {
+        // alle Schuhe der Plan-Suchen geprüft und es reicht nicht: erst jetzt die Zusatz-Schuh-Suchen
+        if (!(await checkShoes(SHOE_ROUND)) && !((await searchExtraShoes()) && (await checkShoes(SHOE_ROUND)))) break;
+      }
+      shoeKeys.forEach((k) => settled.add(k));
+      showReady();
+    };
+    const work = [
+      clothesDone(),
+      Promise.all(clothesSearched).then(async () => {
+        // erst wenn alle ersten Runden da sind, steht fest, ob es genug VERSCHIEDENE Teile gibt
+        await Promise.all(jobs);
         if (searchFailed) return;
-        if (budgetFrom(starts[i])()) await round(2, keys);
-        keys.forEach((k) => settled.add(k));
+        if (clothesTime()) await distinctRound();
+        distinctDone = true;
         showReady();
       }),
-    );
-    const shoeNeed = shoeKeys.reduce((n, k) => n + (needed.get(k) ?? 0), 0);
-    const shoeRounds = !sweep
-      ? null
-      : whenSearched(shoeKeys).then(async () => {
-          if (searchFailed || !shoeKeys.length) return;
-          const timeLeft = budgetFrom(Date.now());
-          await checkShoes(FIRST_SHOES);
-          // Paar-Fotos von vorne sind selten (Davin: nie von der Seite/oben/hinten): so lange weitere Schuhe prüfen,
-          // bis jedes Outfit ein eigenes Paar hat – in Runden, damit nur so viel geprüft wird wie nötig (Kosten).
-          // Auch die 3/4-Notlösung zählt: in Lauf v hatte keiner von ~28 Shops ein Paar genau von vorne,
-          // weiteres Suchen kostete nur Geld (Davin: Preis runter)
-          const rounds = SHOE_MORE_ROUNDS + Number(!okShoeCount());
-          for (let r = 0; r < rounds && okShoeCount() < shoeNeed && !searchFailed && timeLeft(); r++) {
-            // alle Schuhe der Plan-Suchen geprüft und es reicht nicht: erst jetzt die Zusatz-Schuh-Suchen
-            if (!(await checkShoes(SHOE_ROUND)) && !((await searchExtraShoes()) && (await checkShoes(SHOE_ROUND)))) break;
-          }
-          shoeKeys.forEach((k) => settled.add(k));
-          showReady();
-        });
+      ...(sweep && shoeKeys.length ? [shoeRounds()] : []),
+    ];
     // schlägt eine Suche fehl (z. B. Guthaben leer), bricht die Anfrage ab – die frühen Prüfungen nicht unbehandelt lassen
-    [...firstRounds, ...secondRounds, shoeRounds].forEach((r) => r?.catch(() => {}));
+    work.forEach((w) => w.catch(() => {}));
     await searchesDone();
-    const distinct = Promise.all(firstRounds).then(async () => {
-      if (budgetFrom(starts[starts.length - 1] ?? Date.now())()) await distinctRound();
-      distinctDone = true;
-      showReady();
-    });
-    await Promise.all([...secondRounds, distinct, shoeRounds]);
+    await Promise.all(work);
     // Outfit des Tages: jedes Outfit braucht Schuhe (Regel 6i) – fehlt ein Paar-Foto, weitere Schuhe prüfen
-    if (!sweep && shoeKeys.some((k) => okCount(k) < needed.get(k)!) && budgetFrom(starts[starts.length - 1] ?? Date.now())())
-      await checkShoes(DAILY_SHOES);
+    if (!sweep && shoeKeys.some((k) => okCount(k) < needed.get(k)!) && clothesTime()) await checkShoes(DAILY_SHOES);
     checked = true;
   } else await searchesDone();
   const finalEnv: PhotoEnv = { ...envFrom(verdict, results, extraShoes), checked };

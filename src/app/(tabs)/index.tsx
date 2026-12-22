@@ -199,7 +199,6 @@ export default function HomeScreen() {
 
   // Kurze Zeile unter „Mehr Wünsche“: was dort gerade eingestellt ist
   const moreSummary = [
-    t(`gender.${request.gender}`),
     request.age ? t('home.years', { n: request.age }) : null,
     request.size ?? null,
     (request.slots ?? []).length ? t('home.morePieces', { count: (request.slots ?? []).length }) : null,
@@ -362,6 +361,25 @@ export default function HomeScreen() {
               <HeroLink label={t('home.closetLink')} onPress={() => router.navigate('/wardrobe')} />
             </View>
           </Animated.View>
+
+          {/* Davin 22.12.: für wen das Outfit ist, steht ganz oben (vorher unter „Mehr Wünsche“) */}
+          <View style={styles.gender}>
+            {GENDERS.map((g) => (
+              <Pressable
+                key={g}
+                onPress={() => {
+                  tap();
+                  updateRequest({ gender: g });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.forWhom')} ${t(`gender.${g}`)}`}
+                accessibilityState={{ selected: request.gender === g }}
+                style={[styles.genderItem, request.gender === g && styles.genderItemActive]}
+              >
+                <T style={[styles.genderText, request.gender === g && styles.genderTextActive]}>{t(`gender.${g}`)}</T>
+              </Pressable>
+            ))}
+          </View>
 
           <View style={styles.quickHead}>
             <T variant="title" style={styles.headTitle}>
@@ -565,28 +583,17 @@ export default function HomeScreen() {
             >
               <View style={{ flex: 1, gap: 2 }}>
                 <T style={styles.moreTitle}>{t('home.more')}</T>
-                <T variant="small" numberOfLines={2}>
-                  {moreSummary}
-                </T>
+                {!!moreSummary && (
+                  <T variant="small" numberOfLines={2}>
+                    {moreSummary}
+                  </T>
+                )}
               </View>
               <Ionicons name={more ? 'chevron-up' : 'chevron-down'} size={20} color={colors.inkSoft} />
             </Pressable>
 
             {more && (
               <Animated.View entering={FadeInDown.duration(220)} style={styles.moreBody}>
-                <Section label={t('home.forWhom')}>
-                  <ChipRow>
-                    {GENDERS.map((g) => (
-                      <Chip
-                        key={g}
-                        label={t(`gender.${g}`)}
-                        selected={request.gender === g}
-                        onPress={() => updateRequest({ gender: g })}
-                      />
-                    ))}
-                  </ChipRow>
-                </Section>
-
                 <Section label={t('home.aboutYou')}>
                   <View style={styles.budgetItem}>
                     <T variant="small" style={styles.budgetLabel}>
@@ -835,6 +842,20 @@ const useStyles = makeStyles((colors) =>
     heroLinks: { borderTopWidth: 1, borderTopColor: CREAM.rule, paddingTop: spacing.lg, gap: spacing.md },
     heroLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     heroLinkText: { fontSize: 15, fontWeight: '600', color: CREAM.espresso },
+    // Form wie der Schalter „Ausgelegt / Am Model“, die Auswahl im Beige des Knopfes
+    gender: {
+      flexDirection: 'row',
+      marginTop: spacing.xl,
+      padding: 4,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    genderItem: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: radius.pill },
+    genderItemActive: { backgroundColor: colors.accentFill },
+    genderText: { fontSize: 15, fontWeight: '600', color: colors.inkSoft },
+    genderTextActive: { color: colors.onAccent },
     quickHead: { marginTop: spacing.xxl, marginBottom: spacing.md },
     headTitle: { fontSize: 21 },
     quickRow: { gap: spacing.sm, paddingBottom: 4 },
