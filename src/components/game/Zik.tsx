@@ -2,13 +2,13 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 
 import { HERO_X, type World } from './engine';
 
-/** Zeichenfläche: Füße bei y = 44, Fühler bei y = -138 */
-const BOX = { x: -58, y: -140, w: 116, h: 186 };
-const SCALE = 0.35;
+/** Zeichenfläche: Füße bei y = 44, Fühler bei y = -138, links weht der Schal */
+const BOX = { x: -90, y: -140, w: 180, h: 186 };
+const SCALE = 0.42;
 export const ZIK_W = BOX.w * SCALE;
 export const ZIK_H = BOX.h * SCALE;
 const VIEW = `${BOX.x} ${BOX.y} ${BOX.w} ${BOX.h}`;
@@ -25,7 +25,11 @@ function foot(p: number): Omit<Leg, 'hip'> {
     return { x: 27 - 54 * s, y: 34, angle: -12 + 44 * s * s };
   }
   const s = (p - 0.42) / 0.58;
-  return { x: -27 - 8 * Math.sin(Math.PI * s) + 54 * s * s * (3 - 2 * s), y: 34 - 25 * Math.sin(Math.PI * s), angle: 32 + 40 * Math.sin(Math.PI * s) - 44 * s };
+  return {
+    x: -27 - 8 * Math.sin(Math.PI * s) + 54 * s * s * (3 - 2 * s),
+    y: 34 - 25 * Math.sin(Math.PI * s),
+    angle: 32 + 40 * Math.sin(Math.PI * s) - 44 * s,
+  };
 }
 
 /** weiches „Gummibein“ von der Hüfte zum Knöchel, das Knie zeigt nach vorn */
@@ -43,8 +47,7 @@ function Shoe({ x, y, angle }: Leg) {
   return (
     <G transform={`translate(${x} ${y}) rotate(${angle})`}>
       <Path d="M-8 -9 C-3 -11 1 -9 4 -5 C9 -4 15 -3 16 3 L16 5 L-9 5 C-10 0 -10 -5 -8 -9Z" fill="#ffffff" />
-      <Path d="M-9 4 H16 V6 C16 8 15 9 13 9 H-6 C-8 9 -9 8 -9 6Z" fill="#ff7a45" />
-      <Path d="M0 -6 L4 -9 M3 -4 L7 -7" stroke="#ff7a45" strokeWidth={1.6} strokeLinecap="round" />
+      <Path d="M-9 4 H16 V6 C16 8 15 9 13 9 H-6 C-8 9 -9 8 -9 6Z" fill="#17191d" />
     </G>
   );
 }
@@ -52,9 +55,9 @@ function Shoe({ x, y, angle }: Leg) {
 function Legs({ back, front }: { back: Leg; front: Leg }) {
   return (
     <Svg width={ZIK_W} height={ZIK_H} viewBox={VIEW}>
-      <Path d={legPath(back)} fill="none" stroke="#2c8a4d" strokeWidth={9} strokeLinecap="round" />
+      <Path d={legPath(back)} fill="none" stroke="#1f7a45" strokeWidth={9} strokeLinecap="round" />
       <Shoe {...back} />
-      <Path d={legPath(front)} fill="none" stroke="#58bd55" strokeWidth={9} strokeLinecap="round" />
+      <Path d={legPath(front)} fill="none" stroke="#3fae58" strokeWidth={9} strokeLinecap="round" />
       <Shoe {...front} />
     </Svg>
   );
@@ -72,33 +75,68 @@ function Eye({ x, y, r, angle }: { x: number; y: number; r: number; angle: numbe
       <Ellipse rx={r} ry={r * 1.12} fill="#fff" />
       <Ellipse cx={r * 0.28} cy={r * 0.06} rx={r * 0.62} ry={r * 0.72} fill="#14131c" />
       <Circle cx={r * 0.52} cy={-r * 0.32} r={r * 0.24} fill="#fff" />
-      <Circle cx={r * 0.02} cy={r * 0.38} r={r * 0.11} fill="#fff" opacity={0.8} />
     </G>
   );
 }
 
+const SCARF = '#f7f1e6';
+
 function Body() {
   return (
     <Svg width={ZIK_W} height={ZIK_H} viewBox={VIEW}>
-      <Defs>
-        <RadialGradient id="zik" cx="38%" cy="25%" rx="90%" ry="90%" fx="38%" fy="25%">
-          <Stop offset="0" stopColor="#d9ff9a" />
-          <Stop offset="0.45" stopColor="#8fe05a" />
-          <Stop offset="1" stopColor="#2f9a55" />
-        </RadialGradient>
-      </Defs>
-      <Path d="M-14 -26 C-26 -22 -30 -12 -24 -4" fill="none" stroke="#2c8a4d" strokeWidth={7} strokeLinecap="round" />
-      <Path d="M-17 -36 C-20 -14 -15 2 0 3 C16 2 20 -14 17 -36Z" fill="#ff7a45" />
-      <Path d="M-17 -22 C-6 -16 8 -16 18 -22 L18 -15 C8 -9 -6 -9 -18 -15Z" fill="#fff4e4" />
-      <Path d="M-14 -92 C-22 -106 -30 -110 -34 -120" fill="none" stroke="#4fae52" strokeWidth={4} strokeLinecap="round" />
-      <Circle cx={-35} cy={-123} r={6.5} fill="#ffe08a" />
-      <Path d="M12 -94 C10 -108 4 -114 2 -126" fill="none" stroke="#5fbf55" strokeWidth={4} strokeLinecap="round" />
-      <Circle cx={2} cy={-130} r={6.5} fill="#ffe08a" />
-      <Path d="M-40 -66 C-42 -94 -20 -104 4 -102 C32 -100 46 -84 42 -62 C38 -42 20 -30 0 -30 C-22 -30 -38 -44 -40 -66Z" fill="url(#zik)" />
+      <Path d="M-14 -26 C-26 -22 -30 -12 -24 -4" fill="none" stroke="#1f7a45" strokeWidth={7} strokeLinecap="round" />
+      <Path d="M-17 -36 C-20 -14 -15 2 0 3 C16 2 20 -14 17 -36Z" fill="#17191d" />
+      <Path
+        d="M-14 -92 C-22 -106 -30 -110 -34 -120 M12 -94 C10 -108 4 -114 2 -126"
+        fill="none"
+        stroke="#3fae58"
+        strokeWidth={4}
+        strokeLinecap="round"
+      />
+      <Circle cx={-35} cy={-123} r={7} fill="#ffd75e" />
+      <Circle cx={2} cy={-130} r={7} fill="#ffd75e" />
+      <Path
+        d="M-40 -66 C-42 -94 -20 -104 4 -102 C32 -100 46 -84 42 -62 C38 -42 20 -30 0 -30 C-22 -30 -38 -44 -40 -66Z"
+        fill="#7ddb58"
+      />
       <Path d="M8 -44 C13 -40 19 -41 22 -46" stroke="#1d5b36" strokeWidth={3} fill="none" strokeLinecap="round" />
-      <Ellipse cx={-24} cy={-52} rx={6} ry={3.5} fill="#ff9d78" opacity={0.55} />
-      <Path d="M14 -28 C26 -26 32 -32 36 -40" fill="none" stroke="#7fd257" strokeWidth={7} strokeLinecap="round" />
+      <Path d="M-20 -31 Q0 -22 20 -33" fill="none" stroke={SCARF} strokeWidth={12} strokeLinecap="round" />
+      <Path d="M14 -26 C26 -24 32 -30 36 -38" fill="none" stroke="#7ddb58" strokeWidth={7} strokeLinecap="round" />
     </Svg>
+  );
+}
+
+/** Bilder für das Wehen vom Schal */
+const WAVES = 8;
+function scarfPath(i: number): string {
+  const w = (k: number) => Math.sin((i / WAVES) * Math.PI * 2 + k) * 6;
+  return `M-10 -30 C-34 ${-34 + w(0)} -48 ${-24 + w(1)} -78 ${-34 + w(2)}`;
+}
+const TAILS = Array.from({ length: WAVES }, (_, i) => scarfPath(i));
+
+function ScarfFrame({ world, index }: { world: SharedValue<World>; index: number }) {
+  const style = useAnimatedStyle(() => ({ opacity: Math.floor((world.get().time * 1.45 * WAVES) % WAVES) === index ? 1 : 0 }));
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, style]}>
+      <Svg width={ZIK_W} height={ZIK_H} viewBox={VIEW}>
+        <Path d={TAILS[index]} fill="none" stroke={SCARF} strokeWidth={13} strokeLinecap="round" />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/** Der Schal weht nach hinten; beim Springen hängt er nach unten, beim Fallen steigt er hoch */
+function Scarf({ world }: { world: SharedValue<World> }) {
+  const style = useAnimatedStyle(() => {
+    const w = world.get();
+    return { transform: [{ rotate: `${w.grounded || w.crash ? 0 : -w.vy / 20}deg` }] };
+  });
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, styles.scarf, style]}>
+      {TAILS.map((_, i) => (
+        <ScarfFrame key={i} world={world} index={i} />
+      ))}
+    </Animated.View>
   );
 }
 
@@ -118,7 +156,7 @@ function Face({ look }: { look: keyof typeof EYES }) {
 function LegFrame({ world, index }: { world: SharedValue<World>; index: number }) {
   const style = useAnimatedStyle(() => {
     const w = world.get();
-    const show = w.grounded && !w.crashed ? Math.floor((w.stride % 1) * FRAMES) : FRAMES;
+    const show = w.grounded && !w.crash ? Math.floor((w.stride % 1) * FRAMES) : FRAMES;
     return { opacity: show === index ? 1 : 0 };
   });
   return (
@@ -132,7 +170,7 @@ function FaceFrame({ world, look }: { world: SharedValue<World>; look: keyof typ
   const index = EYES[look];
   const style = useAnimatedStyle(() => {
     const w = world.get();
-    const show = w.crashed ? 2 : w.time % 3.1 > 2.98 ? 1 : 0;
+    const show = w.crash ? 2 : w.time % 3.1 > 2.98 ? 1 : 0;
     return { opacity: show === index ? 1 : 0 };
   });
   return (
@@ -149,12 +187,12 @@ export function Zik({ world, ground }: { world: SharedValue<World>; ground: numb
     // beim Laufen wippen, in der Luft leicht drehen und strecken, bei der Landung kurz stauchen
     const bob = w.grounded ? Math.abs(Math.sin(w.stride * Math.PI * 2)) * 2 : 0;
     const squash = w.sinceLand < 0.16 ? Math.sin((w.sinceLand / 0.16) * Math.PI) * 0.13 : 0;
-    const stretch = w.grounded || w.crashed ? 0 : Math.min(0.08, Math.abs(w.vy) / 5000);
-    const tilt = w.crashed ? -Math.min(1, w.sinceCrash / 0.3) * 70 : w.grounded ? 3 : -w.vy / 55;
+    const stretch = w.grounded || w.crash ? 0 : Math.min(0.08, Math.abs(w.vy) / 5000);
+    const tilt = w.crash ? -Math.min(1, w.sinceCrash / 0.3) * 70 : w.grounded ? 3 : -w.vy / 48;
     return {
       transform: [
-        { translateX: w.crashed ? Math.min(1, w.sinceCrash / 0.3) * 12 : 0 },
-        { translateY: -w.y - bob - (w.crashed ? Math.min(1, w.sinceCrash / 0.3) * 9 : 0) },
+        { translateX: w.crash ? Math.min(1, w.sinceCrash / 0.3) * 12 : 0 },
+        { translateY: -w.y - bob - (w.crash ? Math.min(1, w.sinceCrash / 0.3) * 9 : 0) },
         { rotate: `${tilt}deg` },
         { scaleX: 1 + squash - stretch },
         { scaleY: 1 - squash + stretch },
@@ -163,6 +201,7 @@ export function Zik({ world, ground }: { world: SharedValue<World>; ground: numb
   });
   return (
     <Animated.View style={[styles.hero, { top: ground - ZIK_H + 1 }, pose]}>
+      <Scarf world={world} />
       {Array.from({ length: FRAMES + 1 }, (_, i) => (
         <LegFrame key={i} world={world} index={i} />
       ))}
@@ -178,4 +217,6 @@ export function Zik({ world, ground }: { world: SharedValue<World>; ground: numb
 
 const styles = StyleSheet.create({
   hero: { position: 'absolute', left: HERO_X - ZIK_W / 2, width: ZIK_W, height: ZIK_H, transformOrigin: '50% 100%' },
+  // Drehpunkt = Hals
+  scarf: { transformOrigin: [(-10 - BOX.x) * SCALE, (-30 - BOX.y) * SCALE, 0] },
 });

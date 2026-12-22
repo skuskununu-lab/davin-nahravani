@@ -7,19 +7,19 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { Button, Chip, ChipRow, T, tap } from '@/components/ui';
+import { Button, Chip, ChipRow, Field, T, tap } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
 import { GARMENTS, garmentsFor } from '@/data/garments';
 import { postApi } from '@/services/api';
 import type { FabricId, Fit, GarmentType, Locale, OccasionId, WardrobeItem } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
 import { askPhotoConsent } from '@/utils/photoConsent';
 
@@ -210,7 +210,7 @@ export default function WardrobeAddScreen() {
             {photo ? (
               <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
             ) : (
-              <Ionicons name="camera-outline" size={44} color={colors.muted} />
+              <Ionicons name="camera-outline" size={40} color={colors.muted} />
             )}
             {(working || detecting) && (
               <View style={styles.photoOverlay}>
@@ -224,7 +224,6 @@ export default function WardrobeAddScreen() {
               title={photo ? t('wardrobe.changePhoto') : t('wardrobe.pickPhoto')}
               variant="secondary"
               small
-              icon={<Ionicons name="images-outline" size={18} color={colors.ink} />}
               onPress={() => pick('library')}
               style={{ flex: 1 }}
               disabled={working}
@@ -233,16 +232,13 @@ export default function WardrobeAddScreen() {
               title={t('wardrobe.takePhoto')}
               variant="secondary"
               small
-              icon={<Ionicons name="camera-outline" size={18} color={colors.ink} />}
               onPress={() => pick('camera')}
               style={{ flex: 1 }}
               disabled={working}
             />
           </View>
           {detected && (
-            <T variant="small" style={styles.detected}>
-              {t('wardrobe.detected')}
-            </T>
+            <T style={{ color: colors.ink }}>{t('wardrobe.detected')}</T>
           )}
 
           <Section label={t('wardrobe.category')}>
@@ -296,39 +292,29 @@ export default function WardrobeAddScreen() {
           </Section>
 
           <Section label={t('wardrobe.name')}>
-            <TextInput
+            <Field
               value={name}
               onChangeText={setName}
               placeholder={t('wardrobe.namePlaceholder')}
-              placeholderTextColor={colors.muted}
-              style={styles.input}
               maxLength={40}
               accessibilityLabel={t('wardrobe.name')}
             />
           </Section>
 
           <Section label={t('wardrobe.note')}>
-            <TextInput
+            <Field
               value={note}
               onChangeText={setNote}
               placeholder={t('wardrobe.notePlaceholder')}
-              placeholderTextColor={colors.muted}
-              style={[styles.input, styles.noteInput]}
               multiline
               maxLength={160}
               accessibilityLabel={t('wardrobe.note')}
             />
           </Section>
 
-          {error && (
-            <View style={styles.error}>
-              <T variant="small" style={{ color: colors.inkSoft }}>
-                {error}
-              </T>
-            </View>
-          )}
+          {error && <T style={{ color: colors.danger }}>{error}</T>}
 
-          <Button title={t('wardrobe.save')} variant="primary" onPress={save} disabled={working} />
+          <Button title={t('wardrobe.save')} onPress={save} disabled={working} />
         </View>
       </KeyboardAwareScrollView>
     </SafeAreaView>
@@ -340,17 +326,16 @@ const useStyles = makeStyles((colors) =>
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: spacing.xxl },
     inner: {
-      padding: spacing.lg,
-      gap: spacing.lg,
+      paddingHorizontal: spacing.page,
+      paddingTop: spacing.md,
+      gap: spacing.xl,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
     photoBox: {
-      width: '62%',
-      aspectRatio: 4 / 5,
-      alignSelf: 'center',
-      borderRadius: radius.lg,
+      width: '100%',
+      aspectRatio: 1,
       backgroundColor: colors.surfaceMuted,
       alignItems: 'center',
       justifyContent: 'center',
@@ -367,14 +352,13 @@ const useStyles = makeStyles((colors) =>
       justifyContent: 'center',
       gap: spacing.sm,
     },
-    photoButtons: { flexDirection: 'row', gap: spacing.sm },
-    detected: { textAlign: 'center', color: colors.success },
-    section: { gap: spacing.md },
+    photoButtons: { flexDirection: 'row', gap: spacing.md, marginTop: -spacing.sm },
+    section: { gap: spacing.sm },
     swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
     swatchRing: {
       padding: 3,
       borderRadius: 22,
-      borderWidth: 2,
+      borderWidth: 1.5,
       borderColor: 'transparent',
     },
     swatchRingActive: { borderColor: colors.ink },
@@ -384,22 +368,6 @@ const useStyles = makeStyles((colors) =>
       borderRadius: 16,
       borderWidth: 1,
       borderColor: colors.line,
-    },
-    input: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.line,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 12,
-      fontSize: 15,
-      color: colors.ink,
-    },
-    noteInput: { minHeight: 72, textAlignVertical: 'top' },
-    error: {
-      backgroundColor: colors.accentSoft,
-      borderRadius: radius.md,
-      padding: spacing.md,
     },
   }),
 );

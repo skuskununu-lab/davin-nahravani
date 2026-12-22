@@ -4,11 +4,11 @@ import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { Locale, Product } from '@/services/types';
-import { makeStyles, radius, spacing } from '@/theme';
+import { makeStyles, spacing } from '@/theme';
 
 import { ProductImage } from './ProductImage';
 import { CheapestNote, PriceTag } from './PriceTag';
-import { Badge, T } from './ui';
+import { T } from './ui';
 
 export async function openShop(url: string) {
   if (Platform.OS === 'web') {
@@ -24,68 +24,59 @@ export async function openShop(url: string) {
 
 interface Props {
   product: Product;
-  onSwap?: () => void;
   onPress?: () => void;
-  selected?: boolean;
 }
 
-export function ProductRow({ product, onSwap, onPress, selected }: Props) {
+export function ProductRow({ product, onPress }: Props) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const fabric = product.fabrics.map((f) => t(`fabrics.${f}`)).join(', ');
   const own = product.source === 'own';
-  const details = [product.colorName[locale], fabric, t(`slots.${product.slot}`)].filter(Boolean).join(' · ');
+  const details = [
+    own ? t('results.ownItem') : product.brand,
+    own || product.tier !== 'luxury' ? null : t('tiers.luxury'),
+    product.colorName[locale],
+    fabric,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Pressable
       disabled={!onPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, selected && styles.selected, pressed && { opacity: 0.8 }]}
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
     >
       <ProductImage product={product} artSize={52} style={styles.thumb} />
       <View style={styles.info}>
-        <View style={styles.brandRow}>
-          <T variant="label" style={{ fontSize: 11, flexShrink: 1 }} numberOfLines={1}>
-            {own ? t('results.ownItem') : product.brand}
+        <View style={styles.head}>
+          <T style={styles.name} numberOfLines={2}>
+            {product.name[locale]}
           </T>
-          {!own && product.tier === 'luxury' && <Badge label={t('tiers.luxury')} tone="gold" />}
+          {!own && <PriceTag product={product} />}
         </View>
-        <T variant="heading" style={styles.name} numberOfLines={2}>
-          {product.name[locale]}
-        </T>
         <T variant="small" numberOfLines={1}>
           {details}
         </T>
-        {!own && (
-          <View style={styles.priceRow}>
-            <PriceTag product={product} size={15} />
-            {!!product.shop && (
-              <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {t('results.atShop', { shop: product.shop })}
-              </T>
-            )}
-          </View>
+        {!own && !!product.shop && (
+          <T variant="small" numberOfLines={1}>
+            {t('results.atShop', { shop: product.shop })}
+          </T>
         )}
         {!own && <CheapestNote product={product} />}
-      </View>
-      {!own && (onSwap || !onPress) && (
-        <View style={styles.actions}>
+        {!own && !onPress && (
           <Pressable
             onPress={() => openShop(product.url)}
-            style={[styles.action, styles.actionPrimary]}
+            hitSlop={8}
+            style={({ pressed }) => [styles.shop, pressed && { opacity: 0.5 }]}
             accessibilityRole="link"
             accessibilityLabel={`${t('results.buy')}: ${product.name[locale]}`}
           >
-            <T style={styles.actionTextPrimary}>{t('results.buy')}</T>
+            <T style={styles.shopText}>{t('results.buy')}</T>
           </Pressable>
-          {onSwap && (
-            <Pressable onPress={onSwap} style={styles.action}>
-              <T style={styles.actionText}>{t('results.swap')}</T>
-            </Pressable>
-          )}
-        </View>
-      )}
+        )}
+      </View>
     </Pressable>
   );
 }
@@ -94,41 +85,16 @@ const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     row: {
       flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      paddingVertical: spacing.md,
-      paddingHorizontal: spacing.md,
-      backgroundColor: colors.surface,
-      borderRadius: radius.md,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.line,
+      gap: spacing.lg,
+      paddingVertical: spacing.lg,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
     },
-    selected: { borderColor: colors.ink, borderWidth: 1.5 },
-    thumb: {
-      width: 72,
-      height: 84,
-      borderRadius: radius.sm,
-    },
+    thumb: { width: 84, height: 108 },
     info: { flex: 1, gap: 1 },
-    brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    name: { fontSize: 15 },
-    priceRow: {
-      flexDirection: 'row',
-      alignItems: 'baseline',
-      gap: 6,
-      marginTop: 2,
-    },
-    actions: { gap: 6 },
-    action: {
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: radius.pill,
-      borderWidth: 1,
-      borderColor: colors.line,
-      alignItems: 'center',
-    },
-    actionPrimary: { backgroundColor: colors.ink, borderColor: colors.ink },
-    actionText: { fontSize: 13, fontWeight: '600', color: colors.ink },
-    actionTextPrimary: { fontSize: 13, fontWeight: '600', color: colors.onInk },
+    head: { flexDirection: 'row', gap: spacing.md },
+    name: { flex: 1, color: colors.ink },
+    shop: { marginTop: 'auto', alignSelf: 'flex-start' },
+    shopText: { fontSize: 16, lineHeight: 22, color: colors.ink, textDecorationLine: 'underline', textDecorationColor: colors.ink },
   }),
 );

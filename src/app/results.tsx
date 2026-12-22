@@ -1,25 +1,21 @@
 /** Ergebnis: drei Looks zum Durchschalten. */
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Ionicons } from '@expo/vector-icons';
-
-import { MiniLook } from '@/components/MiniLook';
 import { OutfitView } from '@/components/OutfitView';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { ProgressBar } from '@/components/ProgressBar';
-import { Button, T, formatPrice, tap } from '@/components/ui';
+import { Button, Chip, T, formatPrice } from '@/components/ui';
 import { budgetMiss } from '@/services/products/budget';
 import { useApp } from '@/state/AppState';
 import { useProgress } from '@/state/progress';
-import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, spacing } from '@/theme';
 
 export default function ResultsScreen() {
   const styles = useStyles();
-  const colors = useColors();
   const { t, i18n } = useTranslation();
   const {
     outfits,
@@ -44,123 +40,88 @@ export default function ResultsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title={t('results.title')} />
+      <ScreenHeader>
+        {/* Nur ein Look (z. B. Outfit des Tages): keine Auswahl (Davin 20.12.) */}
+        {!budgetAsk && outfits.length + pendingLooks > 1 ? (
+          <View style={styles.looks}>
+            {outfits.map((o, i) => (
+              <Chip key={o.id} label={t('results.look', { n: i + 1 })} selected={i === index} onPress={() => setSelected(i)} />
+            ))}
+            {/* Outfit 1 zuerst: Look 2 und 3 werden noch gesucht und geprüft */}
+            {Array.from({ length: pendingLooks }, (_, k) => {
+              const look = t('results.look', { n: outfits.length + k + 1 });
+              return (
+                <T key={`pending-${k}`} style={styles.coming} accessibilityLabel={`${look}, ${t('results.lookComing')}`}>
+                  {look}
+                </T>
+              );
+            })}
+          </View>
+        ) : (
+          <T variant="label">{t('results.title')}</T>
+        )}
+      </ScreenHeader>
       {budgetAsk ? (
         // Kein Outfit im Budget (Davin 21.12.): erst fragen, nie einfach teurer zeigen
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={styles.inner}>
-            <View style={styles.miss}>
-              <View style={styles.missHead}>
-                <Ionicons name="wallet-outline" size={20} color={colors.accent} />
-                <T variant="body" style={{ flex: 1 }}>
-                  {t('results.budgetAskText', { max: euro(budgetAsk.max) })}
-                </T>
-              </View>
-              <Button
-                small
-                variant="accent"
-                title={t('results.budgetAskYes', { raised: euro(budgetAsk.raised) })}
-                loading={busy}
-                onPress={async () => {
-                  if (await answerBudgetAsk(true)) setSelected(0);
-                }}
-              />
-              <Button
-                small
-                variant="ghost"
-                title={t('results.budgetAskNo')}
-                disabled={busy}
-                onPress={() => answerBudgetAsk(false)}
-              />
-            </View>
-          </View>
+        <ScrollView contentContainerStyle={[styles.scroll, styles.inner, styles.ask]}>
+          <T variant="title">{t('results.budgetAskText', { max: euro(budgetAsk.max) })}</T>
+          <Button
+            title={t('results.budgetAskYes', { raised: euro(budgetAsk.raised) })}
+            loading={busy}
+            onPress={async () => {
+              if (await answerBudgetAsk(true)) setSelected(0);
+            }}
+          />
+          <Button
+            variant="secondary"
+            title={t('results.budgetAskNo')}
+            disabled={busy}
+            onPress={() => answerBudgetAsk(false)}
+          />
         </ScrollView>
       ) : !outfit ? (
-        <View style={styles.empty}>
-          <T variant="body" style={{ textAlign: 'center' }}>
-            {lastNotice ?? t('results.empty')}
-          </T>
+        <View style={[styles.inner, styles.ask]}>
+          <T variant="title">{lastNotice ?? t('results.empty')}</T>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={styles.inner}>
-            {lastNotice && (
-              <View style={styles.notice}>
-                <T variant="small" style={{ color: colors.inkSoft }}>
-                  {lastNotice}
-                </T>
-              </View>
-            )}
-            {miss && (
-              <View style={styles.miss}>
-                <View style={styles.missHead}>
-                  <Ionicons name="alert-circle" size={20} color={colors.accent} />
-                  <T variant="heading" style={{ flex: 1 }}>
-                    {t('results.budgetMissTitle', { max: formatPrice(miss.max, locale) })}
+          {(lastNotice || miss || progress.active) && (
+            <View style={[styles.inner, styles.notes]}>
+              {lastNotice && <T>{lastNotice}</T>}
+              {miss && (
+                <>
+                  <T variant="title">{t('results.budgetMissTitle', { max: formatPrice(miss.max, locale) })}</T>
+                  <T>
+                    {miss.cheapest
+                      ? t('results.budgetMissText', { cheapest: formatPrice(miss.cheapest, locale) })
+                      : t('results.budgetMissNone')}
                   </T>
-                </View>
-                <T variant="small">
-                  {miss.cheapest
-                    ? t('results.budgetMissText', { cheapest: formatPrice(miss.cheapest, locale) })
-                    : t('results.budgetMissNone')}
-                </T>
-                {miss.suggest && (
-                  <Button
-                    small
-                    variant="accent"
-                    title={t('results.budgetMissRetry', { n: formatPrice(miss.suggest, locale) })}
-                    loading={busy}
-                    onPress={async () => {
-                      updateRequest({ maxBudget: miss.suggest });
-                      if (await createOutfits({ maxBudget: miss.suggest })) setSelected(0);
-                    }}
-                  />
-                )}
-              </View>
-            )}
-            {progress.active && <ProgressBar variant="line" />}
-            {/* Nur ein Look (z. B. Outfit des Tages): keine Auswahl-Leiste (Davin 20.12.) */}
-            {outfits.length + pendingLooks > 1 && (
-              <View style={styles.looks}>
-                {outfits.map((o, i) => (
-                  <Pressable
-                    key={o.id}
-                    onPress={() => {
-                      tap();
-                      setSelected(i);
-                    }}
-                    style={[styles.look, i === index && styles.lookActive]}
-                  >
-                    <MiniLook items={o.items} width={64} height={84} max={3} />
-                    <T numberOfLines={1} style={[styles.lookText, i === index && styles.lookTextActive]}>
-                      {t('results.look', { n: i + 1 })}
-                    </T>
-                  </Pressable>
-                ))}
-                {/* Outfit 1 zuerst: Look 2 und 3 werden noch gesucht und geprüft */}
-                {Array.from({ length: pendingLooks }, (_, k) => (
-                  <View key={`pending-${k}`} style={[styles.look, styles.lookPending]}>
-                    <View style={styles.lookPendingArt}>
-                      <ActivityIndicator color={colors.muted} />
-                    </View>
-                    <T numberOfLines={1} style={styles.lookText}>
-                      {t('results.lookComing')}
-                    </T>
-                  </View>
-                ))}
-              </View>
-            )}
-            <OutfitView
-              key={outfit.id}
-              outfit={outfit}
-              // Schrank-Outfits: neu mischen = andere Kombis aus dem Schrank (nicht im Shop suchen)
-              onRefine={outfit.closet ? undefined : () => router.push('/chat')}
-              shuffling={busy}
-              onShuffle={async () => {
-                if (outfit.closet ? (await createClosetOutfits(outfits)).ok : await shuffleOutfits()) setSelected(0);
-              }}
-            />
-          </View>
+                  {miss.suggest && (
+                    <Button
+                      small
+                      title={t('results.budgetMissRetry', { n: formatPrice(miss.suggest, locale) })}
+                      loading={busy}
+                      onPress={async () => {
+                        updateRequest({ maxBudget: miss.suggest });
+                        if (await createOutfits({ maxBudget: miss.suggest })) setSelected(0);
+                      }}
+                    />
+                  )}
+                </>
+              )}
+              {progress.active && <ProgressBar variant="line" />}
+            </View>
+          )}
+          <OutfitView
+            key={outfit.id}
+            outfit={outfit}
+            // Schrank-Outfits: neu mischen = andere Kombis aus dem Schrank (nicht im Shop suchen)
+            onRefine={outfit.closet ? undefined : () => router.push('/chat')}
+            shuffling={busy}
+            onShuffle={async () => {
+              if (outfit.closet ? (await createClosetOutfits(outfits)).ok : await shuffleOutfits()) setSelected(0);
+            }}
+          />
         </ScrollView>
       )}
     </SafeAreaView>
@@ -172,52 +133,14 @@ const useStyles = makeStyles((colors) =>
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: spacing.xxl * 2 },
     inner: {
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: spacing.page,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
-      gap: spacing.lg,
     },
-    empty: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: spacing.xxl,
-    },
-    notice: {
-      backgroundColor: colors.accentSoft,
-      borderRadius: radius.md,
-      padding: spacing.md,
-    },
-    looks: { flexDirection: 'row', gap: spacing.sm },
-    miss: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
-      padding: spacing.lg,
-      gap: spacing.sm,
-      borderWidth: 1.5,
-      borderColor: colors.accent,
-    },
-    missHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    look: {
-      flex: 1,
-      alignItems: 'center',
-      gap: 6,
-      padding: 8,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
-    },
-    lookActive: { backgroundColor: colors.ink, borderColor: colors.ink },
-    lookText: {
-      fontWeight: '700',
-      fontSize: 14,
-      color: colors.inkSoft,
-      flexShrink: 1,
-    },
-    lookTextActive: { color: colors.onInk },
-    lookPending: { opacity: 0.7 },
-    lookPendingArt: { width: 64, height: 84, alignItems: 'center', justifyContent: 'center' },
+    ask: { paddingTop: spacing.xxl, gap: spacing.lg },
+    notes: { gap: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.lg },
+    looks: { flexDirection: 'row', alignItems: 'center', columnGap: 24 },
+    coming: { fontSize: 19, lineHeight: 27, color: colors.muted, opacity: 0.45 },
   }),
 );

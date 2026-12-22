@@ -47,7 +47,7 @@ export function SignInButtons({ onUser, disabled }: { onUser: (user: User) => Pr
           <AppleAuthentication.AppleAuthenticationButton
             buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
             buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-            cornerRadius={26}
+            cornerRadius={28}
             style={styles.appleButton}
             onPress={run('apple')}
           />
@@ -55,7 +55,6 @@ export function SignInButtons({ onUser, disabled }: { onUser: (user: User) => Pr
       ) : (
         <Button
           title={t('login.apple')}
-          variant="primary"
           icon={<Ionicons name="logo-apple" size={19} color={colors.onInk} />}
           onPress={run('apple')}
           disabled={off}
@@ -68,25 +67,14 @@ export function SignInButtons({ onUser, disabled }: { onUser: (user: User) => Pr
         onPress={run('google')}
         disabled={off}
       />
-      {message && (
-        <T variant="small" style={styles.message}>
-          {message}
-        </T>
-      )}
+      {message && <T style={{ color: colors.ink }}>{message}</T>}
     </View>
   );
 }
 
-const useStyles = makeStyles((colors) =>
+const useStyles = makeStyles(() =>
   StyleSheet.create({
     wrap: { gap: spacing.md },
-    appleButton: { height: 52, width: '100%' },
-    message: {
-      textAlign: 'center',
-      color: colors.inkSoft,
-      backgroundColor: colors.accentSoft,
-      padding: spacing.md,
-      borderRadius: 12,
-    },
+    appleButton: { height: 56, width: '100%' },
   }),
 );

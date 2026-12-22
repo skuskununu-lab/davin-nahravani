@@ -5,7 +5,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 import { Logo } from '@/components/Logo';
@@ -14,11 +13,10 @@ import { Button, T } from '@/components/ui';
 import { SignInButtons } from '@/components/SignInButtons';
 import { demoUser } from '@/services/auth';
 import { useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, spacing } from '@/theme';
 
 export default function LoginScreen() {
   const styles = useStyles();
-  const colors = useColors();
   const { t } = useTranslation();
   const { signIn } = useApp();
   const [busy, setBusy] = useState(false);
@@ -42,18 +40,10 @@ export default function LoginScreen() {
               <Image source={{ uri: MOOD_PHOTOS.officeSharp }} style={[styles.tile, { flex: 1 }]} contentFit="cover" />
               <Image source={{ uri: MOOD_PHOTOS.dateNight }} style={[styles.tile, { flex: 1 }]} contentFit="cover" />
             </View>
-            <LinearGradient
-              colors={['rgba(246,243,238,0)', colors.background]}
-              locations={[0.55, 1]}
-              style={StyleSheet.absoluteFill}
-              pointerEvents="none"
-            />
           </Animated.View>
           <Animated.View entering={FadeInUp.delay(200).duration(500)} style={styles.brand}>
             <Logo size={40} />
-            <T variant="body" style={styles.tagline}>
-              {t('login.tagline')}
-            </T>
+            <T>{t('login.tagline')}</T>
           </Animated.View>
         </View>
 
@@ -82,30 +72,25 @@ const useStyles = makeStyles((colors) =>
     safe: { flex: 1, backgroundColor: colors.background },
     container: {
       flex: 1,
-      padding: spacing.xl,
+      paddingHorizontal: spacing.page,
+      paddingVertical: spacing.lg,
       justifyContent: 'space-between',
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
-    hero: { flex: 1, justifyContent: 'center', gap: spacing.md },
+    hero: { flex: 1, justifyContent: 'center', gap: spacing.xl },
     mosaic: {
       flexDirection: 'row',
-      gap: spacing.sm,
-      height: 360,
-      maxHeight: '62%',
+      gap: 2,
+      flex: 1,
+      maxHeight: 420,
     },
-    mosaicCol: { flex: 1, gap: spacing.sm },
-    tile: { borderRadius: radius.lg, backgroundColor: colors.surfaceMuted },
+    mosaicCol: { flex: 1, gap: 2 },
+    tile: { backgroundColor: colors.surfaceMuted },
     tileTall: { flex: 1.15 },
-    brand: { alignItems: 'center', gap: spacing.sm, marginTop: -spacing.xl },
-    tagline: {
-      textAlign: 'center',
-      maxWidth: 300,
-      fontSize: 16,
-      lineHeight: 23,
-    },
-    buttons: { gap: spacing.md, paddingBottom: spacing.md },
+    brand: { gap: spacing.sm, marginBottom: spacing.xl },
+    buttons: { gap: spacing.md },
     legal: { textAlign: 'center' },
     legalLinks: { flexDirection: 'row', justifyContent: 'center', gap: spacing.lg },
     link: { textDecorationLine: 'underline' },

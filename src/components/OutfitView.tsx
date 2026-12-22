@@ -1,7 +1,7 @@
 /**
  * Ein Outfit im Detail:
- *  oben die Übersicht (alle Teile zusammengelegt, nummeriert),
- *  darunter die Liste der Teile mit Preis, Shop-Link und "Tauschen".
+ *  oben in voller Breite die Ansicht (Ausgelegt oder Am Model),
+ *  darunter Titel, Preis, Knöpfe und die Liste der Teile mit Preis, Shop-Link und "Tauschen".
  */
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -21,7 +21,7 @@ import { keyedImageUri } from '@/utils/keyedImage';
 import { canShareImage } from '@/utils/shareImage';
 import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, spacing, useColors } from '@/theme';
 
 import { ClosetBuys } from './ClosetBuys';
 import { OutfitBoard } from './OutfitBoard';
@@ -29,7 +29,7 @@ import { PieceList } from './PieceList';
 import { ShareSheet } from './ShareSheet';
 import { SwapSheet } from './SwapSheet';
 import { TryOnView } from './TryOnView';
-import { Badge, Button, T, formatPrice, tap } from './ui';
+import { Badge, Button, T, Tabs, formatPrice, tap } from './ui';
 
 interface Props {
   outfit: Outfit;
@@ -46,7 +46,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const { saveOutfit, removeSaved, favouriteOf, swapItem, addSwapOptions, refreshOutfit, taste, ratings, rateOutfit } = useApp();
   const { width: windowWidth } = useWindowDimensions();
-  const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
+  const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH);
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
   const [view, setView] = useState<'flat' | 'model'>('flat');
 
@@ -209,197 +209,162 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <T variant="display">{outfit.title}</T>
-        <T variant="body">{outfit.description}</T>
-      </View>
-
-      <View style={styles.summary}>
-        {outfit.closet ? (
-          <View style={styles.totalBox}>
-            <T variant="heading">{t('closet.ownTotal')}</T>
-          </View>
-        ) : (
-          <View style={styles.totalBox}>
-            <T variant="label">{t('results.total')}</T>
-            <T style={styles.total}>{formatPrice(total, locale)}</T>
-          </View>
-        )}
-        <View style={styles.summaryRight}>
-          {budget && (
-            <View style={[styles.budget, !budget.ok && styles.budgetOver]}>
-              <Ionicons
-                name={budget.ok ? 'checkmark-circle' : 'alert-circle'}
-                size={15}
-                color={budget.ok ? colors.success : colors.accent}
-              />
-              <T style={[styles.budgetText, !budget.ok && { color: colors.accent }]}>
-                {budget.ok ? t('results.budgetOk') : t('results.budgetOver')} ·{' '}
-                {t('results.budgetOf', {
-                  max: formatPrice(budget.max, locale),
-                })}
-              </T>
-            </View>
-          )}
-          {outfit.closet ? (
-            <Badge label={t('closet.badge')} tone="accent" />
-          ) : (
-            // Davin 17.12. (F6): „erstellt von Gemini“ nur beim Entwickeln
-            __DEV__ && (
-              <Badge label={t(`results.by_${outfit.generatedBy}`)} tone={outfit.generatedBy === 'demo' ? 'muted' : 'accent'} />
-            )
-          )}
-        </View>
-      </View>
-
-      <View style={styles.actions}>
-        <Button
-          title={favourite ? t('results.saved') : t('results.save')}
-          variant={favourite ? 'secondary' : 'primary'}
-          icon={<Ionicons name={favourite ? 'heart' : 'heart-outline'} size={18} color={favourite ? colors.accent : colors.onInk} />}
-          onPress={() => (favourite ? removeSaved(favourite.id) : saveOutfit(outfit))}
-          style={{ flex: 1 }}
-          small
-        />
-        {onShuffle && (
-          <Button
-            title={t('results.shuffle')}
-            variant="secondary"
-            loading={shuffling}
-            icon={<Ionicons name="dice-outline" size={18} color={colors.ink} />}
-            onPress={onShuffle}
-            style={{ flex: 1 }}
-            small
-          />
-        )}
-        <Pressable
-          onPress={() => {
-            tap();
-            if (canShareImage) setSharing(true);
-            else share();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={t('results.share')}
-          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.8 }]}
-        >
-          <Ionicons name="share-outline" size={20} color={colors.ink} />
-        </Pressable>
-      </View>
-      {/* Daumen hoch/runter (Davin 21.12.): die KI lernt daraus schneller, was gefällt */}
-      <View style={styles.rateRow}>
-        <T variant="small" style={[{ flex: 1 }, rateShown !== null && { color: colors.accent, fontWeight: '600' }]}>
-          {t(rateShown === 1 ? 'results.likedNote' : rateShown === -1 ? 'results.dislikedNote' : 'results.rateQuestion')}
-        </T>
-        {([1, -1] as const).map((r) => {
-          const on = rating === r;
-          return (
-            <Pressable
-              key={r}
-              onPress={() => {
-                tap();
-                rateOutfit(outfit, r);
-                setRateNote(on ? null : { id: outfit.id, r });
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={t(r === 1 ? 'results.like' : 'results.dislike')}
-              style={({ pressed }) => [styles.iconBtn, on && styles.iconBtnOn, pressed && { opacity: 0.8 }]}
-            >
-              <Ionicons
-                name={r === 1 ? (on ? 'thumbs-up' : 'thumbs-up-outline') : on ? 'thumbs-down' : 'thumbs-down-outline'}
-                size={19}
-                color={on ? colors.onInk : colors.ink}
-              />
-            </Pressable>
-          );
-        })}
-      </View>
-      {sharing && (
-        <ShareSheet
-          outfit={outfit}
-          visible={sharing}
-          onClose={() => setSharing(false)}
-          onShareText={() => {
-            setSharing(false);
-            share();
-          }}
-        />
-      )}
-
-      <View style={styles.sectionHead}>
-        <T variant="title" style={{ fontSize: 21 }}>
-          {t('results.overview')}
-        </T>
-      </View>
-      <View style={styles.toggle}>
-        {(['flat', 'model'] as const).map((v) => (
-          <Pressable
-            key={v}
-            onPress={() => {
-              tap();
-              setView(v);
-            }}
-            accessibilityRole="button"
-            accessibilityState={{ selected: view === v }}
-            style={[styles.toggleItem, view === v && styles.toggleItemActive]}
-          >
-            <T style={[styles.toggleText, view === v && styles.toggleTextActive]}>{t(`tryon.view_${v}`)}</T>
-          </Pressable>
-        ))}
-      </View>
       {view === 'flat' ? (
         <OutfitBoard items={outfit.items} width={pageWidth} numbered={false} onUncuttable={replaceUncuttable} />
       ) : (
         <TryOnView outfit={outfit} width={pageWidth} />
       )}
 
-      <View style={styles.sectionHead}>
-        <T variant="title" style={{ fontSize: 21 }}>
-          {t('results.piecesTitle')}
-        </T>
-      </View>
-      <PieceList
-        items={outfit.items}
-        size={outfit.request?.size}
-        onSwap={openSwap}
-        saving={twinFor}
-        onSave={async (from, to) => {
-          setPieceNote({ outfitId: outfit.id, text: await swapItem(outfit.id, from, to) });
-        }}
-      />
-      {canAddShoes && (
-        <Button
-          title={t('results.addShoes')}
-          variant="secondary"
-          icon={<Ionicons name="add" size={18} color={colors.ink} />}
-          onPress={() => openSwap({ ...shoeOptions[0], id: ADD_ITEM_ID })}
-        />
-      )}
-      {!!pieceMessage && (
-        <T variant="small" style={{ color: colors.accent, fontWeight: '600' }}>
-          {pieceMessage}
-        </T>
-      )}
-      {outfit.closet && <ClosetBuys outfit={outfit} />}
+      <View style={styles.inner}>
+        <View style={styles.bar}>
+          <Tabs
+            items={[
+              { id: 'flat', label: t('tryon.view_flat') },
+              { id: 'model', label: t('tryon.view_model') },
+            ]}
+            value={view}
+            onChange={setView}
+          />
+          <Pressable
+            onPress={() => {
+              tap();
+              if (canShareImage) setSharing(true);
+              else share();
+            }}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel={t('results.share')}
+            style={({ pressed }) => pressed && { opacity: 0.5 }}
+          >
+            <Ionicons name="share-outline" size={23} color={colors.ink} />
+          </Pressable>
+        </View>
 
-      {onRefine && (
-        <Button
-          title={t('results.refine')}
-          variant="secondary"
-          icon={<Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.ink} />}
-          onPress={onRefine}
+        <View style={styles.head}>
+          <View style={styles.titleRow}>
+            <T variant="title" style={styles.title} accessibilityRole="header">
+              {outfit.title}
+            </T>
+            {!outfit.closet && (
+              <T style={styles.total} accessibilityLabel={`${t('results.total')} ${formatPrice(total, locale)}`}>
+                {formatPrice(total, locale)}
+              </T>
+            )}
+          </View>
+          {(outfit.closet || budget) && (
+            <T variant="label" style={budget && !budget.ok && { color: colors.danger }}>
+              {outfit.closet
+                ? t('closet.ownTotal')
+                : budget &&
+                  `${budget.ok ? t('results.budgetOk') : t('results.budgetOver')} ${t('results.budgetOf', { max: formatPrice(budget.max, locale) })}`}
+            </T>
+          )}
+          <T>{outfit.description}</T>
+          {/* Davin 17.12. (F6): „erstellt von Gemini“ nur beim Entwickeln */}
+          {__DEV__ && !outfit.closet && <Badge label={t(`results.by_${outfit.generatedBy}`)} />}
+        </View>
+
+        <View style={styles.actions}>
+          <Button
+            title={favourite ? t('results.saved') : t('results.save')}
+            variant={favourite ? 'secondary' : 'primary'}
+            icon={<Ionicons name={favourite ? 'heart' : 'heart-outline'} size={18} color={favourite ? colors.ink : colors.onInk} />}
+            onPress={() => (favourite ? removeSaved(favourite.id) : saveOutfit(outfit))}
+            style={styles.action}
+          />
+          {onShuffle && (
+            <Button
+              title={t('results.shuffle')}
+              variant="secondary"
+              loading={shuffling}
+              onPress={onShuffle}
+              style={styles.action}
+            />
+          )}
+        </View>
+        {/* Daumen hoch/runter (Davin 21.12.): die KI lernt daraus schneller, was gefällt */}
+        <View style={styles.rateRow}>
+          <T variant="label" style={[{ flex: 1 }, rateShown !== null && { color: colors.ink }]}>
+            {t(rateShown === 1 ? 'results.likedNote' : rateShown === -1 ? 'results.dislikedNote' : 'results.rateQuestion')}
+          </T>
+          {([1, -1] as const).map((r) => {
+            const on = rating === r;
+            return (
+              <Pressable
+                key={r}
+                onPress={() => {
+                  tap();
+                  rateOutfit(outfit, r);
+                  setRateNote(on ? null : { id: outfit.id, r });
+                }}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={t(r === 1 ? 'results.like' : 'results.dislike')}
+                style={({ pressed }) => pressed && { opacity: 0.5 }}
+              >
+                <Ionicons
+                  name={r === 1 ? (on ? 'thumbs-up' : 'thumbs-up-outline') : on ? 'thumbs-down' : 'thumbs-down-outline'}
+                  size={22}
+                  color={on ? colors.ink : colors.muted}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+        {sharing && (
+          <ShareSheet
+            outfit={outfit}
+            visible={sharing}
+            onClose={() => setSharing(false)}
+            onShareText={() => {
+              setSharing(false);
+              share();
+            }}
+          />
+        )}
+
+        <PieceList
+          items={outfit.items}
+          size={outfit.request?.size}
+          onSwap={openSwap}
+          saving={twinFor}
+          onSave={async (from, to) => {
+            setPieceNote({ outfitId: outfit.id, text: await swapItem(outfit.id, from, to) });
+          }}
         />
-      )}
-      {hasLive && (
-        <T variant="small" style={styles.disclaimer}>
-          {t('results.affiliate')}
-        </T>
-      )}
-      {hasDemo && (
-        <T variant="small" style={styles.disclaimer}>
-          {t('results.demoProducts')}
-        </T>
-      )}
+        {canAddShoes && (
+          <Button
+            title={t('results.addShoes')}
+            variant="secondary"
+            onPress={() => openSwap({ ...shoeOptions[0], id: ADD_ITEM_ID })}
+          />
+        )}
+        {!!pieceMessage && (
+          <T style={{ color: colors.ink }}>
+            {pieceMessage}
+          </T>
+        )}
+        {outfit.closet && <ClosetBuys outfit={outfit} />}
+
+        {onRefine && (
+          <Button
+            title={t('results.refine')}
+            variant="secondary"
+            onPress={onRefine}
+          />
+        )}
+        {hasLive && (
+          <T variant="small">
+            {t('results.affiliate')}
+          </T>
+        )}
+        {hasDemo && (
+          <T variant="small">
+            {t('results.demoProducts')}
+          </T>
+        )}
+      </View>
 
       <SwapSheet
         visible={!!swapTarget}
@@ -424,65 +389,16 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
 
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
-    container: { gap: spacing.lg },
-    sectionHead: { gap: 2, marginTop: spacing.sm },
-    toggle: {
-      flexDirection: 'row',
-      backgroundColor: colors.surface,
-      borderRadius: radius.pill,
-      padding: 4,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.line,
-      alignSelf: 'flex-start',
-    },
-    toggleItem: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: radius.pill },
-    toggleItemActive: { backgroundColor: colors.ink },
-    toggleText: { fontSize: 14, fontWeight: '600', color: colors.ink },
-    toggleTextActive: { color: colors.onInk },
-    header: { gap: spacing.sm },
-    summary: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
-      padding: spacing.lg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.line,
-    },
-    totalBox: { gap: 4, flexShrink: 0 },
-    summaryRight: { alignItems: 'flex-end', gap: 6, flexShrink: 1, marginLeft: spacing.md },
-    total: {
-      fontSize: 26,
-      lineHeight: 32,
-      fontWeight: '800',
-      color: colors.ink,
-      letterSpacing: -0.5,
-    },
-    actions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
-    rateRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: -spacing.xs },
-    iconBtnOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-    iconBtn: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.line,
-    },
-    disclaimer: { textAlign: 'center', paddingHorizontal: spacing.lg },
-    budget: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      backgroundColor: colors.successSoft,
-      borderRadius: radius.pill,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-    },
-    budgetOver: { backgroundColor: colors.accentSoft },
-    budgetText: { fontSize: 12, fontWeight: '700', color: colors.success },
+    container: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+    inner: { gap: spacing.xl, paddingHorizontal: spacing.page },
+    bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.md },
+    head: { gap: spacing.sm },
+    titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.lg },
+    title: { flex: 1 },
+    total: { fontSize: 19, lineHeight: 26, color: colors.ink },
+    actions: { flexDirection: 'row', gap: spacing.md },
+    // wenig Rand, damit „Neu mischen“ auch auf kleinen Handys in eine Zeile passt
+    action: { flex: 1, paddingHorizontal: spacing.sm },
+    rateRow: { flexDirection: 'row', alignItems: 'center', gap: 20 },
   }),
 );

@@ -1,11 +1,6 @@
 import '@/i18n';
 
-import {
-  PlayfairDisplay_500Medium_Italic,
-  PlayfairDisplay_600SemiBold,
-  PlayfairDisplay_700Bold,
-  useFonts,
-} from '@expo-google-fonts/playfair-display';
+import { Jost_300Light, Jost_400Regular, Jost_500Medium, useFonts } from '@expo-google-fonts/jost';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -31,17 +26,13 @@ function RootNavigator() {
         background: colors.background,
         card: colors.background,
         text: colors.ink,
-        primary: colors.accent,
+        primary: colors.ink,
         border: colors.line,
       },
     };
   }, [colors, scheme]);
   // Schrift laden; bei einem Fehler geht es mit der Ersatzschrift weiter.
-  const [fontsLoaded, fontError] = useFonts({
-    PlayfairDisplay_500Medium_Italic,
-    PlayfairDisplay_600SemiBold,
-    PlayfairDisplay_700Bold,
-  });
+  const [fontsLoaded, fontError] = useFonts({ Jost_300Light, Jost_400Regular, Jost_500Medium });
   const done = ready && (fontsLoaded || !!fontError);
 
   useEffect(() => {

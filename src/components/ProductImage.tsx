@@ -44,7 +44,9 @@ export function ProductImage({ product, artSize, style, fit, cutout, onMissing }
     if (missing) onMissing?.();
   }, [missing, onMissing]);
   const packshot = packshotOf(product);
-  const cutUri = cutout && !cutFailed ? cutoutUri(product) : null;
+  const cut = cutout && !cutFailed ? cutoutUri(product) : null;
+  // Live-Fotos haben keinen eigenen Freisteller (gleiche Adresse): dann das Foto selbst zeigen, ohne farbigen Rand
+  const cutUri = cut === product.imageUrl ? null : cut;
   const hasPhoto = !!product.imageUrl && !failed;
   if (packshot) {
     // Sauberes Produktfoto, fest in der App – ganz sichtbar auf ruhigem Grund
@@ -67,8 +69,6 @@ export function ProductImage({ product, artSize, style, fit, cutout, onMissing }
           onError={() =>
             retry(() => {
               setCutFailed(true);
-              // Live-Fotos: Freisteller und Foto sind dieselbe Adresse – dann nicht noch einmal von vorn
-              if (cutUri === product.imageUrl) setFailed(true);
               setAttempt(0);
             })
           }

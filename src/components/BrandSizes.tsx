@@ -4,14 +4,14 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { CLOTHING_SIZES } from '@/data/age';
 import type { ClothingSize, Preferences } from '@/services/types';
-import { makeStyles, radius, spacing, useColors } from '@/theme';
+import { makeStyles, spacing, useColors } from '@/theme';
 
-import { Button, Chip, ChipRow, T } from './ui';
+import { Button, Chip, ChipRow, Field, T } from './ui';
 
 type Sizes = NonNullable<Preferences['brandSizes']>;
 
@@ -34,7 +34,7 @@ export function BrandSizes({ value, onChange }: { value: Sizes | undefined; onCh
   return (
     <View style={{ gap: spacing.sm }}>
       <T variant="label">{t('brandSizes.title')}</T>
-      <T variant="small">{t('brandSizes.hint')}</T>
+      <T>{t('brandSizes.hint')}</T>
       {list.map(([b, s]) => (
         <View key={b} style={styles.row}>
           <T variant="body" style={{ flex: 1, textTransform: 'capitalize' }}>
@@ -51,16 +51,14 @@ export function BrandSizes({ value, onChange }: { value: Sizes | undefined; onCh
             accessibilityRole="button"
             accessibilityLabel={t('brandSizes.remove', { brand: b })}
           >
-            <Ionicons name="close-circle" size={20} color={colors.muted} />
+            <Ionicons name="close" size={20} color={colors.muted} />
           </Pressable>
         </View>
       ))}
-      <TextInput
+      <Field
         value={brand}
         onChangeText={setBrand}
         placeholder={t('brandSizes.placeholder')}
-        placeholderTextColor={colors.muted}
-        style={styles.input}
         maxLength={40}
         autoCapitalize="words"
         accessibilityLabel={t('brandSizes.placeholder')}
@@ -81,19 +79,9 @@ const useStyles = makeStyles((colors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
-      paddingVertical: 6,
-      borderBottomWidth: StyleSheet.hairlineWidth,
+      paddingVertical: spacing.md,
+      borderBottomWidth: 1,
       borderBottomColor: colors.line,
-    },
-    input: {
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.background,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 10,
-      color: colors.ink,
-      fontSize: 15,
     },
   }),
 );

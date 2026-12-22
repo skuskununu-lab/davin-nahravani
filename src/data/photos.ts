@@ -219,7 +219,7 @@ export function photoFor(templateName: string, audience: Audience | 'unisex', co
   return id ? unsplashUrl(id) : undefined;
 }
 
-/** Stimmungsbilder für den Ideen-Feed und die Startseite. */
+/** Stimmungsbilder für den Ideen-Feed, die Anmeldung und den Einstieg. */
 export const MOOD_PHOTOS = {
   quietLuxury: unsplashUrl('1539533113208-f6df8cc8b543', 700),
   cityStreet: unsplashUrl('1556821840-3a63f95609a7', 700),
@@ -229,22 +229,4 @@ export const MOOD_PHOTOS = {
   winterCozy: unsplashUrl('1619603364937-8d7af41ef206', 700),
   heroWomen: unsplashUrl('1618244972963-dbee1a7edc95', 900),
   heroMen: unsplashUrl('1559582798-678dfc71ccd8', 900),
-  /** Startseite: gestapelte Strickpullover im Licht- und Schattenspiel (Storiès, Unsplash) */
-  homeHero: unsplashUrl('1641642231157-0849081598a2', 600),
 } as const;
-
-/**
- * Bilder der Anlass-Kacheln auf der Startseite (Davin 21.12.): Stimmung ohne Personen, damit sie für Damen
- * und Herren passen. Alle Unsplash-Lizenz (frei, auch kommerziell). Ausgesucht und angesehen am 21.12.2026.
- */
-export const OCCASION_PHOTOS: Record<string, string> = {
-  // Davin 21.12.: Szenen mit Menschen und Gefühl statt Stillleben (alle Unsplash-Lizenz, frei nutzbar)
-  everyday: unsplashUrl('1774949884518-196e30ee4410', 360), // Paar lacht in der Stadt
-  office: unsplashUrl('1611432579402-7037e3e2c1e4', 360), // selbstbewusste Frau im gelben Blazer
-  date: unsplashUrl('1627941433145-3ca08bb930f5', 360), // Paar mit Wein im Sonnenuntergang
-  party: unsplashUrl('1627020730793-2ccb5cd55e99', 360), // Leute tanzen im Club
-  wedding: unsplashUrl('1770135005669-0094609c733e', 360), // Gäste stoßen mit Champagner an
-  travel: unsplashUrl('1504150558240-0b4fd8946624', 360), // Reisender mit Koffer am Flughafen, Flugzeug im Fenster
-  sport: unsplashUrl('1732440290061-9a1af022c442', 360), // Boxer trainiert im Gym
-  interview: unsplashUrl('1582274528667-1e8a10ded835', 360), // Mann im Anzug, entschlossener Gang
-};

@@ -97,7 +97,7 @@ export function OutfitBoard({
   return (
     <Animated.View
       entering={compact ? undefined : FadeIn.duration(300)}
-      style={[styles.board, compact && styles.boardCompact, { width, height }]}
+      style={[styles.board, { width, height }]}
     >
       <LinearGradient colors={[colors.board, colors.boardShade]} style={StyleSheet.absoluteFill} />
       <LinearGradient
@@ -274,8 +274,7 @@ function useKeyed(url: string | null, shoes: boolean): { uri: string | null } | 
 
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
-    board: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.board },
-    boardCompact: { borderRadius: radius.md },
+    board: { overflow: 'hidden', backgroundColor: colors.board },
     piece: { position: 'absolute' },
     half: { position: 'absolute', top: 0 },
     clip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' },
@@ -299,9 +298,9 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 2,
-      borderColor: colors.surface,
+      borderColor: colors.background,
     },
-    numberText: { color: colors.onInk, fontSize: 12, fontWeight: '800' },
+    numberText: { color: colors.onInk, fontSize: 13 },
     status: {
       position: 'absolute',
       bottom: 10,
@@ -311,6 +310,6 @@ const useStyles = makeStyles((colors) =>
       paddingHorizontal: 12,
       paddingVertical: 5,
     },
-    statusText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+    statusText: { color: '#FFFFFF', fontSize: 14, lineHeight: 18 },
   }),
 );

@@ -10,7 +10,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { ReferenceImage } from '@/services/types';
-import { makeStyles, radius, spacing, useColors } from '@/theme';
+import { makeStyles, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
 import { askPhotoConsent } from '@/utils/photoConsent';
 
@@ -90,10 +90,10 @@ export function RefPhotos({
             accessibilityLabel={t('refs.add')}
           >
             {preparing ? (
-              <ActivityIndicator color={colors.accent} />
+              <ActivityIndicator color={colors.ink} />
             ) : (
               <>
-                <Ionicons name="images-outline" size={24} color={colors.accent} />
+                <Ionicons name="add" size={24} color={colors.ink} />
                 <T style={styles.addText}>{t('refs.add')}</T>
               </>
             )}
@@ -112,7 +112,7 @@ export function RefPhotos({
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     row: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
-    photo: { borderRadius: radius.md, backgroundColor: colors.surfaceMuted },
+    photo: { backgroundColor: colors.surfaceMuted },
     remove: {
       position: 'absolute',
       top: -6,
@@ -125,15 +125,12 @@ const useStyles = makeStyles((colors) =>
       justifyContent: 'center',
     },
     add: {
-      borderRadius: radius.md,
-      borderWidth: 1.5,
-      borderStyle: 'dashed',
-      borderColor: colors.accent,
-      backgroundColor: colors.accentSoft,
+      borderWidth: 1,
+      borderColor: colors.line,
       alignItems: 'center',
       justifyContent: 'center',
       gap: 4,
     },
-    addText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
+    addText: { color: colors.ink, fontSize: 15, lineHeight: 20 },
   }),
 );

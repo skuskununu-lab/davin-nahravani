@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 
-import { makeStyles, radius, useColors } from '@/theme';
+import { makeStyles, useColors } from '@/theme';
 
 import { T, tap } from './ui';
 
@@ -196,20 +196,18 @@ const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     wrap: { paddingTop: 26, paddingBottom: 2, userSelect: 'none' } as object,
     bubble: { position: 'absolute', top: 0, alignItems: 'center' },
-    bubbleText: { fontSize: 12, fontWeight: '700', color: colors.accent },
+    bubbleText: { fontSize: 17, lineHeight: 22, color: colors.ink },
     trackArea: { height: THUMB, justifyContent: 'center' },
     track: {
-      height: 6,
-      borderRadius: radius.pill,
-      backgroundColor: colors.surfaceMuted,
+      height: 2,
+      backgroundColor: colors.line,
       marginHorizontal: THUMB / 2 - 3,
     },
     fill: {
       position: 'absolute',
       left: THUMB / 2 - 3,
-      height: 6,
-      borderRadius: radius.pill,
-      backgroundColor: colors.accent,
+      height: 2,
+      backgroundColor: colors.ink,
     },
     tick: {
       position: 'absolute',
@@ -218,27 +216,20 @@ const useStyles = makeStyles((colors) =>
       borderRadius: 2,
       backgroundColor: colors.line,
     },
-    tickOn: { backgroundColor: 'rgba(255,255,255,0.7)' },
+    tickOn: { backgroundColor: colors.ink },
     thumb: {
       position: 'absolute',
       width: THUMB,
       height: THUMB,
       borderRadius: THUMB / 2,
-      backgroundColor: colors.white,
-      borderWidth: 3,
-      borderColor: colors.accent,
-      shadowColor: '#000',
-      shadowOpacity: 0.15,
-      shadowRadius: 6,
-      shadowOffset: { width: 0, height: 2 },
-      elevation: 3,
+      backgroundColor: colors.ink,
     },
     ends: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       marginTop: 4,
     },
-    endText: { fontSize: 11, color: colors.muted },
+    endText: { fontSize: 14, lineHeight: 18, color: colors.muted },
     row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     fine: {
       width: 34,
@@ -247,7 +238,8 @@ const useStyles = makeStyles((colors) =>
       marginTop: 6,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.line,
     },
   }),
 );

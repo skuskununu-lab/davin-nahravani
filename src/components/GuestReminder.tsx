@@ -11,7 +11,7 @@ import { keys, loadJson, saveJson } from '@/state/storage';
 import { makeStyles, spacing } from '@/theme';
 
 import { AccountSheet } from './AccountSheet';
-import { Button, Card, T } from './ui';
+import { Button, T } from './ui';
 
 const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -36,21 +36,21 @@ export function GuestReminder() {
   };
 
   return (
-    <Card style={styles.card}>
+    <View style={styles.box}>
       <T variant="heading">{t('account.reminderTitle')}</T>
-      <T variant="small">{t('account.reminderText')}</T>
+      <T>{t('account.reminderText')}</T>
       <View style={styles.row}>
         <Button title={t('account.create')} variant="primary" small onPress={() => setOpen(true)} />
         <Button title={t('account.later')} variant="ghost" small onPress={later} />
       </View>
       <AccountSheet visible={open} onClose={() => setOpen(false)} />
-    </Card>
+    </View>
   );
 }
 
-const useStyles = makeStyles(() =>
+const useStyles = makeStyles((colors) =>
   StyleSheet.create({
-    card: { gap: spacing.sm, marginBottom: spacing.md },
+    box: { gap: spacing.sm, paddingBottom: spacing.xl, borderBottomWidth: 1, borderBottomColor: colors.line },
     row: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
   }),
 );

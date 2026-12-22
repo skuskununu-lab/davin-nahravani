@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -14,18 +14,14 @@ import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { BrandSizes } from '@/components/BrandSizes';
 import { TastePicker } from '@/components/TastePicker';
-import { Button, Card, Chip, ChipRow, T, tap } from '@/components/ui';
+import { Button, Card, Chip, ChipRow, Field, Row, T, tap } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
 import { PREF_COLORS } from '@/data/options';
 import { PHOTO_CREDIT } from '@/data/photos';
 import { useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors, useTheme, type ThemePref } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, spacing, useColors, useTheme, type ThemePref } from '@/theme';
 
-const THEMES: { id: ThemePref; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: 'system', icon: 'phone-portrait-outline' },
-  { id: 'light', icon: 'sunny-outline' },
-  { id: 'dark', icon: 'moon-outline' },
-];
+const THEMES: ThemePref[] = ['system', 'light', 'dark'];
 
 type ColorMode = 'like' | 'avoid';
 
@@ -89,57 +85,31 @@ export default function SettingsScreen() {
       <ScreenHeader title={t('settings.title')} />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
-          <Card style={styles.section}>
-            <T variant="label">{t('settings.help')}</T>
-            <Button
-              title={t('feedback.open')}
-              variant="secondary"
-              small
-              icon={<Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.ink} />}
-              onPress={() => setFeedbackOpen(true)}
-            />
-            <View style={styles.legalRow}>
-              <Button title={t('legal.privacy')} variant="ghost" small onPress={() => router.push('/legal/privacy')} />
-              <Button title={t('legal.imprint')} variant="ghost" small onPress={() => router.push('/legal/imprint')} />
-            </View>
-          </Card>
+          <View style={styles.rows}>
+            <Row label={t('feedback.open')} onPress={() => setFeedbackOpen(true)} />
+            <Row label={t('legal.privacy')} onPress={() => router.push('/legal/privacy')} />
+            <Row label={t('legal.imprint')} onPress={() => router.push('/legal/imprint')} />
+          </View>
 
-          <Card style={styles.section}>
+          <View style={styles.section}>
             <T variant="label">{t('settings.appearance')}</T>
-            <View style={styles.themeRow}>
-              {THEMES.map((th) => {
-                const on = pref === th.id;
-                return (
-                  <Pressable
-                    key={th.id}
-                    onPress={() => {
-                      tap();
-                      setPref(th.id);
-                    }}
-                    style={[styles.themeTile, on && styles.themeTileOn]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                  >
-                    <Ionicons name={th.icon} size={22} color={on ? colors.accent : colors.inkSoft} />
-                    <T style={[styles.themeText, on && { color: colors.accent }]}>{t(`settings.theme_${th.id}`)}</T>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </Card>
+            <ChipRow>
+              {THEMES.map((id) => (
+                <Chip key={id} label={t(`settings.theme_${id}`)} selected={pref === id} onPress={() => setPref(id)} />
+              ))}
+            </ChipRow>
+          </View>
 
           <Card style={styles.section}>
             <T variant="label">{t('settings.preferences')}</T>
-            <T variant="small">{t('settings.preferencesHint')}</T>
-            <TextInput
+            <T>{t('settings.preferencesHint')}</T>
+            <Field
               value={notes}
               onChangeText={setNotes}
               onBlur={() => setPreferences({ notes: notes.trim() })}
               placeholder={t('settings.notesPlaceholder')}
-              placeholderTextColor={colors.muted}
               multiline
               maxLength={600}
-              style={styles.notes}
               accessibilityLabel={t('settings.preferences')}
             />
             {notes.trim() !== preferences.notes && (
@@ -167,7 +137,7 @@ export default function SettingsScreen() {
                       style={[
                         styles.swatch,
                         { backgroundColor: COLORS[c]?.hex },
-                        liked && { borderColor: colors.success, borderWidth: 3 },
+                        liked && { borderColor: colors.ink, borderWidth: 3 },
                         avoided && { borderColor: colors.danger, borderWidth: 3, opacity: 0.6 },
                       ]}
                     >
@@ -208,7 +178,7 @@ export default function SettingsScreen() {
               <Switch
                 value={settings.haptics}
                 onValueChange={(v) => updateSettings({ haptics: v })}
-                trackColor={{ true: colors.accent, false: colors.line }}
+                trackColor={{ true: colors.ink, false: colors.line }}
                 accessibilityLabel={t('settings.haptics')}
               />
             </View>
@@ -216,7 +186,7 @@ export default function SettingsScreen() {
 
           <Card style={styles.section}>
             <T variant="label">{t('settings.data')}</T>
-            <T variant="small">{t('settings.dataHint')}</T>
+            <T>{t('settings.dataHint')}</T>
             <Button title={t('profile.tasteReset')} variant="secondary" small onPress={resetTaste} />
             <Button title={t('settings.deleteAll')} variant="secondary" small onPress={confirmDelete} style={styles.danger} />
           </Card>
@@ -238,34 +208,18 @@ const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: spacing.xxl * 2 },
-    inner: { padding: spacing.lg, gap: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+    inner: {
+      paddingHorizontal: spacing.page,
+      paddingTop: spacing.md,
+      gap: spacing.xl,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
+    rows: { borderTopWidth: 1, borderTopColor: colors.line },
     section: { gap: spacing.md },
-    themeRow: { flexDirection: 'row', gap: spacing.sm },
-    themeTile: {
-      flex: 1,
-      alignItems: 'center',
-      gap: 6,
-      paddingVertical: spacing.md,
-      borderRadius: radius.md,
-      borderWidth: 1.5,
-      borderColor: colors.line,
-      backgroundColor: colors.background,
-    },
-    themeTileOn: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
-    themeText: { fontSize: 13, fontWeight: '700', color: colors.inkSoft },
-    notes: {
-      minHeight: 96,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.background,
-      padding: spacing.md,
-      color: colors.ink,
-      fontSize: 15,
-      textAlignVertical: 'top',
-    },
     swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-    swatchItem: { alignItems: 'center', gap: 4, width: 58 },
+    swatchItem: { alignItems: 'center', gap: 4, width: 62 },
     swatch: {
       width: 38,
       height: 38,
@@ -275,9 +229,8 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    swatchText: { fontSize: 11, color: colors.muted, textAlign: 'center' },
+    swatchText: { fontSize: 13, lineHeight: 17, color: colors.muted, textAlign: 'center' },
     switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     danger: { borderColor: colors.danger },
-    legalRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   }),
 );

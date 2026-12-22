@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { sizeForBrand, type ClothingSize, type Locale, type Product } from '@/services/types';
 import { track } from '@/services/stats';
 import { useApp } from '@/state/AppState';
-import { makeStyles, radius, spacing, useColors } from '@/theme';
+import { makeStyles, spacing, useColors } from '@/theme';
 import { vintedSearchUrl } from '@/utils/vinted';
 
 import { sortHeadToToe } from './pieces';
@@ -19,7 +19,7 @@ import { openShop } from './ProductRow';
 import { LinkHelp } from './LinkHelp';
 import { useShopLink } from './useShopLink';
 import { CheapestNote, PriceTag } from './PriceTag';
-import { Badge, T, tap } from './ui';
+import { T, tap } from './ui';
 
 interface Props {
   items: Product[];
@@ -77,7 +77,14 @@ function PieceRow({
   const wished = !own && isWished(product.id);
   const live = product.source === 'channel3' || product.source === 'affiliate';
   const fabric = product.fabrics.map((f) => t(`fabrics.${f}`)).join(', ');
-  const details = [t(`slots.${product.slot}`), live ? null : product.colorName[locale], fabric].filter(Boolean).join(' · ');
+  const details = [
+    own ? t('results.ownItem') : product.brand,
+    own || product.tier !== 'luxury' ? null : t('tiers.luxury'),
+    live ? null : product.colorName[locale],
+    fabric,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const open = () => {
     if (own || soldOut) return;
     tap();
@@ -92,17 +99,65 @@ function PieceRow({
       accessibilityLabel={product.name[locale]}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}
     >
-      <View style={styles.thumbWrap}>
-        <ProductImage product={product} artSize={48} style={styles.thumb} fit={live ? 'contain' : 'cover'} cutout />
-      </View>
+      <ProductImage product={product} artSize={48} style={styles.thumb} fit={live ? 'contain' : 'cover'} cutout />
       <View style={styles.info}>
-        <View style={styles.brandRow}>
-          <T variant="label" style={{ fontSize: 11, flexShrink: 1 }} numberOfLines={1}>
-            {own ? t('results.ownItem') : product.brand}
+        <View style={styles.head}>
+          <T style={styles.name} numberOfLines={2}>
+            {product.name[locale]}
           </T>
-          {!own && product.tier === 'luxury' && <Badge label={t('tiers.luxury')} tone="gold" />}
-          {/* Merkliste (Davin 20.12.): Teil merken, später wiederfinden und Outfits damit bauen */}
-          {!own && (
+          {!own && <PriceTag product={product} />}
+        </View>
+        <T variant="small" numberOfLines={1}>
+          {details}
+        </T>
+        {!own && !!product.shop && (
+          <T variant="small" numberOfLines={1}>
+            {t('results.atShop', { shop: product.shop })}
+          </T>
+        )}
+        {!own && <CheapestNote product={product} />}
+        {!own && (
+          <View style={styles.actions}>
+            <View style={styles.words}>
+              {soldOut ? (
+                <T variant="label">{t('results.soldOut')}</T>
+              ) : (
+                <View style={styles.shop}>
+                  <T style={[styles.word, styles.shopWord]}>
+                    {buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}
+                  </T>
+                  {link.busy && <ActivityIndicator size="small" color={colors.ink} style={styles.busy} />}
+                </View>
+              )}
+              {onSwap && (
+                <Pressable
+                  onPress={() => {
+                    tap();
+                    onSwap();
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t('results.swap')}: ${product.name[locale]}`}
+                  style={({ pressed }) => pressed && { opacity: 0.5 }}
+                >
+                  <T style={styles.word}>{t('results.swap')}</T>
+                </Pressable>
+              )}
+              {/* Ähnliches gebraucht auf Vinted (öffnet Vinteds eigene Suche, Davin 17.12.) */}
+              <Pressable
+                onPress={() => {
+                  tap();
+                  openShop(vintedSearchUrl(product, locale));
+                }}
+                hitSlop={8}
+                accessibilityRole="link"
+                accessibilityLabel={t('results.vintedLabel', { name: product.name[locale] })}
+                style={({ pressed }) => pressed && { opacity: 0.5 }}
+              >
+                <T style={styles.word}>{t('results.vinted')}</T>
+              </Pressable>
+            </View>
+            {/* Merkliste (Davin 20.12.): Teil merken, später wiederfinden und Outfits damit bauen */}
             <Pressable
               onPress={() => {
                 tap();
@@ -113,73 +168,9 @@ function PieceRow({
               accessibilityRole="button"
               accessibilityState={{ selected: wished }}
               accessibilityLabel={wished ? t('wishlist.remove') : t('wishlist.add')}
-              style={({ pressed }) => [styles.heart, pressed && { transform: [{ scale: 0.9 }] }]}
+              style={({ pressed }) => pressed && { transform: [{ scale: 0.9 }] }}
             >
-              <Ionicons name={wished ? 'heart' : 'heart-outline'} size={20} color={wished ? colors.accent : colors.muted} />
-            </Pressable>
-          )}
-        </View>
-        <T variant="heading" style={{ fontSize: 16 }} numberOfLines={2}>
-          {product.name[locale]}
-        </T>
-        <T variant="small" numberOfLines={1}>
-          {details}
-        </T>
-        {!own && (
-          <View style={styles.bottomRow}>
-            <PriceTag product={product} />
-            {!!product.shop && (
-              <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {t('results.atShop', { shop: product.shop })}
-              </T>
-            )}
-          </View>
-        )}
-        {!own && <CheapestNote product={product} />}
-        {!own && (
-          <View style={styles.actions}>
-            {soldOut ? (
-              <View style={styles.soldOut}>
-                <T style={styles.soldOutText}>{t('results.soldOut')}</T>
-              </View>
-            ) : (
-              <View style={styles.shopBtn}>
-                <T style={styles.shopText}>{buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}</T>
-                {link.busy ? (
-                  <ActivityIndicator size="small" color={colors.onAccent} style={styles.busy} />
-                ) : (
-                  <Ionicons name="arrow-forward" size={13} color={colors.onAccent} />
-                )}
-              </View>
-            )}
-            {onSwap && (
-              <Pressable
-                onPress={() => {
-                  tap();
-                  onSwap();
-                }}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={`${t('results.swap')}: ${product.name[locale]}`}
-                style={({ pressed }) => [styles.swapBtn, pressed && { opacity: 0.7 }]}
-              >
-                <Ionicons name="shuffle" size={15} color={colors.ink} />
-                <T style={styles.swapText}>{t('results.swap')}</T>
-              </Pressable>
-            )}
-            {/* Ähnliches gebraucht auf Vinted (öffnet Vinteds eigene Suche, Davin 17.12.) */}
-            <Pressable
-              onPress={() => {
-                tap();
-                openShop(vintedSearchUrl(product, locale));
-              }}
-              hitSlop={6}
-              accessibilityRole="link"
-              accessibilityLabel={t('results.vintedLabel', { name: product.name[locale] })}
-              style={({ pressed }) => [styles.swapBtn, pressed && { opacity: 0.7 }]}
-            >
-              <Ionicons name="leaf-outline" size={14} color={colors.ink} />
-              <T style={styles.swapText}>{t('results.vinted')}</T>
+              <Ionicons name={wished ? 'heart' : 'heart-outline'} size={21} color={colors.ink} />
             </Pressable>
           </View>
         )}
@@ -198,7 +189,6 @@ function PieceRow({
             })}
             style={({ pressed }) => [styles.saving, pressed && { opacity: 0.7 }]}
           >
-            <Ionicons name="pricetag-outline" size={14} color={colors.success} />
             <T variant="small" style={styles.savingText} numberOfLines={2}>
               {t('results.saving', {
                 name: `${twin.brand} ${twin.name[locale]}`,
@@ -214,74 +204,25 @@ function PieceRow({
 
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
-    list: { gap: spacing.sm },
-    saving: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      marginTop: spacing.xs,
-      paddingVertical: 6,
-      paddingHorizontal: spacing.sm,
-      borderRadius: radius.md,
-      backgroundColor: colors.surfaceMuted,
-    },
-    savingText: { flex: 1, color: colors.ink, fontWeight: '600' },
+    list: { borderTopWidth: 1, borderTopColor: colors.line },
+    saving: { marginTop: spacing.sm },
+    savingText: { color: colors.ink },
     row: {
       flexDirection: 'row',
-      gap: spacing.md,
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
-      padding: spacing.md,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.line,
+      gap: spacing.lg,
+      paddingVertical: spacing.lg,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
     },
-    thumbWrap: { width: 92, height: 112 },
-    thumb: { width: 92, height: 112, borderRadius: radius.md },
-    info: { flex: 1, gap: 2 },
-    brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    heart: { marginLeft: 'auto', paddingLeft: spacing.xs },
-    bottomRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      marginTop: 2,
-    },
-    actions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    shopBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      backgroundColor: colors.accentFill,
-      borderRadius: radius.pill,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-    },
+    thumb: { width: 84, height: 108 },
+    info: { flex: 1, gap: 1 },
+    head: { flexDirection: 'row', gap: spacing.md },
+    name: { flex: 1, color: colors.ink },
+    actions: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, marginTop: 'auto', paddingTop: spacing.md },
+    words: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 6 },
+    word: { fontSize: 16, lineHeight: 22, color: colors.muted },
+    shop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    shopWord: { color: colors.ink, textDecorationLine: 'underline', textDecorationColor: colors.ink },
     busy: { width: 13, height: 13, transform: [{ scale: 0.7 }] },
-    shopText: { color: colors.onAccent, fontSize: 13, fontWeight: '700' },
-    soldOut: {
-      borderRadius: radius.pill,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderWidth: 1,
-      borderColor: colors.line,
-    },
-    soldOutText: { color: colors.muted, fontSize: 13, fontWeight: '700' },
-    swapBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      borderRadius: radius.pill,
-      paddingHorizontal: 10,
-      paddingVertical: 6,
-      borderWidth: 1,
-      borderColor: colors.line,
-    },
-    swapText: { fontSize: 13, fontWeight: '700', color: colors.ink },
   }),
 );

@@ -59,7 +59,14 @@ const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: spacing.xxl * 2 },
-    inner: { padding: spacing.lg, gap: spacing.lg, width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
+    inner: {
+      paddingHorizontal: spacing.page,
+      paddingTop: spacing.md,
+      gap: spacing.xl,
+      width: '100%',
+      maxWidth: MAX_CONTENT_WIDTH,
+      alignSelf: 'center',
+    },
     block: { gap: spacing.xs },
   }),
 );

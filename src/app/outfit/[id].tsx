@@ -9,7 +9,7 @@ import { OutfitView } from '@/components/OutfitView';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { T } from '@/components/ui';
 import { useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, spacing } from '@/theme';
+import { makeStyles, spacing } from '@/theme';
 
 export default function OutfitScreen() {
   const styles = useStyles();
@@ -24,12 +24,10 @@ export default function OutfitScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenHeader title={outfit?.title ?? t('results.title')} />
+      <ScreenHeader />
       {outfit ? (
         <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={styles.inner}>
-            <OutfitView outfit={outfit} onRefine={outfit.closet ? undefined : () => router.push('/chat')} />
-          </View>
+          <OutfitView outfit={outfit} onRefine={outfit.closet ? undefined : () => router.push('/chat')} />
         </ScrollView>
       ) : (
         <View style={styles.empty}>
@@ -44,12 +42,6 @@ const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: spacing.xxl * 2 },
-    inner: {
-      paddingHorizontal: spacing.lg,
-      width: '100%',
-      maxWidth: MAX_CONTENT_WIDTH,
-      alignSelf: 'center',
-    },
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   }),
 );

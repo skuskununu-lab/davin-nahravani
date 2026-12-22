@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -7,15 +6,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountSheet } from '@/components/AccountSheet';
 import { AdminCode } from '@/components/AdminCode';
-import { Badge, Button, Card, ChipRow, T } from '@/components/ui';
+import { Button, Card, Row, T } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
 import { topPreferences } from '@/services/taste';
 import { useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, spacing, useColors } from '@/theme';
+import { makeStyles, MAX_CONTENT_WIDTH, spacing } from '@/theme';
 
 export default function ProfileScreen() {
   const styles = useStyles();
-  const colors = useColors();
   const { t, i18n } = useTranslation();
   const { user, taste, resetTaste, signOut, wardrobe } = useApp();
   const prefs = topPreferences(taste, 4);
@@ -32,9 +30,11 @@ export default function ProfileScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
-          <T variant="display">{t('profile.title')}</T>
+          <T variant="display" accessibilityRole="header">
+            {t('profile.title')}
+          </T>
 
-          <Card style={styles.userCard}>
+          <View style={styles.user}>
             <Pressable onPress={() => setTaps((n) => n + 1)} accessible={false} style={styles.avatar}>
               <T style={styles.avatarText}>{(shownName ?? '?').slice(0, 1).toUpperCase()}</T>
             </Pressable>
@@ -47,15 +47,15 @@ export default function ProfileScreen() {
                   : t('profile.signedInWith', { provider: t(`profile.provider_${user?.provider}`) })}
               </T>
             </View>
-          </Card>
+          </View>
 
           {taps >= 5 && <AdminCode />}
 
           {isGuest && (
             <Card style={styles.section}>
               <T variant="heading">{t('account.reminderTitle')}</T>
-              <T variant="small">{t('account.reminderText')}</T>
-              <Button title={t('account.create')} variant="primary" onPress={() => setAccountOpen(true)} />
+              <T>{t('account.reminderText')}</T>
+              <Button title={t('account.create')} onPress={() => setAccountOpen(true)} />
               <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
             </Card>
           )}
@@ -69,11 +69,7 @@ export default function ProfileScreen() {
                 {prefs.styles.length > 0 && (
                   <View style={styles.prefBlock}>
                     <T variant="small">{t('profile.tasteStyles')}</T>
-                    <ChipRow>
-                      {prefs.styles.map((s) => (
-                        <Badge key={s} label={t(`styles.${s}`)} tone="accent" />
-                      ))}
-                    </ChipRow>
+                    <T variant="heading">{prefs.styles.map((s) => t(`styles.${s}`)).join(', ')}</T>
                   </View>
                 )}
                 {prefs.colors.length > 0 && (
@@ -94,32 +90,14 @@ export default function ProfileScreen() {
             )}
           </Card>
 
-          <Pressable onPress={() => router.push('/settings')} accessibilityRole="button">
-            <Card style={styles.section}>
-              <View style={styles.soonHeader}>
-                <Ionicons name="settings-outline" size={20} color={colors.ink} />
-                <T variant="heading" style={{ flex: 1 }}>
-                  {t('settings.title')}
-                </T>
-                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-              </View>
-              <T variant="small">{t('settings.rowHint')}</T>
-            </Card>
-          </Pressable>
-
-          <Pressable onPress={() => router.navigate('/wardrobe')} accessibilityRole="button">
-            <Card style={styles.section}>
-              <View style={styles.soonHeader}>
-                <Ionicons name="shirt-outline" size={20} color={colors.ink} />
-                <T variant="heading" style={{ flex: 1 }}>
-                  {t('profile.ownClothes')}
-                </T>
-                <Badge label={t('profile.wardrobeCount', { count: wardrobe.length })} tone="muted" />
-                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-              </View>
-              <T variant="small">{t('profile.ownClothesText')}</T>
-            </Card>
-          </Pressable>
+          <View style={styles.rows}>
+            <Row label={t('settings.title')} onPress={() => router.push('/settings')} />
+            <Row
+              label={t('profile.ownClothes')}
+              value={t('home.pieceCount', { count: wardrobe.length })}
+              onPress={() => router.navigate('/wardrobe')}
+            />
+          </View>
 
           {!isGuest && <Button title={t('profile.logout')} variant="secondary" onPress={signOut} />}
         </View>
@@ -133,22 +111,24 @@ const useStyles = makeStyles((colors) =>
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: spacing.xxl },
     inner: {
-      padding: spacing.lg,
-      gap: spacing.lg,
+      paddingHorizontal: spacing.page,
+      paddingTop: spacing.xl,
+      gap: spacing.xl,
       width: '100%',
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
-    userCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    user: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
     avatar: {
-      width: 52,
-      height: 52,
-      borderRadius: 26,
-      backgroundColor: colors.goldSoft,
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      borderWidth: 1,
+      borderColor: colors.line,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    avatarText: { fontSize: 22, lineHeight: 28, fontWeight: '600', color: colors.gold },
+    avatarText: { fontSize: 23, lineHeight: 29, color: colors.ink },
     section: { gap: spacing.md },
     prefBlock: { gap: spacing.sm },
     swatches: { flexDirection: 'row', gap: spacing.lg, flexWrap: 'wrap' },
@@ -160,6 +140,6 @@ const useStyles = makeStyles((colors) =>
       borderWidth: 1,
       borderColor: colors.line,
     },
-    soonHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    rows: { borderTopWidth: 1, borderTopColor: colors.line },
   }),
 );
