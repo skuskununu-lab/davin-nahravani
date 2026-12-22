@@ -73,6 +73,8 @@ async function run(photoCheckUp: boolean) {
     });
     return { res, searchCalls, channel3Calls };
   } finally {
+    // bricht die Runde ab (Foto-Prüfung weg), laufen die schon gestarteten Suchen noch kurz weiter
+    await new Promise((done) => setTimeout(done, 100));
     global.fetch = realFetch;
   }
 }
