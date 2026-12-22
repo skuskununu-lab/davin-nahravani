@@ -4,11 +4,11 @@ import { StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { flyerY, HERO_X, SIZE, type Kind, type World } from './engine';
+import { flyerY, HERO_X, LAND_W, RISE, SIZE, type Kind, type Land, type World } from './engine';
 
 export const FIELD_H = 176;
 /** Bodenlinie, von oben gemessen */
-export const GROUND = 142;
+export const GROUND = 128;
 
 /** Tageszeiten: Abend, Nacht, Morgen. Alle 24 Sekunden kommt die nächste. */
 const SKIES = [
@@ -85,7 +85,7 @@ function Planet({ width }: { width: number }) {
 
 /** Eine Ebene, zweimal nebeneinander gezeichnet; `factor` = wie schnell sie im Verhältnis zum Boden vorbeizieht */
 function Layer({ world, tile, factor, children }: { world: SharedValue<World>; tile: number; factor: number; children: React.ReactNode }) {
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: -((world.get().dist * factor) % tile) }] }));
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: -((world.get().dist * factor) % tile) }, { translateY: world.get().view * factor * 0.5 }] }));
   return (
     <Animated.View style={[styles.layer, { width: tile * 2, zIndex: 3 }, style]}>
       <Svg width={tile * 2} height={FIELD_H + 40}>
@@ -105,32 +105,69 @@ export function Backdrop({ world, width }: { world: SharedValue<World>; width: n
       ))}
       <Planet width={width} />
       <Layer world={world} tile={tile} factor={0.1}>
-        <Path d={hills(tile, 96, 8, 2, 1)} fill="#8c3f69" />
-        <Path d={`M${tile * 0.2} 112 l7 -34 7 0 8 34Z M${tile * 0.72} 112 l5 -26 9 0 6 26Z`} fill="#7a3462" />
+        <Path d={hills(tile, 86, 8, 2, 1)} fill="#8c3f69" />
+        <Path d={`M${tile * 0.2} 102 l7 -34 7 0 8 34Z M${tile * 0.72} 102 l5 -26 9 0 6 26Z`} fill="#7a3462" />
       </Layer>
       <Layer world={world} tile={tile} factor={0.24}>
-        <Path d={hills(tile, 114, 8, 3, 3.2)} fill="#6a2c5c" />
+        <Path d={hills(tile, 103, 8, 3, 3.2)} fill="#6a2c5c" />
       </Layer>
       <Layer world={world} tile={tile} factor={0.48}>
-        <Path d={hills(tile, 129, 6, 4, 0.4)} fill="#4c2150" />
+        <Path d={hills(tile, 118, 6, 4, 0.4)} fill="#4c2150" />
       </Layer>
     </>
   );
 }
 
-export function Ground({ world, width }: { world: SharedValue<World>; width: number }) {
-  const tile = Math.max(420, width);
+/** so weit reicht ein Boden-Stück nach unten (auch wenn die Kamera mitgeht) */
+const DEEP = 150;
+
+function LandArt({ land }: { land: Land }) {
+  const w = LAND_W[land];
+  if (land === 'pit' || land === 'wide') {
+    // Schlucht: dunkle Rückwand, unten glüht es
+    return (
+      <Svg width={w + 1} height={DEEP}>
+        <Defs>
+          <LinearGradient id={`gorge-${land}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#3a1747" />
+            <Stop offset="0.1" stopColor="#1d0a29" />
+            <Stop offset="0.24" stopColor="#c2413f" />
+            <Stop offset="0.36" stopColor="#ffb36b" />
+          </LinearGradient>
+        </Defs>
+        <Rect x={4} width={w - 8} height={DEEP} fill={`url(#gorge-${land})`} />
+        <Path d={`M0 5 L8 5 L6 12 L10 24 L5 40 L7 ${DEEP} L0 ${DEEP}Z`} fill="#2a1438" />
+        <Path d={`M${w + 1} 5 L${w - 8} 5 L${w - 6} 14 L${w - 11} 27 L${w - 5} 42 L${w - 7} ${DEEP} L${w + 1} ${DEEP}Z`} fill="#2a1438" />
+        <Path d={`M0 0h8v6H0Z M${w + 1} 0h-9v6h9Z`} fill="#ff9565" />
+      </Svg>
+    );
+  }
+  // rechts 1 pt breiter, sonst sieht man die Naht
+  const left = land === 'up' ? RISE : 0;
+  const right = land === 'down' ? RISE : 0;
   return (
-    <Layer world={world} tile={tile} factor={1}>
-      <Rect y={GROUND + 5} width={tile + 1} height={85} fill="#2a1438" />
-      <Rect y={GROUND} width={tile + 1} height={6} fill="#ff9565" />
-      <Path
-        d={`M${tile * 0.05} ${GROUND + 17}h30 M${tile * 0.24} ${GROUND + 25}h20 M${tile * 0.45} ${GROUND + 16}h36 M${tile * 0.66} ${GROUND + 26}h26 M${tile * 0.86} ${GROUND + 17}h22`}
-        stroke="#432257"
-        strokeWidth={4}
-        strokeLinecap="round"
-      />
-    </Layer>
+    <Svg width={w + 1} height={DEEP}>
+      <Path d={`M0 ${left + 5} L${w + 1} ${right + 5} V${DEEP} H0Z`} fill="#2a1438" />
+      <Path d={`M0 ${left} L${w + 1} ${right} v6 L0 ${left + 6}Z`} fill="#ff9565" />
+      {land === 'flat' && (
+        <Path d="M12 17h30 M66 25h22 M88 44h20 M20 52h26 M60 74h34" stroke="#432257" strokeWidth={4} strokeLinecap="round" />
+      )}
+    </Svg>
+  );
+}
+
+export function LandPiece({ world, index, land }: { world: SharedValue<World>; index: number; land: Land }) {
+  const style = useAnimatedStyle(() => {
+    const w = world.get();
+    const s = w.land[index];
+    // bergauf ist das Bild rechts höher als links
+    const top = GROUND - s.y - (land === 'up' ? RISE : 0);
+    return { transform: [{ translateX: s.at < -1000 ? -400 : s.at - w.dist + HERO_X }, { translateY: top }] };
+  });
+  return (
+    <Animated.View style={[styles.obstacle, { width: LAND_W[land] + 1, height: DEEP }, style]}>
+      <LandArt land={land} />
+    </Animated.View>
   );
 }
 
@@ -170,7 +207,7 @@ export function Obstacle({ world, index, kind }: { world: SharedValue<World>; in
   const style = useAnimatedStyle(() => {
     const w = world.get();
     const s = w.slots[index];
-    const base = kind === 'flyer' ? flyerY(s.at, w.time) : s.base;
+    const base = kind === 'flyer' ? flyerY(s.at, s.base, w.time) : s.base;
     return { transform: [{ translateX: s.at < 0 ? -300 : s.at - w.dist + HERO_X }, { translateY: GROUND - h - base }] };
   });
   return (

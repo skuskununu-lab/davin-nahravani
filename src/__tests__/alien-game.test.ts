@@ -1,8 +1,8 @@
 /** Spiel „Zik rennt“: jede Hindernis-Folge ist bei jedem Tempo mit fairem Spielraum zu schaffen. */
-import { newWorld, PATTERNS, place, press, scoreOf, step, type World } from '@/components/game/engine';
+import { LAND_W, landAt, newWorld, PATTERNS, place, press, scoreOf, step, type World } from '@/components/game/engine';
 
 const FRAME = 1 / 60;
-const copy = (w: World): World => ({ ...w, slots: w.slots.map((s) => ({ ...s })) });
+const copy = (w: World): World => ({ ...w, slots: w.slots.map((s) => ({ ...s })), land: w.land.map((l) => ({ ...l })) });
 
 /** Spielt ein Stück mit festen Tipp-Zeiten (in Bildern) und ohne neue Hindernisse; true = heil angekommen */
 function survives(start: World, taps: number[], frames: number): boolean {
@@ -49,7 +49,10 @@ describe('Hindernisse', () => {
         const w = newWorld(1);
         w.time = time;
         step(w, FRAME, false);
-        const end = place(w, p, w.dist + w.speed * 0.7);
+        w.dist = w.nextAt - 1;
+        const end = place(w, p.pieces, w.nextAt + w.speed * 0.7);
+        // danach geht der Boden weiter
+        place(w, [['drop', 1.5]], end);
         const frames = Math.ceil((end - w.dist) / w.speed / FRAME) + 20;
         expect([time, fairSolution(w, frames, 3)]).toEqual([time, expect.any(Array)]);
       }
@@ -80,6 +83,7 @@ function plan(from: World, depth: number, ahead: number): number[] | null {
 
 test.each([1, 2, 3, 4])('Zufalls-Strecke %i ist zwei Minuten lang zu schaffen', (seed) => {
   const w = newWorld(seed * 999);
+  const levels = new Set<number>();
   let taps: number[] = [];
   for (let f = 0; f < 60 * 120; f++) {
     if (!taps.length && w.grounded && f % 4 === 0) taps = (plan(w, 4, 50) ?? []).map((n) => f + n);
@@ -88,8 +92,15 @@ test.each([1, 2, 3, 4])('Zufalls-Strecke %i ist zwei Minuten lang zu schaffen', 
       taps.shift();
     }
     if (step(w, FRAME)) throw new Error(`Zusammenstoß nach ${w.time.toFixed(1)} s`);
+    levels.add(w.level);
+    // am rechten Bildrand (auch auf dem iPad) ist immer Boden oder eine Schlucht, nie ein Loch
+    const x = w.dist + 560;
+    const pit = w.land.some((l) => (l.land === 'pit' || l.land === 'wide') && x >= l.at && x <= l.at + LAND_W[l.land]);
+    if (!pit && landAt(w, x) < -100) throw new Error(`Loch im Boden nach ${w.time.toFixed(1)} s`);
   }
   expect(scoreOf(w)).toBeGreaterThan(1200);
+  // es geht wirklich hinauf und hinunter
+  expect(levels.size).toBeGreaterThanOrEqual(4);
 });
 
 test('Ohne Tipp endet das Spiel am ersten Hindernis, ein Tipp springt', () => {

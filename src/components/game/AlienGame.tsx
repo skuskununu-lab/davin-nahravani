@@ -26,7 +26,7 @@ import { tap } from '@/components/ui';
 import { loadJson, saveJson } from '@/state/storage';
 import { radius, shadowStrong } from '@/theme';
 
-import { Backdrop, Dust, FIELD_H, Ground, GROUND, Obstacle } from './Desert';
+import { Backdrop, Dust, FIELD_H, GROUND, LandPiece, Obstacle } from './Desert';
 import { newWorld, press, scoreOf, step, type World } from './engine';
 import { Zik } from './Zik';
 
@@ -34,6 +34,7 @@ const BEST_KEY = 'ob.game.best';
 /** so lange liegt Zik am Boden, bevor „Nochmal“ kommt (Sekunden) */
 const FALL = 0.55;
 const KINDS = newWorld(1).slots.map((s) => s.kind);
+const LANDS = newWorld(1).land.map((l) => l.land);
 
 type Phase = 'start' | 'run' | 'over';
 
@@ -138,8 +139,12 @@ export function AlienGame({
     },
   });
 
-  // bei hohen Sprüngen geht der Blick ein Stück mit nach oben
-  const camera = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, world.get().y - 50) * 0.6 }] }));
+  // die Kamera geht mit, wenn es hinauf oder hinunter geht; ein Rest bleibt sichtbar. Bei hohen Sprüngen schaut sie mit nach oben.
+  const camera = useAnimatedStyle(() => {
+    const w = world.get();
+    const base = w.view * 0.85;
+    return { transform: [{ translateY: base + Math.max(0, w.y - base - 52) * 0.7 }] };
+  });
 
   return (
     <Animated.View entering={FadeInDown.duration(260)} exiting={FadeOut.duration(160)} style={[styles.shadow, shadowStrong, { width }]}>
@@ -153,7 +158,9 @@ export function AlienGame({
               {KINDS.map((kind, i) => (
                 <Obstacle key={i} world={world} index={i} kind={kind} />
               ))}
-              <Ground world={world} width={width} />
+              {LANDS.map((land, i) => (
+                <LandPiece key={i} world={world} index={i} land={land} />
+              ))}
               <Dust world={world} />
               <Zik world={world} ground={GROUND} />
             </Animated.View>
