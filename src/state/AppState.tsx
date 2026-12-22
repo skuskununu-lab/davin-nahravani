@@ -975,9 +975,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setChatRequest((r) => (r ? { ...r, ownItemIds: (r.ownItemIds ?? []).filter((x) => x !== id) } : r));
   }, []);
 
+  /** für den Geschmack schon gezählt: Merken, Entfernen, wieder Merken zählt nur einmal */
+  const learnedSaves = useRef(new Set<string>());
   const saveOutfit = useCallback((outfit: Outfit) => {
     track('outfit_saved');
     setSaved((prev) => addFavourite(prev, outfit));
+    const key = tryOnKey(outfit);
+    if (learnedSaves.current.has(key)) return;
+    learnedSaves.current.add(key);
     setTaste((t) =>
       learnFromSave(
         t,

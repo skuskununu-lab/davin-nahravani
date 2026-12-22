@@ -223,8 +223,17 @@ export function isProductUrl(url: string): boolean {
   }
 }
 
+const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** günstigstes Angebot zuerst; kostet es gleich viel, gewinnt der Shop der Marke selbst (verlässlichster Link) */
+function cheapestFirst(p: Pick<C3Product, 'brands'>) {
+  const brand = letters(p.brands?.find((b) => b?.name)?.name ?? '');
+  const own = (o: C3Offer) => (brand.length > 2 && letters(hostName(o.domain, o.url)).includes(brand) ? 0 : 1);
+  return (a: C3Offer, b: C3Offer) => a.price.price - b.price.price || own(a) - own(b);
+}
+
 /** günstigstes kaufbares Neu-Angebot in der Währung (gleich für Suche und Aktualisierung), sonst null */
-function cheapestOffer(p: Pick<C3Product, 'offers'>, currency: string): { offer: C3Offer; sameCurrency: C3Offer[] } | null {
+function cheapestOffer(p: Pick<C3Product, 'offers' | 'brands'>, currency: string): { offer: C3Offer; sameCurrency: C3Offer[] } | null {
   const offers = (p.offers ?? []).filter(
     (o) =>
       o?.url &&
@@ -237,10 +246,9 @@ function cheapestOffer(p: Pick<C3Product, 'offers'>, currency: string): { offer:
       o.condition !== 'used',
   );
   if (!offers.length) return null;
-  const sameCurrency = offers.filter((o) => o.price.currency === currency);
-  const offer = (sameCurrency.length ? sameCurrency : offers).sort((a, b) => a.price.price - b.price.price)[0];
-  if (offer.price.currency !== currency) return null; // keine Umrechnung im Prototyp
-  return { offer, sameCurrency };
+  const sameCurrency = offers.filter((o) => o.price.currency === currency).sort(cheapestFirst(p));
+  if (!sameCurrency.length) return null; // keine Umrechnung im Prototyp
+  return { offer: sameCurrency[0], sameCurrency };
 }
 
 /** Wandelt ein Channel3-Produkt in unser Format. Ohne Foto oder ohne kaufbares Angebot → null. */
@@ -439,17 +447,15 @@ export type FreshState =
   | { id: string; status: 'unknown' };
 
 const MAX_OFFERS = 6;
-/** je Shop das günstigste Angebot, günstigste zuerst */
+/** je Shop das günstigste Angebot (`offers` ist schon sortiert, günstigstes zuerst) */
 function offersByShop(offers: C3Offer[]): ShopOffer[] {
   const byShop = new Map<string, ShopOffer>();
-  [...offers]
-    .sort((a, b) => a.price.price - b.price.price)
-    .forEach((o) => {
-      const shop = hostName(o.domain, o.url);
-      if (byShop.has(shop)) return;
-      const was = o.price.compare_at_price;
-      byShop.set(shop, { url: o.url, shop, price: o.price.price, ...(was && was > o.price.price ? { originalPrice: was } : {}) });
-    });
+  offers.forEach((o) => {
+    const shop = hostName(o.domain, o.url);
+    if (byShop.has(shop)) return;
+    const was = o.price.compare_at_price;
+    byShop.set(shop, { url: o.url, shop, price: o.price.price, ...(was && was > o.price.price ? { originalPrice: was } : {}) });
+  });
   return [...byShop.values()].slice(0, MAX_OFFERS);
 }
 

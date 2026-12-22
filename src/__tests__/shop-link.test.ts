@@ -4,9 +4,10 @@
  */
 import { postApi } from '@/services/api';
 import { forgetBadLinks, linkIsBad } from '@/services/products/badLinks';
-import { clearFreshCache, isProductUrl, refreshProducts } from '@/services/products/channel3.server';
+import { clearFreshCache, isProductUrl, refreshProducts, toProduct } from '@/services/products/channel3.server';
 import { applyFresh, forgetFresh } from '@/services/products/fresh';
 import { checkBeforeOpen, otherShop, webSearchUrl } from '@/services/products/shopLink';
+import type { ProductQuery } from '@/services/products/types';
 import { resetSubrequests } from '@/services/subrequests.server';
 import type { Product } from '@/services/types';
 
@@ -110,4 +111,15 @@ test('Link geht nicht → nächster echter Shop, der gemeldete kommt nicht wiede
 test('Internet-Suche: Marke nur einmal, offen als Suche erkennbar', () => {
   expect(webSearchUrl(p(), 'de')).toBe('https://www.google.com/search?q=Loro%20Piana%20Summer%20Walk%20Loafer');
   expect(webSearchUrl(p({ name: { de: 'Loro Piana Loafer', en: '' } }), 'de')).toContain('q=Loro%20Piana%20Loafer');
+});
+
+test('gleicher Preis: der Shop der Marke selbst gewinnt, billiger geht aber immer vor', () => {
+  const offer = (domain: string, price: number) => ({ url: `https://${domain}/p/1`, domain, price: { price, currency: 'EUR' }, availability: 'InStock' });
+  const at = (offers: ReturnType<typeof offer>[]) =>
+    toProduct(
+      { id: 'a', title: 'Summer Walk Loafer', brands: [{ name: 'Loro Piana' }], images: [{ url: 'https://img.example/1.jpg' }], offers },
+      { slot: 'shoes', text: 'loafer' } as ProductQuery,
+    )?.shop;
+  expect(at([offer('reseller.example', 900), offer('de.loropiana.com', 900)])).toBe('de.loropiana.com');
+  expect(at([offer('reseller.example', 850), offer('de.loropiana.com', 900)])).toBe('reseller.example');
 });
