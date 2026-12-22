@@ -2,7 +2,7 @@
  * POST /api/photo-check – prüft beim Tauschen die Shop-Fotos eines Teils:
  * gibt das Foto zurück, das nur das Teil zeigt (ausgelegt, kein Model, Schuhe als Paar), oder null.
  * photos = die Fotos als Daten, vom Gerät geladen (services/products/photoData.ts).
- * Ohne Gemini-Schlüssel: { results: null } (dann wird ungeprüft getauscht).
+ * Ohne Gemini-Schlüssel: { results: null } (die App zeigt dann keine ungeprüften Teile, sondern eine Meldung).
  */
 import { checkableGallery, pickPhotos } from '@/services/ai/photoCheck.server';
 import { guard } from '@/services/guard.server';

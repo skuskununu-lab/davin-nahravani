@@ -70,7 +70,7 @@ export function remoteProvider(trace?: Trace): ProductProvider {
       }
       return data.products;
     },
-    async pickPhotos(products: Product[]): Promise<Map<string, string | null> | null> {
+    async pickPhotos(products, onPart): Promise<Map<string, string | null> | null> {
       // schon auf diesem Handy geprüfte Teile: sofort da, kein Gemini
       const out = new Map<string, string | null>();
       const store = await deviceVerdicts();
@@ -81,6 +81,8 @@ export function remoteProvider(trace?: Trace): ProductProvider {
         return false;
       });
       if (!open.length) return out;
+      // schon bekannte Teile sofort melden, jedes weitere Paket, sobald es fertig ist (Davin 22.12., Phase 4)
+      if (out.size) onPart?.(new Map(out));
       // Schuhe: mehr Fotos pro Schuh (das Foto von vorne ist oft weiter hinten) → kleinere Pakete, sonst dauert es zu lange
       const batches: Product[][] = [];
       const shoes = open.filter((p) => p.slot === 'shoes');
@@ -110,6 +112,10 @@ export function remoteProvider(trace?: Trace): ProductProvider {
                 sum.out += t.out;
               });
               return d.results ?? null;
+            })
+            .then((results) => {
+              if (results) onPart?.(new Map(Object.entries(results)));
+              return results;
             })
             .catch(() => {
               photoCheckStats.failed++;

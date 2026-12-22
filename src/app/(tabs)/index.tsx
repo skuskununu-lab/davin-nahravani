@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AlienGame } from '@/components/game/AlienGame';
+import { ProgressBar } from '@/components/ProgressBar';
 import { InspirationCard } from '@/components/InspirationCard';
 import { Logo } from '@/components/Logo';
 import { ProductImage } from '@/components/ProductImage';
@@ -74,7 +75,6 @@ const QUICK: {
   { occasion: 'interview', bg: '#E6E3DA', fg: CREAM.espresso },
 ];
 
-const LOADING_KEYS = ['home.loading1', 'home.loading2', 'home.loading3', 'home.loading4'];
 const FABRICS: FabricId[] = ['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical'];
 const PIECE_SLOTS: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
 
@@ -101,26 +101,6 @@ function Section({ label, icon, children }: { label: string; icon: keyof typeof 
   );
 }
 
-/** Während die KI arbeitet: wechselnde Texte statt nur eines Kreisels. */
-function LoadingCard() {
-  const styles = useStyles();
-  const colors = useColors();
-  const { t } = useTranslation();
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setI((n) => (n + 1) % LOADING_KEYS.length), 1400);
-    return () => clearInterval(id);
-  }, []);
-  return (
-    <Animated.View entering={FadeIn.duration(200)} style={styles.loading}>
-      <Ionicons name="sparkles" size={18} color={colors.white} />
-      <Animated.Text key={i} entering={FadeInDown.duration(250)} style={styles.loadingText}>
-        {t(LOADING_KEYS[i])}
-      </Animated.Text>
-    </Animated.View>
-  );
-}
-
 export default function HomeScreen() {
   const styles = useStyles();
   const colors = useColors();
@@ -132,7 +112,9 @@ export default function HomeScreen() {
     resetRequest,
     createOutfits,
     sendInspiration,
-    showOutfits,
+    showDaily,
+    lastLooks,
+    showLastLooks,
     busy,
     aiMode,
     productMode,
@@ -360,6 +342,24 @@ export default function HomeScreen() {
 
             {/* edler Hinweis auf „Outfits aus meinem Schrank“ */}
             <View style={styles.heroRule} />
+            {/* zuletzt erstellte Outfits wiederfinden, auch nach einem Neustart (Davin 22.12., Phase 3) */}
+            {!busy && lastLooks.length > 0 && (
+              <Pressable
+                onPress={() => {
+                  tap();
+                  showLastLooks();
+                  router.push('/results');
+                }}
+                accessibilityRole="link"
+                accessibilityLabel={t('home.lastLooks')}
+                style={({ pressed }) => [styles.closetPromo, pressed && { opacity: 0.7 }]}
+              >
+                <View style={styles.closetLinkRow}>
+                  <T style={styles.closetLink}>{t('home.lastLooks')}</T>
+                  <Ionicons name="arrow-forward" size={14} color={CREAM.espresso} />
+                </View>
+              </Pressable>
+            )}
             <Pressable
               onPress={() => {
                 tap();
@@ -437,7 +437,7 @@ export default function HomeScreen() {
                 onPress={() => {
                   tap();
                   track('daily_opened');
-                  showOutfits([daily]);
+                  showDaily(daily);
                   router.push('/results');
                 }}
                 accessibilityRole="button"
@@ -793,7 +793,7 @@ export default function HomeScreen() {
           )
         )}
         {busy ? (
-          <LoadingCard />
+          <ProgressBar variant="pill" />
         ) : (
           <Button
             title={t('home.create')}
@@ -996,19 +996,6 @@ const useStyles = makeStyles((colors) =>
     gameText: { fontSize: 12.5, lineHeight: 16, fontWeight: '600', color: colors.ink },
     gameLine: { width: StyleSheet.hairlineWidth, height: 14, backgroundColor: colors.line },
     ctaNotice: { width: '100%', maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2, marginBottom: spacing.sm },
-    loading: {
-      width: '100%',
-      maxWidth: MAX_CONTENT_WIDTH - spacing.lg * 2,
-      minHeight: 52,
-      borderRadius: radius.pill,
-      backgroundColor: colors.night,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.xl,
-    },
-    loadingText: { color: colors.white, fontSize: 15, fontWeight: '600' },
     badges: {
       flexDirection: 'row',
       gap: 6,

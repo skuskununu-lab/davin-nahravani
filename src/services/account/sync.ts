@@ -11,7 +11,7 @@ import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { api, getDeviceId } from '@/services/api';
 import type { OutfitRequest, Outfit, Preferences, TasteProfile } from '@/services/types';
 import type { WishItem } from '@/services/wishlist';
-import { keys, loadJson, loadJsonSplit, removeKey, saveJson, saveJsonSplit } from '@/state/storage';
+import { keys, loadJson, loadJsonSplit, removeSplit, saveJson, saveJsonSplit } from '@/state/storage';
 
 import { clearSessionToken, loadSessionToken } from './token';
 
@@ -97,13 +97,16 @@ export async function adoptGuestData(uid: string): Promise<void> {
     const mine = await load<{ id: string }[]>(key(uid), []);
     await (split ? saveJsonSplit : saveJson)(key(uid), mergeById(mine, guest));
   }
-  for (const key of [keys.taste, keys.prefs, keys.form]) {
+  // zuletzt erstellte Outfits: nur die neuesten, nie zwei Runden gemischt
+  const looks = await loadJsonSplit<{ id: string }[]>(keys.looks(GUEST_ID), []);
+  if (looks.length) await saveJsonSplit(keys.looks(uid), looks);
+  for (const key of [keys.taste, keys.prefs, keys.form, keys.ratings]) {
     const guest = await loadJson<unknown>(key(GUEST_ID), null);
     if (guest !== null && (await loadJson<unknown>(key(uid), null)) === null) await saveJson(key(uid), guest);
   }
   if (await loadJson<boolean>(keys.onboarded(GUEST_ID), false)) await saveJson(keys.onboarded(uid), true);
-  for (const key of [keys.saved, keys.wishlist, keys.wardrobe, keys.formRefs, keys.taste, keys.prefs, keys.form, keys.onboarded]) {
-    await removeKey(key(GUEST_ID));
+  for (const key of [...lists.map(([k]) => k), keys.looks, keys.taste, keys.prefs, keys.form, keys.ratings, keys.onboarded]) {
+    await removeSplit(key(GUEST_ID));
   }
 }
 

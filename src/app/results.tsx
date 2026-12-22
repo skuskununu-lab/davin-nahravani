@@ -10,9 +10,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { MiniLook } from '@/components/MiniLook';
 import { OutfitView } from '@/components/OutfitView';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { ProgressBar } from '@/components/ProgressBar';
 import { Button, T, formatPrice, tap } from '@/components/ui';
 import { budgetMiss } from '@/services/products/budget';
 import { useApp } from '@/state/AppState';
+import { useProgress } from '@/state/progress';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
 export default function ResultsScreen() {
@@ -31,6 +33,7 @@ export default function ResultsScreen() {
     answerBudgetAsk,
     pendingLooks,
   } = useApp();
+  const progress = useProgress();
   const locale = i18n.language === 'en' ? 'en' : 'de';
   const [selected, setSelected] = useState(0);
   const index = Math.min(selected, Math.max(0, outfits.length - 1));
@@ -115,6 +118,7 @@ export default function ResultsScreen() {
                 )}
               </View>
             )}
+            {progress.active && <ProgressBar variant="line" />}
             {/* Nur ein Look (z. B. Outfit des Tages): keine Auswahl-Leiste (Davin 20.12.) */}
             {outfits.length + pendingLooks > 1 && (
               <View style={styles.looks}>

@@ -30,8 +30,14 @@ export interface ProductQuery {
 export interface ProductProvider {
   id: 'demo' | 'channel3';
   search(query: ProductQuery): Promise<Product[]>;
-  /** Foto-Prüfung (nur Server): passendes Foto pro Produkt-ID oder null = kein Foto passt; null = keine Prüfung möglich */
-  pickPhotos?(products: Product[]): Promise<Map<string, string | null> | null>;
+  /**
+   * Foto-Prüfung: passendes Foto pro Produkt-ID oder null = kein Foto passt; null = keine Prüfung möglich.
+   * onPart: jedes fertige Paket sofort melden (nicht erst, wenn das langsamste da ist)
+   */
+  pickPhotos?(
+    products: Product[],
+    onPart?: (part: Map<string, string | null>) => void,
+  ): Promise<Map<string, string | null> | null>;
   /** true = nur planen, die Teile sucht danach die App (siehe StylistRequestBody.deferProducts) */
   defer?: boolean;
 }

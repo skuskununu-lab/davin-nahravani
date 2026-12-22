@@ -86,18 +86,23 @@ const MATERIAL_WORDS: [RegExp, FabricId][] = [
   [/leinen|linen/i, 'linen'],
   [/seide|silk/i, 'silk'],
   [/denim/i, 'denim'],
-  [/wolle|wool|merino|alpaka|alpaca/i, 'wool'],
-  [/baumwolle|cotton/i, 'cotton'],
+  // „Baumwolle“ ist keine Wolle (Davin 22.12., Phase 3: Wolle gewählt → Baumwoll-Shirts kamen durch)
+  [/(?:^|[^m])woll|\bwool|merino|alpaka|alpaca/i, 'wool'],
+  [/baumwoll|cotton/i, 'cotton'],
   [/polyamid|polyester|nylon|gore|technical/i, 'technical'],
 ];
 
-function fabricsFrom(p: C3Product): FabricId[] {
+const FAUX_LEATHER = /kunst(?:wild)?leder|leder(?:imitat|optik)|(?:faux|vegan|fake|imitation|synthetic)[\s-]*(?:leather|suede)|vegan\w* leder/i;
+
+export function fabricsFrom(p: Pick<C3Product, 'materials' | 'title'>): FabricId[] {
   const text = [...(p.materials ?? []), p.title].join(' ');
+  // Kunstleder ist kein Leder: es zählt als technischer Stoff
+  const faux = FAUX_LEATHER.test(text);
   const found: FabricId[] = [];
   MATERIAL_WORDS.forEach(([re, id]) => {
-    if (re.test(text) && !found.includes(id)) found.push(id);
+    if (re.test(text)) found.push(faux && (id === 'leather' || id === 'suede') ? 'technical' : id);
   });
-  return found;
+  return [...new Set(found)];
 }
 
 function genderFrom(value?: string | null): Gender {
@@ -402,7 +407,7 @@ export function channel3FromEnv(): ProductProvider | null {
     endpoint: process.env.CHANNEL3_API_URL || undefined,
   });
   // Mit Gemini-Schlüssel: Shop-Fotos prüfen (nur das Teil, ausgelegt, Schuhe als Paar)
-  return hasPhotoCheck() ? { ...provider, pickPhotos } : provider;
+  return hasPhotoCheck() ? { ...provider, pickPhotos: (products) => pickPhotos(products) } : provider;
 }
 
 /**

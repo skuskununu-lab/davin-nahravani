@@ -6,7 +6,7 @@
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
 import { postApi } from '@/services/api';
 import { blockedByQuota, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
-import { fulfillPlans } from '@/services/products/fulfill';
+import { emptyDiag, emptyReason, fulfillPlans, type FulfillProgress } from '@/services/products/fulfill';
 import { loadPhotoData } from '@/services/products/photoData';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import i18n from '@/i18n';
@@ -37,7 +37,14 @@ function limitAnswer(body: StylistRequestBody): StylistResponseBody {
 /** Outfit 1 zuerst (Davin 21.12. abends): erstes fertiges Outfit + wie viele noch kommen */
 export type FirstOutfit = (outfits: Outfit[], pending: number) => void;
 
-export async function askStylist(body: StylistRequestBody, onFirst?: FirstOutfit): Promise<StylistResponseBody> {
+/** echte Schritte für den Fortschritts-Balken: „plan“ = der Stylist hat geplant, danach Suchen, Prüfen, Outfits */
+export type StylistProgress = (event: FulfillProgress | { stage: 'plan' }) => void;
+
+export async function askStylist(
+  body: StylistRequestBody,
+  onFirst?: FirstOutfit,
+  onProgress?: StylistProgress,
+): Promise<StylistResponseBody> {
   // Limit schon erreicht → gar nicht erst fragen (spart Anfragen); der Server prüft trotzdem selbst
   if (!body.askFirst && blockedByQuota('outfits')) return limitAnswer(body);
   const controller = new AbortController();
@@ -64,7 +71,11 @@ export async function askStylist(body: StylistRequestBody, onFirst?: FirstOutfit
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
     if (data.research) lastResearch = data.research;
     serverSteps(trace, data, Date.now() - askStart);
-    const result = withoutDemo(data.deferred ? await completeDeferred(body, data, onFirst, trace) : data, body.locale);
+    onProgress?.({ stage: 'plan' });
+    const result = withoutDemo(
+      data.deferred ? await completeDeferred(body, data, onFirst, trace, onProgress) : data,
+      body.locale,
+    );
     if (result.outfits.length) markSince(trace, 'all');
     return result;
   } catch (error) {
@@ -119,11 +130,13 @@ async function completeDeferred(
   data: StylistResponseBody,
   onFirst?: FirstOutfit,
   trace?: Trace,
+  onProgress?: StylistProgress,
 ): Promise<StylistResponseBody> {
   const { plans, usePlanText, replyBase, understood } = data.deferred!;
   const locale = body.locale ?? 'de';
   const request = data.request;
   const overBudget: Outfit[] = [];
+  const diag = emptyDiag();
   const ctx = {
     request,
     ownItems: ownProducts(body.ownItems),
@@ -137,6 +150,9 @@ async function completeDeferred(
           onFirst(first, Math.max(0, Math.min(3, plans.length) - first.length));
         }
       : undefined,
+    onProgress,
+    taste: body.taste,
+    diag,
     trace,
   };
   let outfits: Outfit[];
@@ -168,12 +184,8 @@ async function completeDeferred(
       budgetAsk,
     };
   }
-  // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – ist die Prüfung gerade weg, bleibt die Liste leer
-  if (!outfits.length && products !== 'demo')
-    notice =
-      locale === 'en'
-        ? 'The photo check is not reachable right now – please try again in a moment.'
-        : 'Die Foto-Prüfung ist gerade nicht erreichbar – bitte gleich nochmal versuchen.';
+  // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – bleibt die Liste leer, steht der echte Grund da
+  if (!outfits.length && products !== 'demo') notice = i18n.t(`results.none.${emptyReason(diag)}`, { lng: locale });
   const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
   return { ...data, reply, outfits, notice, products, deferred: undefined };
 }

@@ -4,7 +4,7 @@
  */
 import { fulfillPlans, shoeKinds } from '@/services/products/fulfill';
 import { budgetFloor, fitToBudget, raisedBudget, slotFloor, withinRaised } from '@/services/products/budget';
-import { channel3Provider, toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
+import { channel3Provider, fabricsFrom, toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import { ProductSourceError, type ProductProvider, type ProductQuery } from '@/services/products/types';
 import { breaksFabric, byFabric, byPlannedColor, colorsInText, hitsNoGoColor } from '@/services/products/userRules';
@@ -382,7 +382,8 @@ describe('Outfit 1 zuerst (Davin 21.12. abends)', () => {
     const run = await runWith(true, false);
     // Look 1 war schon geprüft und gezeigt, während die Suchen von Look b/c noch liefen
     expect(run.checksBeforeRelease).toBeGreaterThan(0);
-    expect(run.shown).toEqual([['Look a']]);
+    // danach kommen Look 2 und 3 dazu, sobald sie fertig sind (Davin 22.12., Phase 4)
+    expect(run.shown).toEqual([['Look a'], ['Look a', 'Look b'], ['Look a', 'Look b', 'Look c']]);
     expect(run.outfits.map((o) => o.title)).toEqual(['Look a', 'Look b', 'Look c']);
     run.outfits.forEach((o) => expect(o.items.map((p) => p.slot).sort()).toEqual(['bottom', 'shoes', 'top']));
   });
@@ -566,4 +567,16 @@ describe('Budget nutzen (Davin 21.12.: „orientiere dich wirklich am Budget“)
     expect(queries.filter((q) => q.slot === 'top').map((q) => q.minPrice ?? null)).toEqual([expect.any(Number), null]);
     expect(outfits).toHaveLength(1);
   });
+});
+
+describe('Stoffe richtig erkennen (Davin 22.12., Phase 3)', () => {
+  it.each([
+    ['Herren T-Shirt aus Pima-Baumwolle', ['cotton']],
+    ['Hose aus Baumwollmischung', ['cotton']],
+    ['Langer Wollmantel', ['wool']],
+    ['Pullover aus Wolle und Kaschmir', ['cashmere', 'wool']],
+    ['Faux suede short jacket', ['technical']],
+    ['Jacke aus Kunstleder', ['technical']],
+    ['Penny Loafers aus Leder', ['leather']],
+  ])('%s', (title, want) => expect(fabricsFrom({ title })).toEqual(want));
 });

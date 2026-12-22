@@ -1,0 +1,233 @@
+/**
+ * Stil-Regeln für echte Shop-Teile (Davin 22.12., Phase 7): kostenlos, ohne KI-Aufruf, direkt auf dem Handy.
+ * Die KI plant das Outfit; hier wird aus den Treffern, deren Foto geprüft ist, die Kombination gewählt, die am besten
+ * zusammenpasst: Farben, Muster, wie schick die Teile sind, Leder, Wetter, Budget, Geschmack.
+ */
+import { colorIdFromHex } from '@/data/catalog';
+import { GARMENTS } from '@/data/garments';
+import type { GarmentType, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
+import { colorsClash, colorsTonal, hexToHsl, isNeutralHex } from '@/utils/colorHarmony';
+
+import { colorsInText, showsColor } from './userRules';
+
+const DRESSY =
+  /anzug|\bsuit|tailor|smoking|tuxedo|business|bügelfrei|non.?iron|bundfalte|plissiert|pleated|seide|\bsilk|satin|kaschmir|cashmere|merino|lackleder|patent|doppelreih|double.?breasted|chesterfield/i;
+const CASUAL =
+  /jogg|sweat(?!er)|cargo|destroyed|distressed|ripped|zerrissen|graphic|slogan|logo|hoodie|kapuze|fleece|utility|baggy|parachute|running|\blauf|trail|track|training|\bgym|sport|\bcamo|nylon|trucker|chunky|platform|plateau|tactical|\btrek|wander|hiking|outdoor/i;
+const PATTERN =
+  /karo|kariert|\bcheck|plaid|tartan|gestreift|streifen|strip(?:e|ed)|geblümt|blumen|floral|muster|pattern|print\b|bedruckt|leopard|zebra|animal|paisley|fair.?isle|argyle|hahnentritt|houndstooth|\bcamo|batik|tie.?dye|gepunktet|polka/i;
+const LOUD = /graphic|slogan|logo|statement|all.?over|neon|metallic|pailletten|sequin|glitzer|glitter/i;
+const WARMER = /wattiert|gefüttert|\blined|padded|puffer|stepp|daune|\bdown\b|thermo|fleece|heavy|grobstrick|\bwool|shearling|teddy|sherpa/i;
+const LIGHTER = /leinen|linen|leicht|light(?:weight)?\b|sommer|summer|kurzarm|short.?sleeve|\bmesh|seersucker/i;
+/** diese Arten sind meist aus Leder: Schwarz und Braun mischt ein Stylist hier nicht */
+const LEATHER_TYPES: GarmentType[] = ['loafers', 'boots', 'heels', 'bag'];
+
+export interface StyleFeatures {
+  /** 1 = sehr lässig … 5 = sehr schick */
+  formality: number;
+  /** 1 = sehr leicht … 5 = sehr warm */
+  warmth: number;
+  pattern: boolean;
+  /** auffällig: großer Aufdruck, Logo, Neon … */
+  loud: boolean;
+  leather: 'black' | 'brown' | null;
+}
+
+const clamp = (v: number) => Math.max(1, Math.min(5, v));
+const hits = (re: RegExp, text: string) => Number(re.test(text));
+
+function featuresOf(type: GarmentType, text: string, hex?: string): StyleFeatures {
+  const base = GARMENTS[type];
+  let leather: StyleFeatures['leather'] = null;
+  const c = hex ? hexToHsl(hex) : null;
+  if (c && (LEATHER_TYPES.includes(type) || (base.slot === 'accessory' && /leder|leather/i.test(text)))) {
+    if (c.l < 0.2) leather = 'black';
+    else if (c.h >= 10 && c.h <= 45 && c.s > 0.18 && c.l < 0.6) leather = 'brown';
+  }
+  return {
+    formality: clamp(base.formality + hits(DRESSY, text) - hits(CASUAL, text)),
+    warmth: clamp(base.warmth + hits(WARMER, text) - hits(LIGHTER, text)),
+    pattern: PATTERN.test(text),
+    loud: LOUD.test(text),
+    leather,
+  };
+}
+
+/** Der Shop liefert nur Name, Farbe und Stoff – daraus werden die Merkmale abgelesen. */
+export function styleFeatures(p: Pick<Product, 'type' | 'name' | 'colorHex' | 'fabrics'>): StyleFeatures {
+  return featuresOf(p.type, `${p.name.de} ${p.name.en} ${(p.fabrics ?? []).join(' ')}`, p.colorHex);
+}
+
+/** wie schick ein Teil ist: Shop-Teile bringen keinen echten Wert mit (immer 3), darum aus Art und Name ablesen */
+export function formalityOf(p: Product): number {
+  return p.source === 'channel3' ? styleFeatures(p).formality : p.formality;
+}
+
+/** Wie gut passen zwei Teile zusammen? 0 = neutral, negativ = Stilbruch */
+function pairPoints(a: Product, b: Product, fa: StyleFeatures, fb: StyleFeatures): number {
+  let s = 0;
+  if (colorsClash(a.colorHex, b.colorHex)) s -= 4;
+  else if (!isNeutralHex(a.colorHex) && !isNeutralHex(b.colorHex)) s += colorsTonal(a.colorHex, b.colorHex) ? 0.3 : -0.6;
+  if (fa.pattern && fb.pattern) s -= 2;
+  if (fa.loud && fb.loud) s -= 1.5;
+  if (fa.leather && fb.leather && fa.leather !== fb.leather) s -= 1.5;
+  const gap = Math.abs(fa.formality - fb.formality);
+  if (gap >= 3) s -= 1.5;
+  else if (gap === 2) s -= 0.3;
+  // dicker Mantel zur kurzen Hose
+  const shorts = a.type === 'shorts' || b.type === 'shorts';
+  if (shorts && Math.max(a.slot === 'outer' ? fa.warmth : 0, b.slot === 'outer' ? fb.warmth : 0) >= 4) s -= 3;
+  return s;
+}
+
+/** Was der Plan der KI für dieses Teil vorsieht (Art + Suchtext) */
+export interface Wanted {
+  type: GarmentType;
+  query: string;
+}
+
+/** Wie weit ist das Teil von „so schick wie geplant“ weg? 0 = genau wie geplant */
+export function formalityGap(p: Product, wanted: Wanted): number {
+  return Math.abs(styleFeatures(p).formality - featuresOf(wanted.type, wanted.query).formality);
+}
+
+const SHORTS = /\bshorts?\b(?![ -]?(?:sleeve|coat|jacket|mantel|jacke))|bermuda|kurze hose/i;
+/** Wörter aus dem Plan, die das Teil genauer beschreiben („Chelsea“, „Penny“, „Bundfalten“) */
+const wordsOf = (query: string) =>
+  query
+    .toLowerCase()
+    .split(/[^a-zäöüß]+/)
+    .filter((w) => w.length >= 5 && !/^(?:herren|damen|schwarz|braun|beige|creme|weiß|marine)/.test(w));
+
+function likes(p: Product, taste: TasteProfile | null | undefined): number {
+  if (!taste || taste.events < 3) return 0;
+  const cap = (v: number) => Math.max(-1, Math.min(1, v));
+  return 0.4 * cap(taste.colors[colorIdFromHex(p.colorHex) ?? ''] ?? 0) + 0.3 * cap(taste.brands[p.brand] ?? 0);
+}
+
+/** Wie gut passt ein Treffer zu dem Teil, das die KI geplant hat, und zum Wetter? */
+export function pieceScore(
+  p: Product,
+  wanted: Wanted,
+  request: Pick<OutfitRequest, 'temperature'>,
+  taste?: TasteProfile | null,
+): number {
+  const f = styleFeatures(p);
+  const plan = featuresOf(wanted.type, wanted.query);
+  let s = -formalityGap(p, wanted);
+  if (p.type !== wanted.type) s -= 1;
+  // die Farbe hat die KI für das ganze Outfit abgestimmt
+  const colors = colorsInText(wanted.query);
+  if (colors.length && !showsColor(p, colors)) s -= 1.5;
+  // Muster oder großer Aufdruck, obwohl die KI ein ruhiges Teil geplant hat
+  if (f.pattern && !plan.pattern) s -= 0.7;
+  if (f.loud && !plan.loud) s -= 0.7;
+  const title = `${p.name.de} ${p.name.en}`.toLowerCase();
+  // die Shop-Suche liefert kurze Hosen auch für „Hose“
+  if (wanted.type !== 'shorts' && p.slot === 'bottom' && SHORTS.test(title)) s -= 3;
+  s += 0.4 * Math.min(2, wordsOf(wanted.query).filter((w) => title.includes(w.slice(0, 7))).length);
+  const t = request.temperature;
+  if (t !== null && t !== undefined) {
+    if (t >= 22 && f.warmth > plan.warmth) s -= 0.7;
+    if (t < 12 && f.warmth < plan.warmth) s -= 0.7;
+  }
+  return s + likes(p, taste);
+}
+
+/**
+ * Treffer einer Suche nach Stil ordnen, BEVOR die Fotos geprüft werden: so prüft die KI gleich die Teile, die zum
+ * Plan passen (gleich viele Prüfungen). Die Reihenfolge des Shops zählt weiter mit.
+ */
+export function byStyle(
+  list: Product[],
+  wanted: Wanted,
+  request: Pick<OutfitRequest, 'temperature'>,
+  taste?: TasteProfile | null,
+): Product[] {
+  return list
+    .map((p, rank) => ({ p, points: pieceScore(p, wanted, request, taste) - rank * 0.1 }))
+    .sort((a, b) => b.points - a.points)
+    .map(({ p }) => p);
+}
+
+export interface ComboSlot {
+  slot: Slot;
+  /** Kandidaten mit Einzelpunkten, die besten zuerst */
+  list: { p: Product; points: number }[];
+  /** darf wegfallen (Mütze, Accessoire), wenn es das Outfit schlechter macht */
+  optional: boolean;
+}
+
+/** höchstens so viele Kombinationen durchrechnen (bleibt unter ca. 50 ms auf dem Handy) */
+const MAX_COMBOS = 3000;
+/** ein optionales Teil weglassen kostet so viel → es fällt nur bei einem echten Stilbruch weg */
+const DROP_POINTS = -1.2;
+
+/**
+ * Die beste Kombination aus geprüften Teilen. `fixed` = eigene Teile, die immer dabei sind.
+ * Budget: Kombinationen im Budget gehen vor; ist das Budget ein Ziel (floor), zählt auch, dass es genutzt wird.
+ */
+export function bestCombo(
+  slots: ComboSlot[],
+  fixed: Product[],
+  money: { max?: number | null; floor?: number | null } = {},
+): { items: Product[]; points: number } {
+  const lists = slots.map((s) => ({ ...s, list: [...s.list] }));
+  const count = () => lists.reduce((n, s) => n * (s.list.length + Number(s.optional)), 1);
+  while (count() > MAX_COMBOS) {
+    const longest = lists.reduce((a, b) => (b.list.length > a.list.length ? b : a));
+    longest.list.pop();
+  }
+  const all = [...fixed, ...lists.flatMap((s) => s.list.map((c) => c.p))];
+  const features = new Map(all.map((p) => [p, styleFeatures(p)]));
+  const pairs = new Map<Product, Map<Product, number>>();
+  const pair = (a: Product, b: Product) => {
+    const row = pairs.get(a) ?? new Map<Product, number>();
+    pairs.set(a, row);
+    let v = row.get(b);
+    if (v === undefined) row.set(b, (v = pairPoints(a, b, features.get(a)!, features.get(b)!)));
+    return v;
+  };
+  let best: { items: Product[]; points: number } = { items: [], points: -Infinity };
+  const walk = (i: number, items: Product[], points: number, price: number) => {
+    if (i === lists.length) {
+      let total = points;
+      if (money.max && price > money.max) total -= 6 + 6 * (price / money.max - 1);
+      else if (money.floor && price < money.floor) total -= 2 * (1 - price / money.floor);
+      if (total > best.points) best = { items: items.slice(fixed.length), points: total };
+      return;
+    }
+    const { list, optional } = lists[i];
+    for (const { p, points: own } of list) {
+      if (items.includes(p) || items.some((x) => x.id === p.id)) continue;
+      const together = items.reduce((sum, x) => sum + pair(x, p), 0);
+      walk(i + 1, [...items, p], points + own + together, price + p.price);
+    }
+    if (optional || !list.length) walk(i + 1, items, points + (list.length ? DROP_POINTS : 0), price);
+  };
+  walk(0, [...fixed], 0, 0);
+  return best;
+}
+
+/** Punkte eines Teils zusammen mit den anderen (zum Sortieren von Ersatz-Teilen, z. B. beim Budget-Anpassen) */
+export function fitsWith(p: Product, others: Product[]): number {
+  const f = styleFeatures(p);
+  return others.reduce((sum, o) => sum + pairPoints(o, p, styleFeatures(o), f), 0);
+}
+
+/** harte Stilbrüche eines Outfits (leer = stimmig); auch für Tests und die Messung alt gegen neu */
+export function styleBreaks(items: Product[]): string[] {
+  const f = items.map(styleFeatures);
+  const out: string[] = [];
+  items.forEach((a, i) =>
+    items.slice(i + 1).forEach((b, k) => {
+      const j = i + 1 + k;
+      if (colorsClash(a.colorHex, b.colorHex)) out.push('farbe');
+      if (f[i].leather && f[j].leather && f[i].leather !== f[j].leather) out.push('leder');
+      if (Math.abs(f[i].formality - f[j].formality) >= 3) out.push('schick');
+    }),
+  );
+  if (f.filter((x) => x.pattern).length > 1) out.push('muster');
+  if (f.filter((x) => x.loud).length > 1) out.push('laut');
+  return out;
+}

@@ -34,6 +34,8 @@ export const keys = {
   user: 'ob.user',
   locale: 'ob.locale',
   saved: (userId: string) => `ob.saved.${userId}`,
+  /** zuletzt erstellte Outfits (Ergebnis-Seite) */
+  looks: (userId: string) => `ob.looks.${userId}`,
   taste: (userId: string) => `ob.taste.${userId}`,
   wardrobe: (userId: string) => `ob.wardrobe.${userId}`,
   wishlist: (userId: string) => `ob.wishlist.${userId}`,

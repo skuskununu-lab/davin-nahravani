@@ -11,6 +11,7 @@ import { ageProfile } from '@/data/age';
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
+import { formalityOf } from '@/services/products/styleScore';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, keepWithinBudget, outfitTotal, slotCap } from '@/services/products/budget';
 import { normalizeRequest } from '@/services/types';
@@ -233,7 +234,7 @@ export function candidatesFor(
 /** Passen zwei Teile zusammen? (Farben + Formalität) */
 export function pairScore(a: Product, b: Product): number {
   let s = 0;
-  const fDiff = Math.abs(a.formality - b.formality);
+  const fDiff = Math.abs(formalityOf(a) - formalityOf(b));
   if (fDiff >= 3) s -= 4;
   else if (fDiff === 2) s -= 1;
   const aNeutral = isNeutral(a);

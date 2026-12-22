@@ -38,6 +38,16 @@ test('Gast-Daten gehen ins Konto über und die Gast-Kopie verschwindet', async (
   expect(await loadJson(keys.prefs('demo'), null)).toBeNull();
 });
 
+test('zuletzt erstellte Outfits und Bewertungen gehen mit, nie zwei Runden gemischt', async () => {
+  await saveJsonSplit(keys.looks('demo'), [outfit('n1'), outfit('n2'), outfit('n3')]);
+  await saveJson(keys.ratings('demo'), { n1: 1 });
+  await saveJsonSplit(keys.looks('apple:1'), [outfit('o1'), outfit('o2'), outfit('o3')]);
+  await adoptGuestData('apple:1');
+  expect((await loadJsonSplit<Outfit[]>(keys.looks('apple:1'), [])).map((o) => o.id)).toEqual(['n1', 'n2', 'n3']);
+  expect(await loadJson(keys.ratings('apple:1'), null)).toEqual({ n1: 1 });
+  expect((await AsyncStorage.getAllKeys()).filter((k) => k.includes('.demo'))).toEqual([]);
+});
+
 test('ohne Gast-Daten passiert nichts', async () => {
   await saveJsonSplit(keys.saved('google:2'), [outfit('x')]);
   await adoptGuestData('google:2');
