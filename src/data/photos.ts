@@ -219,14 +219,23 @@ export function photoFor(templateName: string, audience: Audience | 'unisex', co
   return id ? unsplashUrl(id) : undefined;
 }
 
-/** Stimmungsbilder für den Ideen-Feed, die Anmeldung und den Einstieg. */
+/**
+ * Echte Fotos für den Ideen-Feed, die Anmeldung und den Einstieg (Davin 22.12.: „richtige Bilder von wirklich guten
+ * Outfits“). Jedes Foto wurde angesehen; Unsplash-Lizenz, in Klammern die Fotografin oder der Fotograf.
+ */
 export const MOOD_PHOTOS = {
-  quietLuxury: unsplashUrl('1539533113208-f6df8cc8b543', 700),
-  cityStreet: unsplashUrl('1556821840-3a63f95609a7', 700),
-  dateNight: unsplashUrl('1708363390847-b4af54f45273', 700),
-  officeSharp: unsplashUrl('1617137984095-74e4e5e3613f', 700),
-  summerLinen: unsplashUrl('1789110853687-71692f0e86be', 700),
-  winterCozy: unsplashUrl('1619603364937-8d7af41ef206', 700),
+  camelCoat: unsplashUrl('1619086303291-0ef7699e4b31', 700), // Vladimir Yelizarov
+  parisSuit: unsplashUrl('1584273143981-41c073dfe8f8', 700), // Nassim Boughazi
+  tweedMini: unsplashUrl('1615898290907-0ad011905389', 700), // Vladimir Yelizarov
+  newYork: unsplashUrl('1584216338898-f34d78201414', 700), // Amy Geier
+  trench: unsplashUrl('1529399447871-731cff7f696b', 700), // 0xdosa
+  snow: unsplashUrl('1704989983343-21476626a16a', 700), // Samanta Sokolova
+  gentleman: unsplashUrl('1515938736719-95b568dc8dd8', 700), // Jacob Blankenship
+  shearling: unsplashUrl('1532332248682-206cc786359f', 700), // Prince Akachi
+  officeEasy: unsplashUrl('1581381685617-4dc270458aa6', 700), // Mitchell Luo
+  blackLeather: unsplashUrl('1786052909851-156d445bebf5', 700), // César O'neill
+  corduroy: unsplashUrl('1764593008195-87ca871d72bd', 700), // Dion Martins
+  houndstooth: unsplashUrl('1772678595035-4ff18bac6d93', 700), // Jadon Johnson
   heroWomen: unsplashUrl('1618244972963-dbee1a7edc95', 900),
   heroMen: unsplashUrl('1559582798-678dfc71ccd8', 900),
 } as const;

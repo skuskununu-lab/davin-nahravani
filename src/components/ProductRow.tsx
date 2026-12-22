@@ -3,6 +3,7 @@ import React from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { FABRICS } from '@/data/fabrics';
 import type { Locale, Product } from '@/services/types';
 import { makeStyles, spacing } from '@/theme';
 
@@ -31,7 +32,7 @@ export function ProductRow({ product, onPress }: Props) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const fabric = product.fabrics.map((f) => t(`fabrics.${f}`)).join(', ');
+  const fabric = product.fabrics.map((f) => FABRICS[f]?.name[locale]).filter(Boolean).join(', ');
   const own = product.source === 'own';
   const details = [
     own ? t('results.ownItem') : product.brand,

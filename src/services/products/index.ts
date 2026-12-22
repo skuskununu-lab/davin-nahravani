@@ -1,23 +1,12 @@
 import { CATALOG, COLORS } from '@/data/catalog';
+import { FABRICS } from '@/data/fabrics';
 import { fitsAudience } from '@/services/ai/intent';
-import type { FabricId, Product } from '@/services/types';
+import type { Product } from '@/services/types';
 
 import type { ProductProvider, ProductQuery } from './types';
 
 export type { ProductProvider, ProductQuery } from './types';
 export { ProductSourceError } from './types';
-
-const FABRIC_WORDS: Record<FabricId, string[]> = {
-  cotton: ['baumwolle', 'cotton'],
-  linen: ['leinen', 'linen'],
-  wool: ['wolle', 'woll', 'wool'],
-  cashmere: ['kaschmir', 'cashmere'],
-  silk: ['seide', 'silk'],
-  denim: ['denim', 'jeans'],
-  leather: ['leder', 'leather'],
-  technical: ['funktion', 'technical', 'nylon', 'regen'],
-  suede: ['wildleder', 'veloursleder', 'suede'],
-};
 
 function words(text?: string): string[] {
   return (text ?? '')
@@ -37,7 +26,7 @@ export function demoTextScore(p: Product, text?: string): number {
     if (color.includes(w)) s += 3;
     if (name.includes(w)) s += 2;
     p.fabrics.forEach((f) => {
-      if (FABRIC_WORDS[f].some((fw) => w.includes(fw))) s += 2;
+      if (FABRICS[f]?.re.test(w)) s += 2;
     });
   });
   // Farbe im Text genannt, aber das Teil hat eine andere → leicht abwerten

@@ -1,9 +1,10 @@
 /**
- * 3D-Hintergrund für den Berater (Davin 22.12.: „3D-Animation im Hintergrund vom Advisor, setze dies um“):
- * ein echter kleiner Raum mit Fensterlicht, Rundbogen und Vorhang im Wind (advisorRoom.ts).
+ * 3D-Hintergrund für den Berater (Davin 22.12.: „3D-Animation im Hintergrund“, abends: „ein anderes Design, was clean aussieht“):
+ * ein schwebendes Schneider-Maßband als endlose Schleife (advisorTape.ts).
  *
- * Reagiert: Während die KI antwortet (`active`), wird das Licht heller, der Vorhang weht stärker und die Kamera
- * gleitet ein Stück zur Seite. Beim Kippen des Handys (nur iPhone/Android) und beim Scrollen wandert die Kamera mit.
+ * Auf dem Startbild (`fresh`) schwebt es groß über dem Text, im Gespräch tritt es zurück und wird leise.
+ * Während die KI antwortet (`active`), läuft es schneller. Beim Kippen des Handys (nur iPhone/Android) und beim
+ * Scrollen dreht es sich ein Stück mit.
  *
  * Sparsam: eine einzige Uhr, 30 Bilder pro Sekunde. Steht still, wenn der Chat nicht zu sehen ist oder
  * „Bewegung reduzieren“ eingeschaltet ist. Liegt hinter allem und ist nicht antippbar.
@@ -24,7 +25,7 @@ import {
 
 import { useTheme } from '@/theme';
 
-import { RoomCanvas } from './RoomCanvas';
+import { TapeCanvas } from './TapeCanvas';
 
 type Point = { x: number; y: number };
 const FRAME = 1 / 31;
@@ -49,7 +50,7 @@ function TiltSensor({ tilt }: { tilt: SharedValue<Point> }) {
   return null;
 }
 
-export function ChatBackdrop({ active, scroll }: { active: boolean; scroll: SharedValue<number> }) {
+export function ChatBackdrop({ active, fresh, scroll }: { active: boolean; fresh: boolean; scroll: SharedValue<number> }) {
   const { width, height } = useWindowDimensions();
   const dark = useTheme().scheme === 'dark';
   const focused = useIsFocused();
@@ -59,6 +60,7 @@ export function ChatBackdrop({ active, scroll }: { active: boolean; scroll: Shar
   const t = useSharedValue(4);
   const waited = useSharedValue(0);
   const energy = useSharedValue(0);
+  const front = useSharedValue(fresh ? 1 : 0);
   const tilt = useSharedValue<Point>({ x: 0, y: 0 });
   const cam = useSharedValue<Point>({ x: 0, y: 0 });
 
@@ -67,7 +69,7 @@ export function ChatBackdrop({ active, scroll }: { active: boolean; scroll: Shar
     const dt = waited.get() + Math.min(frame.timeSincePreviousFrame ?? 16, 50) / 1000; // nach einer Pause kein Sprung
     waited.set(dt < FRAME ? dt : 0);
     if (dt < FRAME) return;
-    t.set(t.get() + dt * (1 + 0.9 * energy.get()));
+    t.set(t.get() + dt * (1 + 2.2 * energy.get()));
     // die Kamera folgt weich: Kippen, Scrollen, und ein Schwenk, solange die KI nachdenkt
     const now = cam.get();
     const x = tilt.get().x * 0.34 - 0.2 * energy.get();
@@ -86,10 +88,14 @@ export function ChatBackdrop({ active, scroll }: { active: boolean; scroll: Shar
     energy.set(withTiming(active && !reduceMotion ? 1 : 0, { duration: active ? 900 : 2200 }));
   }, [active, energy, reduceMotion]);
 
+  useEffect(() => {
+    front.set(withTiming(fresh ? 1 : 0, { duration: reduceMotion ? 0 : 900 }));
+  }, [fresh, front, reduceMotion]);
+
   return (
     <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
       {run && Platform.OS !== 'web' ? <TiltSensor tilt={tilt} /> : null}
-      <RoomCanvas width={width} height={height} dark={dark} t={t} energy={energy} cam={cam} running={run} />
+      <TapeCanvas width={width} height={height} dark={dark} t={t} energy={energy} front={front} cam={cam} running={run} />
     </View>
   );
 }

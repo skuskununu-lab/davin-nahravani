@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 
+import { useGameColors, type GameColors } from './Desert';
 import { HERO_X, type World } from './engine';
 
 /** Zeichenfläche: Füße bei y = 44, Fühler bei y = -138, links weht der Schal */
@@ -43,22 +44,27 @@ function legPath({ hip, x, y }: Leg): string {
   return `M${hip} -4 Q${hip + dx / 2 + (dy / d) * bend} ${-4 + dy / 2 - (dx / d) * bend} ${ax} ${ay}`;
 }
 
-function Shoe({ x, y, angle }: Leg) {
+function Shoe({ x, y, angle, c }: Leg & { c: GameColors }) {
   return (
     <G transform={`translate(${x} ${y}) rotate(${angle})`}>
-      <Path d="M-8 -9 C-3 -11 1 -9 4 -5 C9 -4 15 -3 16 3 L16 5 L-9 5 C-10 0 -10 -5 -8 -9Z" fill="#ffffff" />
-      <Path d="M-9 4 H16 V6 C16 8 15 9 13 9 H-6 C-8 9 -9 8 -9 6Z" fill="#17191d" />
+      <Path
+        d="M-8 -9 C-3 -11 1 -9 4 -5 C9 -4 15 -3 16 3 L16 5 L-9 5 C-10 0 -10 -5 -8 -9Z"
+        fill={c.skin}
+        stroke={c.line}
+        strokeWidth={2.5}
+      />
+      <Path d="M-9 4 H16 V6 C16 8 15 9 13 9 H-6 C-8 9 -9 8 -9 6Z" fill={c.line} />
     </G>
   );
 }
 
-function Legs({ back, front }: { back: Leg; front: Leg }) {
+function Legs({ back, front, c }: { back: Leg; front: Leg; c: GameColors }) {
   return (
     <Svg width={ZIK_W} height={ZIK_H} viewBox={VIEW}>
-      <Path d={legPath(back)} fill="none" stroke="#1f7a45" strokeWidth={9} strokeLinecap="round" />
-      <Shoe {...back} />
-      <Path d={legPath(front)} fill="none" stroke="#3fae58" strokeWidth={9} strokeLinecap="round" />
-      <Shoe {...front} />
+      <Path d={legPath(back)} fill="none" stroke={c.farLimb} strokeWidth={9} strokeLinecap="round" />
+      <Shoe {...back} c={c} />
+      <Path d={legPath(front)} fill="none" stroke={c.limb} strokeWidth={9} strokeLinecap="round" />
+      <Shoe {...front} c={c} />
     </Svg>
   );
 }
@@ -72,36 +78,36 @@ const JUMP = { front: { hip: 7, x: 27, y: 24, angle: -10 }, back: { hip: -7, x: 
 function Eye({ x, y, r, angle }: { x: number; y: number; r: number; angle: number }) {
   return (
     <G transform={`translate(${x} ${y}) rotate(${angle})`}>
-      <Ellipse rx={r} ry={r * 1.12} fill="#fff" />
-      <Ellipse cx={r * 0.28} cy={r * 0.06} rx={r * 0.62} ry={r * 0.72} fill="#14131c" />
-      <Circle cx={r * 0.52} cy={-r * 0.32} r={r * 0.24} fill="#fff" />
+      <Ellipse rx={r} ry={r * 1.12} fill="#111" />
+      <Circle cx={r * 0.4} cy={-r * 0.4} r={r * 0.3} fill="#fff" />
     </G>
   );
 }
 
-const SCARF = '#f7f1e6';
-
-function Body() {
+function Body({ c }: { c: GameColors }) {
   return (
     <Svg width={ZIK_W} height={ZIK_H} viewBox={VIEW}>
-      <Path d="M-14 -26 C-26 -22 -30 -12 -24 -4" fill="none" stroke="#1f7a45" strokeWidth={7} strokeLinecap="round" />
-      <Path d="M-17 -36 C-20 -14 -15 2 0 3 C16 2 20 -14 17 -36Z" fill="#17191d" />
+      <Path d="M-14 -26 C-26 -22 -30 -12 -24 -4" fill="none" stroke={c.farLimb} strokeWidth={7} strokeLinecap="round" />
+      <Path d="M-17 -36 C-20 -14 -15 2 0 3 C16 2 20 -14 17 -36Z" fill={c.suit} />
       <Path
         d="M-14 -92 C-22 -106 -30 -110 -34 -120 M12 -94 C10 -108 4 -114 2 -126"
         fill="none"
-        stroke="#3fae58"
+        stroke={c.limb}
         strokeWidth={4}
         strokeLinecap="round"
       />
-      <Circle cx={-35} cy={-123} r={7} fill="#ffd75e" />
-      <Circle cx={2} cy={-130} r={7} fill="#ffd75e" />
+      <Circle cx={-35} cy={-123} r={7} fill={c.limb} />
+      <Circle cx={2} cy={-130} r={7} fill={c.limb} />
       <Path
         d="M-40 -66 C-42 -94 -20 -104 4 -102 C32 -100 46 -84 42 -62 C38 -42 20 -30 0 -30 C-22 -30 -38 -44 -40 -66Z"
-        fill="#7ddb58"
+        fill={c.skin}
+        stroke={c.line}
+        strokeWidth={4}
       />
-      <Path d="M8 -44 C13 -40 19 -41 22 -46" stroke="#1d5b36" strokeWidth={3} fill="none" strokeLinecap="round" />
-      <Path d="M-20 -31 Q0 -22 20 -33" fill="none" stroke={SCARF} strokeWidth={12} strokeLinecap="round" />
-      <Path d="M14 -26 C26 -24 32 -30 36 -38" fill="none" stroke="#7ddb58" strokeWidth={7} strokeLinecap="round" />
+      <Path d="M8 -44 C13 -40 19 -41 22 -46" stroke="#111" strokeWidth={3} fill="none" strokeLinecap="round" />
+      <Path d="M-20 -31 Q0 -22 20 -33" fill="none" stroke={c.line} strokeWidth={17} strokeLinecap="round" />
+      <Path d="M-20 -31 Q0 -22 20 -33" fill="none" stroke={c.scarf} strokeWidth={12} strokeLinecap="round" />
+      <Path d="M14 -26 C26 -24 32 -30 36 -38" fill="none" stroke={c.limb} strokeWidth={7} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -115,11 +121,13 @@ function scarfPath(i: number): string {
 const TAILS = Array.from({ length: WAVES }, (_, i) => scarfPath(i));
 
 function ScarfFrame({ world, index }: { world: SharedValue<World>; index: number }) {
+  const c = useGameColors();
   const style = useAnimatedStyle(() => ({ opacity: Math.floor((world.get().time * 1.45 * WAVES) % WAVES) === index ? 1 : 0 }));
   return (
     <Animated.View style={[StyleSheet.absoluteFill, style]}>
       <Svg width={ZIK_W} height={ZIK_H} viewBox={VIEW}>
-        <Path d={TAILS[index]} fill="none" stroke={SCARF} strokeWidth={13} strokeLinecap="round" />
+        <Path d={TAILS[index]} fill="none" stroke={c.line} strokeWidth={18} strokeLinecap="round" />
+        <Path d={TAILS[index]} fill="none" stroke={c.scarf} strokeWidth={13} strokeLinecap="round" />
       </Svg>
     </Animated.View>
   );
@@ -142,7 +150,7 @@ function Scarf({ world }: { world: SharedValue<World> }) {
 
 const EYES = { open: 0, blink: 1, ouch: 2 };
 function Face({ look }: { look: keyof typeof EYES }) {
-  const line = { stroke: '#1d5b36', strokeWidth: 4, fill: 'none', strokeLinecap: 'round' } as const;
+  const line = { stroke: '#111', strokeWidth: 4, fill: 'none', strokeLinecap: 'round' } as const;
   return (
     <Svg width={ZIK_W} height={ZIK_H} viewBox={VIEW}>
       {look === 'open' && <Eye x={-4} y={-66} r={14} angle={-6} />}
@@ -154,6 +162,7 @@ function Face({ look }: { look: keyof typeof EYES }) {
 }
 
 function LegFrame({ world, index }: { world: SharedValue<World>; index: number }) {
+  const c = useGameColors();
   const style = useAnimatedStyle(() => {
     const w = world.get();
     const show = w.grounded && !w.crash ? Math.floor((w.stride % 1) * FRAMES) : FRAMES;
@@ -161,7 +170,7 @@ function LegFrame({ world, index }: { world: SharedValue<World>; index: number }
   });
   return (
     <Animated.View style={[StyleSheet.absoluteFill, style]}>
-      <Legs {...(RUN[index] ?? JUMP)} />
+      <Legs {...(RUN[index] ?? JUMP)} c={c} />
     </Animated.View>
   );
 }
@@ -182,6 +191,7 @@ function FaceFrame({ world, look }: { world: SharedValue<World>; look: keyof typ
 
 /** `ground` = Abstand der Bodenlinie vom oberen Rand des Spielfelds */
 export function Zik({ world, ground }: { world: SharedValue<World>; ground: number }) {
+  const c = useGameColors();
   const pose = useAnimatedStyle(() => {
     const w = world.get();
     // beim Laufen wippen, in der Luft leicht drehen und strecken, bei der Landung kurz stauchen
@@ -206,7 +216,7 @@ export function Zik({ world, ground }: { world: SharedValue<World>; ground: numb
         <LegFrame key={i} world={world} index={i} />
       ))}
       <View style={StyleSheet.absoluteFill}>
-        <Body />
+        <Body c={c} />
       </View>
       <FaceFrame world={world} look="open" />
       <FaceFrame world={world} look="blink" />

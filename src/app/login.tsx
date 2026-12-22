@@ -35,10 +35,10 @@ export default function LoginScreen() {
       <View style={styles.container}>
         <View style={styles.hero}>
           <Animated.View entering={FadeInDown.duration(600)} style={styles.mosaic}>
-            <Image source={{ uri: MOOD_PHOTOS.quietLuxury }} style={[styles.tile, styles.tileTall]} contentFit="cover" />
+            <Image source={{ uri: MOOD_PHOTOS.camelCoat }} style={[styles.tile, styles.tileTall]} contentFit="cover" />
             <View style={styles.mosaicCol}>
-              <Image source={{ uri: MOOD_PHOTOS.officeSharp }} style={[styles.tile, { flex: 1 }]} contentFit="cover" />
-              <Image source={{ uri: MOOD_PHOTOS.dateNight }} style={[styles.tile, { flex: 1 }]} contentFit="cover" />
+              <Image source={{ uri: MOOD_PHOTOS.gentleman }} style={[styles.tile, { flex: 1 }]} contentFit="cover" />
+              <Image source={{ uri: MOOD_PHOTOS.tweedMini }} style={[styles.tile, { flex: 1 }]} contentFit="cover" />
             </View>
           </Animated.View>
           <Animated.View entering={FadeInUp.delay(200).duration(500)} style={styles.brand}>

@@ -41,6 +41,24 @@ const FROM_STYLE: Partial<Record<StyleId, NicheId>> = {
   boho: 'boho',
 };
 
+/** Worte für die 8 festen Stile: eigene Namen (deutsch/englisch) und was man sonst dazu sagt */
+const STYLE_WORDS: Record<StyleId, RegExp> = {
+  oldmoney: /old.?money|quiet.?luxury|preppy|ivy.?league|country.?club/,
+  minimal: /minimal|schlicht|clean|scandi|skandi/,
+  streetwear: /street|skate|hype|baggy|y2k|techwear|hip.?hop/,
+  smartcasual: /smart.?casual/,
+  sporty: /sport|gym|athleisure|gorpcore|trainingsanzug|track.?suit/,
+  classic: /klassisch|classic|elegant|business/,
+  boho: /boho|hippie|festival/,
+  avantgarde: /mutig|\bbold\b|avant.?garde|goth|punk|grunge|extravagant|ausgefallen|cyber/,
+};
+
+/** Stil in eigenen Worten → die nächsten festen Stile (höchstens 3), für alles, was ohne KI rechnet */
+export function stylesInText(text: string): StyleId[] {
+  const t = text.toLowerCase();
+  return (Object.keys(STYLE_WORDS) as StyleId[]).filter((id) => STYLE_WORDS[id].test(t)).slice(0, 3);
+}
+
 /** Welche Nischen kommen in diesem Text vor? (jede höchstens einmal) */
 export function nichesInText(text: string): NicheId[] {
   const t = text.toLowerCase();

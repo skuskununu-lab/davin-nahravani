@@ -9,6 +9,7 @@
 import { hitsNoGoColor } from '@/services/products/userRules';
 import { ageProfile } from '@/data/age';
 import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
+import { fabricMatch } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
 import { formalityOf } from '@/services/products/styleScore';
@@ -143,7 +144,7 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
   }
 
   if (req.fabrics.length) {
-    s += p.fabrics.some((f) => req.fabrics.includes(f)) ? 2.5 : -0.5;
+    s += fabricMatch(p.fabrics, req.fabrics) ? 2.5 : -0.5;
   }
 
   if (p.slot !== 'outer' && p.slot !== 'accessory') {

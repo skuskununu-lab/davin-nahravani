@@ -6,7 +6,8 @@
  * Eigene Teile aus dem Schrank und Teile von der Merkliste sind ausgenommen (die hat die Person selbst gewählt).
  */
 import { nearestColorId } from '@/data/catalog';
-import type { FabricId, Product, Slot } from '@/services/types';
+import { fabricMatch, fabricsForSlot, type FabricId } from '@/data/fabrics';
+import type { Product } from '@/services/types';
 
 /** Farbwörter in Titeln (DE/EN) je Farbe aus data/catalog.ts COLORS – auch gebeugt („schwarze“, „dunkelblauer“) */
 const COLOR_WORDS: Record<string, RegExp> = {
@@ -71,17 +72,15 @@ export function byPlannedColor<T extends Product>(list: T[], query: string): T[]
   return [...list.filter((p) => showsColor(p, want)), ...list.filter((p) => !showsColor(p, want))];
 }
 
-/** Stoff-Vorgabe gilt für Kleidung (Schuhe, Mützen, Taschen haben eigene Materialien) */
-const FABRIC_SLOTS: Slot[] = ['top', 'bottom', 'outer'];
-
 /**
  * Stoffe sind verbindlich (Davin 21.12.): Kleidung mit bekanntem Stoff, der keiner der gewählten ist → raus.
- * Teile ohne Stoff-Angabe bleiben (sie kommen hinter die passenden, s. byFabric).
+ * Teile ohne genaue Stoff-Angabe bleiben (sie kommen hinter die passenden, s. byFabric).
  */
 export function breaksFabric(p: Pick<Product, 'slot' | 'type' | 'fabrics' | 'source'>, fabrics?: FabricId[] | null): boolean {
-  if (!fabrics?.length || p.source === 'own' || !FABRIC_SLOTS.includes(p.slot)) return false;
+  const wanted = fabricsForSlot(fabrics, p.slot);
+  if (!wanted.length || p.source === 'own') return false;
   const own = fabricsOf(p);
-  return own.length > 0 && !own.some((f) => accepted(fabrics).includes(f));
+  return own.length > 0 && !fabricMatch(own, wanted);
 }
 
 /** Jeans sind Denim, auch wenn der Shop nur „Baumwolle“ schreibt */
@@ -89,16 +88,13 @@ function fabricsOf(p: Pick<Product, 'type' | 'fabrics'>): FabricId[] {
   return p.type === 'jeans' && !p.fabrics.includes('denim') ? [...p.fabrics, 'denim'] : p.fabrics;
 }
 
-/** „Wolle“ gewählt → Kaschmir zählt mit (ist auch Wolle) */
-function accepted(fabrics: FabricId[]): FabricId[] {
-  return fabrics.includes('wool') && !fabrics.includes('cashmere') ? [...fabrics, 'cashmere'] : fabrics;
-}
-
 /** Reihenfolge: gewählter Stoff sicher drin → zuerst, Stoff unbekannt → danach (sonst stabil) */
 export function byFabric<T extends Pick<Product, 'slot' | 'type' | 'fabrics'>>(list: T[], fabrics?: FabricId[] | null): T[] {
   if (!fabrics?.length) return list;
-  const ok = accepted(fabrics);
-  const rank = (p: T) => (!FABRIC_SLOTS.includes(p.slot) ? 0 : fabricsOf(p).some((f) => ok.includes(f)) ? 0 : 1);
+  const rank = (p: T) => {
+    const wanted = fabricsForSlot(fabrics, p.slot);
+    return !wanted.length || fabricMatch(fabricsOf(p), wanted) === 2 ? 0 : 1;
+  };
   return list
     .map((p, i) => ({ p, i }))
     .sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i)

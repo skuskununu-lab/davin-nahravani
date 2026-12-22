@@ -417,7 +417,7 @@ export async function buildClosetOutfits(
             rain: req.rain,
             maxBudget: req.maxBudget,
             maxItemPrice: req.maxItemPrice,
-            note: req.note,
+            note: [req.styleText && `Style: ${req.styleText}.`, req.note].filter(Boolean).join(' ') || undefined,
             colors: req.colors,
           },
           locale,

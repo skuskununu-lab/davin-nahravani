@@ -1,8 +1,8 @@
 /**
  * Startseite (Davin 22.12., Design 1 „Eins“):
- *  - Anlass als Wörter: ein Tipp = Anlass wählen und sofort 3 Outfits mit allen Wünschen darunter (Davin 20.12.);
- *    der gewählte Anlass bleibt markiert und gilt auch für „Outfits erstellen“
- *  - Stil, Budget, Wetter und Look-Fotos als Zeilen, die beim Antippen aufgehen; der Rest unter „Mehr Wünsche“
+ *  - oben ein großes echtes Foto mit wechselnden Looks
+ *  - Anlass als Wörter: ein Tipp wählt nur aus, noch ein Tipp nimmt die Wahl zurück (Davin 22.12.); erstellt wird mit dem Knopf unten
+ *  - Stil (in eigenen Worten), Budget, Wetter und Stil-Beispiele als Zeilen, die beim Antippen aufgehen; der Rest unter „Mehr Wünsche“
  *  - Outfit des Tages, letzte Outfits, Schrank, Inspiration
  *  - Knopf "Outfits erstellen" bleibt unten immer sichtbar
  * Der KI-Chat hat einen eigenen Tab.
@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AlienGame } from '@/components/game/AlienGame';
+import { HeroLooks } from '@/components/HeroLooks';
 import { HoldButton } from '@/components/HoldButton';
 import { ProgressBar } from '@/components/ProgressBar';
 import { InspirationCard } from '@/components/InspirationCard';
@@ -24,15 +25,17 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { MiniLook } from '@/components/MiniLook';
 import { RefPhotos } from '@/components/RefPhotos';
-import { AGE_STOPS, BUDGET_STOPS, budgetFineStep, SIZE_STOPS, STYLES } from '@/data/options';
+import { AGE_STOPS, BUDGET_STOPS, budgetFineStep, SIZE_STOPS } from '@/data/options';
 import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
-import { Badge, Chip, ChipRow, Row, T, formatPrice, tap } from '@/components/ui';
+import { Badge, Chip, ChipRow, Field, Row, T, formatPrice, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
-import { inspirationsFor } from '@/data/inspiration';
+import { FABRICS, findFabrics } from '@/data/fabrics';
+import { inspirationsFor, type Inspiration } from '@/data/inspiration';
 import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
-import type { Audience, FabricId, OccasionId, Outfit, Slot } from '@/services/types';
+import { stylesInText } from '@/services/niches';
+import { STYLE_TEXT_MAX, type Audience, type OccasionId, type Outfit, type Slot } from '@/services/types';
 import { localWeather, locationState, type LocalWeather } from '@/services/weather';
 import { quotaHit, useQuota } from '@/services/quota';
 import { track } from '@/services/stats';
@@ -47,7 +50,6 @@ const MAX_REFS = 3;
 
 // Reihenfolge (Davin 21.12.): Party, Sport, Alltag zuerst
 const OCCASIONS: OccasionId[] = ['party', 'sport', 'everyday', 'office', 'date', 'wedding', 'travel', 'interview'];
-const FABRICS: FabricId[] = ['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical'];
 const PIECE_SLOTS: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
 
 function toggle<T>(list: T[], value: T, max = 99): T[] {
@@ -91,7 +93,7 @@ function Fold({
   );
 }
 
-type FoldId = 'style' | 'budget' | 'weather' | 'refs' | 'age' | 'size';
+type FoldId = 'style' | 'budget' | 'weather' | 'refs' | 'fabrics' | 'age' | 'size';
 
 export default function HomeScreen() {
   const styles = useStyles();
@@ -126,8 +128,11 @@ export default function HomeScreen() {
   const [open, setOpen] = useState<FoldId | null>(null);
   const fold = (id: FoldId) => ({ open: open === id, onToggle: () => setOpen((o) => (o === id ? null : id)) });
   const ownIds = request.ownItemIds ?? [];
+  const styleWords = request.styleText || request.styles.map((s) => t(`styles.${s}`)).join(', ');
+  const [fabricQuery, setFabricQuery] = useState('');
+  const fabricList = findFabrics(fabricQuery);
   // Inspiration auf dem iPad/Tablet bündig mit der Spalte darüber
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const rowPad = Math.max(spacing.page, (width - MAX_CONTENT_WIDTH) / 2 + spacing.page);
 
   // Spiel zum Warten (Davin 22.12.): kleiner Knopf nur, während Outfits entstehen
@@ -150,9 +155,8 @@ export default function HomeScreen() {
     return () => back.remove();
   }, [more, focused]);
 
-  const onCreate = async (override?: { occasion: OccasionId }) => {
+  const onCreate = async () => {
     setFailed(false);
-    if (override) updateRequest(override);
     // Outfit 1 zuerst: sobald der erste Look fertig und geprüft ist, Ergebnisse zeigen (Davin 21.12.)
     let shown = false;
     const show = () => {
@@ -168,7 +172,7 @@ export default function HomeScreen() {
     };
     setOffer(true);
     setGameReady('no');
-    const ok = await createOutfits(override, show);
+    const ok = await createOutfits(undefined, show);
     setOffer(false);
     if (ok && !shown) show();
     if (!ok && !shown) {
@@ -210,11 +214,17 @@ export default function HomeScreen() {
     request.age ? t('home.years', { n: request.age }) : null,
     request.size ?? null,
     (request.slots ?? []).length ? t('home.morePieces', { count: (request.slots ?? []).length }) : null,
-    ...request.fabrics.map((f) => t(`fabrics.${f}`)),
+    ...request.fabrics.map((f) => FABRICS[f]?.name[locale]),
     ownIds.length ? t('home.moreOwn', { count: ownIds.length }) : null,
   ]
     .filter(Boolean)
     .join(', ');
+
+  const looks = inspirationsFor(request.gender);
+  const sendLook = (item: Inspiration) => {
+    router.navigate('/chat');
+    sendInspiration(item);
+  };
 
   // Während ein Regler geschoben wird, darf die Seite nicht scrollen.
   const [sliding, setSliding] = useState(false);
@@ -315,7 +325,7 @@ export default function HomeScreen() {
           bottomOffset={24}
           scrollEnabled={!sliding}
         >
-          <View style={styles.inner}>
+          <View style={[styles.inner, styles.top]}>
             <View style={styles.topBar}>
               <T variant="label">Outfitbuilder</T>
               {/* Tageslimit sichtbar (Davin 21.12.): wie viele Runden heute noch gehen */}
@@ -342,7 +352,16 @@ export default function HomeScreen() {
                 label={`${aiMode === 'unknown' ? '' : `${t(`home.aiMode_${aiMode}`)} · `}${t(`home.products_${productMode}`)}`}
               />
             )}
+          </View>
 
+          <HeroLooks
+            looks={looks}
+            height={Math.round(Math.min(height * 0.42, 460))}
+            running={focused && !more && !busy}
+            onSend={sendLook}
+          />
+
+          <View style={styles.inner}>
             <Animated.View entering={FadeInDown.duration(450)} style={styles.head}>
               <T variant="label">{firstName ? t(`home.greeting_${dayPart}`, { name: firstName }) : t(`home.hello_${dayPart}`)}</T>
               <T variant="hero" accessibilityRole="header">
@@ -357,10 +376,9 @@ export default function HomeScreen() {
                     disabled={busy}
                     onPress={() => {
                       tap();
-                      onCreate({ occasion: o });
+                      updateRequest({ occasion: request.occasion === o ? null : o });
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel={t('home.occasionStart', { occasion: t(`occasions.${o}`) })}
                     accessibilityState={{ selected: request.occasion === o }}
                     style={({ pressed }) => [
                       styles.occasion,
@@ -375,20 +393,22 @@ export default function HomeScreen() {
             </View>
 
             <View style={styles.rows}>
-              <Fold
-                label={t('home.style')}
-                value={request.styles.map((s) => t(`styles.${s}`)).join(', ') || t('home.any')}
-                {...fold('style')}
-              >
+              <Fold label={t('home.style')} value={styleWords || t('home.styleAsk')} {...fold('style')}>
+                {/* Davin 22.12.: keine Liste mehr, man sagt der KI den Stil in eigenen Worten oder schickt Bilder */}
+                <T variant="small">{t('home.styleHint')}</T>
+                <Field
+                  value={styleWords}
+                  onChangeText={(text) => updateRequest({ styleText: text, styles: stylesInText(text) })}
+                  placeholder={t('home.stylePlaceholder')}
+                  accessibilityLabel={t('home.style')}
+                  maxLength={STYLE_TEXT_MAX}
+                  multiline
+                  submitBehavior="blurAndSubmit"
+                  returnKeyType="done"
+                />
                 <ChipRow>
-                  {STYLES.map((s) => (
-                    <Chip
-                      key={s}
-                      label={t(`styles.${s}`)}
-                      selected={request.styles.includes(s)}
-                      onPress={() => updateRequest({ styles: toggle(request.styles, s, 3) })}
-                    />
-                  ))}
+                  <Chip label={t('home.stylePhotos')} onPress={() => setOpen('refs')} />
+                  <Chip label={t('home.styleDone')} onPress={() => setOpen(null)} />
                 </ChipRow>
               </Fold>
 
@@ -519,24 +539,19 @@ export default function HomeScreen() {
             contentContainerStyle={[styles.feed, { paddingHorizontal: rowPad }]}
           >
             {/* nur Ideen für die gewählte Seite (Damen/Herren) und für alle */}
-            {inspirationsFor(request.gender).map((item) => (
-              <InspirationCard
-                key={item.id}
-                item={item}
-                onSend={() => {
-                  router.navigate('/chat');
-                  sendInspiration(item);
-                }}
-              />
+            {looks.map((item) => (
+              <InspirationCard key={item.id} item={item} onSend={() => sendLook(item)} />
             ))}
           </ScrollView>
         </KeyboardAwareScrollView>
       </View>
 
       {more && (
-        <ScrollView
+        <KeyboardAwareScrollView
           style={styles.flex}
           contentContainerStyle={[styles.scroll, game && styles.scrollGame]}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={24}
           scrollEnabled={!sliding}
         >
           <Animated.View entering={FadeInDown.duration(260)} style={styles.inner}>
@@ -592,20 +607,37 @@ export default function HomeScreen() {
                 </ChipRow>
               </Section>
 
-              <Section label={t('home.fabrics')}>
-                <ChipRow>
-                  {FABRICS.map((f) => (
-                    <Chip
-                      key={f}
-                      label={t(`fabrics.${f}`)}
-                      selected={request.fabrics.includes(f)}
-                      onPress={() => updateRequest({ fabrics: toggle(request.fabrics, f) })}
-                    />
-                  ))}
-                </ChipRow>
-              </Section>
-
               <View style={styles.rows}>
+                {/* Davin 22.12.: alle Stoffe, mit Suche */}
+                <Fold
+                  label={t('home.fabrics')}
+                  value={request.fabrics.map((f) => FABRICS[f]?.name[locale]).join(', ') || t('home.any')}
+                  {...fold('fabrics')}
+                >
+                  <Field
+                    value={fabricQuery}
+                    onChangeText={setFabricQuery}
+                    placeholder={t('home.fabricSearch')}
+                    accessibilityLabel={t('home.fabricSearch')}
+                    autoCorrect={false}
+                    returnKeyType="search"
+                    clearButtonMode="while-editing"
+                  />
+                  {fabricList.length ? (
+                    <ChipRow>
+                      {fabricList.map((f) => (
+                        <Chip
+                          key={f}
+                          label={FABRICS[f].name[locale]}
+                          selected={request.fabrics.includes(f)}
+                          onPress={() => updateRequest({ fabrics: toggle(request.fabrics, f) })}
+                        />
+                      ))}
+                    </ChipRow>
+                  ) : (
+                    <T variant="small">{t('home.fabricNone')}</T>
+                  )}
+                </Fold>
                 <Fold
                   label={t('home.age')}
                   value={request.age ? (request.age === 80 ? '80+' : t('home.years', { n: request.age })) : t('home.any')}
@@ -679,7 +711,7 @@ export default function HomeScreen() {
               </Section>
             </View>
           </Animated.View>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       )}
 
       <View style={styles.ctaBar} pointerEvents="box-none">
@@ -769,7 +801,9 @@ const useStyles = makeStyles((colors) =>
       paddingTop: spacing.md,
       paddingBottom: spacing.sm,
     },
-    head: { gap: spacing.xs, marginTop: spacing.xxl, marginBottom: spacing.lg },
+    top: { paddingBottom: spacing.xs },
+    // steht auf dem unteren, ausgeblendeten Teil des Fotos
+    head: { gap: spacing.xs, marginTop: -74, marginBottom: spacing.lg },
     occasions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 6 },
     occasion: { paddingVertical: 5, borderBottomWidth: 1.5, borderBottomColor: 'transparent' },
     occasionOn: { borderBottomColor: colors.ink },

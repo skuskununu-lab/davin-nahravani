@@ -3,6 +3,8 @@
  * Alles, was zwischen App, KI und Produkt-Quellen ausgetauscht wird, steht hier.
  */
 
+import type { FabricId } from '@/data/fabrics';
+
 export type Locale = 'de' | 'en';
 export type Localized = Record<Locale, string>;
 
@@ -45,7 +47,7 @@ export type OccasionId = 'everyday' | 'office' | 'date' | 'party' | 'wedding' | 
 
 export type PriceTier = 'budget' | 'mid' | 'premium' | 'luxury';
 
-export type FabricId = 'cotton' | 'linen' | 'wool' | 'cashmere' | 'silk' | 'denim' | 'leather' | 'technical' | 'suede';
+export type { FabricId };
 
 /** Woher ein Teil kommt. */
 export type ProductSource = 'demo' | 'channel3' | 'affiliate' | 'own';
@@ -127,6 +129,8 @@ export interface OutfitRequest {
   colors?: string[];
   /** Freitext, z. B. aus dem Chat oder einer Inspiration */
   note?: string;
+  /** Stil in eigenen Worten, z. B. „Gothic mit viel Silber“ (Davin 22.12.); geht vor `styles` */
+  styleText?: string | null;
   /** Name einer Inspiration aus dem Feed */
   inspirationId?: string;
   /** Eigene Teile aus dem Schrank, die in jedes Outfit sollen */
@@ -262,6 +266,9 @@ export const emptyTaste = (): TasteProfile => ({
   events: 0,
 });
 
+/** so lang darf der Stil in eigenen Worten sein */
+export const STYLE_TEXT_MAX = 160;
+
 export const defaultRequest = (): OutfitRequest => ({
   gender: 'women',
   age: null,
@@ -288,6 +295,7 @@ export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): 
   if (!['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].includes(merged.size as string)) merged.size = null;
   merged.styles = merged.styles ?? [];
   merged.fabrics = merged.fabrics ?? [];
+  merged.styleText = merged.styleText?.trim().slice(0, STYLE_TEXT_MAX) || null;
   merged.ownItemIds = merged.ownItemIds ?? [];
   const allSlots: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
   merged.slots = Array.isArray(merged.slots) ? allSlots.filter((s) => merged.slots!.includes(s)) : [];

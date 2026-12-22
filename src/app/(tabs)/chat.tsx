@@ -21,10 +21,19 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChatBackdrop } from '@/components/ChatBackdrop';
 import { MiniLook } from '@/components/MiniLook';
@@ -230,6 +239,8 @@ export default function ChatScreen() {
 
   const canSend = !busy && !preparing && (!!text.trim() || photos.length > 0);
   const fresh = messages.length <= 1 && !busy;
+  // der Text beginnt unter dem schwebenden Band (Lage: advisorTape.ts)
+  const below = Math.max(spacing.md, useWindowDimensions().height * 0.33 - useSafeAreaInsets().top - 76);
   const quickChips = replySuggestions.length
     ? replySuggestions
     : fresh
@@ -244,7 +255,7 @@ export default function ChatScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ChatBackdrop active={busy} scroll={scrolled} />
+      <ChatBackdrop active={busy} fresh={fresh} scroll={scrolled} />
       <View style={styles.header}>
         <T style={styles.headerText}>
           {t('tabs.chat')}
@@ -280,7 +291,7 @@ export default function ChatScreen() {
           scrollEventThrottle={32}
         >
           {fresh ? (
-            <View style={styles.empty}>
+            <View style={[styles.empty, { paddingTop: below }]}>
               <T variant="hero">{t('chat.startTitle')}</T>
               <T variant="body" style={{ color: colors.muted }}>
                 {t('chat.startText')}
@@ -445,8 +456,8 @@ const useStyles = makeStyles((colors) =>
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
-    empty: { gap: spacing.md, paddingTop: 64 },
-    starters: { marginTop: spacing.xxl, borderTopWidth: 1, borderTopColor: colors.line },
+    empty: { gap: spacing.sm },
+    starters: { marginTop: spacing.lg, borderTopWidth: 1, borderTopColor: colors.line },
     question: { gap: spacing.sm, marginBottom: -spacing.md },
     questionText: { color: colors.muted },
     answer: { gap: spacing.lg },

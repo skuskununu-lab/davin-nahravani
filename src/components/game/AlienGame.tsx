@@ -23,9 +23,9 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { T, tap } from '@/components/ui';
 import { loadJson, saveJson } from '@/state/storage';
-import { fonts, radius, spacing } from '@/theme';
+import { fonts, makeStyles, radius, spacing } from '@/theme';
 
-import { Backdrop, Dust, FIELD_H, GROUND, INK, LandPiece, Obstacle, TapHint, Zone } from './Desert';
+import { Backdrop, Dust, FIELD_H, GROUND, LandPiece, Obstacle, TapHint, Zone } from './Desert';
 import { newWorld, press, step, type World } from './engine';
 import { Zik } from './Zik';
 
@@ -72,6 +72,7 @@ export function AlienGame({
   onKeep: () => void;
   onClose: () => void;
 }) {
+  const styles = useStyles();
   const { t } = useTranslation();
   const [phase, setPhase] = useState<Phase>('start');
   const [paused, setPaused] = useState(false);
@@ -256,20 +257,21 @@ export function AlienGame({
   );
 }
 
-// Farben im Bild fest: gehören zur Wüste, nicht zum hellen oder dunklen Design der App
-const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
-  field: { height: FIELD_H, overflow: 'hidden', marginBottom: spacing.lg },
-  message: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 24, paddingHorizontal: spacing.page, gap: 2 },
-  title: { fontFamily: fonts.light, fontSize: 27, lineHeight: 33, letterSpacing: -0.4, color: INK },
-  text: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, color: INK },
-  nowText: { fontFamily: fonts.regular, fontSize: 19, lineHeight: 26, color: INK },
-  veil: { bottom: 0, backgroundColor: 'rgba(251,233,216,0.9)', justifyContent: 'center', paddingTop: 0, gap: spacing.md },
-  readyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
-  view: { backgroundColor: INK, borderRadius: radius.pill, paddingHorizontal: 20, height: 42, justifyContent: 'center' },
-  viewText: { fontFamily: fonts.regular, fontSize: 16, color: '#fff' },
-  keepText: { fontFamily: fonts.regular, fontSize: 16, color: INK, textDecorationLine: 'underline' },
-  words: { flexDirection: 'row', gap: 20 },
-  show: { fontSize: 16, lineHeight: 22, textDecorationLine: 'underline' },
-  pressed: { opacity: 0.6 },
-});
+const useStyles = makeStyles((colors) =>
+  StyleSheet.create({
+    bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
+    field: { height: FIELD_H, overflow: 'hidden', marginBottom: spacing.lg },
+    message: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 24, paddingHorizontal: spacing.page, gap: 2 },
+    title: { fontFamily: fonts.light, fontSize: 27, lineHeight: 33, letterSpacing: -0.4, color: colors.ink },
+    text: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, color: colors.ink },
+    nowText: { fontFamily: fonts.regular, fontSize: 19, lineHeight: 26, color: colors.ink },
+    veil: { bottom: 0, backgroundColor: `${colors.background}E6`, justifyContent: 'center', paddingTop: 0, gap: spacing.md },
+    readyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
+    view: { backgroundColor: colors.ink, borderRadius: radius.pill, paddingHorizontal: 20, height: 42, justifyContent: 'center' },
+    viewText: { fontFamily: fonts.regular, fontSize: 16, color: colors.onInk },
+    keepText: { fontFamily: fonts.regular, fontSize: 16, color: colors.ink, textDecorationLine: 'underline' },
+    words: { flexDirection: 'row', gap: 20 },
+    show: { fontSize: 16, lineHeight: 22, textDecorationLine: 'underline' },
+    pressed: { opacity: 0.6 },
+  }),
+);

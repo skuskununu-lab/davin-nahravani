@@ -2,6 +2,7 @@
  * Channel3-Anbindung (echte Produkte) – mit simulierter Antwort, ohne Internet.
  * @jest-environment node
  */
+import { fabricMatch } from '@/data/fabrics';
 import { resetSubrequests, takeSubrequest } from '@/services/subrequests.server';
 import { demoPlan } from '@/services/ai/plan';
 import { outfitTotal } from '@/services/products/budget';
@@ -73,7 +74,9 @@ describe('toProduct', () => {
       imageUrl: 'https://img.example/x1-clean.jpg',
       styles: ['minimal'],
     });
-    expect(p.fabrics).toContain('wool');
+    // der genaue Stoff; „Wolle“ als Wunsch passt trotzdem
+    expect(p.fabrics).toEqual(['merino']);
+    expect(fabricMatch(p.fabrics, ['wool'])).toBe(2);
     expect(p.colorName.de).toBe('Camel');
   });
 

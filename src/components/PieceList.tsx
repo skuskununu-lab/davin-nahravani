@@ -7,6 +7,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { FABRICS } from '@/data/fabrics';
 import { sizeForBrand, type ClothingSize, type Locale, type Product } from '@/services/types';
 import { track } from '@/services/stats';
 import { useApp } from '@/state/AppState';
@@ -76,7 +77,7 @@ function PieceRow({
   const soldOut = !own && product.soldOut === true;
   const wished = !own && isWished(product.id);
   const live = product.source === 'channel3' || product.source === 'affiliate';
-  const fabric = product.fabrics.map((f) => t(`fabrics.${f}`)).join(', ');
+  const fabric = product.fabrics.map((f) => FABRICS[f]?.name[locale]).filter(Boolean).join(', ');
   const details = [
     own ? t('results.ownItem') : product.brand,
     own || product.tier !== 'luxury' ? null : t('tiers.luxury'),

@@ -747,7 +747,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const result = await runStylist({ request: req, images: latest.current.formRefs, onFirst });
         if (!result) return false;
         // wiederkehrende Entscheidungen merken (Stile, Farben aus dem Formular) – nur wenn wirklich Outfits kamen
-        if (result.outfits.length) setTaste((t) => learnFromChoices(t, req));
+        if (result.outfits.length) setTaste((t) => learnFromText(learnFromChoices(t, req), req.styleText ?? '', 0.2));
         if (!result.limitReached) track(result.outfits.length > 0 ? 'outfits_created' : 'outfits_failed');
         // Budget-Frage offen → Ergebnis-Seite zeigt sie (Davin 21.12.)
         return result.outfits.length > 0 || !!result.budgetAsk;
@@ -886,6 +886,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const next: OutfitRequest = {
         ...base,
         styles: insp.styles,
+        styleText: null,
         occasion: insp.occasion,
         gender: insp.gender === 'women' || insp.gender === 'men' ? insp.gender : base.gender,
         inspirationId: insp.id,

@@ -13,6 +13,7 @@ import { loadCached, saveCached } from '@/services/photoStore.server';
 import { takeSubrequest } from '@/services/subrequests.server';
 import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS, nearestColorId } from '@/data/catalog';
+import { fabricsInText } from '@/data/fabrics';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
 import { photoPrint, priceFloorStep, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
@@ -79,30 +80,8 @@ export function hasChannel3Key(): boolean {
   return Boolean(channel3Key());
 }
 
-const MATERIAL_WORDS: [RegExp, FabricId][] = [
-  [/kaschmir|cashmere/i, 'cashmere'],
-  [/wildleder|velours|suede/i, 'suede'],
-  [/leder|leather/i, 'leather'],
-  [/leinen|linen/i, 'linen'],
-  [/seide|silk/i, 'silk'],
-  [/denim/i, 'denim'],
-  // „Baumwolle“ ist keine Wolle (Davin 22.12., Phase 3: Wolle gewählt → Baumwoll-Shirts kamen durch)
-  [/(?:^|[^m])woll|\bwool|merino|alpaka|alpaca/i, 'wool'],
-  [/baumwoll|cotton/i, 'cotton'],
-  [/polyamid|polyester|nylon|gore|technical/i, 'technical'],
-];
-
-const FAUX_LEATHER = /kunst(?:wild)?leder|leder(?:imitat|optik)|(?:faux|vegan|fake|imitation|synthetic)[\s-]*(?:leather|suede)|vegan\w* leder/i;
-
 export function fabricsFrom(p: Pick<C3Product, 'materials' | 'title'>): FabricId[] {
-  const text = [...(p.materials ?? []), p.title].join(' ');
-  // Kunstleder ist kein Leder: es zählt als technischer Stoff
-  const faux = FAUX_LEATHER.test(text);
-  const found: FabricId[] = [];
-  MATERIAL_WORDS.forEach(([re, id]) => {
-    if (re.test(text)) found.push(faux && (id === 'leather' || id === 'suede') ? 'technical' : id);
-  });
-  return [...new Set(found)];
+  return fabricsInText([...(p.materials ?? []), p.title].join(' '));
 }
 
 function genderFrom(value?: string | null): Gender {

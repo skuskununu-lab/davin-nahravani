@@ -17,6 +17,7 @@ import { z } from 'zod';
 
 import { ageProfile } from '@/data/age';
 import { COLORS } from '@/data/catalog';
+import { FABRICS, fabricsForSlot, fabricsInText, type FabricId } from '@/data/fabrics';
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { STYLE_GUIDE } from '@/data/styleGuide';
 import { budgetFloor, budgetSplit, isCeilingOnly } from '@/services/products/budget';
@@ -25,7 +26,7 @@ import { fulfillPlans } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
 import { NICHES, type NicheId } from '@/services/niches';
 import { topPreferences } from '@/services/taste';
-import { normalizeRequest, type GarmentType, type Locale, type OutfitRequest } from '@/services/types';
+import { normalizeRequest, type GarmentType, type Locale, type OutfitRequest, type Slot } from '@/services/types';
 
 import { aiReply, ownProducts } from './demo-stylist';
 import { scope } from '@/services/requestScope.server';
@@ -40,7 +41,6 @@ const MODEL = 'claude-opus-5-5';
 const StyleEnum = z.enum(['oldmoney', 'minimal', 'streetwear', 'smartcasual', 'sporty', 'classic', 'boho', 'avantgarde']);
 const OccasionEnum = z.enum(['everyday', 'office', 'date', 'party', 'wedding', 'sport', 'travel', 'interview']);
 const TierEnum = z.enum(['budget', 'mid', 'premium', 'luxury']);
-const FabricEnum = z.enum(['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical', 'suede']);
 const GarmentEnum = z.enum(GARMENT_TYPES as [GarmentType, ...GarmentType[]]);
 const ColorEnum = z.enum(Object.keys(COLORS) as [string, ...string[]]);
 
@@ -60,7 +60,7 @@ export const StylistPlan = z.object({
     maxItemPrice: z.number().nullable().describe('Hard max in EUR per single piece, or null'),
     temperature: z.number().nullable(),
     rain: z.boolean(),
-    fabrics: z.array(FabricEnum),
+    fabrics: z.array(z.string()).describe('Fabrics the user wants, English words, e.g. "wool", "tweed"'),
     colors: z.array(ColorEnum),
   }),
   outfits: z
@@ -131,14 +131,34 @@ Write "reply", "suggestions", "title" and "description" in ${lang}.${
 ${STYLE_GUIDE}`;
 }
 
+/** Gewählte Stoffe als feste Vorgabe; manche gibt es nur für bestimmte Teile (Spitze als Oberteil, Tweed als Jacke) */
+function fabricRule(fabrics: FabricId[]): string {
+  if (!fabrics?.length) return '';
+  const names = (slot: Slot) =>
+    fabricsForSlot(fabrics, slot)
+      .map((f) => FABRICS[f].name.en.toLowerCase())
+      .join(' or ');
+  const [top, bottom, outer] = [names('top'), names('bottom'), names('outer')];
+  if (top === bottom && bottom === outer)
+    return `Fabrics are binding: tops, bottoms and outerwear must be made of ${top}; write the fabric into each of these search texts.`;
+  const parts = [top && `tops: ${top}`, bottom && `bottoms: ${bottom}`, outer && `outerwear: ${outer}`].filter(Boolean);
+  return `Fabrics are binding (${parts.join('; ')}); write the fabric into each of these search texts. Every outfit needs at least one piece in a chosen fabric.`;
+}
+
+/** Worte für die Stil-Recherche: die Nachricht und der Stil in eigenen Worten */
+export const researchWords = (message: string | undefined, request: OutfitRequest): string =>
+  [message?.trim(), request.styleText && `Style: ${request.styleText}`].filter(Boolean).join('. ');
+
 export function buildUserText(body: StylistRequestBody, request: OutfitRequest): string {
   const prefs = body.taste ? topPreferences(body.taste) : null;
   // Mit Style-Fotos zählt nur deren Style – Style-Chips und gelernte Styles würden ihn verwässern
   const photoStyle = (body.images?.length ?? 0) > 0;
+  // Stil in eigenen Worten (Davin 22.12.) zählt genauso: Chips und gelernte Stile würden ihn verwässern
+  const ownStyle = photoStyle ? 'reference photos' : request.styleText ? "user's own style words" : null;
   const tasteText =
     prefs && body.taste!.events > 0
-      ? `Learned taste – likes styles: ${photoStyle ? '(ignored – reference photos set the style)' : prefs.styles.join(', ') || '–'}; niche styles: ${
-          photoStyle ? '(ignored)' : prefs.niches.map((n) => NICHES[n as NicheId]?.en ?? n).join(', ') || '–'
+      ? `Learned taste – likes styles: ${ownStyle ? `(ignored – ${ownStyle} set the style)` : prefs.styles.join(', ') || '–'}; niche styles: ${
+          ownStyle ? '(ignored)' : prefs.niches.map((n) => NICHES[n as NicheId]?.en ?? n).join(', ') || '–'
         }; colours: ${prefs.colors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'}; garment types: ${
           prefs.types.join(', ') || '–'
         }; brands: ${prefs.brands.join(', ') || '–'}; price levels: ${prefs.tiers.join(', ') || '–'}; dislikes colours: ${
@@ -165,13 +185,13 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
     age: request.age ?? null,
     size: request.size ?? null,
     occasion: request.occasion,
-    styles: photoStyle ? 'ignored – use only the style of the reference photos' : request.styles,
+    styles: ownStyle ? `ignored – use only the style of the ${ownStyle}` : request.styles,
     priceLevel: request.budget,
     maxBudget: request.maxBudget,
     maxItemPrice: request.maxItemPrice,
     temperature: request.temperature,
     rain: request.rain,
-    fabrics: request.fabrics,
+    fabrics: request.fabrics.map((f) => FABRICS[f]?.name.en.toLowerCase() ?? f),
     colors: request.colors ?? [],
     // Nur diese Bereiche planen (leer = selbst passend zu Wetter und Anlass wählen)
     onlyThesePieces: request.slots?.length ? request.slots : 'decide yourself',
@@ -192,6 +212,13 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
     photoStyle
       ? 'STYLE = the reference photos. Every outfit must clearly be in the same style as the photos (same scene, cuts, colours, vibe). Do not mix in other styles.'
       : '',
+    request.styleText
+      ? `STYLE in the user's own words: ${JSON.stringify(request.styleText)}. ${
+          photoStyle
+            ? 'Follow these words together with the photos.'
+            : 'Every outfit must clearly be in this style, also when it is unusual or niche.'
+        } Name its typical pieces, cuts, materials and colours in the search texts. Only the newest message can change this style.`
+      : '',
     age ? `Age hint (${request.age} years): ${age.hint}` : '',
     request.preferences
       ? `Personal preferences from the user's settings (always respect them unless the newest message says otherwise): ${JSON.stringify(request.preferences)}`
@@ -203,9 +230,7 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
             ', ',
           )}. Never plan a piece in these colours – not as main colour, not as a second colour of a multicolour piece. Never write them into a search text.`
       : '',
-    request.fabrics?.length
-      ? `Fabrics are binding: tops, bottoms and outerwear must be made of ${request.fabrics.join(' or ')}; write the fabric into each of these search texts.`
-      : '',
+    fabricRule(request.fabrics),
     split,
     body.askFirst ? '' : watchHint(request, body.message),
     tasteText,
@@ -303,7 +328,7 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   // Schritt 1: Style aus Fotos / Nachricht verstehen und kurz recherchieren, was darin angesagt ist
   let research: StyleResearch | null = null;
   if (body.images?.length || body.message?.trim()) {
-    const message = body.message?.trim() ?? '';
+    const message = researchWords(body.message, baseRequest);
     // gleiche Fotos/Worte wie eben: Recherche vom Handy nehmen (spart Zeit und Geld)
     const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, 3) ?? []);
     research = await cachedResearch(body.research, key, () =>
@@ -363,7 +388,8 @@ export async function finishPlan(
     maxItemPrice: u.maxItemPrice,
     temperature: u.temperature,
     rain: u.rain,
-    fabrics: u.fabrics,
+    // ohne Nachricht gilt genau die Auswahl aus dem Formular
+    fabrics: body.message?.trim() ? fabricsInText(u.fabrics.join(' ')) : baseRequest.fabrics,
     colors: u.colors,
     note: body.message ?? baseRequest.note,
   });

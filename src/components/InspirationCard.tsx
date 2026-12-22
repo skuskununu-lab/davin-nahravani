@@ -39,6 +39,6 @@ export function InspirationCard({ item, onSend }: { item: Inspiration; onSend():
 }
 
 const styles = StyleSheet.create({
-  card: { width: 160 },
-  photo: { width: 160, height: 208, marginBottom: 10 },
+  card: { width: 216 },
+  photo: { width: 216, height: 288, marginBottom: 10 },
 });

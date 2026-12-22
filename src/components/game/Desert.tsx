@@ -1,11 +1,13 @@
 /**
- * Die Welt von Zik: Wüste am Morgen (Davin 22.12., Wahl „C 2“). Ruhiger Himmel, dunkle Strecke, alles Orange heißt springen.
- * Alles wird einmal gezeichnet und nur verschoben.
+ * Die Welt von Zik: Wüste (Davin 22.12., Wahl „C 2“), seit 22.12. abends nur noch Schwarz und Weiß wie die App.
+ * Hell: Tinte auf Papier, dunkel: umgekehrt. Leuchtet der Balken auf der Strecke dick auf, heißt das springen. Alles wird einmal gezeichnet und nur verschoben.
  */
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+
+import { useTheme } from '@/theme';
 
 import { FREE, HERO_X, inZone, LAND_W, landAt, RISE, SIZE, type Kind, type World } from './engine';
 
@@ -13,11 +15,48 @@ export const FIELD_H = 216;
 /** Bodenlinie, von oben gemessen */
 export const GROUND = 166;
 
-/** Schrift auf dem Himmel */
-export const INK = '#3a1f2c';
-const TRACK = '#5b3345';
-const HOT = '#ff4f2e';
-const HOT_DARK = '#c9311a';
+const DAY = {
+  sky: ['#FFFFFF', '#F1F1F0'],
+  sun: '#E9E9E8',
+  far: '#EAEAE9',
+  near: '#DADAD8',
+  /** Strecke, Kristalle und Blöcke */
+  track: '#111111',
+  shade: '#565654',
+  /** Kanten von Stufen und Schluchten */
+  edge: '#A3A3A0',
+  /** Sprung-Balken auf der Strecke */
+  zone: '#FFFFFF',
+  dust: '#BDBDBA',
+  // Zik
+  skin: '#FFFFFF',
+  line: '#111111',
+  limb: '#111111',
+  farLimb: '#8C8C89',
+  suit: '#111111',
+  scarf: '#D2D2CF',
+};
+export type GameColors = typeof DAY;
+
+const NIGHT: GameColors = {
+  sky: ['#0F0F10', '#19191B'],
+  sun: '#2A2A2C',
+  far: '#1D1D1F',
+  near: '#2A2A2D',
+  track: '#F4F4F2',
+  shade: '#ABABA8',
+  edge: '#77777A',
+  zone: '#111111',
+  dust: '#6A6A6D',
+  skin: '#F4F4F2',
+  line: '#0F0F10',
+  limb: '#F4F4F2',
+  farLimb: '#8C8C89',
+  suit: '#4A4A4D',
+  scarf: '#B4B4B1',
+};
+
+export const useGameColors = (): GameColors => (useTheme().scheme === 'dark' ? NIGHT : DAY);
 
 /** Hügelkette, die nach `tile` genau wieder so anfängt (nahtlos wiederholbar) */
 function hills(tile: number, y: number, height: number, waves: number): string {
@@ -55,24 +94,25 @@ function Layer({
 }
 
 export function Backdrop({ world, width }: { world: SharedValue<World>; width: number }) {
+  const c = useGameColors();
   const tile = Math.max(420, width);
   return (
     <>
       <Svg width={width} height={FIELD_H}>
         <Defs>
-          <LinearGradient id="morning" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#fbe9d8" />
-            <Stop offset="1" stopColor="#f3cdb2" />
+          <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={c.sky[0]} />
+            <Stop offset="1" stopColor={c.sky[1]} />
           </LinearGradient>
         </Defs>
-        <Rect width={width} height={FIELD_H} fill="url(#morning)" />
-        <Circle cx={width * 0.77} cy={54} r={22} fill="#fff6ea" />
+        <Rect width={width} height={FIELD_H} fill="url(#sky)" />
+        <Circle cx={width * 0.77} cy={54} r={22} fill={c.sun} />
       </Svg>
       <Layer world={world} tile={tile} factor={0.1}>
-        <Path d={hills(tile, 126, 18, 2)} fill="#efc0a5" />
+        <Path d={hills(tile, 126, 18, 2)} fill={c.far} />
       </Layer>
       <Layer world={world} tile={tile} factor={0.22}>
-        <Path d={hills(tile, 146, 14, 3)} fill="#e6ab92" />
+        <Path d={hills(tile, 146, 14, 3)} fill={c.near} />
       </Layer>
     </>
   );
@@ -87,38 +127,40 @@ export function LandPiece({ world, index }: { world: SharedValue<World>; index: 
     const s = w.land[index];
     return { transform: [{ translateX: s.at === FREE ? -400 : s.at - w.dist + HERO_X }, { translateY: GROUND - s.y }] };
   });
-  return <Animated.View style={[styles.land, style]} />;
+  const { track } = useGameColors();
+  return <Animated.View style={[styles.land, { backgroundColor: track }, style]} />;
 }
 
 function Art({ kind }: { kind: Kind }) {
   const { w, h } = SIZE[kind];
+  const c = useGameColors();
   if (kind === 'gap') {
     // die beiden Kanten der Schlucht
     return (
       <Svg width={w + 10} height={9} style={styles.gap}>
-        <Path d={`M0 0h5v9h-5Z M${w + 5} 0h5v9h-5Z`} fill={HOT} />
+        <Path d={`M0 0h5v9h-5Z M${w + 5} 0h5v9h-5Z`} fill={c.edge} />
       </Svg>
     );
   }
   if (kind === 'step') {
     return (
       <Svg width={7} height={RISE}>
-        <Rect width={7} height={RISE} fill={HOT} />
+        <Rect width={7} height={RISE} fill={c.edge} />
       </Svg>
     );
   }
   if (kind === 'block') {
     return (
       <Svg width={w} height={h}>
-        <Rect width={w} height={h} fill={HOT} />
-        <Rect x={w * 0.7} width={w * 0.3} height={h} fill={HOT_DARK} />
+        <Rect width={w} height={h} fill={c.track} />
+        <Rect x={w * 0.7} width={w * 0.3} height={h} fill={c.shade} />
       </Svg>
     );
   }
   const crystal = (x: number, width: number) => (
     <G key={x} x={x}>
-      <Path d={`M0 ${h} L${width / 2} 0 L${width} ${h}Z`} fill={HOT} />
-      <Path d={`M${width / 2} 0 L${width} ${h} H${width * 0.58}Z`} fill={HOT_DARK} />
+      <Path d={`M0 ${h} L${width / 2} 0 L${width} ${h}Z`} fill={c.track} />
+      <Path d={`M${width / 2} 0 L${width} ${h} H${width * 0.58}Z`} fill={c.shade} />
     </G>
   );
   return (
@@ -144,11 +186,12 @@ export function Obstacle({ world, index, kind }: { world: SharedValue<World>; in
 
 /** Sprung-Zone auf der Strecke: genau hier klappt der Tipp. Sie leuchtet, solange Zik darüber läuft. */
 export function Zone({ world, index }: { world: SharedValue<World>; index: number }) {
+  const { zone } = useGameColors();
   const place = useAnimatedStyle(() => {
     const w = world.get();
     const s = w.items[index];
     return {
-      transform: [{ translateX: s.at === FREE ? -300 : s.at - s.early - w.dist + HERO_X }, { translateY: GROUND + 8 - s.y }],
+      transform: [{ translateX: s.at === FREE ? -300 : s.at - s.early - w.dist + HERO_X }, { translateY: GROUND + 7 - s.y }],
     };
   });
   const look = useAnimatedStyle(() => {
@@ -157,9 +200,9 @@ export function Zone({ world, index }: { world: SharedValue<World>; index: numbe
     const live = inZone(w, s);
     return {
       width: Math.round(s.early - s.late),
-      height: live ? 10 : 6,
-      backgroundColor: live ? HOT : '#ffffff',
-      opacity: w.crash || s.jumpedAt >= 0 ? 0 : live ? 1 : 0.45,
+      height: live ? 14 : 4,
+      backgroundColor: zone,
+      opacity: w.crash || s.jumpedAt >= 0 ? 0 : live ? 1 : 0.4,
     };
   });
   return (
@@ -171,6 +214,7 @@ export function Zone({ world, index }: { world: SharedValue<World>; index: numbe
 
 /** Schatten unter Zik und kleine Staubwolke bei der Landung */
 export function Dust({ world }: { world: SharedValue<World> }) {
+  const { dust } = useGameColors();
   const shadow = useAnimatedStyle(() => {
     const w = world.get();
     const floor = landAt(w, w.dist);
@@ -192,9 +236,9 @@ export function Dust({ world }: { world: SharedValue<World> }) {
       <Animated.View style={[styles.shadow, shadow]} />
       <Animated.View style={[styles.dust, puff]}>
         <Svg width={44} height={14}>
-          <Ellipse cx={8} cy={10} rx={7} ry={4} fill="#fff6ea" />
-          <Ellipse cx={23} cy={8} rx={8} ry={5.5} fill="#fff6ea" />
-          <Ellipse cx={37} cy={11} rx={6} ry={3} fill="#fff6ea" />
+          <Ellipse cx={8} cy={10} rx={7} ry={4} fill={dust} />
+          <Ellipse cx={23} cy={8} rx={8} ry={5.5} fill={dust} />
+          <Ellipse cx={37} cy={11} rx={6} ry={3} fill={dust} />
         </Svg>
       </Animated.View>
     </>
@@ -214,10 +258,10 @@ export function TapHint({ world, children }: { world: SharedValue<World>; childr
 const styles = StyleSheet.create({
   layer: { position: 'absolute', left: 0, top: 0, height: FIELD_H + 60 },
   // 1 pt breiter, sonst sieht man die Naht
-  land: { position: 'absolute', left: 0, top: 0, width: LAND_W + 1, height: DEEP, backgroundColor: TRACK },
+  land: { position: 'absolute', left: 0, top: 0, width: LAND_W + 1, height: DEEP },
   piece: { position: 'absolute', left: 0, top: 0 },
   gap: { marginLeft: -5 },
-  zone: { borderRadius: 5 },
+  zone: { borderRadius: 7 },
   shadow: {
     position: 'absolute',
     left: HERO_X - 17,

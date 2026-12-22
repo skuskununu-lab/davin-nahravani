@@ -6,6 +6,7 @@
  * Mit Claude schreibt die KI den Plan. Ohne Claude baut die Demo-Logik ihn.
  */
 import { COLORS } from '@/data/catalog';
+import { FABRICS, fabricsForSlot, type FabricId } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
 import { slotCap } from '@/services/products/budget';
 import type { Audience, GarmentType, Locale, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
@@ -39,22 +40,17 @@ const AUDIENCE_WORD: Record<Audience, Record<Locale, string>> = {
   men: { de: 'Herren', en: "men's" },
 };
 
-const FABRIC_WORD: Record<string, Record<Locale, string>> = {
-  cotton: { de: 'Baumwolle', en: 'cotton' },
-  linen: { de: 'Leinen', en: 'linen' },
-  wool: { de: 'Wolle', en: 'wool' },
-  cashmere: { de: 'Kaschmir', en: 'cashmere' },
-  silk: { de: 'Seide', en: 'silk' },
-  denim: { de: '', en: '' },
-  leather: { de: 'Leder', en: 'leather' },
-  technical: { de: '', en: '' },
-  suede: { de: 'Wildleder', en: 'suede' },
+/** Stoff im Suchtext; „Denim“ und „Funktion“ stecken schon im Namen des Teils */
+const fabricWord = (id: FabricId | undefined, lang: Locale) => {
+  if (!id || id === 'denim' || id === 'technical') return '';
+  const name = FABRICS[id]?.name[lang] ?? '';
+  return lang === 'en' ? name.toLowerCase() : name;
 };
 
 /** Suchtext für ein Demo-Teil, z. B. "Herren Camel Kaschmir Pullover". */
 export function queryFor(p: Product, audience: Audience, lang: Locale = 'de'): string {
   const color = COLORS[Object.keys(COLORS).find((id) => COLORS[id].hex === p.colorHex) ?? '']?.name[lang] ?? p.colorName[lang];
-  const fabric = p.fabrics[0] ? (FABRIC_WORD[p.fabrics[0]]?.[lang] ?? '') : '';
+  const fabric = fabricWord(p.fabrics[0], lang);
   return [AUDIENCE_WORD[audience][lang], color, fabric, GARMENTS[p.type].name[lang].split(' / ')[0]].filter(Boolean).join(' ');
 }
 
@@ -128,7 +124,6 @@ export function trendPlan(
     return true;
   };
   const used = new Set<string>();
-  const fabric = req.fabrics[0] ? FABRIC_WORD[req.fabrics[0]]?.de : '';
   const color = req.colors?.[0] ? COLORS[req.colors[0]]?.name.de : '';
 
   return Array.from({ length: opts.count ?? 3 }, (_, i) => {
@@ -149,7 +144,7 @@ export function trendPlan(
       const pool = (liked.length && rand() < 0.75 ? fresh(liked) : []).concat(fresh(options));
       const pick = (pool.length ? pool : options)[Math.floor(rand() * (pool.length || options.length))];
       used.add(pick.text);
-      const extra = [slot === 'top' ? color : '', slot !== 'shoes' && slot !== 'head' ? fabric : ''].filter(Boolean);
+      const extra = [slot === 'top' ? color : '', fabricWord(fabricsForSlot(req.fabrics, slot)[0], 'de')].filter(Boolean);
       pieces.push({
         slot,
         type: pick.type,

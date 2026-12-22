@@ -20,6 +20,7 @@ import {
   buildUserText,
   finishPlan,
   RESEARCH_PROMPT,
+  researchWords,
   StylistPlan,
   type StylistPlanOutput,
 } from './claude-stylist.server';
@@ -261,7 +262,7 @@ export async function geminiStylist(body: StylistRequestBody, provider: ProductP
   // Schritt 1: Style verstehen + Trends nachsehen (gleiche Fotos/Worte wie eben: Recherche vom Handy nehmen)
   let research: StyleResearch | null = null;
   if (refs.length || body.message?.trim()) {
-    const message = body.message?.trim() ?? '';
+    const message = researchWords(body.message, baseRequest);
     const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, 3) ?? []);
     research = await cachedResearch(body.research, key, () =>
       timed('research', () => researchStyle(refs, baseRequest.gender, message)).catch((error) => {

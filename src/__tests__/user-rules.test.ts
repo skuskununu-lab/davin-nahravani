@@ -575,8 +575,8 @@ describe('Stoffe richtig erkennen (Davin 22.12., Phase 3)', () => {
     ['Hose aus Baumwollmischung', ['cotton']],
     ['Langer Wollmantel', ['wool']],
     ['Pullover aus Wolle und Kaschmir', ['cashmere', 'wool']],
-    ['Faux suede short jacket', ['technical']],
-    ['Jacke aus Kunstleder', ['technical']],
+    ['Faux suede short jacket', ['fauxleather']],
+    ['Jacke aus Kunstleder', ['fauxleather']],
     ['Penny Loafers aus Leder', ['leather']],
   ])('%s', (title, want) => expect(fabricsFrom({ title })).toEqual(want));
 });
