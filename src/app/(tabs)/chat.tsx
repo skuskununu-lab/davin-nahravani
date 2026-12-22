@@ -228,8 +228,8 @@ export default function ChatScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* ruhiger 3D-Hintergrund (Davin 21.12.) – hinter allem, nicht antippbar */}
-      <ChatBackdrop />
+      {/* 3D-Hintergrund (Davin 21.12.) – hinter allem, nicht antippbar; weht schneller, solange die KI antwortet */}
+      <ChatBackdrop active={busy} />
       <View style={styles.header}>
         <View style={styles.headerTitle}>
           <Avatar />

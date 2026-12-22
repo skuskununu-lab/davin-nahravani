@@ -63,13 +63,14 @@ const QUICK: {
   fg: string;
 }[] = [
   // Cremetöne (Davin 17.12.) – jetzt Grundfarbe, solange das Bild lädt (Bilder: OCCASION_PHOTOS)
+  // Reihenfolge (Davin 21.12.): Party, Sport, Everyday zuerst – die Bilder mit den meisten Emotionen
+  { occasion: 'party', bg: '#E9E2EC', fg: CREAM.espresso },
+  { occasion: 'sport', bg: '#F4E4D0', fg: CREAM.espresso },
   { occasion: 'everyday', bg: '#F5EBD3', fg: CREAM.espresso },
   { occasion: 'office', bg: '#E5E8DA', fg: CREAM.espresso },
   { occasion: 'date', bg: '#F3E2DB', fg: CREAM.espresso },
-  { occasion: 'party', bg: '#E9E2EC', fg: CREAM.espresso },
   { occasion: 'wedding', bg: '#F6F1E6', fg: CREAM.espresso },
   { occasion: 'travel', bg: '#E0E8EA', fg: CREAM.espresso },
-  { occasion: 'sport', bg: '#F4E4D0', fg: CREAM.espresso },
   { occasion: 'interview', bg: '#E6E3DA', fg: CREAM.espresso },
 ];
 
