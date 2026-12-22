@@ -28,6 +28,32 @@ it('Prompt ist genau der der Testbilder vom 17.12. (nicht umschreiben!)', () => 
   );
 });
 
+it('Accessoires (Davin 22.12.): genau benannt, richtig getragen; der Rest des Auftrags bleibt Wort für Wort gleich', () => {
+  const base = [
+    { src: 'https://a', slot: 'top', label: 'Pullover' },
+    { src: 'https://b', slot: 'bottom', label: 'Hose' },
+  ];
+  const plain = tryOnPrompt(base, 'men', 30);
+  const rest = plain.slice(plain.indexOf('Keep every product'));
+  const withParts = (...extra: { slot: string; type?: string; label?: string }[]) =>
+    tryOnPrompt([...base, ...extra.map((e) => ({ src: 'https://x', ...e }))], 'men', 30);
+
+  const scarf = withParts({ slot: 'accessory', type: 'scarf', label: 'Kaschmir Fransen camel' });
+  expect(scarf).toContain('3. scarf: Kaschmir Fransen camel\n');
+  expect(scarf).toContain('around the neck');
+  expect(scarf).toContain('NOT a jacket');
+  expect(scarf.endsWith(rest)).toBe(true);
+  expect(scarf).not.toMatch(/wristwatch|belt loops|beanie/);
+
+  expect(withParts({ slot: 'head', type: 'beanie', label: 'Acrylic Watch Hat' })).toContain('3. beanie: Acrylic Watch Hat');
+  expect(withParts({ slot: 'accessory', type: 'bag', label: 'Leder Tote' })).toContain('by its handles');
+  // der Produktname ist genauer als die grobe Art aus der App
+  expect(withParts({ slot: 'accessory', type: 'bag', label: 'Ledergürtel braun' })).toContain('3. belt:');
+  expect(withParts({ slot: 'accessory', type: 'watch', label: 'Tank Must' })).toMatch(/3\. wristwatch: Tank Must[\s\S]*on one wrist/);
+  // unbekanntes Accessoire → wie bisher
+  expect(withParts({ slot: 'accessory', label: 'Etwas' })).toContain('3. accessory: Etwas\nKeep every product');
+});
+
 const outfit = (ids: string[], gender: 'men' | 'women' = 'men') =>
   ({ items: ids.map((id) => ({ id })), request: { gender } }) as never;
 

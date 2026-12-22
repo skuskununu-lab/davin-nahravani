@@ -15,7 +15,7 @@ async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'tryon');
   if (blocked) return blocked;
-  let body: { items?: (TryOnPart & { label?: string })[]; gender?: string; age?: number | null };
+  let body: { items?: (TryOnPart & { type?: string; label?: string })[]; gender?: string; age?: number | null };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -29,7 +29,12 @@ async function handlePOST(request: Request): Promise<Response> {
         (/^https:\/\//.test(i.src) || (/^data:image\/(jpeg|png|webp);base64,/.test(i.src) && i.src.length < 2_800_000)) &&
         typeof i?.slot === 'string',
     )
-    .map((i) => ({ src: i.src, slot: i.slot, label: typeof i.label === 'string' ? i.label.slice(0, 120) : undefined }))
+    .map((i) => ({
+      src: i.src,
+      slot: i.slot,
+      type: typeof i.type === 'string' ? i.type.slice(0, 20) : undefined,
+      label: typeof i.label === 'string' ? i.label.slice(0, 120) : undefined,
+    }))
     .slice(0, 6);
   if (!items.length) return Response.json({ error: 'bad_request' }, { status: 400 });
   const gender = body.gender === 'men' ? 'men' : 'women';

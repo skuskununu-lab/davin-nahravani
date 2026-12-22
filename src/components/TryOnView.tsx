@@ -53,7 +53,7 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
     // Shop-Fotos als Adresse, eigene Teile aus dem Kleiderschrank als kleines Foto vom Handy (data:-Adresse)
     const items = outfit.items
       .filter((p) => p.imageUrl?.startsWith('https://') || p.imageUrl?.startsWith('data:image/'))
-      .map((p) => ({ src: p.imageUrl!, slot: p.slot, label: `${p.name.de} (${p.colorName.en})` }));
+      .map((p) => ({ src: p.imageUrl!, slot: p.slot, type: p.type, label: `${p.name.de} (${p.colorName.en})` }));
     const job = getTryOn(key, () => requestTryOn(items, outfit.request?.gender === 'men' ? 'men' : 'women', outfit.request?.age));
     redraw();
     const url = await job;

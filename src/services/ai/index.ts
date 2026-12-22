@@ -217,7 +217,7 @@ export async function fetchServerStatus(): Promise<ServerStatus> {
 
 /** Fragt beim Server ein Foto "am Model" an. Gibt die Bild-Adresse zurück oder null. */
 export async function requestTryOn(
-  items: { src: string; slot: string; label?: string }[],
+  items: { src: string; slot: string; type?: string; label?: string }[],
   gender: 'women' | 'men',
   age?: number | null,
 ): Promise<string | null> {

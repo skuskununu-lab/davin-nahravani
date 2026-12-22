@@ -13,7 +13,8 @@ import { GuestReminder } from '@/components/GuestReminder';
 import { MiniLook } from '@/components/MiniLook';
 import { PriceTag } from '@/components/PriceTag';
 import { ProductImage } from '@/components/ProductImage';
-import { openShop } from '@/components/ProductRow';
+import { LinkHelp } from '@/components/LinkHelp';
+import { useShopLink } from '@/components/useShopLink';
 import { Button, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
 import { sizeForBrand, type Locale, type Outfit, type Slot } from '@/services/types';
@@ -182,7 +183,11 @@ function Wishlist() {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();
-  const { wishlist, request } = useApp();
+  const { wishlist, request, refreshWishlist } = useApp();
+  // Preis und Verfügbarkeit nachsehen, sobald die Merkliste gezeigt wird (kostenlos, frisch Geprüftes nicht nochmal)
+  useEffect(() => {
+    void refreshWishlist();
+  }, [refreshWishlist]);
   const [slot, setSlot] = useState<Slot | null>(null);
   const slots = SLOT_ORDER.filter((s) => wishlist.some((w) => w.slot === s));
   const shown = slot ? wishlist.filter((w) => w.slot === slot) : wishlist;
@@ -227,9 +232,12 @@ function WishRow({ item }: { item: WishItem }) {
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const { toggleWish, outfitsWithPiece, busy, request, preferences } = useApp();
   const buySize = sizeForBrand(item.brand, preferences, request.size);
+  const link = useShopLink(item);
+  // bei der letzten Prüfung nicht mehr kaufbar → nicht ins Leere schicken
+  const soldOut = item.soldOut === true;
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
-  const date = new Date(item.wishedAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'de-DE', {
+  const date = new Date(item.checkedAt ?? item.wishedAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'de-DE', {
     day: 'numeric',
     month: 'short',
   });
@@ -248,7 +256,7 @@ function WishRow({ item }: { item: WishItem }) {
       <Pressable
         onPress={() => {
           tap();
-          openShop(item.url);
+          if (!soldOut) void link.open();
         }}
         accessibilityRole="link"
         accessibilityLabel={item.name[locale]}
@@ -294,12 +302,15 @@ function WishRow({ item }: { item: WishItem }) {
             onPress={build}
           />
           <Button
-            title={buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}
+            title={soldOut ? t('results.soldOut') : buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}
             variant="secondary"
             small
-            onPress={() => openShop(item.url)}
+            disabled={soldOut}
+            loading={link.busy}
+            onPress={() => link.open()}
           />
         </View>
+        {!soldOut && <LinkHelp link={link} />}
         {failed && (
           <T variant="small" style={{ color: colors.muted }}>
             {t('wishlist.failed')}

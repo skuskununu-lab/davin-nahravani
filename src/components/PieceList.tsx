@@ -4,7 +4,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { sizeForBrand, type ClothingSize, type Locale, type Product } from '@/services/types';
@@ -16,6 +16,8 @@ import { vintedSearchUrl } from '@/utils/vinted';
 import { sortHeadToToe } from './pieces';
 import { ProductImage } from './ProductImage';
 import { openShop } from './ProductRow';
+import { LinkHelp } from './LinkHelp';
+import { useShopLink } from './useShopLink';
 import { CheapestNote, PriceTag } from './PriceTag';
 import { Badge, T, tap } from './ui';
 
@@ -69,6 +71,7 @@ function PieceRow({
   const { toggleWish, isWished, preferences } = useApp();
   const buySize = sizeForBrand(product.brand, preferences, size);
   const own = product.source === 'own';
+  const link = useShopLink(product);
   // bei der letzten Prüfung (Channel3) nicht mehr kaufbar: kein Kaufen-Knopf, kein Shop-Link (Davin 21.12.)
   const soldOut = !own && product.soldOut === true;
   const wished = !own && isWished(product.id);
@@ -78,7 +81,7 @@ function PieceRow({
   const open = () => {
     if (own || soldOut) return;
     tap();
-    openShop(product.url);
+    void link.open();
   };
 
   return (
@@ -142,7 +145,11 @@ function PieceRow({
             ) : (
               <View style={styles.shopBtn}>
                 <T style={styles.shopText}>{buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}</T>
-                <Ionicons name="arrow-forward" size={13} color={colors.onAccent} />
+                {link.busy ? (
+                  <ActivityIndicator size="small" color={colors.onAccent} style={styles.busy} />
+                ) : (
+                  <Ionicons name="arrow-forward" size={13} color={colors.onAccent} />
+                )}
               </View>
             )}
             {onSwap && (
@@ -176,6 +183,7 @@ function PieceRow({
             </Pressable>
           </View>
         )}
+        {!own && !soldOut && <LinkHelp link={link} />}
         {twin && onTwin && (
           <Pressable
             onPress={() => {
@@ -254,6 +262,7 @@ const useStyles = makeStyles((colors) =>
       paddingHorizontal: 12,
       paddingVertical: 7,
     },
+    busy: { width: 13, height: 13, transform: [{ scale: 0.7 }] },
     shopText: { color: colors.onAccent, fontSize: 13, fontWeight: '700' },
     soldOut: {
       borderRadius: radius.pill,

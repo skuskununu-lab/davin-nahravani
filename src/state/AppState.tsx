@@ -33,7 +33,8 @@ import { buildClosetOutfits } from '@/services/closet';
 import { forgetBuys } from '@/services/closetBuys';
 import { localDay, rememberForDaily } from '@/services/daily';
 import { track } from '@/services/stats';
-import { fetchFresh, freshOutfit, needsRefresh } from '@/services/products/fresh';
+import { forgetBadLinks } from '@/services/products/badLinks';
+import { applyFresh, fetchFresh, freshOutfit, needsRefresh, type Fresh } from '@/services/products/fresh';
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { clearAdminCode } from '@/services/admin';
@@ -166,6 +167,10 @@ interface AppState {
   addSwapOptions(outfitId: string, slot: Slot, products: Product[]): void;
   /** Preis und Verfügbarkeit der angezeigten Teile nachsehen (kostenlos, im Hintergrund, Fehler ändern nichts) */
   refreshOutfit(outfit: Outfit): Promise<void>;
+  /** neuer Stand (Preis, Link, ausverkauft) für ein Teil – überall, wo es vorkommt */
+  updateProduct(productId: string, fresh: Fresh): void;
+  /** Merkliste: Preise und Verfügbarkeit nachsehen (kostenlos, höchstens die 24 neuesten) */
+  refreshWishlist(): Promise<void>;
   findOutfit(outfitId: string): Outfit | undefined;
   resetTaste(): void;
   addWardrobeItem(item: WardrobeItem): void;
@@ -972,6 +977,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const updateProduct = useCallback((productId: string, fresh: Fresh) => {
+    const map = new Map([[productId, fresh]]);
+    setOutfits((prev) => prev.map((o) => freshOutfit(o, map)));
+    setSaved((prev) => prev.map((o) => freshOutfit(o, map)));
+    setWishlist((prev) => prev.map((w) => (w.id === productId ? (applyFresh(w, fresh) as WishItem) : w)));
+  }, []);
+
+  const refreshWishlist = useCallback(async () => {
+    const todo = needsRefresh(wishlist.slice(0, 24));
+    if (!todo.length) return;
+    const fresh = await fetchFresh(todo);
+    if (fresh.size) setWishlist((prev) => prev.map((w) => applyFresh(w, fresh.get(w.id)) as WishItem));
+  }, [wishlist]);
+
   const findOutfit = useCallback(
     (outfitId: string) => outfits.find((o) => o.id === outfitId) ?? saved.find((o) => o.id === outfitId),
     [outfits, saved],
@@ -1035,6 +1054,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await removeAllAppData();
     await clearAdminCode();
     forgetTryOns();
+    forgetBadLinks();
     forgetVerdicts();
     forgetBuys();
   }, [signOut]);
@@ -1125,6 +1145,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       swapItem,
       addSwapOptions,
       refreshOutfit,
+      updateProduct,
+      refreshWishlist,
       rateOutfit,
       findOutfit,
       resetTaste,
@@ -1198,6 +1220,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       swapItem,
       addSwapOptions,
       refreshOutfit,
+      updateProduct,
+      refreshWishlist,
       rateOutfit,
       findOutfit,
       resetTaste,

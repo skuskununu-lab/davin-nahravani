@@ -202,11 +202,28 @@ export function onlyModelPhotos(p: C3Product): boolean {
   return !!best && MODEL_SHOTS.includes(best.shot_type ?? '');
 }
 
+/**
+ * Führt die Adresse zu einer Produktseite? (Davin 22.12.) Raus: kein https, unvollständig, nur die Startseite
+ * oder die Suche eines Shops. Die Adresse selbst wird nie verändert oder erfunden.
+ */
+export function isProductUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || !u.hostname.includes('.')) return false;
+    const path = u.pathname.replace(/^\/([a-z]{2}([-_][a-z]{2})?\/?)*$/i, '');
+    if (!path && !u.search) return false;
+    return !/\/(search|suche|catalogsearch)(\/|$)/i.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** günstigstes kaufbares Neu-Angebot in der Währung (gleich für Suche und Aktualisierung), sonst null */
 function cheapestOffer(p: Pick<C3Product, 'offers'>, currency: string): { offer: C3Offer; sameCurrency: C3Offer[] } | null {
   const offers = (p.offers ?? []).filter(
     (o) =>
       o?.url &&
+      isProductUrl(o.url) &&
       o.price &&
       typeof o.price.price === 'number' &&
       // nur kaufbar und mit echtem Preis (0 € o. Ä. ist ein Fehler im Shop-Eintrag)
@@ -393,6 +410,12 @@ export function channel3FromEnv(): ProductProvider | null {
  * Produkt-Abfrage von Channel3 (GET /v1/products/{id}, laut Preisliste „Free“) – keine neue Suche.
  * ok = kaufbar mit diesem Preis · soldout = kein kaufbares Angebot mehr · unknown = nicht geprüft (nichts ändern)
  */
+export interface ShopOffer {
+  url: string;
+  shop: string;
+  price: number;
+  originalPrice?: number;
+}
 export type FreshState =
   | {
       id: string;
@@ -403,10 +426,27 @@ export type FreshState =
       url: string;
       shop: string;
       shopCount: number;
+      /** Angebote verschiedener Shops, günstigstes zuerst – falls ein Link nicht geht (Davin 22.12.) */
+      offers: ShopOffer[];
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }
   | { id: string; status: 'unknown' };
+
+const MAX_OFFERS = 6;
+/** je Shop das günstigste Angebot, günstigste zuerst */
+function offersByShop(offers: C3Offer[]): ShopOffer[] {
+  const byShop = new Map<string, ShopOffer>();
+  [...offers]
+    .sort((a, b) => a.price.price - b.price.price)
+    .forEach((o) => {
+      const shop = hostName(o.domain, o.url);
+      if (byShop.has(shop)) return;
+      const was = o.price.compare_at_price;
+      byShop.set(shop, { url: o.url, shop, price: o.price.price, ...(was && was > o.price.price ? { originalPrice: was } : {}) });
+    });
+  return [...byShop.values()].slice(0, MAX_OFFERS);
+}
 
 const DETAIL_ENDPOINT = 'https://api.trychannel3.com/v1/products';
 /** gleiches Teil kurz danach (anderer Nutzer, Neu mischen): nicht noch einmal fragen */
@@ -470,6 +510,7 @@ export async function refreshProducts(
       url: offer.url,
       shop: hostName(offer.domain, offer.url),
       shopCount: new Set(sameCurrency.map((o) => hostName(o.domain, o.url))).size,
+      offers: offersByShop(sameCurrency),
       checkedAt: Date.now(),
     });
   };

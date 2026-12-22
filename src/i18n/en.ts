@@ -297,6 +297,8 @@ const en: Translation = {
     refine: 'Refine in chat',
     total: 'Total',
     buy: 'Go to shop',
+    linkBroken: 'Link not working? Find another shop',
+    linkSearched: 'No other shop known – I opened a web search instead.',
     soldOut: 'Sold out right now',
     swap: 'Swap',
     swapTitle: 'Swap item',

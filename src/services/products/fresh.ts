@@ -6,6 +6,8 @@
 import { postApi } from '@/services/api';
 import type { Outfit, Product } from '@/services/types';
 
+import { linkIsBad } from './badLinks';
+
 /** so lange gilt eine Prüfung als frisch (dann nicht schon wieder fragen) */
 export const FRESH_FOR_MS = 30 * 60 * 1000;
 const PER_REQUEST = 8;
@@ -21,6 +23,8 @@ export type Fresh =
       url: string;
       shop: string;
       shopCount: number;
+      /** Angebote verschiedener Shops, günstigstes zuerst */
+      offers?: { url: string; shop: string; price: number; originalPrice?: number }[];
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }
@@ -35,13 +39,15 @@ export function needsRefresh(items: Product[], now = Date.now()): Product[] {
 export function applyFresh(p: Product, f: Fresh | undefined): Product {
   if (!f || f.id !== p.id || f.status === 'unknown') return p;
   if (f.status === 'soldout') return { ...p, soldOut: true, checkedAt: f.checkedAt };
+  // günstigster Shop, dessen Link nicht als kaputt gemeldet wurde
+  const best = f.offers?.find((o) => !linkIsBad(p.id, o.shop) && /^https:\/\//.test(o.url)) ?? f;
   return {
     ...p,
-    price: f.price,
-    originalPrice: f.originalPrice,
+    price: best.price,
+    originalPrice: best.originalPrice,
     currency: f.currency,
-    url: f.url,
-    shop: f.shop,
+    url: best.url,
+    shop: best.shop,
     shopCount: f.shopCount,
     soldOut: false,
     checkedAt: f.checkedAt,
@@ -61,12 +67,16 @@ export function forgetFresh(): void {
 }
 
 /** Teile prüfen (höchstens 8 je Server-Anfrage, höchstens 2 Anfragen gleichzeitig). Fehler → leere Antwort. */
-export async function fetchFresh(items: Product[], now = Date.now()): Promise<Map<string, Fresh>> {
+export async function fetchFresh(
+  items: Product[],
+  now = Date.now(),
+  maxAge = FRESH_FOR_MS,
+): Promise<Map<string, Fresh>> {
   const out = new Map<string, Fresh>();
   const ids: string[] = [];
   new Set(items.map((p) => p.id)).forEach((id) => {
     const k = known.get(id);
-    if (k && now - k.checkedAt <= FRESH_FOR_MS) out.set(id, k);
+    if (k && now - k.checkedAt <= maxAge) out.set(id, k);
     else if (now - (tried.get(id) ?? -Infinity) >= RETRY_MS) ids.push(id);
   });
   if (tried.size > KNOWN_MAX) tried.clear();

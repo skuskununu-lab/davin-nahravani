@@ -6,6 +6,8 @@
  */
 import { takeSubrequest } from '@/services/subrequests.server';
 
+import { accessoryName, accessoryRules } from './accessories';
+
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-nano-banana-3';
 const TIMEOUT_MS = 60_000;
@@ -13,6 +15,8 @@ const TIMEOUT_MS = 60_000;
 export interface GeminiTryOnPart {
   src: string;
   slot: string;
+  /** Art aus der App, z. B. „scarf“ – wichtig für Accessoires (accessories.ts) */
+  type?: string;
   /** z. B. "Herren Loafer Wildleder braun" – hilft der KI, das Teil richtig zuzuordnen */
   label?: string;
 }
@@ -29,11 +33,11 @@ const SLOT_WORDS: Record<string, string> = {
 export function tryOnPrompt(parts: GeminiTryOnPart[], gender: 'women' | 'men', age?: number | null): string {
   const who = gender === 'men' ? 'man' : 'woman';
   const ageText = age && age >= 16 && age <= 90 ? `${age}-year-old ` : '';
-  const list = parts.map((p, i) => `${i + 1}. ${SLOT_WORDS[p.slot] ?? p.slot}${p.label ? `: ${p.label}` : ''}`).join('\n');
+  const list = parts.map((p, i) => `${i + 1}. ${accessoryName(p) ?? SLOT_WORDS[p.slot] ?? p.slot}${p.label ? `: ${p.label}` : ''}`).join('\n');
   return `Photorealistic full-body fashion photo of a ${ageText}${who}, standing naturally, facing the camera, head to toe in frame, plain light-grey studio background, soft even light.
 The person wears EXACTLY these ${parts.length} products, one per reference image (in this order):
 ${list}
-Keep every product exactly as in its photo: same colour, pattern, material, logos, length and fit. Do not add any other clothing, bags or accessories. Shoes must be fully visible. Natural face and body proportions, neutral friendly expression. No text, no watermark, no collage – one single photo.`;
+${accessoryRules(parts)}Keep every product exactly as in its photo: same colour, pattern, material, logos, length and fit. Do not add any other clothing, bags or accessories. Shoes must be fully visible. Natural face and body proportions, neutral friendly expression. No text, no watermark, no collage – one single photo.`;
 }
 
 const DATA_URI = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/;

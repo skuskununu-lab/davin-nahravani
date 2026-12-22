@@ -297,6 +297,8 @@ const de = {
     refine: 'Im Chat verfeinern',
     total: 'Gesamt',
     buy: 'Zum Shop',
+    linkBroken: 'Link geht nicht? Anderen Shop suchen',
+    linkSearched: 'Kein anderer Shop bekannt – ich habe eine Internet-Suche geöffnet.',
     soldOut: 'Gerade ausverkauft',
     swap: 'Tauschen',
     swapTitle: 'Teil tauschen',
