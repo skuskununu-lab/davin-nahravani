@@ -97,7 +97,9 @@ export function AlienGame({
 
   const loop = useFrameCallback((frame) => {
     'worklet';
-    const dt = (frame.timeSincePreviousFrame ?? 0) / 1000;
+    // nach Start und Pause eine Sekunde lang in Zeitlupe anlaufen, damit niemand überrascht wird
+    const pace = Math.min(1, 0.25 + frame.timeSinceFirstFrame / 1200);
+    const dt = ((frame.timeSincePreviousFrame ?? 0) / 1000) * pace;
     world.modify((w) => {
       'worklet';
       const lying = w.crashed && w.sinceCrash < FALL;
