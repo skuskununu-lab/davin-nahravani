@@ -1,6 +1,6 @@
 /**
  * Ein Outfit im Detail:
- *  oben in voller Breite die Ansicht (Ausgelegt oder Am Model),
+ *  oben der Umschalter (Ausgelegt oder Am Model) und die Ansicht,
  *  darunter Titel, Preis, Knöpfe und die Liste der Teile mit Preis, Shop-Link und "Tauschen".
  */
 import { Ionicons } from '@expo/vector-icons';
@@ -210,14 +210,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.board}>
-        {view === 'flat' ? (
-          <OutfitBoard items={outfit.items} width={pageWidth} numbered={false} onUncuttable={replaceUncuttable} />
-        ) : (
-          <TryOnView outfit={outfit} width={pageWidth} />
-        )}
-      </View>
-
+      {/* Umschalter über dem Bild (Davin 22.12.: „so wie davor“) */}
       <View style={styles.inner}>
         <View style={styles.bar}>
           <Tabs
@@ -242,7 +235,16 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
             <Ionicons name="share-outline" size={23} color={colors.ink} />
           </Pressable>
         </View>
+      </View>
+      <View style={styles.board}>
+        {view === 'flat' ? (
+          <OutfitBoard items={outfit.items} width={pageWidth} numbered={false} onUncuttable={replaceUncuttable} />
+        ) : (
+          <TryOnView outfit={outfit} width={pageWidth} />
+        )}
+      </View>
 
+      <View style={styles.inner}>
         <View style={styles.head}>
           <View style={styles.titleRow}>
             <T variant="title" style={styles.title} accessibilityRole="header">
@@ -379,8 +381,8 @@ const useStyles = makeStyles((colors) =>
     container: { width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
     board: { alignItems: 'center' },
     inner: { gap: spacing.xl, paddingHorizontal: spacing.page },
-    bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.md },
-    head: { gap: spacing.sm },
+    bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: spacing.sm },
+    head: { gap: spacing.sm, paddingTop: spacing.xl },
     titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.lg },
     title: { flex: 1 },
     total: { fontSize: 19, lineHeight: 26, color: colors.ink },

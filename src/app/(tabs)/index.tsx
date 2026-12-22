@@ -104,8 +104,8 @@ export default function HomeScreen() {
     resetRequest,
     createOutfits,
     sendInspiration,
+    today: opened,
     showDaily,
-    lastLooks,
     showLastLooks,
     busy,
     aiMode,
@@ -224,7 +224,7 @@ export default function HomeScreen() {
   const today = localDay();
   const [dailyBase, setDaily] = useState<Outfit | null>(null);
   // Teile im Outfit des Tages getauscht (Davin 21.12.) → die Karte zeigt gleich die neue Fassung
-  const daily = (dailyBase && outfits.find((o) => o.id === dailyBase.id)) || dailyBase;
+  const daily = dailyBase && opened?.id === dailyBase.id ? opened : dailyBase;
   // freigestellte Bilder des Outfits des Tages auf dem Handy behalten (nach Neustart sofort da, gleiches Bild)
   useEffect(() => {
     if (daily) pinCutouts('daily', cutoutKeysOf(daily.items));
@@ -453,7 +453,7 @@ export default function HomeScreen() {
                     tap();
                     track('daily_opened');
                     showDaily(daily);
-                    router.push('/results');
+                    router.push('/results?today=1');
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`${t('home.dailyTitle')}: ${daily.title}`}
@@ -491,10 +491,10 @@ export default function HomeScreen() {
 
             <View style={styles.links}>
               {/* zuletzt erstellte Outfits wiederfinden, auch nach einem Neustart (Davin 22.12., Phase 3) */}
-              {!busy && lastLooks.length > 0 && (
+              {!busy && outfits.length > 0 && (
                 <Row
                   label={t('home.lastLooks')}
-                  value={String(lastLooks.length)}
+                  value={String(outfits.length)}
                   onPress={() => {
                     showLastLooks();
                     router.push('/results');

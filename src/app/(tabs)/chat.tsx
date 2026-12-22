@@ -44,7 +44,7 @@ function OutfitPreview({ message }: { message: ChatMessage }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'en' ? 'en' : 'de';
-  const { findOutfit } = useApp();
+  const { findOutfit, showLastLooks } = useApp();
   const outfits = (message.outfitIds ?? []).map(findOutfit).filter((o) => !!o);
   if (!outfits.length) return null;
   return (
@@ -74,7 +74,15 @@ function OutfitPreview({ message }: { message: ChatMessage }) {
           </Pressable>
         ))}
       </ScrollView>
-      <Pressable onPress={() => router.push('/results')} hitSlop={8} accessibilityRole="button" style={styles.previewCta}>
+      <Pressable
+        onPress={() => {
+          showLastLooks();
+          router.push('/results');
+        }}
+        hitSlop={8}
+        accessibilityRole="button"
+        style={styles.previewCta}
+      >
         <T style={styles.previewCtaText}>{t('chat.showOutfits')}</T>
       </Pressable>
     </Animated.View>

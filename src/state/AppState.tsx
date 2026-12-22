@@ -108,6 +108,7 @@ interface AppState {
   request: OutfitRequest;
   /** Wünsche im Chat (null = noch nichts im Chat gesagt → Formular gilt) */
   chatRequest: OutfitRequest | null;
+  /** zuletzt erstellte Outfits (auch nach einem Neustart der App) */
   outfits: Outfit[];
   messages: ChatMessage[];
   saved: Outfit[];
@@ -147,14 +148,12 @@ interface AppState {
   resetRequest(): void;
   /** onFirst: Outfit 1 ist schon fertig (die anderen kommen noch) – z. B. schon zur Ergebnis-Seite wechseln */
   createOutfits(override?: Partial<OutfitRequest>, onFirst?: () => void): Promise<boolean>;
-  /** "Neu mischen": neue Outfits mit denselben Wünschen wie beim letzten Mal (Formular oder Chat) */
-  shuffleOutfits(): Promise<boolean>;
-  /** Fertige Outfits anzeigen (z. B. "Outfit des Tages") */
-  showOutfits(list: Outfit[]): void;
-  /** „Outfit des Tages“ zeigen, ohne die zuletzt erstellten Outfits zu verlieren */
+  /** "Neu mischen": neue Outfits mit denselben Wünschen wie beim letzten Mal (Formular oder Chat) oder wie bei `like` */
+  shuffleOutfits(like?: Outfit | null, onFirst?: () => void): Promise<boolean>;
+  /** geöffnetes „Outfit des Tages“ (/results?today=1); `outfits` sind immer die zuletzt erstellten */
+  today: Outfit | null;
   showDaily(outfit: Outfit): void;
-  /** zuletzt erstellte Outfits (auch nach einem Neustart der App) */
-  lastLooks: Outfit[];
+  /** vor dem Öffnen der zuletzt erstellten Outfits: eine offene Budget-Frage oder alte Meldung verdeckt sie nicht */
   showLastLooks(): void;
   sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
   removeChatRef(uri: string): void;
@@ -280,8 +279,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [request, setRequest] = useState<OutfitRequest>(defaultRequest());
   const [chatRequest, setChatRequest] = useState<OutfitRequest | null>(null);
   const [outfits, setOutfits] = useState<Outfit[]>([]);
-  // „Outfit des Tages“ offen: die zuletzt erstellten Outfits bleiben hier, sonst sind sie weg
-  const [parked, setParked] = useState<Outfit[] | null>(null);
+  // Eigener Platz für das „Outfit des Tages“: in `outfits` liegen immer nur die zuletzt erstellten Outfits,
+  // sonst zeigt „Ansehen“ das falsche Outfit (Davin 22.12.)
+  const [today, setToday] = useState<Outfit | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMessage()]);
   const [saved, setSaved] = useState<Outfit[]>([]);
   const [wishlist, setWishlist] = useState<WishItem[]>([]);
@@ -327,7 +327,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     chatOwnIds,
     preferences,
     formRefs,
-    parked,
   });
   useEffect(() => {
     latest.current = {
@@ -341,9 +340,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       chatOwnIds,
       preferences,
       formRefs,
-      parked,
     };
-  }, [request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds, preferences, formRefs, parked]);
+  }, [request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds, preferences, formRefs]);
 
   // ---- Start: gespeicherte Daten laden ----
   useEffect(() => {
@@ -407,7 +405,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       setSaved(data.saved);
       setOutfits(data.looks);
-      setParked(null);
+      setToday(null);
       lastRequest.current = data.looks[0]?.request ?? null;
       setWishlist(data.wishlist);
       setRatings(data.ratings);
@@ -425,10 +423,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (ready && user) saveJsonSplit(keys.saved(user.id), favouritesToStore(saved));
   }, [saved, user, ready]);
   // Zuletzt erstellte Outfits: bleiben da, auch wenn die App geschlossen wird (Davin 22.12., Phase 3)
-  const lastLooks = parked ?? outfits;
   useEffect(() => {
-    if (ready && user) saveJsonSplit(keys.looks(user.id), favouritesToStore(lastLooks));
-  }, [lastLooks, user, ready]);
+    if (ready && user) saveJsonSplit(keys.looks(user.id), favouritesToStore(outfits));
+  }, [outfits, user, ready]);
   // freigestellte Bilder gespeicherter Outfits auf dem Handy behalten (keyedImage.native.ts)
   useEffect(() => {
     if (!ready) return;
@@ -498,7 +495,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setWardrobe([]);
     setTaste(emptyTaste());
     setOutfits([]);
-    setParked(null);
+    setToday(null);
     askRef.current = null;
     setBudgetAsk(null);
     lastRequest.current = null;
@@ -555,18 +552,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const ownItems = wr.filter((w) => ownIds.includes(w.id));
       const wishItems = opts.wishItems ?? [];
       // Outfit 1 zuerst (Davin 21.12. abends): sofort zeigen, Look 2 und 3 stehen als „kommt gleich“ da
-      // fertige Looks: sofort zeigen; ein Tausch in der Zwischenzeit bleibt. Hat jemand gerade „Outfit des Tages“
-      // offen, bleibt das stehen und die neuen Looks warten im Hintergrund (Startseite: „Meine letzten Outfits“)
+      // fertige Looks: sofort zeigen; ein Tausch in der Zwischenzeit bleibt
       let early: Outfit[] = [];
       const put = (list: Outfit[]) => {
         const before = early;
         early = list;
-        if (before.length && latest.current.parked) {
-          setParked(list);
-          return;
-        }
         setOutfits((shown) => keepEdits(shown, before, list));
-        setParked(null);
       };
       const showFirst = opts.onFirst
         ? (first: Outfit[], pending: number) => {
@@ -576,6 +567,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             const isFirst = !early.length;
             put(restored);
             setLastNotice(null);
+            // eine alte Budget-Frage darf den neuen Look nicht verdecken
+            askRef.current = null;
+            setBudgetAsk(null);
             setPendingLooks(pending);
             if (isFirst) opts.onFirst?.();
           }
@@ -657,57 +651,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [runs],
   );
 
-  const showOutfits = useCallback((list: Outfit[]) => {
-    setOutfits(list);
+  const showDaily = useCallback((outfit: Outfit) => {
+    setToday(outfit);
     setLastNotice(null);
-    askRef.current = null;
-    setBudgetAsk(null);
-    lastRequest.current = list[0]?.request ?? null;
-    lastWish.current = [];
   }, []);
 
-  /** „Outfit des Tages“ ansehen: die zuletzt erstellten Outfits bleiben erhalten */
-  const showDaily = useCallback(
-    (outfit: Outfit) => {
-      setParked((p) => p ?? outfits);
-      showOutfits([outfit]);
-    },
-    [outfits, showOutfits],
-  );
-
-  /** zurück zu den zuletzt erstellten Outfits */
+  // im Chat bleibt die Budget-Frage offen (askRef), dort steht sie als Nachricht
   const showLastLooks = useCallback(() => {
-    if (!parked) return;
-    showOutfits(parked);
-    setParked(null);
-  }, [parked, showOutfits]);
+    setLastNotice(null);
+    setBudgetAsk(null);
+  }, []);
 
-  const shuffleOutfits = useCallback(async () => {
-    const run = runs.begin();
-    if (!run) return false;
-    try {
-      const req = normalizeRequest(lastRequest.current ?? latest.current.request);
-      // Neu mischen mit denselben Style-Fotos, sonst kommt ein ganz anderer Style
-      const result = await runStylist({
-        request: req,
-        images: latest.current.formRefs,
-        wishItems: lastWish.current,
-        onFirst: () => {},
-      });
-      return !!result && (result.outfits.length > 0 || !!result.budgetAsk);
-    } catch {
-      if (runs.isCurrent(run)) setLastNotice(i18n.t('common.error'));
-      return false;
-    } finally {
-      runs.end(run);
-    }
-  }, [runStylist, runs]);
+  const shuffleOutfits = useCallback(
+    async (like?: Outfit | null, onFirst?: () => void) => {
+      const run = runs.begin();
+      if (!run) return false;
+      try {
+        const req = normalizeRequest(like?.request ?? lastRequest.current ?? latest.current.request);
+        // Neu mischen mit denselben Style-Fotos, sonst kommt ein ganz anderer Style
+        const result = await runStylist({
+          request: req,
+          images: latest.current.formRefs,
+          wishItems: like ? [] : lastWish.current,
+          onFirst: onFirst ?? (() => {}),
+        });
+        return !!result && (result.outfits.length > 0 || !!result.budgetAsk);
+      } catch {
+        if (runs.isCurrent(run)) setLastNotice(i18n.t('common.error'));
+        return false;
+      } finally {
+        runs.end(run);
+      }
+    },
+    [runStylist, runs],
+  );
 
   /** „Ja“ zur Budget-Frage, und es gibt schon Outfits bis +10 %: sofort zeigen, keine neuen Kosten */
   const showRaised = useCallback((ask: BudgetAsk & { request: OutfitRequest }) => {
     const list = withRaisedBudget(ask.outfits, ask.raised);
     setOutfits(list);
-    setParked(null);
     askRef.current = null;
     setBudgetAsk(null);
     setLastNotice(null);
@@ -958,8 +940,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const res = await buildClosetOutfits(wr, req, { locale: loc, taste: tst, previous });
         if (!runs.isCurrent(run)) return { ok: false, missing: [] };
         if (res.outfits.length) {
-          showOutfits(res.outfits);
-          setParked(null);
+          setOutfits(res.outfits);
+          setLastNotice(null);
+          askRef.current = null;
+          setBudgetAsk(null);
+          lastRequest.current = res.outfits[0].request ?? null;
+          lastWish.current = [];
           track('closet_outfits');
         }
         return { ok: res.outfits.length > 0, missing: res.missing };
@@ -967,7 +953,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         runs.end(run);
       }
     },
-    [showOutfits, runs],
+    [runs],
   );
 
   const removeChatOwnItem = useCallback((id: string) => {
@@ -1056,6 +1042,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [runStylist, runs],
   );
 
+  /** Änderung an einem Outfit überall übernehmen, wo es liegt */
+  const patchOutfits = useCallback((update: (o: Outfit) => Outfit) => {
+    setOutfits((prev) => prev.map(update));
+    setSaved((prev) => prev.map(update));
+    setToday((o) => o && update(o));
+  }, []);
+
   const swapItem = useCallback(async (outfitId: string, oldItem: Product, picked: Product, opts?: { learn?: boolean }) => {
     // Ungeprüftes Live-Teil: erst das passende Foto suchen lassen (nur das Teil, ausgelegt, Schuhe als Paar)
     let newItem = picked;
@@ -1083,11 +1076,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         : o.budget;
       return { ...o, items, options, budget };
     };
-    setOutfits((prev) => prev.map(replace));
-    setSaved((prev) => prev.map(replace));
+    patchOutfits(replace);
     if (oldItem.id !== ADD_ITEM_ID && opts?.learn !== false) setTaste((t) => learnFromSwap(t, oldItem, newItem));
     return null;
-  }, []);
+  }, [patchOutfits]);
 
   const addSwapOptions = useCallback((outfitId: string, slot: Slot, products: Product[]) => {
     const add = (o: Outfit): Outfit => {
@@ -1096,9 +1088,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const fresh = products.filter((p) => !known.has(p.id));
       return fresh.length ? { ...o, options: { ...o.options, [slot]: [...(o.options?.[slot] ?? []), ...fresh] } } : o;
     };
-    setOutfits((prev) => prev.map(add));
-    setSaved((prev) => prev.map(add));
-  }, []);
+    patchOutfits(add);
+  }, [patchOutfits]);
 
   // Outfits, deren Teile gerade nachgesehen werden (nie zweimal gleichzeitig)
   const refreshing = useRef(new Set<string>());
@@ -1110,19 +1101,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const fresh = await fetchFresh(todo);
       if (!fresh.size) return;
       const update = (o: Outfit) => (o.id === outfit.id ? freshOutfit(o, fresh) : o);
-      setOutfits((prev) => prev.map(update));
-      setSaved((prev) => prev.map(update));
+      patchOutfits(update);
     } finally {
       refreshing.current.delete(outfit.id);
     }
-  }, []);
+  }, [patchOutfits]);
 
   const updateProduct = useCallback((productId: string, fresh: Fresh) => {
     const map = new Map([[productId, fresh]]);
-    setOutfits((prev) => prev.map((o) => freshOutfit(o, map)));
-    setSaved((prev) => prev.map((o) => freshOutfit(o, map)));
+    patchOutfits((o) => freshOutfit(o, map));
     setWishlist((prev) => prev.map((w) => (w.id === productId ? (applyFresh(w, fresh) as WishItem) : w)));
-  }, []);
+  }, [patchOutfits]);
 
   const refreshWishlist = useCallback(async () => {
     const todo = needsRefresh(wishlist.slice(0, 24));
@@ -1240,7 +1229,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       request,
       chatRequest,
       outfits,
-      lastLooks,
       messages,
       saved,
       wishlist,
@@ -1268,7 +1256,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetRequest,
       createOutfits,
       shuffleOutfits,
-      showOutfits,
+      today,
       showDaily,
       showLastLooks,
       sendChat,
@@ -1318,7 +1306,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       request,
       chatRequest,
       outfits,
-      lastLooks,
       messages,
       saved,
       wishlist,
@@ -1346,7 +1333,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetRequest,
       createOutfits,
       shuffleOutfits,
-      showOutfits,
+      today,
       showDaily,
       showLastLooks,
       sendChat,
