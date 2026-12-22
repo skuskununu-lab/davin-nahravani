@@ -15,6 +15,7 @@ import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot, TastePr
 import {
   bigPiece,
   budgetFloor,
+  CLOTHES_MAX,
   fitToBudget,
   hardItemCap,
   OPTIONAL_SLOTS,
@@ -155,12 +156,15 @@ export interface FulfillDiag {
   /** Foto-Prüfungen gestartet / davon mit Antwort */
   photoAsked: number;
   photoAnswered: number;
+  /** nur Outfits weit unter dem Budget gefunden: so viel hätte das teuerste gekostet */
+  tooCheap?: number;
 }
 
 export const emptyDiag = (): FulfillDiag => ({ searches: 0, searchesFailed: 0, found: 0, photoAsked: 0, photoAnswered: 0 });
 
 /** warum kein Outfit herauskam (Davin 22.12., Phase 9: nie wieder pauschal „Foto-Prüfung nicht erreichbar“) */
-export function emptyReason(d: FulfillDiag): 'search' | 'nothing' | 'photos' | 'few' {
+export function emptyReason(d: FulfillDiag): 'search' | 'nothing' | 'photos' | 'few' | 'tooCheap' {
+  if (d.tooCheap) return 'tooCheap';
   if (d.searches && d.searchesFailed === d.searches) return 'search';
   if (!d.found) return 'nothing';
   if (d.photoAsked && d.photoAnswered * 2 < d.photoAsked) return 'photos';
@@ -267,6 +271,25 @@ export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiec
   return pieces;
 }
 
+/** so viele Kleidungs-Suchen fallen weg, wenn die Suche nach Uhr oder Schmuck dazukommt */
+const SHARED_SEARCHES = 2;
+/** Je Bereich (außer Schuhe) die zwei ähnlichsten Suchen verschiedener Outfits, am liebsten gleiche Art; die ähnlichsten zuerst */
+function similarSearches(looks: PlanPiece[][]): [PlanPiece, PlanPiece][] {
+  const words = (p: PlanPiece) => p.query.toLowerCase().split(/\s+/);
+  const best = new Map<Slot, { pair: [PlanPiece, PlanPiece]; score: number }>();
+  looks.forEach((look, i) =>
+    looks.slice(i + 1).forEach((other) =>
+      look.forEach((a) => {
+        const b = other.find((p) => p.slot === a.slot);
+        if (!b || a.slot === 'shoes') return;
+        const score = (a.type === b.type ? 100 : 0) + words(b).filter((w) => words(a).includes(w)).length;
+        if (score > (best.get(a.slot)?.score ?? -1)) best.set(a.slot, { pair: [a, b], score });
+      }),
+    ),
+  );
+  return [...best.values()].sort((a, b) => b.score - a.score).map(({ pair }) => pair);
+}
+
 // Mehrere Suchen gleichzeitig: sobald eine fertig ist, startet die nächste (nicht auf die langsamste warten)
 const PARALLEL_SEARCHES = 6;
 async function runPooled(tasks: (() => Promise<void>)[], size: number): Promise<void> {
@@ -284,14 +307,32 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     plan,
     pieces: normalizePieces(plan, ctx),
   }));
+  // Sehr hohes Budget: Uhr oder Schmuck tragen in jedem Outfit den großen Teil – ohne Mehrkosten (Davin 22.12. abends):
+  // alle Outfits teilen sich EINE Suche danach, dafür teilen sich je zwei Outfits zwei Kleidungs-Suchen.
+  const isBig = (p: PlanPiece) => !p.ownItemId && !!bigPiece(p.type, request.maxBudget);
+  const bigPieces = normalized.flatMap(({ pieces }) => pieces.filter(isBig));
+  const lead = bigPieces.find((p) => p.type === 'watch') ?? bigPieces[0];
+  if (lead)
+    normalized.forEach((look) => {
+      if (!look.pieces.some(isBig)) look.pieces = [...look.pieces.filter((p) => p.slot !== 'accessory'), lead];
+    });
 
   // gleiche Suchen nur einmal ausführen (spart Guthaben, Davin 21.12.: ca. 10 statt 13 Suchen):
   // gleicher Text (ohne Groß/Klein und doppelte Leerzeichen) und gleiche Preisstufe = eine Suche
   // (Channel3 bekommt ohnehin nur die Preisstufe; genau gefiltert wird danach je Teil)
-  const searchKey = (p: PlanPiece) =>
+  const ownKey = (p: PlanPiece) =>
     `${request.gender}|${p.slot}|${p.type}|${p.query.trim().toLowerCase().replace(/\s+/g, ' ')}|${
       p.maxPrice ? (priceStep(p.maxPrice) ?? p.maxPrice) : ''
     }|${p.minPrice ? (priceFloorStep(p.minPrice) ?? '') : ''}`;
+  const shared = new Map(
+    (lead ? similarSearches(normalized.map((look) => look.pieces.filter((p) => !p.ownItemId && !isBig(p)))) : [])
+      .slice(0, SHARED_SEARCHES)
+      .map(([a, b]) => [ownKey(b), ownKey(a)]),
+  );
+  const searchKey = (p: PlanPiece): string => {
+    if (isBig(p)) return `${request.gender}|big`;
+    return shared.get(ownKey(p)) ?? ownKey(p);
+  };
   const unique = new Map<string, PlanPiece>();
   normalized.forEach(({ pieces }) =>
     pieces
@@ -303,6 +344,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         if (wider) unique.set(searchKey(p), p);
       }),
   );
+  if (lead) unique.set(searchKey(lead), lead);
 
   const results = new Map<string, Product[]>();
   const search = async (piece: PlanPiece, text: string) => {
@@ -373,7 +415,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     let found = await search(piece, piece.query);
     // nichts in der Preisklasse des Budgets: einmal ohne Mindestpreis (lieber günstiger als gar kein Teil)
     // (eine Uhr nicht: lieber keine als eine, die nicht zum Rest passt)
-    if (!found.length && piece.minPrice && piece.type !== 'watch')
+    if (!found.length && piece.minPrice && piece.type !== 'watch' && !isBig(piece))
       found = await search({ ...piece, minPrice: null }, piece.query);
     if (!found.length && REQUIRED.includes(piece.slot)) {
       // zweiter Versuch mit einfacherem Suchtext
@@ -500,6 +542,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         // Farben beißen sich und es werden noch Teile geprüft: lieber kurz auf ein besseres Teil warten
         // (genauso, wenn es noch weit unter dem Budget liegt)
         const better = styleBreaks(outfit.items).includes('farbe') || outfit.budget?.low;
+        if (tooCheap(outfit)) return;
         if (better && !lookKeys[index].every((k) => settled.has(k))) return;
         ids.forEach((id) => usedIds.add(id));
         titles.forEach((t) => usedTitles.add(t));
@@ -535,10 +578,12 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       }
     };
     const isOpen = (p: Product) => !verdict.has(p.id) && !inFlight.has(p.id);
-    const round = async (extra: number, keys: string[]) => {
+    const round = async (reserve: number, keys: string[]) => {
       const todo: Product[] = [];
       keys.forEach((key) => {
         const n = needed.get(key) ?? 0;
+        // kommen Uhr oder Schmuck dazu, wird erst nur geprüft, was gebraucht wird, Reserve nur bei Bedarf (gleich viele Prüfungen)
+        const extra = lead ? reserve - 1 : reserve;
         if (okCount(key) >= n) return;
         (results.get(key) ?? [])
           .filter((p) => isOpen(p) && !todo.some((t) => t.id === p.id))
@@ -572,7 +617,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         if (open <= 0) return;
         list
           .filter((p, i) => isOpen(p) && list.findIndex((q) => q.id === p.id) === i && !todo.some((t) => t.id === p.id))
-          .slice(0, open * 2)
+          .slice(0, lead ? open : open * 2)
           .forEach((p) => todo.push(p));
       });
       await check(todo);
@@ -675,6 +720,17 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     );
   }
 
+  /**
+   * Unter 70 % vom Budget wird ein Outfit nicht gezeigt. Ausnahme: Es wird nur ein Teil des Outfits gekauft
+   * (eigene Teile aus dem Schrank oder nur ausgewählte Bereiche), dann sagt der Preis nichts über das ganze Outfit.
+   */
+  function tooCheap(o: Outfit): boolean {
+    if (!o.budget?.low) return false;
+    const own = ctx.ownItems ?? [];
+    if (o.budget.max > CLOTHES_MAX) return !own.some((p) => p.slot === 'accessory');
+    return !own.length && !request.slots?.length;
+  }
+
   /** Outfits aus den Plänen zusammenstellen (gleiche Regeln für „sofort zeigen“ und den Rest) */
   function assemble(list: typeof normalized, env: PhotoEnv, usedIds: Set<string>, usedTitles: Set<string>): Outfit[] {
     const { okIds, angledOnly, turn, results, extraShoes, checked } = env;
@@ -717,7 +773,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         const ranked = (shoes && frontal.length ? frontal : candidates).sort((a, b) => b.points - a.points).slice(0, 5);
         if (ranked.length) {
           const wished = request.slots?.includes(piece.slot);
-          slotsToFill.push({ slot: piece.slot, list: ranked, optional: OPTIONAL_SLOTS.includes(piece.slot) && !wished });
+          const optional = OPTIONAL_SLOTS.includes(piece.slot) && !wished && !isBig(piece);
+          slotsToFill.push({ slot: piece.slot, list: ranked, optional });
         } else {
           if (required.includes(piece.slot)) missingRequired = true;
           // keine Schuhe mit Paar-Foto: trotzdem die Schuh-Auswahl zum Tauschen anbieten
@@ -802,7 +859,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
 
   // Budget ist hart (Davin 21.12.: nie überschreiten): Outfits über dem Budget werden nie gezeigt.
   // Passt keins, merkt sich die App die günstigsten für die Frage „Budget um bis zu 10 % erhöhen?“
-  const within = outfits.filter((o) => !o.budget || o.budget.ok);
+  // Weit unter dem Budget (unter 70 %) ist genauso falsch (Davin 22.12.: „für 400.000 € kein Outfit für 10.000 €“)
+  const within = outfits.filter((o) => (!o.budget || o.budget.ok) && !tooCheap(o));
+  if (ctx.diag && !within.length) ctx.diag.tooCheap = Math.max(0, ...outfits.filter(tooCheap).map((o) => o.budget!.total));
   if (ctx.overBudget) ctx.overBudget.splice(0, ctx.overBudget.length, ...outfits.filter((o) => o.budget && !o.budget.ok));
   return within.slice(0, 3);
 }

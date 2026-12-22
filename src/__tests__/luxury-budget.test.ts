@@ -2,8 +2,8 @@ import { BUDGET_STOPS, budgetFineStep } from '@/data/options';
 import { parseBudget } from '@/services/ai/intent';
 import { buildUserText } from '@/services/ai/claude-stylist.server';
 import { bigPiece, budgetFloor, fitToBudget } from '@/services/products/budget';
-import { fulfillPlans, normalizePieces, shapeFound } from '@/services/products/fulfill';
-import type { ProductQuery } from '@/services/products/types';
+import { emptyDiag, emptyReason, fulfillPlans, normalizePieces, shapeFound } from '@/services/products/fulfill';
+import { priceFloorStep, priceStep, type ProductQuery } from '@/services/products/types';
 import { watchAllowed, watchCap, watchFloor, watchHint } from '@/services/products/watches';
 import { GARMENTS } from '@/data/garments';
 import { normalizeRequest, type GarmentType, type Product } from '@/services/types';
@@ -27,6 +27,32 @@ const item = (id: string, type: GarmentType, price: number, name = id): Product 
     url: 'https://shop.example/p/' + id,
   }) as unknown as Product;
 const req = (over: Parameters<typeof normalizeRequest>[0] = {}) => normalizeRequest({ gender: 'men', ...over });
+const piece = (type: GarmentType) => ({ slot: GARMENTS[type].slot, type, query: `Herren ${type}`, maxPrice: null });
+/** ein Plan mit erfundenen Produkten: `prices` sagt, was die Suche findet */
+async function run(maxBudget: number, types: GarmentType[], prices: (q: ProductQuery) => number[], ownItems: Product[] = []) {
+  const asked: ProductQuery[] = [];
+  const diag = emptyDiag();
+  const provider = {
+    id: 'demo' as const,
+    search: async (q: ProductQuery) => {
+      asked.push(q);
+      return prices(q)
+        .filter((v) => v >= (q.minPrice ?? 0) && v <= (q.maxPrice ?? Infinity))
+        .map((v) => item(`${q.type}-${v}`, q.type!, v));
+    },
+  };
+  const pieces = [...types.map(piece), ...ownItems.map((p) => ({ ...piece(p.type), ownItemId: p.id }))];
+  const out = await fulfillPlans([{ pieces }] as never, {
+    request: req({ maxBudget }),
+    provider: provider as never,
+    locale: 'de',
+    generatedBy: 'gemini',
+    extraShoes: false,
+    ownItems,
+    diag,
+  });
+  return { asked, out, diag };
+}
 
 describe('Budget bis 500.000 €', () => {
   test('Regler geht bis 500.000 €, dann kein Limit', () => {
@@ -65,13 +91,10 @@ describe('Budget bis 500.000 €', () => {
     expect(out.items.map((p) => p.id)).toEqual(['t', 'w2']);
     expect(out.budget).toEqual({ max: 450000, total: 390900, ok: true });
   });
-  test('findet sich nichts näher dran, bleibt das Outfit und die App sagt es dazu', () => {
+  test('unter 70 % vom Budget wird ein Outfit als zu günstig markiert', () => {
     const items = [item('t', 'sweater', 900), item('b', 'trousers', 700)];
     expect(fitToBudget(items, {}, { maxBudget: 450000, maxItemPrice: null }).budget).toMatchObject({ ok: true, low: true });
-    // ab 70 % kein Hinweis; mit eigenen Teilen aus dem Schrank auch nicht (die kosten nichts)
     expect(fitToBudget(items, {}, { maxBudget: 2200, maxItemPrice: null }).budget?.low).toBeUndefined();
-    const own = { ...item('o', 'coat', 0), source: 'own' } as Product;
-    expect(fitToBudget([...items, own], {}, { maxBudget: 9000, maxItemPrice: null }).budget?.low).toBeUndefined();
   });
   test('Teile werden nur so weit teurer getauscht, dass das Budget hält', () => {
     const items = [item('t', 'sweater', 900), item('b', 'trousers', 700), item('s', 'loafers', 800)];
@@ -160,23 +183,8 @@ describe('Uhren', () => {
     );
     expect(kept.map((p) => p.name.de)).toEqual(['Tank Must Armbanduhr', 'Armbanduhr mit Lederarmband']);
   });
-  test('findet sich keine passende Uhr, bleibt das Outfit ohne Uhr – ohne zweite Suche', async () => {
-    const asked: ProductQuery[] = [];
-    const provider = {
-      id: 'demo' as const,
-      search: async (q: ProductQuery) => {
-        asked.push(q);
-        return q.type === 'watch' ? [] : [item(q.type!, q.type!, 900)];
-      },
-    };
-    const piece = (type: GarmentType) => ({ slot: GARMENTS[type].slot, type, query: `Herren ${type}`, maxPrice: null });
-    const out = await fulfillPlans([{ pieces: (['sweater', 'trousers', 'loafers', 'watch'] as const).map(piece) }] as never, {
-      request: req({ maxBudget: 50000 }),
-      provider: provider as never,
-      locale: 'de',
-      generatedBy: 'gemini',
-      extraShoes: false,
-    });
+  test('findet sich bis 15.000 € keine passende Uhr, bleibt das Outfit ohne Uhr – ohne zweite Suche', async () => {
+    const { asked, out } = await run(10000, ['sweater', 'trousers', 'loafers', 'watch'], (q) => (q.type === 'watch' ? [] : [2600]));
     expect(asked.filter((q) => q.type === 'watch')).toHaveLength(1);
     expect(out[0].items.map((p) => p.type).sort()).toEqual(['loafers', 'sweater', 'trousers']);
   });
@@ -188,24 +196,85 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
     [3000, [150, 500, 900, 1600]],
     [450000, [1500, 3000, 9000, 260000, 330000, 390000, 430000]],
   ])('%i €: nie darüber, höchstens 30 %% darunter', async (maxBudget, prices) => {
-    const provider = {
-      id: 'demo' as const,
-      search: async (q: ProductQuery) =>
-        prices
-          .filter((v) => q.type === 'watch' || v < 20000)
-          .filter((v) => v >= (q.minPrice ?? 0) && v <= (q.maxPrice ?? Infinity))
-          .map((v) => item(`${q.type}-${v}`, q.type!, v)),
-    };
     const types: GarmentType[] = ['coat', 'sweater', 'trousers', 'loafers', ...(maxBudget > 15000 ? (['watch'] as const) : [])];
-    const piece = (type: GarmentType) => ({ slot: GARMENTS[type].slot, type, query: `Herren ${type}`, maxPrice: null });
-    const [outfit] = await fulfillPlans([{ pieces: types.map(piece) }] as never, {
-      request: req({ maxBudget }),
-      provider: provider as never,
-      locale: 'de',
-      generatedBy: 'gemini',
-      extraShoes: false,
-    });
-    expect(outfit.budget!.total).toBeLessThanOrEqual(maxBudget);
-    expect(outfit.budget!.total).toBeGreaterThanOrEqual(maxBudget * 0.7);
+    const { out } = await run(maxBudget, types, (q) => prices.filter((v) => q.type === 'watch' || v < 20000));
+    expect(out[0].budget!.total).toBeLessThanOrEqual(maxBudget);
+    expect(out[0].budget!.total).toBeGreaterThanOrEqual(maxBudget * 0.7);
   });
+
+  test('für 400.000 € kommt nie ein Outfit für 10.000 € heraus, sondern eine klare Meldung', async () => {
+    const clothes: GarmentType[] = ['sweater', 'trousers', 'loafers'];
+    const none = await run(400000, [...clothes, 'watch'], (q) => (q.type === 'watch' ? [9000] : [3000]));
+    expect(none.out).toEqual([]);
+    expect(none.diag.tooCheap).toBe(9000);
+    expect(emptyReason(none.diag)).toBe('tooCheap');
+    // auch ein Plan ganz ohne Uhr oder Schmuck wird nicht gezeigt
+    expect((await run(400000, clothes, () => [3000])).out).toEqual([]);
+    const found = await run(400000, [...clothes, 'watch'], (q) => (q.type === 'watch' ? [9000, 350000] : [3000]));
+    expect(found.out[0].budget!.total).toBe(359000);
+    // kleine Budgets genauso
+    expect((await run(3000, clothes, () => [100])).out).toEqual([]);
+  });
+
+  test('eigene Teile kosten nichts: das Outfit bleibt, auch wenn es weit unter dem Budget liegt', async () => {
+    const coat = { ...item('own', 'coat', 0), source: 'own' } as Product;
+    expect((await run(3000, ['sweater', 'trousers', 'loafers'], () => [100], [coat])).out).toHaveLength(1);
+  });
+
+  test('Uhr oder Schmuck kosten keine zusätzlichen Suchen und Foto-Prüfungen', async () => {
+    // höchste Preise je Bereich wie bei echten Funden; Foto-Prüfung: 40 % der Schuhe, 65 % der übrigen Teile bestehen
+    const top: Record<string, number> = { outer: 20500, top: 5000, bottom: 3000, shoes: 3200, accessory: 420000 };
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const colors = ['#222222', '#1f2a44', '#e8e0d0', '#7a5a3a', '#8a8a8a', '#ffffff'];
+    const count = async (maxBudget: number, extra: GarmentType[]) => {
+      const calls = { searches: 0, photos: 0, packs: 0, outfits: 0 };
+      let id = 0;
+      const provider = {
+        id: 'channel3' as const,
+        search: async (q: ProductQuery) => {
+          calls.searches++;
+          const low = Math.max(15, (q.minPrice && priceFloorStep(q.minPrice)) || 0);
+          const high = Math.min(top[q.slot], (q.maxPrice && priceStep(q.maxPrice)) || Infinity);
+          if (low >= high) return [];
+          return Array.from({ length: 30 }, () => ({
+            ...item(`${q.type}-${id++}`, q.type!, Math.round(low * (high / low) ** random())),
+            colorHex: colors[Math.floor(random() * colors.length)],
+            imageUrl: `https://shop.example/${id}.jpg`,
+          })).filter((p) => p.price <= (q.maxPrice ?? Infinity));
+        },
+        pickPhotos: async (list: Product[]) => {
+          const shoes = list.filter((p) => p.slot === 'shoes').length;
+          calls.photos += list.length;
+          calls.packs += Math.ceil(shoes / 4) + Math.ceil((list.length - shoes) / 4);
+          return new Map(list.map((p) => [p.id, random() < (p.slot === 'shoes' ? 0.4 : 0.65) ? p.imageUrl! : null]));
+        },
+      };
+      for (let n = 0; n < 60; n++) {
+        const plans = [0, 1, 2].map((look) => ({
+          title: `Look ${look}`,
+          description: '',
+          pieces: (['coat', 'sweater', 'trousers', look % 2 ? 'loafers' : 'boots', ...extra] as GarmentType[]).map((type) => ({
+            ...piece(type),
+            query: `Herren ${type} ${look}`,
+          })),
+        }));
+        const out = await fulfillPlans(plans, {
+          request: req({ maxBudget }),
+          provider: provider as never,
+          locale: 'de',
+          generatedBy: 'gemini',
+        });
+        out.forEach((o) => expect(o.budget!.total).toBeGreaterThanOrEqual(maxBudget * 0.7));
+        calls.outfits += out.length;
+      }
+      return calls;
+    };
+    const normal = await count(10000, []);
+    const luxury = await count(400000, ['watch']);
+    expect(luxury.searches).toBeLessThanOrEqual(normal.searches);
+    expect(luxury.photos).toBeLessThanOrEqual(normal.photos * 1.02);
+    expect(luxury.packs).toBeLessThanOrEqual(normal.packs * 1.02);
+    expect(luxury.outfits).toBeGreaterThanOrEqual(3 * 60 * 0.97);
+  }, 60000);
 });

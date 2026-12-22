@@ -173,7 +173,7 @@ export interface BudgetCheck {
   max: number;
   total: number;
   ok: boolean;
-  /** mehr als 30 % unter dem Budget, weil sich nichts Passendes näher dran fand (Davin 22.12.) */
+  /** mehr als 30 % unter dem Budget (Davin 22.12.): wird nicht gezeigt, s. tooCheap in fulfill.ts */
   low?: boolean;
 }
 

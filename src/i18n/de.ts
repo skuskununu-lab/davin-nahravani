@@ -367,6 +367,8 @@ const de = {
       search: 'Die Produktsuche ist gerade nicht erreichbar. Deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.',
       nothing: 'Zu deinen Wünschen habe ich gerade keine passenden Teile gefunden. Ändere am besten Budget, Stoffe oder Farben.',
       photos: 'Die Foto-Prüfung ist gerade nicht erreichbar. Ungeprüfte Teile zeige ich dir nicht. Bitte gleich nochmal versuchen.',
+      tooCheap:
+        'Für {{max}} habe ich gerade kein Outfit gefunden, das nah genug an dein Budget kommt. Das teuerste läge bei {{total}}. Wähle ein niedrigeres Budget oder ändere einen Wunsch.',
       few: 'Ich habe Teile gefunden, aber nicht genug mit gutem, geprüftem Foto für ein ganzes Outfit. Versuche es nochmal oder ändere einen Wunsch.',
     },
     noPairPhoto: 'Für diesen Schuh gibt es kein Foto mit beiden Schuhen – nimm bitte einen anderen.',

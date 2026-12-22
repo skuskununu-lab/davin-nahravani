@@ -43,7 +43,7 @@ export default function ResultsScreen() {
   // Reicht das Budget für kein ganzes Outfit? Dann sagen wir das klar.
   const miss = daily ? null : budgetMiss(outfits, outfit?.request?.maxBudget);
   // weit unter dem Budget, weil nichts Passendes näher dran ist: ehrlich dazusagen (Davin 22.12.)
-  const low = !daily && outfit?.budget?.low ? outfit.budget : null;
+  const low = !daily && outfit?.budget?.low && !outfit.items.some((p) => p.source === 'own') ? outfit.budget : null;
   const euro = (v: number) => formatPrice(v, locale).replace(/[.,]00(?!\d)/, '');
 
   return (

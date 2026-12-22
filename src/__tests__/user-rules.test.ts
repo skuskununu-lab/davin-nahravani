@@ -545,7 +545,7 @@ describe('Budget nutzen (Davin 21.12.: „orientiere dich wirklich am Budget“)
       async search(query) {
         queries.push(query);
         if (query.slot === 'top' && query.minPrice) return [];
-        return [0, 1].map((i) => toProduct(c3(`${query.slot}-${i}-${query.minPrice ?? 0}`, {}, 400), query)!);
+        return [0, 1].map((i) => toProduct(c3(`${query.slot}-${i}-${query.minPrice ?? 0}`, {}, 900), query)!);
       },
       async pickPhotos(products) {
         return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));

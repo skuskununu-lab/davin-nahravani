@@ -206,8 +206,7 @@ export function fitToBudget(
       max,
       total: Math.round(total * 100) / 100,
       ok: total <= max + 0.001,
-      // mehr als 30 % darunter: die App sagt es ehrlich dazu (eigene Teile kosten nichts, dann ist weniger normal)
-      ...(total < max * BUDGET_LOWEST && !current.some((p) => p.source === 'own') ? { low: true } : {}),
+      ...(total < max * BUDGET_LOWEST ? { low: true } : {}),
     },
   };
 }

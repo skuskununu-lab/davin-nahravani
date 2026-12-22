@@ -367,6 +367,8 @@ const en: Translation = {
       search: 'The product search is not reachable right now. Your last outfits stay. Please try again in a moment.',
       nothing: 'I found no pieces that fit your wishes right now. Try changing the budget, fabrics or colours.',
       photos: 'The photo check is not reachable right now. I never show you unchecked pieces. Please try again in a moment.',
+      tooCheap:
+        'I could not find an outfit for {{max}} that gets close enough to your budget right now. The most expensive one would be {{total}}. Choose a lower budget or change one wish.',
       few: 'I found pieces, but not enough with a good, checked photo for a whole outfit. Try again or change one wish.',
     },
     noPairPhoto: 'This shoe has no photo showing both shoes – please pick another one.',

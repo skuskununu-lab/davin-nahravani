@@ -185,7 +185,12 @@ async function completeDeferred(
     };
   }
   // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – bleibt die Liste leer, steht der echte Grund da
-  if (!outfits.length && products !== 'demo') notice = i18n.t(`results.none.${emptyReason(diag)}`, { lng: locale });
+  if (!outfits.length && products !== 'demo')
+    notice = i18n.t(`results.none.${emptyReason(diag)}`, {
+      lng: locale,
+      max: euroText(max ?? 0, locale),
+      total: euroText(diag.tooCheap ?? 0, locale),
+    });
   const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
   return { ...data, reply, outfits, notice, products, deferred: undefined };
 }
