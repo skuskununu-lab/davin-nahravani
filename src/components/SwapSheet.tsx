@@ -101,7 +101,7 @@ export function SwapSheet({
             p.id === checkingId ? (
               <View key={p.id}>
                 <View style={{ opacity: 0.4 }}>
-                  <ProductRow product={p} />
+                  <ProductRow product={p} onPress={() => onPick(p)} />
                 </View>
                 <View style={styles.checking}>
                   <ActivityIndicator color={colors.ink} />
@@ -110,7 +110,7 @@ export function SwapSheet({
               </View>
             ) : (
               <View key={p.id} style={checkingId ? { opacity: 0.6 } : undefined}>
-                <ProductRow product={p} onPress={checkingId ? undefined : () => onPick(p)} />
+                <ProductRow product={p} onPress={() => onPick(p)} />
               </View>
             ),
           )}

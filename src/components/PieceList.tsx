@@ -74,7 +74,7 @@ function PieceRow({
   const own = product.source === 'own';
   const link = useShopLink(product);
   // bei der letzten Prüfung (Channel3) nicht mehr kaufbar: kein Kaufen-Knopf, kein Shop-Link (Davin 21.12.)
-  const soldOut = !own && product.soldOut === true;
+  const soldOut = !own && link.soldOut;
   const wished = !own && isWished(product.id);
   const live = product.source === 'channel3' || product.source === 'affiliate';
   const fabric = product.fabrics

@@ -39,6 +39,17 @@ const AI_TIMEOUT_MS = 30_000;
 const MAX_IDEAS = 3;
 const SLOT_ORDER: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
 
+/** Eigene Teile für ein Outfit wählen */
+const MAX_OWN = 3;
+
+/** Teil an- oder abwählen. Nie zwei Paar Schuhe oder zwei Unterteile in einem Outfit: das neue ersetzt das alte. */
+export function toggleOwn(ids: string[], item: WardrobeItem, wardrobe: WardrobeItem[]): string[] {
+  if (ids.includes(item.id)) return ids.filter((id) => id !== item.id);
+  const single = item.slot === 'shoes' || item.slot === 'bottom';
+  const keep = single ? ids.filter((id) => wardrobe.find((w) => w.id === id)?.slot !== item.slot) : ids;
+  return [...keep, item.id].slice(-MAX_OWN);
+}
+
 /** Ohne Oberteil und Hose/Rock gibt es kein Outfit */
 export function closetMissing(wardrobe: Product[]): Slot[] {
   return (['top', 'bottom'] as Slot[]).filter((s) => !wardrobe.some((p) => p.slot === s));

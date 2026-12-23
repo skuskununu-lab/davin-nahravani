@@ -30,6 +30,15 @@ export async function removeKey(key: string): Promise<void> {
   }
 }
 
+/** löscht alle Einträge, auf deren Namen `match` zutrifft */
+export async function removeKeys(match: (key: string) => boolean): Promise<void> {
+  try {
+    await AsyncStorage.multiRemove((await AsyncStorage.getAllKeys()).filter(match));
+  } catch {
+    // egal
+  }
+}
+
 export const keys = {
   user: 'ob.user',
   locale: 'ob.locale',
@@ -150,10 +159,5 @@ export async function removeSplit(key: string): Promise<void> {
 
 /** „Alle Daten löschen“: alles, was die App gespeichert hat – nur die zufällige Geräte-Nummer bleibt (Tageslimit) */
 export async function removeAllAppData(): Promise<void> {
-  try {
-    const all = await AsyncStorage.getAllKeys();
-    await AsyncStorage.multiRemove(all.filter((k) => k.startsWith('ob.') && k !== 'ob.device.v1'));
-  } catch {
-    // egal
-  }
+  await removeKeys((k) => k.startsWith('ob.') && k !== 'ob.device.v1');
 }

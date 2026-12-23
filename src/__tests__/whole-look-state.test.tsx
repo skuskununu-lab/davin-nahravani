@@ -17,7 +17,10 @@ jest.mock('@/services/ai', () => ({
   ...jest.requireActual('@/services/ai'),
   fetchServerStatus: async () => ({ ai: 'gemini', products: 'channel3', tryon: true }),
 }));
-jest.mock('@/utils/keyedImage', () => ({ keyedImageUri: async () => null }));
+jest.mock('@/utils/keyedImage', () => ({
+  keyedImageUri: async () => null,
+  isUncuttable: (url: string) => url.includes('c3-blass'),
+}));
 jest.mock('@/services/stats', () => ({ track: jest.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -130,6 +133,17 @@ test('Tauschen: ein inzwischen ausverkauftes Teil kommt nicht ins Outfit und ver
   expect(good.items.map((p) => p.id)).toEqual([TOP.id, ...REST.map((p) => p.id)]);
   expect(good.options!.top!.map((p) => p.id)).toEqual([THERE.id]);
   expect(photoChecks).toBe(0);
+});
+
+test('Tauschen: ein Teil, das im Bild fehlen würde, kommt nicht ins Outfit und verschwindet aus der Liste', async () => {
+  const pale = piece('c3-blass', 'top', 'Weißer Pullover');
+  await act(async () => app.addSwapOptions('gut', 'top', [pale]));
+  let message: string | null = null;
+  await act(async () => void (message = await app.swapItem('gut', TOP, pale)));
+  expect(message).toMatch(/freistellen|cut out/);
+  const good = app.saved.find((o) => o.id === 'gut')!;
+  expect(good.items[0].id).toBe(TOP.id);
+  expect(good.options!.top!.map((p) => p.id)).toEqual([GONE.id, THERE.id]);
 });
 
 test('Tauschen: ein lieferbares Teil kommt mit aktuellem Preis und Link ins Outfit', async () => {

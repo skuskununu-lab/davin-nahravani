@@ -28,7 +28,7 @@ export function PriceTag({ product, size = 17 }: { product: Product; size?: numb
     >
       {price}
       <T style={styles.was}>{formatPrice(was, locale, product.currency)}</T>
-      <Badge label={`-${off} %`} tone="accent" />
+      {off > 0 && <Badge label={`-${off} %`} tone="accent" />}
     </View>
   );
 }

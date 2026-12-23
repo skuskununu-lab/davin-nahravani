@@ -11,6 +11,8 @@ import { cutoutKey, isPinned, onPinned, pinnedKeys, pinsReady } from './cutoutPi
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
+/** Foto war da, ließ sich aber nicht freistellen */
+const uncuttable = new Set<string>();
 
 /**
  * Gespeicherte Outfits + Outfit des Tages (cutoutPins.ts): fertiges Bild auf dem Handy ablegen (Davin 21.12.).
@@ -102,6 +104,10 @@ export function keyedImageUri(url: string, shoes = false): Promise<string | null
       if (stored) return stored;
       const started = Date.now();
       return make(url, shoes)
+        .then((uri) => {
+          if (!uri) uncuttable.add(key);
+          return uri;
+        })
         .catch((e) => {
           // nicht geladen: nicht merken, beim nächsten Anzeigen neu versuchen
           if (e instanceof LoadFailed) cache.delete(key);
@@ -116,4 +122,9 @@ export function keyedImageUri(url: string, shoes = false): Promise<string | null
     cache.set(key, job);
   }
   return job;
+}
+
+/** true = das Foto lässt sich nicht freistellen (nicht: es lädt gerade nicht) */
+export function isUncuttable(url: string, shoes = false): boolean {
+  return uncuttable.has(cutoutKey(url, shoes));
 }

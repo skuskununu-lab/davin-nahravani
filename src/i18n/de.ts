@@ -61,6 +61,7 @@ const de = {
     weatherSource: 'Datenbasis: DWD, gemittelt',
     useLocation: 'Wetter an deinem Ort nutzen',
     weatherHere: 'Wetter hier',
+    weatherNone: 'Das Wetter an deinem Ort ist gerade nicht abrufbar. Stell es bitte selbst ein.',
     titleStart: 'Was ziehst du',
     titleItalic: 'heute',
     titleEnd: 'an?',
@@ -291,6 +292,7 @@ const de = {
   },
   results: {
     cutting: 'Teile werden freigestellt …',
+    notInPicture: '„{{name}}“ fehlt nur im Bild, weil sich das Shop-Foto gerade nicht freistellen lässt. Das Teil gehört dazu und steht unten in der Liste.',
     budgetMissTitle: 'Ein ganzes Outfit für {{max}} gibt es leider nicht',
     budgetMissText:
       'Das günstigste ganze Outfit, das ich finden konnte, kostet {{cheapest}}. Die Vorschläge unten liegen deshalb über deinem Budget.',
@@ -367,6 +369,7 @@ const de = {
       few: 'Ich habe Teile gefunden, aber nicht genug mit gutem, geprüftem Foto für ein ganzes Outfit. Versuche es nochmal oder ändere einen Wunsch.',
     },
     swapSoldOut: 'Dieses Teil ist gerade ausverkauft – nimm bitte ein anderes.',
+    noCutPhoto: 'Das Shop-Foto von diesem Teil lässt sich nicht freistellen – nimm bitte ein anderes.',
     noPairPhoto: 'Für diesen Schuh gibt es kein Foto mit beiden Schuhen – nimm bitte einen anderen.',
     noAlternatives: 'Keine weiteren passenden Teile im Budget gefunden.',
     by_claude: 'erstellt von Claude',

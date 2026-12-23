@@ -13,6 +13,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Button, T, formatPrice, tap } from '@/components/ui';
 import { budgetMiss } from '@/services/products/budget';
+import { useSubstitute } from '@/components/useSubstitute';
 import { useApp } from '@/state/AppState';
 import { useProgress } from '@/state/progress';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -38,9 +39,15 @@ export default function ResultsScreen() {
   const daily = params.today ? today : null;
   const budgetAsk = daily ? null : openAsk;
   const progress = useProgress();
+  const substitute = useSubstitute();
   const locale = i18n.language === 'en' ? 'en' : 'de';
-  const [selected, setSelected] = useState(0);
-  const index = Math.min(selected, Math.max(0, outfits.length - 1));
+  // gewählt wird der Look selbst, nicht seine Nummer: kommen neue Looks, steht wieder der erste da
+  // und eine Wahl währenddessen bleibt
+  const [selected, setSelected] = useState<string | null>(null);
+  const index = Math.max(
+    0,
+    outfits.findIndex((o) => o.id === selected),
+  );
   const outfit = daily ?? outfits[index];
   // Reicht das Budget für kein ganzes Outfit? Dann sagen wir das klar.
   const miss = daily ? null : budgetMiss(outfits, outfit?.request?.maxBudget);
@@ -67,9 +74,7 @@ export default function ResultsScreen() {
                 variant="accent"
                 title={t('results.budgetAskYes', { raised: euro(budgetAsk.raised) })}
                 loading={busy}
-                onPress={async () => {
-                  if (await answerBudgetAsk(true)) setSelected(0);
-                }}
+                onPress={() => answerBudgetAsk(true)}
               />
               <Button
                 small
@@ -117,9 +122,9 @@ export default function ResultsScreen() {
                     variant="accent"
                     title={t('results.budgetMissRetry', { n: formatPrice(miss.suggest, locale) })}
                     loading={busy}
-                    onPress={async () => {
+                    onPress={() => {
                       updateRequest({ maxBudget: miss.suggest });
-                      if (await createOutfits({ maxBudget: miss.suggest })) setSelected(0);
+                      void createOutfits({ maxBudget: miss.suggest });
                     }}
                   />
                 )}
@@ -134,13 +139,13 @@ export default function ResultsScreen() {
                     key={o.id}
                     onPress={() => {
                       tap();
-                      setSelected(i);
+                      setSelected(o.id);
                     }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: i === index }}
                     style={[styles.look, i === index && styles.lookActive]}
                   >
-                    <MiniLook items={o.items} width={64} height={84} max={3} />
+                    <MiniLook items={o.items} width={64} height={84} max={3} onUncuttable={(p) => void substitute(o, p)} />
                     <T numberOfLines={1} style={[styles.lookText, i === index && styles.lookTextActive]}>
                       {t('results.look', { n: i + 1 })}
                     </T>
@@ -168,10 +173,7 @@ export default function ResultsScreen() {
               onShuffle={async () => {
                 // aus dem Outfit des Tages werden neue Looks: dann zeigt die Seite die Looks
                 const toLooks = () => daily && router.setParams({ today: undefined });
-                if (outfit.closet ? (await createClosetOutfits(outfits)).ok : await shuffleOutfits(daily, toLooks)) {
-                  toLooks();
-                  setSelected(0);
-                }
+                if (outfit.closet ? (await createClosetOutfits(outfits)).ok : await shuffleOutfits(daily, toLooks)) toLooks();
               }}
             />
           </View>

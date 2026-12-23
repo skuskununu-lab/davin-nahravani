@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
@@ -37,10 +37,15 @@ interface Detection {
   nameEn: string;
 }
 
+/** länger wartet niemand auf die Erkennung – danach selbst ausfüllen */
+const DETECT_TIMEOUT_MS = 25_000;
+
 async function detect(base64: string): Promise<Detection | null> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), DETECT_TIMEOUT_MS);
   try {
     // postApi(): auf dem Handy zeigt das auf den echten Server (ein relativer Pfad ging dort ins Leere)
-    const res = await postApi('/api/wardrobe-detect', { imageBase64: base64 });
+    const res = await postApi('/api/wardrobe-detect', { imageBase64: base64 }, abort.signal);
     if (!res.ok) return null;
     const data = (await res.json()) as {
       available?: boolean;
@@ -49,6 +54,8 @@ async function detect(base64: string): Promise<Detection | null> {
     return data.detection ?? null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -87,8 +94,17 @@ export default function WardrobeAddScreen() {
   /** Jahreszeit aus der Erkennung: nur Sommer → leichter, nur Winter → wärmer (für Outfits passend zum Wetter) */
   const [warmthShift, setWarmthShift] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  /** selbst angetippt: das überschreibt die Erkennung nicht (gilt für das aktuelle Foto) */
+  const chosen = useRef(new Set<'type' | 'color' | 'fit' | 'occasions'>());
+  /** von der Erkennung eingetragener Name: gehört zum Foto, nicht zum nächsten */
+  const autoName = useRef('');
 
   const types = garmentsFor(request.gender);
+
+  const choose = (what: 'type' | 'color' | 'fit' | 'occasions', set: () => void) => {
+    chosen.current.add(what);
+    set();
+  };
 
   const handlePicked = async (asset: ImagePicker.ImagePickerAsset) => {
     setWorking(true);
@@ -100,6 +116,10 @@ export default function WardrobeAddScreen() {
         height: asset.height,
       });
       const dataUri = `data:image/jpeg;base64,${small.base64}`;
+      if (photo) {
+        chosen.current.clear();
+        setName((prev) => (prev === autoName.current ? '' : prev));
+      }
       setPhoto({ uri: dataUri, dataUri, base64: small.base64 });
       setDetected(false);
       setWarmthShift(0);
@@ -108,12 +128,14 @@ export default function WardrobeAddScreen() {
       const d = await detect(small.base64);
       setDetecting(false);
       if (d) {
-        setType(GARMENTS[d.type]?.audiences.includes(request.gender) ? d.type : null);
-        if (COLORS[d.color]) setColor(d.color);
-        setFit(d.fit);
-        setOccasions(d.occasions.slice(0, 4));
+        const mine = chosen.current;
+        if (!mine.has('type')) setType(GARMENTS[d.type]?.audiences.includes(request.gender) ? d.type : null);
+        if (!mine.has('color') && COLORS[d.color]) setColor(d.color);
+        if (!mine.has('fit')) setFit(d.fit);
+        if (!mine.has('occasions')) setOccasions(d.occasions.slice(0, 4));
         setFabrics(d.fabrics);
-        setName((prev) => prev || (locale === 'de' ? d.nameDe : d.nameEn));
+        autoName.current = locale === 'de' ? d.nameDe : d.nameEn;
+        setName((prev) => prev || autoName.current);
         const seasons = d.seasons ?? [];
         const summer = seasons.includes('summer');
         const winter = seasons.includes('winter');
@@ -248,7 +270,7 @@ export default function WardrobeAddScreen() {
           <Section label={t('wardrobe.category')}>
             <ChipRow>
               {types.map((g) => (
-                <Chip key={g} label={GARMENTS[g].name[locale]} selected={type === g} onPress={() => setType(g)} />
+                <Chip key={g} label={GARMENTS[g].name[locale]} selected={type === g} onPress={() => choose('type', () => setType(g))} />
               ))}
             </ChipRow>
           </Section>
@@ -260,7 +282,7 @@ export default function WardrobeAddScreen() {
                   key={c.id}
                   onPress={() => {
                     tap();
-                    setColor(c.id);
+                    choose('color', () => setColor(c.id));
                   }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: color === c.id }}
@@ -277,7 +299,7 @@ export default function WardrobeAddScreen() {
           <Section label={t('wardrobe.fit')}>
             <ChipRow>
               {FITS.map((f) => (
-                <Chip key={f} label={t(`fits.${f}`)} selected={fit === f} onPress={() => setFit(f)} />
+                <Chip key={f} label={t(`fits.${f}`)} selected={fit === f} onPress={() => choose('fit', () => setFit(f))} />
               ))}
             </ChipRow>
           </Section>
@@ -289,7 +311,11 @@ export default function WardrobeAddScreen() {
                   key={o}
                   label={t(`occasions.${o}`)}
                   selected={occasions.includes(o)}
-                  onPress={() => setOccasions((prev) => (prev.includes(o) ? prev.filter((x) => x !== o) : [...prev, o]))}
+                  onPress={() =>
+                    choose('occasions', () =>
+                      setOccasions((prev) => (prev.includes(o) ? prev.filter((x) => x !== o) : [...prev, o])),
+                    )
+                  }
                 />
               ))}
             </ChipRow>

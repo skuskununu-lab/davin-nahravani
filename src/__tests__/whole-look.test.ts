@@ -10,6 +10,7 @@ import { forgetFresh } from '@/services/products/fresh';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { wrongKind } from '@/services/products/pieceKind';
 import { remoteProvider } from '@/services/products/remote';
+import { substituteFor } from '@/services/products/substitute';
 import { resetSubrequests } from '@/services/subrequests.server';
 import { searchSwapOptions } from '@/services/swapOptions';
 import { defaultRequest, type Outfit, type Product } from '@/services/types';
@@ -18,6 +19,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+/** Teile (Ende der Foto-Adresse), deren Foto sich nicht freistellen lässt */
+const mockUncuttable = new Set<string>();
+const mockBad = (url: string) => [...mockUncuttable].some((id) => url.endsWith(id));
+jest.mock('@/utils/keyedImage', () => ({
+  keyedImageUri: async (url: string) => (mockBad(url) ? null : 'data:image/png;base64,AA'),
+  isUncuttable: (url: string) => mockBad(url),
+}));
 
 type Kind = 'top' | 'bottom' | 'shoes' | 'outer' | 'dress' | 'bag';
 const PATH: Record<Kind, string[]> = {
@@ -85,6 +93,7 @@ beforeEach(async () => {
   forgetFresh();
   calls = { search: 0, fresh: 0 };
   soldOut = new Set();
+  mockUncuttable.clear();
   photoChecked = [];
   freshDown = false;
   freshPrice = 40;
@@ -338,20 +347,47 @@ describe('gespeichertes Outfit des Tages', () => {
     expect((await liveDailyOutfit(request, 'de', DAY))!.id).toBe('da');
     expect(calls.search).toBe(0);
   });
-  it('ausverkauft und nichts Früheres da: höchstens ein zweites Mal am Tag neu bauen', async () => {
+  /** wie eine Stunde später: der gemerkte Lagerstand gilt nicht mehr */
+  const later = async () => {
+    forgetFresh();
+    await AsyncStorage.setItem(dailyKey, (await AsyncStorage.getItem(dailyKey))!.replace(/"checkedAt":\d+/g, '"checkedAt":1'));
+  };
+  it('ausverkauft: nur dieses Teil wird kostenlos ersetzt, ohne neue Suche und ohne KI', async () => {
     const first = (await liveDailyOutfit(request, 'de', DAY))!;
-    soldOut.add(first.items[0].id);
-    forgetFresh();
-    await AsyncStorage.setItem(dailyKey, (await AsyncStorage.getItem(dailyKey))!.replace(/"checkedAt":\d+/g, '"checkedAt":1'));
+    const gone = first.items.find((p) => p.slot === 'top')!;
+    soldOut.add(gone.id);
+    await later();
+    const paid = { search: calls.search, photos: photoChecked.length };
     const second = (await liveDailyOutfit(request, 'de', DAY))!;
-    expect(second.id).not.toBe(first.id);
     whole(second);
+    expect(second.id).toBe(first.id);
+    expect(second.items.map((p) => p.id)).not.toContain(gone.id);
+    expect(second.items.filter((p) => first.items.some((q) => q.id === p.id))).toHaveLength(first.items.length - 1);
+    expect({ search: calls.search, photos: photoChecked.length }).toEqual(paid);
+    // und so bleibt es für heute
+    expect((await liveDailyOutfit(request, 'de', DAY))!.items.map((p) => p.id)).toEqual(second.items.map((p) => p.id));
+  });
+  it('alles ausverkauft und nichts Früheres da: kein zweites Mal am selben Tag bauen (Kosten)', async () => {
+    const first = (await liveDailyOutfit(request, 'de', DAY))!;
+    Object.values(first.options ?? {}).forEach((list) => list!.forEach((p) => soldOut.add(p.id)));
+    first.items.forEach((p) => soldOut.add(p.id));
+    await later();
     const searches = calls.search;
-    second.items.forEach((p) => soldOut.add(p.id));
-    forgetFresh();
-    await AsyncStorage.setItem(dailyKey, (await AsyncStorage.getItem(dailyKey))!.replace(/"checkedAt":\d+/g, '"checkedAt":1'));
     expect(await liveDailyOutfit(request, 'de', DAY)).toBeNull();
     expect(calls.search).toBe(searches);
+  });
+  it('findet sich nichts Passendes, wird am selben Tag nicht bei jedem Öffnen neu gebaut', async () => {
+    shop = (t) => (wanted(t) === 'top' ? [raw('shoes', 'Canal Suede Slip-On Shoes')] : right(t));
+    expect(await liveDailyOutfit(request, 'de', DAY)).toBeNull();
+    const searches = calls.search;
+    expect(await liveDailyOutfit(request, 'de', DAY)).toBeNull();
+    expect(calls.search).toBe(searches);
+  });
+  it('alte Tage werden weggeräumt', async () => {
+    await AsyncStorage.setItem('ob.daily.v4.2026-12-20.men', '{}');
+    await save(stored('gut', GOOD));
+    await liveDailyOutfit(request, 'de', DAY);
+    expect((await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('ob.daily.v4.'))).toEqual([dailyKey]);
   });
   it('alles gut und lieferbar: das Outfit bleibt, mit aktuellem Preis', async () => {
     await save(stored('gut', GOOD));
@@ -360,6 +396,40 @@ describe('gespeichertes Outfit des Tages', () => {
     expect(o!.id).toBe('gut');
     expect(o!.items.map((p) => p.price)).toEqual([55, 55, 55]);
     expect(calls.search).toBe(0);
+  });
+});
+
+describe('Teile, deren Foto sich nicht freistellen lässt (sie fehlen sonst im Bild)', () => {
+  const sweater = () => stored('ersatz', [['top', 'top', 'Merino Pullover']]).items[0];
+  it('Outfit des Tages: das Teil wird aus der Tausch-Liste ersetzt', async () => {
+    const o = stored('blass', GOOD);
+    mockUncuttable.add(o.items[0].id);
+    await save({ ...o, options: { top: [o.items[0], sweater()] } });
+    const now = (await liveDailyOutfit(request, 'de', DAY))!;
+    whole(now);
+    expect(now.items.map((p) => p.id)).toEqual(['c3-ersatz0', 'c3-blass1', 'c3-blass2']);
+    expect(calls.search).toBe(0);
+  });
+  it('Outfit aus dem Vorrat (ohne Tausch-Liste) wird dann gar nicht genommen', async () => {
+    const o = stored('vorrat', GOOD);
+    mockUncuttable.add(o.items[0].id);
+    await rememberForDaily([o, stored('klar', GOOD)], DAY);
+    expect((await liveDailyOutfit(request, 'de', DAY))!.id).toBe('klar');
+  });
+  it('ersetzt wird nur durch geprüfte, lieferbare und freistellbare Teile derselben Art', async () => {
+    const o = stored('alt', GOOD);
+    const [weg, blass, ungeprueft, gut] = stored('liste', [
+      ['top', 'top', 'Merino Pullover'],
+      ['top', 'top', 'Kaschmir Pullover'],
+      ['top', 'top', 'Woll Pullover'],
+      ['top', 'top', 'Strickpullover'],
+    ]).items;
+    soldOut.add(weg.id);
+    mockUncuttable.add(blass.id);
+    const options = { top: [weg, blass, { ...ungeprueft, photoOk: false }] };
+    expect(await substituteFor(o.items[0], { ...o, options })).toBeNull();
+    expect((await substituteFor(o.items[0], { ...o, options: { top: [...options.top, gut] } }))!.id).toBe(gut.id);
+    expect(photoChecked).toEqual([]);
   });
 });
 
@@ -379,4 +449,14 @@ it('richtige Teile bleiben erlaubt (Overshirt als Jacke, Oxford-Hemd, Strickjack
   ok('accessory', 'scarf', 'Kaschmir Schal', ['clothing-accessories', 'scarves-shawls']);
   ok('head', 'beanie', 'Feinstrick Mütze', ['clothing-accessories', 'hats']);
   ok('top', 'sweater', 'Merino', ['ganz-neue-kategorie']);
+  // Details hinter „mit“ sagen nichts über die Art
+  ok('outer', 'coat', 'Mantel mit Gürtel');
+  ok('bottom', 'skirt', 'Midirock mit Eingrifftaschen');
+  ok('top', 'sweater', 'Strickjacke mit Brusttasche');
+  ok('accessory', 'bag', 'Shopper Canvas', ['luggage-bags', 'tote-bags']);
+});
+
+it('Koffer-Kategorie (Tasche) landet nie auf dem Platz eines Kleidungsstücks', () => {
+  const p = { name: { de: 'Canal Suede', en: 'Canal Suede' }, slot: 'top' as const, type: 'sweater' as const };
+  expect(wrongKind(p, ['luggage-bags', 'tote-bags'])).toBe(true);
 });

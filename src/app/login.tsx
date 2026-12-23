@@ -43,7 +43,7 @@ export default function LoginScreen() {
               <Image source={{ uri: MOOD_PHOTOS.tweedMini }} style={[styles.tile, { flex: 1 }]} contentFit="cover" />
             </View>
             <LinearGradient
-              colors={['rgba(246,243,238,0)', colors.background]}
+              colors={[`${colors.background}00`, colors.background]}
               locations={[0.55, 1]}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"

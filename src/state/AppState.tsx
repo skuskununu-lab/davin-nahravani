@@ -7,7 +7,7 @@
  *  - Der Chat startet mit deinen Formular-Angaben, aber was du im Chat
  *    sagst, gilt vor dem Formular – und das Formular bleibt unverändert.
  */
-import { Platform } from 'react-native';
+import { AppState as DeviceAppState, Platform } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { COLORS } from '@/data/catalog';
@@ -21,7 +21,7 @@ import {
   type OwnItemPayload,
   type StylistResponseBody,
 } from '@/services/ai';
-import { euroText } from '@/services/products/budget';
+import { euroText, raisedBudget } from '@/services/products/budget';
 import type { BudgetAsk } from '@/services/ai/protocol';
 import { newId } from '@/services/ai/engine';
 import { adoptGuestData, deleteAccountRemote, mergeById, pushAccount, syncAccount, toBlob } from '@/services/account/sync';
@@ -38,6 +38,7 @@ import { applyFresh, fetchFresh, freshOutfit, needsRefresh, type Fresh } from '@
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { completeLook } from '@/services/products/pieceKind';
 import { remoteProvider } from '@/services/products/remote';
+import { showable } from '@/services/products/substitute';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { clearAdminCode } from '@/services/admin';
 import { addFavourite, favouritesToStore, findFavourite } from '@/services/favourites';
@@ -52,7 +53,7 @@ import {
   learnFromText,
   type Rating,
 } from '@/services/taste';
-import { keepEdits, withRaisedBudget } from '@/state/looks';
+import { changedSince, keepEdits, withRaisedBudget } from '@/state/looks';
 import { prepareImages } from '@/state/prepareImages';
 import { startProgress, type ProgressStep } from '@/state/progress';
 import { createRunGuard } from '@/state/runGuard';
@@ -86,6 +87,9 @@ export const isRealAi = (mode: AiMode) => mode === 'claude' || mode === 'gemini'
 export type ProductMode = 'channel3' | 'demo';
 
 const MAX_REFS = 3;
+
+/** offene Budget-Frage mit allem, was man nach dem „Ja“ zum Suchen braucht */
+type OpenAsk = BudgetAsk & { request: OutfitRequest; images: ReferenceImage[]; wishItems: Product[] };
 
 /** Meldungen des Ablaufs → Schritt im Fortschritts-Balken */
 const PROGRESS_STEP: Record<'search' | 'photos' | 'looks', ProgressStep> = {
@@ -184,7 +188,7 @@ interface AppState {
   refreshOutfit(outfit: Outfit): Promise<void>;
   /** neuer Stand (Preis, Link, ausverkauft) für ein Teil – überall, wo es vorkommt */
   updateProduct(productId: string, fresh: Fresh): void;
-  /** Merkliste: Preise und Verfügbarkeit nachsehen (kostenlos, höchstens die 24 neuesten) */
+  /** Merkliste: Preise und Verfügbarkeit nachsehen (kostenlos, höchstens 24 auf einmal) */
   refreshWishlist(): Promise<void>;
   findOutfit(outfitId: string): Outfit | undefined;
   resetTaste(): void;
@@ -299,8 +303,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lastNotice, setLastNotice] = useState<string | null>(null);
   /** Outfit 1 wird schon gezeigt, so viele Looks kommen noch („kommt gleich“) */
   const [pendingLooks, setPendingLooks] = useState(0);
-  const askRef = useRef<(BudgetAsk & { request: OutfitRequest; images: ReferenceImage[] }) | null>(null);
-  const [budgetAsk, setBudgetAsk] = useState<(BudgetAsk & { request: OutfitRequest; images: ReferenceImage[] }) | null>(null);
+  const askRef = useRef<OpenAsk | null>(null);
+  const [budgetAsk, setBudgetAsk] = useState<OpenAsk | null>(null);
   const [preferences, setPreferencesState] = useState<Preferences>(emptyPreferences());
   const [onboarded, setOnboarded] = useState(true);
   const [formRefs, setFormRefs] = useState<ReferenceImage[]>([]);
@@ -314,6 +318,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // Immer die aktuellen Werte in async-Funktionen benutzen
   const lastRequest = useRef<OutfitRequest | null>(null);
+  /** Formular bei der letzten Chat-Nachricht */
+  const formAtChat = useRef<OutfitRequest | null>(null);
   // Teil von der Merkliste der letzten Anfrage: bleibt beim „Neu mischen“ drin
   const lastWish = useRef<Product[]>([]);
   const latest = useRef({
@@ -372,12 +378,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
     })();
-    fetchServerStatus().then((s) => {
-      setAiMode(s.ai);
-      setProductMode(s.products);
-      setTryOnReady(s.tryon);
-    });
   }, []);
+
+  // Was der Server gerade kann. Ohne Netz gestartet → beim Zurückkommen in die App noch einmal fragen,
+  // sonst fehlen Outfit des Tages und „Am Model“ bis zum nächsten Neustart (Davin 23.12.: App nach Fehlern durchsehen)
+  const statusKnown = aiMode !== 'unknown' && aiMode !== 'offline';
+  useEffect(() => {
+    if (statusKnown) return;
+    const ask = () =>
+      fetchServerStatus().then((s) => {
+        setAiMode(s.ai);
+        setProductMode(s.products);
+        setTryOnReady(s.tryon);
+      });
+    void ask();
+    const sub = DeviceAppState.addEventListener('change', (state) => state === 'active' && void ask());
+    return () => sub.remove();
+  }, [statusKnown]);
 
   /**
    * Erst alles lesen, dann in einem Schritt zusammen mit dem Nutzer setzen (Davin 22.12., Phase 3): sonst speichern die
@@ -396,7 +413,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       taste: await loadJson<TasteProfile>(keys.taste(u.id), emptyTaste()),
       wardrobe: await loadJsonSplit<WardrobeItem[]>(keys.wardrobe(u.id), []),
       preferences: { ...emptyPreferences(), ...(await loadJson<Partial<Preferences>>(keys.prefs(u.id), {})) },
-      formRefs: await loadJsonSplit<ReferenceImage[]>(keys.formRefs(u.id), []),
+      // die Bild-Datei liegt nur im Zwischenspeicher (kann beim nächsten Start weg sein) → Vorschau aus dem gespeicherten Foto
+      formRefs: (await loadJsonSplit<ReferenceImage[]>(keys.formRefs(u.id), [])).map((r) =>
+        r.base64 ? { ...r, uri: `data:${r.mimeType ?? 'image/jpeg'};base64,${r.base64}` } : r,
+      ),
       // „Budget pro Teil“ gibt es im Formular nicht mehr
       request: normalizeRequest({
         ...(await loadJson<Partial<OutfitRequest> | null>(keys.form(u.id), null)),
@@ -452,7 +472,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (ready && user) saveJson(keys.prefs(user.id), preferences);
   }, [preferences, user, ready]);
   useEffect(() => {
-    if (ready && user) saveJsonSplit(keys.formRefs(user.id), formRefs);
+    if (ready && user) saveJsonSplit(keys.formRefs(user.id), formRefs.map((r) => (r.base64 ? { ...r, uri: '' } : r)));
   }, [formRefs, user, ready]);
   useEffect(() => {
     // Formular merken (ohne eigene Teile – die können gelöscht werden)
@@ -615,27 +635,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (result.outfits.length) void prepareImages(result.outfits, progress);
       else progress.stop();
-      // Budget-Frage: nur die neueste Anfrage zählt
-      const nextAsk = result.budgetAsk ? { ...result.budgetAsk, request: opts.request, images: opts.images ?? [] } : null;
-      askRef.current = nextAsk;
-      setBudgetAsk(nextAsk);
       // Eigene Teile kommen ohne Foto zurück – das Foto liegt ja auf dem Handy
       // Teile von der Merkliste wieder als echtes Shop-Teil einsetzen (Foto, Link, Preis) und Preis neu rechnen
-      const withOwnPhotos = restoreOwnAndWished(
-        result.outfits,
-        wr,
-        wishItems,
-        wishItems.length ? opts.request.maxBudget : undefined,
-      );
+      const restore = (list: Outfit[]) =>
+        restoreOwnAndWished(list, wr, wishItems, wishItems.length ? opts.request.maxBudget : undefined);
+      const withOwnPhotos = restore(result.outfits);
+      // die Anfrage, wie die Person sie gestellt hat (mit dem, was der Chat verstanden hat; ohne den Umweg der Merkliste)
+      const asked: OutfitRequest = wishItems.length
+        ? {
+            ...result.request,
+            maxBudget: opts.request.maxBudget,
+            ownItemIds: (result.request.ownItemIds ?? []).filter((id) => !wishItems.some((w) => w.id === id)),
+          }
+        : result.request;
+      // Budget-Frage: nur die neueste Anfrage zählt. Mit gemerktem Teil geht es um das ganze Budget, nicht um den Rest.
+      const wholeBudget = wishItems.length ? opts.request.maxBudget : null;
+      const nextAsk: OpenAsk | null = result.budgetAsk
+        ? {
+            ...result.budgetAsk,
+            ...(wholeBudget ? { max: wholeBudget, raised: raisedBudget(wholeBudget) } : {}),
+            outfits: restore(result.budgetAsk.outfits),
+            request: asked,
+            images: opts.images ?? [],
+            wishItems,
+          }
+        : null;
+      askRef.current = nextAsk;
+      setBudgetAsk(nextAsk);
       if (withOwnPhotos.length) {
         put(withOwnPhotos);
-        lastRequest.current = wishItems.length
-          ? {
-              ...result.request,
-              maxBudget: opts.request.maxBudget,
-              ownItemIds: (result.request.ownItemIds ?? []).filter((id) => !wishItems.some((w) => w.id === id)),
-            }
-          : result.request;
+        lastRequest.current = asked;
         lastWish.current = wishItems;
         // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden
         if (result.products === 'channel3') rememberForDaily(withOwnPhotos, localDay()).catch(() => {});
@@ -690,14 +719,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   /** „Ja“ zur Budget-Frage, und es gibt schon Outfits bis +10 %: sofort zeigen, keine neuen Kosten */
-  const showRaised = useCallback((ask: BudgetAsk & { request: OutfitRequest }) => {
+  const showRaised = useCallback((ask: OpenAsk) => {
     const list = withRaisedBudget(ask.outfits, ask.raised);
     setOutfits(list);
     askRef.current = null;
     setBudgetAsk(null);
     setLastNotice(null);
     lastRequest.current = { ...ask.request, maxBudget: ask.raised };
-    lastWish.current = [];
+    lastWish.current = ask.wishItems;
     return list;
   }, []);
 
@@ -722,7 +751,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!run) return false;
       try {
         const raised = { ...ask.request, maxBudget: ask.raised };
-        const result = await runStylist({ request: raised, images: ask.images, budgetRaised: true });
+        const result = await runStylist({ request: raised, images: ask.images, wishItems: ask.wishItems, budgetRaised: true });
         if (!result) return false;
         if (!result.outfits.length && !result.limitReached)
           setLastNotice(i18n.t('results.budgetRaisedNone', { raised: euro(ask.raised), max: euro(ask.max) }));
@@ -786,7 +815,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setTaste((t) => learnFromText(t, opts.text));
       try {
         const { request: form, chatRequest: chatReq } = latest.current;
-        const base = opts.request ?? chatReq ?? form;
+        // Es gilt das zuletzt Gesagte: was seit der letzten Chat-Nachricht im Formular geändert wurde
+        // (z. B. Damen → Herren), kommt zu den Wünschen aus dem Chat dazu
+        const base = opts.request ?? (chatReq ? { ...chatReq, ...changedSince(formAtChat.current, form) } : form);
+        formAtChat.current = form;
         // "Outfit mit meinen Schuhen" + Foto → das Foto ist ein eigenes Teil:
         // kommt in den Schrank und in jedes Outfit, es werden keine zweiten Schuhe vorgeschlagen.
         const added = ownFromChat(opts.text, opts.images ?? [], latest.current.wardrobe, latest.current.chatOwnIds);
@@ -925,8 +957,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           lastRequest.current = res.outfits[0].request ?? null;
           lastWish.current = [];
           track('closet_outfits');
-        }
+        } else if (previous) setLastNotice(i18n.t('closet.failed'));
         return { ok: res.outfits.length > 0, missing: res.missing };
+      } catch {
+        if (previous && runs.isCurrent(run)) setLastNotice(i18n.t('closet.failed'));
+        return { ok: false, missing: [] };
       } finally {
         runs.end(run);
       }
@@ -1009,7 +1044,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const result = await runStylist({ request: req, images: latest.current.formRefs, wishItems: [product] });
         if (!result) return false;
         if (result.outfits.length) track('wish_outfits');
-        return result.outfits.length > 0;
+        // Budget-Frage offen → die Ergebnis-Seite zeigt sie
+        return result.outfits.length > 0 || !!result.budgetAsk;
       } catch {
         if (runs.isCurrent(run)) setLastNotice(i18n.t('common.error'));
         return false;
@@ -1030,14 +1066,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const swapItem = useCallback(async (outfitId: string, oldItem: Product, picked: Product, opts?: { learn?: boolean }) => {
     // Ungeprüftes Live-Teil: erst das passende Foto suchen lassen (nur das Teil, ausgelegt, Schuhe als Paar)
     let newItem = picked;
+    /** nicht mehr zu haben oder nicht zu zeigen: aus der Tausch-Liste nehmen */
+    const drop = () =>
+      patchOutfits((o) => {
+        const list = o.id === outfitId ? o.options?.[picked.slot] : undefined;
+        return list ? { ...o, options: { ...o.options, [picked.slot]: list.filter((q) => q.id !== picked.id) } } : o;
+      });
     if (picked.source === 'channel3') {
       // Erst nachsehen, ob es das Teil noch gibt (kostenlos, Davin 23.12.: nur direkt Kaufbares), dann erst das Foto prüfen
       const now = (await remoteProvider().stock!([picked])).get(picked.id);
       if (now === null) {
-        patchOutfits((o) => {
-          const list = o.id === outfitId ? o.options?.[picked.slot] : undefined;
-          return list ? { ...o, options: { ...o.options, [picked.slot]: list.filter((q) => q.id !== picked.id) } } : o;
-        });
+        drop();
         return i18n.t('results.swapSoldOut');
       }
       newItem = now ?? picked;
@@ -1050,9 +1089,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!url) return i18n.t(picked.slot === 'shoes' ? 'results.noPairPhoto' : 'results.noFlatPhoto');
       newItem = { ...newItem, imageUrl: url, photoOk: true };
     }
+    // sonst fehlt das Teil im Bild und würde gleich wieder ersetzt
+    if ((await showable(newItem)) === false) {
+      drop();
+      return i18n.t('results.noCutPhoto');
+    }
     const replace = (o: Outfit): Outfit => {
       if (o.id !== outfitId) return o;
       const adding = oldItem.id === ADD_ITEM_ID;
+      // inzwischen schon getauscht oder ergänzt (z. B. doppelt getippt): nichts doppelt einsetzen, nie ein zweites Paar Schuhe
+      if (adding ? o.items.some((p) => p.slot === newItem.slot) : !o.items.some((p) => p.id === oldItem.id)) return o;
       const items = adding ? [...o.items, newItem] : o.items.map((p) => (p.id === oldItem.id ? newItem : p));
       const rest = (o.options?.[oldItem.slot] ?? []).filter((p) => p.id !== newItem.id);
       const options = o.options ? { ...o.options, [oldItem.slot]: adding ? rest : [oldItem, ...rest] } : o.options;
@@ -1104,7 +1150,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [patchOutfits]);
 
   const refreshWishlist = useCallback(async () => {
-    const todo = needsRefresh(wishlist.slice(0, 24));
+    const todo = needsRefresh(wishlist).slice(0, 24);
     if (!todo.length) return;
     const fresh = await fetchFresh(todo);
     if (fresh.size) setWishlist((prev) => prev.map((w) => applyFresh(w, fresh.get(w.id)) as WishItem));

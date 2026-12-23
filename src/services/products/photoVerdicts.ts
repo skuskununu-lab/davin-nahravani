@@ -5,7 +5,7 @@
 import type { Product } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 
-import { photoVerdictKey } from './types';
+import { photoVerdictKey, withoutMark } from './types';
 
 const KEY = 'ob.photoVerdicts.v1';
 /** so viele Teile merkt sich das Handy (die ältesten fliegen raus) */
@@ -26,6 +26,13 @@ export function deviceVerdicts(): Promise<Map<string, string | null>> {
 /** schon bekanntes Ergebnis: Foto-URL, null (kein Foto passt) oder undefined (noch nie geprüft / noch nicht geladen) */
 export function knownVerdict(p: Product): string | null | undefined {
   return memory?.get(photoVerdictKey(p));
+}
+
+/** Teil mit seinem geprüften Foto; durchgefallen → null, noch nie geprüft → unverändert */
+export function checkedVersion(p: Product): Product | null {
+  const url = knownVerdict(p);
+  if (url === null) return null;
+  return url && !p.photoOk ? { ...p, imageUrl: withoutMark(url), photoOk: true } : p;
 }
 
 export async function rememberVerdicts(entries: [Product, string | null][]): Promise<void> {

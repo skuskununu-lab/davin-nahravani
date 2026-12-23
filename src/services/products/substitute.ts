@@ -1,0 +1,67 @@
+/**
+ * Ersatz für ein Teil, das man nicht zeigen oder nicht kaufen kann (Davin 23.12.: „der Pullover fehlt“, „ausverkauft“).
+ * Kostet nichts: nur Teile aus der Tausch-Liste, deren Foto schon geprüft ist, die es gerade gibt und die sich freistellen lassen.
+ */
+import { alternativesFor } from '@/services/ai/engine';
+import type { Outfit, Product, TasteProfile } from '@/services/types';
+import { cutoutUri } from '@/utils/api';
+import { needsKeying } from '@/utils/keyCutout';
+import { isUncuttable, keyedImageUri } from '@/utils/keyedImage';
+
+import { needsRefresh } from './fresh';
+import { checkedVersion, deviceVerdicts } from './photoVerdicts';
+import { completeLook } from './pieceKind';
+import { remoteProvider } from './remote';
+
+/** so viele Teile der Tausch-Liste höchstens ansehen */
+const TRIES = 6;
+/** länger wartet niemand auf ein Foto */
+const CUT_WAIT_MS = 10_000;
+
+/** Lässt sich das Teil in „Ausgelegt“ zeigen? false = nein, undefined = Foto lädt gerade nicht */
+export async function showable(p: Product): Promise<boolean | undefined> {
+  const url = needsKeying(p.source) ? cutoutUri(p) : null;
+  if (!url) return true;
+  const shoes = p.slot === 'shoes';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const uri = await Promise.race([
+    keyedImageUri(url, shoes).catch(() => null),
+    new Promise<null>((r) => (timer = setTimeout(() => r(null), CUT_WAIT_MS))),
+  ]);
+  clearTimeout(timer);
+  if (uri) return true;
+  return isUncuttable(url, shoes) ? false : undefined;
+}
+
+/** bestes anderes Teil derselben Art, das zum Outfit und ins Budget passt; null = keins da */
+export async function substituteFor(p: Product, outfit: Outfit, taste?: TasteProfile | null): Promise<Product | null> {
+  await deviceVerdicts();
+  const list = alternativesFor(p, outfit, taste ?? undefined)
+    .map(checkedVersion)
+    .filter((q): q is Product => !!q?.photoOk && q.slot === p.slot)
+    .slice(0, TRIES);
+  if (!list.length) return null;
+  const stock = await remoteProvider().stock!(needsRefresh(list));
+  for (const q of list) {
+    if (stock.get(q.id) !== null && (await showable(q))) return stock.get(q.id) ?? q;
+  }
+  return null;
+}
+
+/**
+ * Das Outfit mit aktuellen Preisen, jedes Teil kaufbar und im Bild zu sehen; was nicht passt, ist ersetzt.
+ * null = nicht vollständig, und es gibt keinen Ersatz. Shop oder Foto gerade nicht erreichbar → bisheriger Stand.
+ * strict: auch ein Foto, das gerade nicht lädt, zählt als fehlend (wenn es genug andere Outfits gibt).
+ */
+export async function wholeOutfit(o: Outfit, taste?: TasteProfile | null, strict = false): Promise<Outfit | null> {
+  if (!completeLook(o.items)) return null;
+  const [stock, seen] = await Promise.all([remoteProvider().stock!(needsRefresh(o.items)), Promise.all(o.items.map(showable))]);
+  let look: Outfit = { ...o, items: o.items.map((p) => stock.get(p.id) ?? p) };
+  const bad = look.items.filter((p, i) => stock.get(p.id) === null || p.soldOut || (strict ? !seen[i] : seen[i] === false));
+  for (const p of bad) {
+    const other = await substituteFor(p, look, taste);
+    if (!other) return null;
+    look = { ...look, items: look.items.map((q) => (q.id === p.id ? other : q)) };
+  }
+  return look;
+}

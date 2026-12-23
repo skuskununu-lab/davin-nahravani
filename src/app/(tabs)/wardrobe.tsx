@@ -14,11 +14,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProductImage } from '@/components/ProductImage';
 import { Button, T, tap } from '@/components/ui';
 import { GARMENTS } from '@/data/garments';
+import { toggleOwn } from '@/services/closet';
 import type { Locale, WardrobeItem } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
 
-const MAX_SELECT = 3;
 
 /** Feste Cremetöne wie auf der Startseite (hell und dunkel gleich, Davin 17.12.: mehr Creme, hochwertig) */
 const CREAM = {
@@ -46,9 +46,9 @@ export default function WardrobeScreen() {
   const tileWidth = (contentWidth - spacing.md) / 2;
   const visibleSelected = selected.filter((id) => wardrobe.some((w) => w.id === id));
 
-  const toggle = (id: string) => {
+  const toggle = (item: WardrobeItem) => {
     tap();
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id].slice(-MAX_SELECT)));
+    setSelected((prev) => toggleOwn(prev, item, wardrobe));
   };
 
   const remove = (item: WardrobeItem) => {
@@ -205,7 +205,7 @@ export default function WardrobeScreen() {
                       style={[styles.tile, { width: tileWidth }, isSelected && styles.tileSelected]}
                     >
                       <Pressable
-                        onPress={() => toggle(item.id)}
+                        onPress={() => toggle(item)}
                         accessibilityRole="button"
                         accessibilityState={{ selected: isSelected }}
                         accessibilityLabel={item.name[locale]}

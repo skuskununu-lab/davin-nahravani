@@ -63,6 +63,7 @@ const en: Translation = {
     weatherSource: 'Data: DWD, averaged',
     useLocation: 'Use the weather where you are',
     weatherHere: 'Weather here',
+    weatherNone: 'The weather where you are is not available right now. Please set it yourself.',
     titleStart: 'What are you',
     titleItalic: 'wearing',
     titleEnd: 'today?',
@@ -291,6 +292,7 @@ const en: Translation = {
   },
   results: {
     cutting: 'Cutting out the pieces …',
+    notInPicture: '“{{name}}” is only missing in the picture because the shop photo cannot be cut out right now. It belongs to the outfit and is in the list below.',
     budgetMissTitle: 'There is no complete outfit for {{max}}',
     budgetMissText:
       'The cheapest complete outfit I could find costs {{cheapest}}. The suggestions below are therefore above your budget.',
@@ -367,6 +369,7 @@ const en: Translation = {
       few: 'I found pieces, but not enough with a good, checked photo for a whole outfit. Try again or change one wish.',
     },
     swapSoldOut: 'This piece is sold out right now – please pick another one.',
+    noCutPhoto: 'The shop photo of this piece cannot be cut out – please pick another one.',
     noPairPhoto: 'This shoe has no photo showing both shoes – please pick another one.',
     noAlternatives: 'No other matching pieces found within the budget.',
     by_claude: 'created by Claude',

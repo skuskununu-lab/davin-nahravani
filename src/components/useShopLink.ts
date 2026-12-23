@@ -17,6 +17,8 @@ export function useShopLink(product: Product) {
   const [busy, setBusy] = useState(false);
   /** schon einmal geöffnet → „Link geht nicht?“ zeigen; searched = kein anderer Shop, Internet-Suche geöffnet */
   const [state, setState] = useState<'new' | 'opened' | 'searched'>('new');
+  /** beim Antippen als ausverkauft erkannt (Kaufideen stehen nicht im Outfit, dort ändert updateProduct nichts) */
+  const [gone, setGone] = useState<string | null>(null);
 
   const open = async () => {
     if (busy) return;
@@ -31,7 +33,7 @@ export function useShopLink(product: Product) {
     setBusy(false);
     if (fresh) updateProduct(product.id, fresh);
     // inzwischen ausverkauft: nicht ins Leere schicken, das Teil zeigt jetzt „Gerade ausverkauft“
-    if (fresh?.status === 'soldout') return;
+    if (fresh?.status === 'soldout') return setGone(product.id);
     setState('opened');
     await openShop(applyFresh(product, fresh ?? undefined).url);
   };
@@ -50,5 +52,5 @@ export function useShopLink(product: Product) {
     await openShop(webSearchUrl(product, locale));
   };
 
-  return { open, other, busy, state };
+  return { open, other, busy, state, soldOut: product.soldOut === true || gone === product.id };
 }

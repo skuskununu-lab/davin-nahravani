@@ -21,10 +21,10 @@ const WRONG_KIND: Partial<Record<Slot, RegExp>> = {
   shoes: NOT_SHOES,
   // deutsche Wörter auch am Wortende (z. B. „Chinohose“, „Strickjacke“, „Minirock“)
   outer:
-    /hosen?\b|trousers|\bpants\b|jeans|shorts|rock\b|skirt|t-?shirt|hemd\b|pullover|socke|\bsocks?\b|mütze|tasche|\bbag\b|gürtel|\bbelt\b/i,
+    /hosen?\b|trousers|\bpants\b|jeans|shorts|rock\b|skirt|t-?shirt|(?<!über)hemd\b|pullover|socke|\bsocks?\b|mütze|tasche|\bbag\b|gürtel|\bbelt\b/i,
   top: /hosen?\b|trousers|\bpants\b|jeans|shorts|rock\b|skirt|mantel\b|\bcoat\b|blazer|parka|trench|(leder|daunen|stepp|bomber|regen|winter)jacke\b|socke|\bsocks?\b|tasche|\bbag\b|gürtel|\bbelt\b/i,
   bottom:
-    /jacke\b|jacket|mantel\b|\bcoat\b|blazer|shirt\b|hemd\b|bluse\b|pullover|sweater|hoodie|strick(?!hose)|socke|\bsocks?\b|tasche|\bbag\b|gürtel|\bbelt\b/i,
+    /jacke\b|jacket|mantel\b|\bcoat\b|blazer|shirt\b|hemd\b|bluse\b|pullover|sweater|hoodie|strick(?!hose|rock)|socke|\bsocks?\b|tasche|\bbag\b|gürtel|\bbelt\b/i,
 };
 /** dasselbe für einzelne Arten: Zubehör zum Zubehör (Etui, Kästchen …) und Kleidung „mit Gürtel“ */
 const WRONG_TYPE: Partial<Record<GarmentType, RegExp>> = {
@@ -49,6 +49,7 @@ const AREAS: [string, Area][] = [
   ['one-pieces', 'none'],
   ['underwear-socks', 'none'],
   ['handbags-wallets-cases', 'bags'],
+  ['luggage-bags', 'bags'],
   ['jewelry', 'jewelry'],
   ['clothing-accessories', 'accessory'],
 ];
@@ -68,9 +69,12 @@ function wrongCategory(path: string[], name: string, slot: Slot, type?: GarmentT
   return area !== slot;
 }
 
+/** „Mantel mit Gürtel“, „Midirock mit Eingrifftaschen“: was nach „mit“ kommt, ist ein Detail und nicht das Teil selbst */
+const withoutDetails = (name: string) => name.replace(/(?<=\S)\s+(mit|with|w\/)\s.*$/i, '');
+
 /** true = das Teil ist etwas anderes, als sein Platz im Outfit sagt. category = Kategorie-Pfad des Shops (wenn bekannt) */
 export function wrongKind(p: Pick<Product, 'name' | 'slot'> & { type?: GarmentType }, category?: string[]): boolean {
-  const name = `${p.name.de} ${p.name.en}`;
+  const name = `${withoutDetails(p.name.de)} ${withoutDetails(p.name.en)}`;
   if (p.slot !== 'shoes' && SHOES.test(name)) return true;
   if (['top', 'bottom', 'outer'].includes(p.slot) && ONE_PIECE.test(name)) return true;
   if (((p.type && WRONG_TYPE[p.type]) ?? WRONG_KIND[p.slot])?.test(name)) return true;

@@ -8,6 +8,8 @@ import { cutoutKey } from './cutoutPins';
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
+/** Foto war da, ließ sich aber nicht freistellen */
+const uncuttable = new Set<string>();
 
 /** Lehnt der Shop-Server kurz ab, zweimal neu versuchen (wie auf dem Handy, keyedImage.native.ts) */
 const RETRY_MS = [800, 2000];
@@ -33,7 +35,10 @@ function make(url: string, shoes: boolean, attempt = 0): Promise<string | null> 
         ctx.drawImage(img, 0, 0, width, height);
         const pixels = new Uint8Array(ctx.getImageData(0, 0, width, height).data.buffer);
         const cut = keyOutBackground({ data: pixels, width, height }, undefined, shoes);
-        if (!cut) return resolve(null);
+        if (!cut) {
+          uncuttable.add(cutoutKey(url, shoes));
+          return resolve(null);
+        }
         canvas.width = cut.width;
         canvas.height = cut.height;
         ctx.putImageData(new ImageData(new Uint8ClampedArray(cut.data), cut.width, cut.height), 0, 0);
@@ -59,4 +64,9 @@ export function keyedImageUri(url: string, shoes = false): Promise<string | null
     cache.set(key, job);
   }
   return job;
+}
+
+/** true = das Foto lässt sich nicht freistellen (nicht: es lädt gerade nicht) */
+export function isUncuttable(url: string, shoes = false): boolean {
+  return uncuttable.has(cutoutKey(url, shoes));
 }

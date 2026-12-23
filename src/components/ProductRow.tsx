@@ -75,14 +75,18 @@ export function ProductRow({ product, onSwap, onPress, selected }: Props) {
       </View>
       {!own && (onSwap || !onPress) && (
         <View style={styles.actions}>
-          <Pressable
-            onPress={() => openShop(product.url)}
-            style={[styles.action, styles.actionPrimary]}
-            accessibilityRole="link"
-            accessibilityLabel={`${t('results.buy')}: ${product.name[locale]}`}
-          >
-            <T style={styles.actionTextPrimary}>{t('results.buy')}</T>
-          </Pressable>
+          {product.soldOut ? (
+            <T variant="small">{t('results.soldOut')}</T>
+          ) : (
+            <Pressable
+              onPress={() => openShop(product.url)}
+              style={[styles.action, styles.actionPrimary]}
+              accessibilityRole="link"
+              accessibilityLabel={`${t('results.buy')}: ${product.name[locale]}`}
+            >
+              <T style={styles.actionTextPrimary}>{t('results.buy')}</T>
+            </Pressable>
+          )}
           {onSwap && (
             <Pressable onPress={onSwap} style={styles.action}>
               <T style={styles.actionText}>{t('results.swap')}</T>

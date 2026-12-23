@@ -11,7 +11,7 @@ import { router, useIsFocused } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -32,6 +32,7 @@ import { Badge, Button, Card, Chip, ChipRow, Field, T, formatPrice, tap } from '
 import { CLOTHING_SIZES } from '@/data/age';
 import { FABRICS, findFabrics } from '@/data/fabrics';
 import { MOOD_PHOTOS, OCCASION_PHOTOS } from '@/data/photos';
+import { toggleOwn } from '@/services/closet';
 import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import { withStyleWords } from '@/services/niches';
@@ -44,7 +45,6 @@ import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, us
 import { cutoutKeysOf, pinCutouts } from '@/utils/cutoutPins';
 
 const GENDERS: Audience[] = ['women', 'men'];
-const MAX_OWN = 3;
 
 /** Feste Cremetöne (hell und dunkel gleich) – wirkt ruhig und hochwertig wie ein Modemagazin (Davin 17.12.) */
 const CREAM = {
@@ -193,7 +193,13 @@ export default function HomeScreen() {
   // ohne echten Namen (Gast) nur „Hallo“
   const firstName = user?.provider === 'demo' ? '' : (user?.name?.split(' ')[0] ?? '');
   // Begrüßung nach Tageszeit (Davin 20.12.: freundlicher, auch für Gäste)
-  const [hour] = useState(() => new Date().getHours());
+  // Die App bleibt oft tagelang offen: beim Zurückkommen gelten neue Tageszeit, neuer Tag und neues Wetter
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && setNow(new Date()));
+    return () => sub.remove();
+  }, []);
+  const hour = now.getHours();
   const dayPart = hour >= 5 && hour < 11 ? 'morning' : hour >= 17 && hour < 23 ? 'evening' : 'day';
   const locale = i18n.language === 'en' ? 'en' : 'de';
 
@@ -213,8 +219,10 @@ export default function HomeScreen() {
 
   // Outfit des Tages: jeden Tag ein anderer Look aus echten Teilen (Live-Suche, Schuhe nur als geprüftes Paar).
   // Ohne Live-Suche oder ohne Paar-Foto gibt es heute keins (keine alten Beispiel-Fotos mit einzelnem Schuh).
-  const today = localDay();
-  const [dailyBase, setDaily] = useState<Outfit | null>(null);
+  const today = localDay(now);
+  const [dailyFound, setDaily] = useState<Outfit | null>(null);
+  // Damen/Herren umgestellt: das Outfit der anderen Seite nicht weiter zeigen, bis das neue da ist
+  const dailyBase = dailyFound?.request.gender === request.gender ? dailyFound : null;
   // Teile im Outfit des Tages getauscht (Davin 21.12.) → die Karte zeigt gleich die neue Fassung
   const daily = dailyBase && opened?.id === dailyBase.id ? opened : dailyBase;
   // freigestellte Bilder des Outfits des Tages auf dem Handy behalten (nach Neustart sofort da, gleiches Bild)
@@ -226,6 +234,8 @@ export default function HomeScreen() {
   const [weather, setWeather] = useState<LocalWeather | null>(null);
   const [locState, setLocState] = useState<'granted' | 'ask' | 'denied' | 'unknown'>('unknown');
   const [weatherReady, setWeatherReady] = useState(false);
+  /** Ort erlaubt, aber es gibt gerade kein Wetter (kein Netz, keine Wetterstation in der Nähe) */
+  const [noWeather, setNoWeather] = useState(false);
   useEffect(() => {
     let alive = true;
     // höchstens kurz aufs Wetter warten, dann kommt das Outfit des Tages auch ohne (z. B. kein Netz)
@@ -236,7 +246,8 @@ export default function HomeScreen() {
       setLocState(state);
       if (state === 'granted') {
         const w = await localWeather();
-        if (alive) setWeather(w);
+        // gerade nicht abrufbar: das Wetter von heute bleibt stehen, das von gestern nicht
+        if (alive) setWeather((old) => w ?? (old && localDay(new Date(old.at)) === localDay(now) ? old : null));
       }
       if (alive) setWeatherReady(true);
     })();
@@ -244,11 +255,13 @@ export default function HomeScreen() {
       alive = false;
       clearTimeout(fallback);
     };
-  }, []);
+  }, [now]);
   const askLocation = async (fillForm = false) => {
     tap();
     const w = await localWeather(true);
-    setLocState(await locationState());
+    const state = await locationState();
+    setLocState(state);
+    setNoWeather(!w && state === 'granted');
     if (!w) return;
     setWeather(w);
     if (fillForm) updateRequest({ temperature: w.temperature, rain: w.kind !== 'dry' });
@@ -483,6 +496,11 @@ export default function HomeScreen() {
                   <T style={styles.link}>{t('home.useLocation')}</T>
                 </Pressable>
               )}
+              {!weatherLine && noWeather && (
+                <T variant="small" style={styles.locAsk}>
+                  {t('home.weatherNone')}
+                </T>
+              )}
             </Animated.View>
           )}
 
@@ -568,6 +586,7 @@ export default function HomeScreen() {
                   leading={<Ionicons name="rainy-outline" size={15} color={request.rain ? colors.onInk : colors.inkSoft} />}
                 />
               </View>
+              {noWeather && <T variant="small">{t('home.weatherNone')}</T>}
             </Section>
 
             {/* Davin 20.12.: Formular ruhiger – Anlass, Stil, Budget und Wetter sofort sichtbar,
@@ -691,13 +710,7 @@ export default function HomeScreen() {
                               accessibilityRole="button"
                               accessibilityState={{ selected }}
                               accessibilityLabel={item.name[locale]}
-                              onPress={() =>
-                                updateRequest({
-                                  ownItemIds: selected
-                                    ? ownIds.filter((x) => x !== item.id)
-                                    : [...ownIds, item.id].slice(-MAX_OWN),
-                                })
-                              }
+                              onPress={() => updateRequest({ ownItemIds: toggleOwn(ownIds, item, wardrobe) })}
                               style={[styles.ownTile, selected && styles.ownTileSelected]}
                             >
                               <ProductImage product={item} artSize={40} style={StyleSheet.absoluteFill} />

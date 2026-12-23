@@ -9,6 +9,17 @@ import type { Product } from '@/services/types';
 
 import { OutfitBoard } from './OutfitBoard';
 
-export function MiniLook({ items, width, height }: { items: Product[]; width: number; height: number; max?: number }) {
-  return <OutfitBoard items={items} width={width} height={height} numbered={false} compact />;
+export function MiniLook({
+  items,
+  width,
+  height,
+  onUncuttable,
+}: {
+  items: Product[];
+  width: number;
+  height: number;
+  max?: number;
+  onUncuttable?(product: Product): void;
+}) {
+  return <OutfitBoard items={items} width={width} height={height} numbered={false} compact onUncuttable={onUncuttable} />;
 }

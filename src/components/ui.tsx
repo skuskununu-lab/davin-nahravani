@@ -186,6 +186,8 @@ export function formatPrice(value: number, locale: 'de' | 'en', currency = 'EUR'
     return new Intl.NumberFormat(locale === 'de' ? 'de-DE' : 'en-GB', {
       style: 'currency',
       currency: currency || 'EUR',
+      // beide Grenzen angeben: manche Handys melden sonst einen Fehler (kleinste Stellenzahl bei Euro ist 2)
+      minimumFractionDigits: value >= 1000 ? 0 : 2,
       maximumFractionDigits: value >= 1000 ? 0 : 2,
     }).format(value);
   } catch {

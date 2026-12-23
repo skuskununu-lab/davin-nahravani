@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import { closetPrompt } from '@/services/ai/closet.server';
-import { buildClosetOutfits, closetMissing, localBuyIdeas, localClosetOutfits, validAiIdeas } from '@/services/closet';
+import { buildClosetOutfits, closetMissing, localBuyIdeas, localClosetOutfits, toggleOwn, validAiIdeas } from '@/services/closet';
 import { findBuys, resetClosetBuys } from '@/services/closetBuys';
 import type { ProductProvider } from '@/services/products/types';
 import { colorsClash } from '@/utils/colorHarmony';
@@ -70,6 +70,17 @@ const slotsOf = (items: Product[]) => items.map((p) => p.slot);
 const realFetch = global.fetch;
 afterEach(() => {
   global.fetch = realFetch;
+});
+
+it('Eigene Teile wählen: nie zwei Paar Schuhe oder zwei Hosen in einem Outfit, höchstens 3 Teile', () => {
+  const item = (id: string, slot: string) => ({ id, slot }) as unknown as WardrobeItem;
+  const all = [item('s1', 'shoes'), item('s2', 'shoes'), item('h1', 'bottom'), item('h2', 'bottom'), item('t1', 'top'), item('j1', 'outer')];
+  const pick = (...ids: string[]) =>
+    ids.reduce((list, id) => toggleOwn(list, all.find((w) => w.id === id)!, all), [] as string[]);
+  expect(pick('s1', 's2')).toEqual(['s2']);
+  expect(pick('s1', 'h1', 'h2')).toEqual(['s1', 'h2']);
+  expect(pick('s1', 's1')).toEqual([]);
+  expect(pick('s1', 'h1', 't1', 'j1')).toEqual(['h1', 't1', 'j1']);
 });
 
 describe('Outfits nur aus dem Schrank (ohne KI)', () => {
@@ -360,6 +371,33 @@ describe('Kaufempfehlungen als Shop-Teile', () => {
     expect(again.picks.map((p) => p.product.id)).toEqual(['loafer-gut']);
     expect(searches).toBe(2);
     expect(checks).toBe(1);
+  });
+
+  it('gemerkte Kaufidee inzwischen ausverkauft: der nächste geprüfte Treffer, ohne neue Suche und ohne KI (Davin 23.12.)', async () => {
+    const paid: string[] = [];
+    let gone: string[] = [];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search() {
+        paid.push('Suche');
+        return ['a', 'b'].map((id) => ({ ...shopItem(`c3-${id}`, 'shoes', 'loafers', 90), source: 'channel3' as const }));
+      },
+      async pickPhotos(list) {
+        paid.push('Foto-Prüfung');
+        return new Map(list.map((p) => [p.id, p.imageUrl!]));
+      },
+      async stock(list) {
+        return new Map(list.map((p) => [p.id, gone.includes(p.id) ? null : p]));
+      },
+    };
+    const picked = async () => (await findBuys(outfit([ideas[0]]), provider)).picks.map((p) => p.product.id);
+    const [first] = await picked();
+    gone = [first];
+    const [second] = await picked();
+    expect([first, second].sort()).toEqual(['c3-a', 'c3-b']);
+    gone = ['c3-a', 'c3-b'];
+    expect(await picked()).toEqual([]);
+    expect(paid).toEqual(['Suche', 'Foto-Prüfung']);
   });
 
   it('Produktsuche leer (402): klare Meldung, nichts gemerkt', async () => {

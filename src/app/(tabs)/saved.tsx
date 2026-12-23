@@ -232,7 +232,7 @@ function WishRow({ item }: { item: WishItem }) {
   const buySize = sizeForBrand(item.brand, preferences, request.size);
   const link = useShopLink(item);
   // bei der letzten Prüfung nicht mehr kaufbar → nicht ins Leere schicken
-  const soldOut = item.soldOut === true;
+  const soldOut = link.soldOut;
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
   const date = new Date(item.checkedAt ?? item.wishedAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'de-DE', {
@@ -295,7 +295,7 @@ function WishRow({ item }: { item: WishItem }) {
             variant="accent"
             small
             loading={working}
-            disabled={busy && !working}
+            disabled={soldOut || (busy && !working)}
             onPress={build}
           />
           <Button

@@ -18,6 +18,8 @@ import { defaultRequest } from '@/services/types';
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+// Freistellen braucht die Bild-Bibliothek des Handys: hier klappt es immer
+jest.mock('@/utils/keyedImage', () => ({ keyedImageUri: async () => 'data:image/png;base64,AA', isUncuttable: () => false }));
 
 let n = 0;
 const product = (q: ProductQuery) =>

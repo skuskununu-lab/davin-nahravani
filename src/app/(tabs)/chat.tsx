@@ -37,6 +37,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ChatBackdrop } from '@/components/ChatBackdrop';
 import { MiniLook } from '@/components/MiniLook';
+import { useSubstitute } from '@/components/useSubstitute';
 import { Chip, Row, T } from '@/components/mono';
 import { formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
@@ -55,6 +56,7 @@ function OutfitPreview({ message }: { message: ChatMessage }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'en' ? 'en' : 'de';
   const { findOutfit, showLastLooks } = useApp();
+  const substitute = useSubstitute();
   const outfits = (message.outfitIds ?? []).map(findOutfit).filter((o) => !!o);
   if (!outfits.length) return null;
   return (
@@ -76,7 +78,7 @@ function OutfitPreview({ message }: { message: ChatMessage }) {
             accessibilityLabel={o.title}
             style={({ pressed }) => [styles.lookCard, pressed && { opacity: 0.85 }]}
           >
-            <MiniLook items={o.items} width={LOOK_W} height={LOOK_H} max={6} />
+            <MiniLook items={o.items} width={LOOK_W} height={LOOK_H} max={6} onUncuttable={(p) => void substitute(o, p)} />
             <T numberOfLines={1} style={styles.lookTitle}>
               {o.title}
             </T>

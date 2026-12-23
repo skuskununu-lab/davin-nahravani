@@ -6,6 +6,7 @@
  */
 import { pairScore } from '@/services/ai/engine';
 import { fitsAudience } from '@/services/ai/intent';
+import { needsRefresh } from '@/services/products/fresh';
 import { wrongKind } from '@/services/products/pieceKind';
 import { remoteProvider } from '@/services/products/remote';
 import { ProductSourceError, isAngledFallback, turnOf, withoutMark, type ProductProvider } from '@/services/products/types';
@@ -32,7 +33,8 @@ export interface BuyResult {
   error?: 'credits' | 'down';
 }
 
-type Entry = { at: number; product: Product | null };
+/** more = weitere Treffer derselben Suche mit geprüftem Foto: Ersatz, wenn das Teil ausverkauft ist (kostet nichts) */
+type Entry = { at: number; product: Product | null; more?: Product[] };
 let memory: Map<string, Entry> | null = null;
 const byOutfit = new Map<string, BuyResult>();
 
@@ -56,13 +58,18 @@ export async function findBuys(outfit: Outfit, provider: ProductProvider = remot
     `${req.gender}|${idea.slot}|${idea.type}|${idea.query.toLowerCase()}|${ideaCap(idea, ideas, req) ?? ''}`;
   const now = Date.now();
   const chosen = new Map<BuyIdea, Product | null>();
+  const hits = new Map<BuyIdea, Product[]>();
   const open = ideas.filter((idea) => {
     const hit = cache.get(keyOf(idea));
-    if (hit && now - hit.at < TTL_MS) {
-      chosen.set(idea, hit.product);
-      return false;
-    }
-    return true;
+    if (!hit || now - hit.at >= TTL_MS) return true;
+    hits.set(idea, hit.product ? [hit.product, ...(hit.more ?? [])] : []);
+    return false;
+  });
+  // gemerkte Teile: kostenlos nachsehen, ob es sie noch gibt; ausverkauft → der nächste Treffer von damals
+  const stock = await provider.stock?.(needsRefresh([...hits.values()].flat()));
+  hits.forEach((list, idea) => {
+    const p = list.find((q) => stock?.get(q.id) !== null);
+    chosen.set(idea, p ? (stock?.get(p.id) ?? p) : null);
   });
 
   let error: BuyResult['error'];
@@ -114,10 +121,13 @@ export async function findBuys(outfit: Outfit, provider: ProductProvider = remot
           const ub = verdicts!.get(b.id) as string;
           return Number(isAngledFallback(ua)) - Number(isAngledFallback(ub)) || turnOf(ua) - turnOf(ub);
         });
-      const p = ok[0];
-      const product = p ? { ...p, imageUrl: withoutMark(verdicts!.get(p.id) as string), photoOk: true } : null;
+      const [product = null, ...more] = ok.map((p) => ({
+        ...p,
+        imageUrl: withoutMark(verdicts!.get(p.id) as string),
+        photoOk: true,
+      }));
       chosen.set(idea, product);
-      learned.push([keyOf(idea), { at: now, product }]);
+      learned.push([keyOf(idea), { at: now, product, more }]);
     });
     if (learned.length) {
       learned.forEach(([k, v]) => {

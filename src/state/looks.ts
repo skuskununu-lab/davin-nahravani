@@ -1,4 +1,12 @@
-import type { Outfit } from '@/services/types';
+import type { Outfit, OutfitRequest } from '@/services/types';
+
+/** Welche Angaben im Formular haben sich seit `before` geändert? */
+export function changedSince(before: OutfitRequest | null, now: OutfitRequest): Partial<OutfitRequest> {
+  const keys = Object.keys(now) as (keyof OutfitRequest)[];
+  return before
+    ? Object.fromEntries(keys.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(now[k])).map((k) => [k, now[k]]))
+    : {};
+}
 
 /**
  * Look 1 wird schon gezeigt, während Look 2 und 3 noch entstehen. Hat der Nutzer in der Zeit ein Teil getauscht,
