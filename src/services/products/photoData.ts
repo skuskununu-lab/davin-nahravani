@@ -14,6 +14,9 @@ const MAX_PHOTO_BYTES = 600_000;
 const LOAD_TIMEOUT_MS = 8_000;
 const MAX_PARALLEL = 8;
 
+/** Fotos, die zuletzt nicht geladen haben */
+const missing = new Set<string>();
+
 let running = 0;
 const waiting: (() => void)[] = [];
 
@@ -55,6 +58,12 @@ export async function loadPhotoData(products: Product[], look?: ShoeLook): Promi
       .slice(...(p.slot !== 'shoes' ? [0, PHOTOS_PER_PRODUCT] : look === 'first' ? [0, 1] : [look ? 1 : 0, SHOE_PHOTOS])),
   );
   const loaded = await Promise.all([...new Set(urls)].map(async (url) => [url, await load(url)] as const));
+  loaded.forEach(([url, data]) => (data === null ? missing.add(url) : missing.delete(url)));
   const ok = loaded.filter((e): e is [string, string] => e[1] !== null);
   return ok.length ? Object.fromEntries(ok) : undefined;
+}
+
+/** Lädt das (erste) Foto dieses Teils gerade nicht? Dann kann man das Teil auch nicht zeigen. */
+export function photoMissing(p: Product): boolean {
+  return missing.has(p.gallery?.[0] ?? p.imageUrl ?? '');
 }

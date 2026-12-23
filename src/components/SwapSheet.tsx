@@ -55,11 +55,11 @@ export function SwapSheet({
   const setType = (ty: GarmentType | null) => setFilter({ id: current?.id, type: ty });
   const types = Array.from(new Set(alternatives.map((p) => p.type)));
   const shown = type ? alternatives.filter((p) => p.type === type) : alternatives;
-  // Hinweis (z. B. „Neue Schuhe gefunden“) steht oben → dorthin scrollen, sonst sieht man ihn unten am Knopf nicht
+  // Hinweis (z. B. „Neue Schuhe gefunden“) und neue Teile stehen oben → dorthin scrollen, sonst sieht man sie unten am Knopf nicht
   const scroll = useRef<ScrollViewInstance>(null);
   useEffect(() => {
-    if (message) scroll.current?.scrollTo({ y: 0, animated: true });
-  }, [message]);
+    if (message || loadingMore) scroll.current?.scrollTo({ y: 0, animated: true });
+  }, [message, loadingMore]);
   return (
     <Modal
       visible={visible}
@@ -97,6 +97,12 @@ export function SwapSheet({
               {message}
             </T>
           )}
+          {(searching || loadingMore) && (
+            <View style={styles.searching}>
+              <ActivityIndicator color={colors.ink} />
+              <T variant="small">{t('results.swapSearching')}</T>
+            </View>
+          )}
           {shown.map((p) =>
             p.id === checkingId ? (
               <View key={p.id}>
@@ -114,12 +120,6 @@ export function SwapSheet({
               </View>
             ),
           )}
-          {(searching || loadingMore) && !alternatives.length && (
-            <View style={styles.searching}>
-              <ActivityIndicator color={colors.ink} />
-              <T variant="small">{t('results.swapSearching')}</T>
-            </View>
-          )}
           {!alternatives.length && !searching && !loadingMore && (
             <T variant="body" style={{ textAlign: 'center', paddingVertical: spacing.xl }}>
               {t(moreCount > 0 && onMore ? 'results.noCheckedYet' : 'results.noAlternatives')}
@@ -131,7 +131,11 @@ export function SwapSheet({
               variant="secondary"
               loading={loadingMore}
               disabled={!!checkingId}
-              onPress={onMore}
+              // neue Teile können von jeder Art sein → wieder alle zeigen
+              onPress={() => {
+                setType(null);
+                onMore();
+              }}
             />
           )}
         </ScrollView>

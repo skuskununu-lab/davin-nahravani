@@ -37,7 +37,8 @@ export function checkedVersion(p: Product): Product | null {
 
 export async function rememberVerdicts(entries: [Product, string | null][]): Promise<void> {
   if (!entries.length) return;
-  const store = await deviceVerdicts();
+  // schon geladen → sofort merken: die Liste wird gleich danach neu gezeichnet
+  const store = memory ?? (await deviceVerdicts());
   entries.forEach(([p, url]) => {
     const key = photoVerdictKey(p);
     store.delete(key);

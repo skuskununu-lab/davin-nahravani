@@ -210,12 +210,6 @@ export function budgetAskTexts(locale: 'de' | 'en', ask: { max: number; raised: 
   };
 }
 
-/** prüft weitere Teile (z. B. Schuhe für die Tausch-Liste); die Ergebnisse merkt sich das Handy. false = Prüfung nicht erreichbar */
-export async function checkMorePhotos(products: Product[]): Promise<boolean> {
-  if (!products.length) return true;
-  return (await remoteProvider().pickPhotos!(products)) !== null;
-}
-
 export interface ServerStatus {
   ai: 'claude' | 'gemini' | 'demo' | 'offline';
   products: 'channel3' | 'demo';

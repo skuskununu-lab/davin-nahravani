@@ -8,12 +8,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { checkMorePhotos } from '@/services/ai';
 import { alternativesFor } from '@/services/ai/engine';
 import { similarCheaper } from '@/services/cheaper';
 import { keepDailyChanges } from '@/services/daily';
 import { needsSwapOptions, searchSwapOptions } from '@/services/swapOptions';
 import { outfitTotal } from '@/services/products/budget';
+import { findMoreOptions } from '@/services/products/moreOptions';
 import { checkedVersion, deviceVerdicts, knownVerdict } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
 import { ADD_ITEM_ID } from '@/services/products/types';
@@ -61,7 +61,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const pieceMessage = pieceNote?.outfitId === outfit.id ? pieceNote.text : null;
   const [rejected, setRejected] = useState<Set<string>>(() => new Set());
   const [verdictTick, setVerdictTick] = useState(0);
-  const [loadingMore, setLoadingMore] = useState(false);
+  // Teile, für die gerade weitere geprüft werden (man kann inzwischen ein anderes Teil öffnen)
+  const [loadingMore, setLoadingMore] = useState<string[]>([]);
   // gespeicherte Foto-Prüfungen vom Handy laden (sonst fehlen nach einem Neustart geprüfte Schuhe in der Tausch-Liste)
   useEffect(() => {
     let alive = true;
@@ -98,8 +99,9 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
       setSearching(false);
       // nichts gefunden oder kein Netz: beim nächsten Tippen noch einmal suchen
       if (!found.length) searched.current.delete(k);
-      const open = found.filter((q) => knownVerdict(q) === undefined).slice(0, 4);
-      if (open.length) await checkBatch(open, p);
+      const open = found.filter((q) => knownVerdict(q) === undefined);
+      // ohne Tippen nur 1 Prüf-Paket (ca. 0,5 ct)
+      if (open.length) await checkMore(open, p, 4);
       else setVerdictTick((n) => n + 1);
     });
   };
@@ -131,26 +133,29 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const fresh = (p: Product) => (freshIds.includes(p.id) ? 0 : 1);
   const alternatives = liveChecked ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b)) : pool;
   const unchecked = liveChecked ? pool.filter((p) => !p.photoOk) : [];
-  const checkMore = () => swapTarget && checkBatch(unchecked.slice(0, 4), swapTarget);
-  const checkBatch = async (batch: Product[], target: Product) => {
-    setLoadingMore(true);
+  const checkMore = async (open: Product[], target: Product, max?: number) => {
+    setLoadingMore((ids) => [...ids, target.id]);
     setSwapNote(null);
-    // 4 Schuhe = 1 Prüfung (ca. 0,5 ct); jedes Ergebnis wird gespeichert und kostet nie wieder
-    const ok = await checkMorePhotos(batch);
-    setLoadingMore(false);
+    // jedes Ergebnis wird gespeichert und kostet nie wieder; neue Teile stehen sofort oben
+    const { found, refused, gone, down } = await findMoreOptions(
+      open,
+      (ids) => {
+        setFreshIds((before) => [...ids, ...before]);
+        setVerdictTick((n) => n + 1);
+      },
+      max,
+    );
+    setLoadingMore((ids) => ids.filter((id) => id !== target.id));
+    setRejected((r) => new Set([...r, ...gone]));
     setVerdictTick((n) => n + 1);
-    if (!ok) {
-      setSwapNote({ id: target.id, text: t('results.photoCheckDown') });
-      return;
-    }
     // sagen, was herauskam (vorher passierte scheinbar nichts, Davin 17.12.)
-    const found = batch.filter((p) => typeof knownVerdict(p) === 'string');
-    setFreshIds((ids) => [...found.map((p) => p.id), ...ids]);
     const kind = target.slot === 'shoes' ? 'Shoes' : 'Pieces';
-    setSwapNote({
-      id: target.id,
-      text: found.length ? t(`results.more${kind}Found`, { n: found.length }) : t(`results.more${kind}None`, { n: batch.length }),
-    });
+    const text = found
+      ? t(`results.more${kind}Found`, { n: found })
+      : down
+        ? t('results.photoCheckDown')
+        : t(`results.more${kind}None`, { n: refused });
+    setSwapNote({ id: target.id, text });
   };
   // Shopfoto lässt sich nicht freistellen: kein gerahmtes Foto (Regel 6p), sondern ein anderes geprüftes Teil
   // derselben Art nehmen, dessen Foto sich freistellen lässt. Kostet nichts (nur schon geprüfte Teile).
@@ -394,8 +399,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         message={swapMessage}
         moreCount={unchecked.length}
         shoes={swapShoes}
-        onMore={checkMore}
-        loadingMore={loadingMore}
+        onMore={() => swapTarget && checkMore(unchecked, swapTarget)}
+        loadingMore={!!swapTarget && loadingMore.includes(swapTarget.id)}
         searching={searching}
       />
     </View>
