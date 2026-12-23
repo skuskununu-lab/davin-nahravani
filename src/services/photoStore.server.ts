@@ -95,7 +95,7 @@ async function pipeline(commands: string[][]): Promise<void> {
 }
 
 /**
- * Gemeinsamer Such-Speicher (Davin 21.12.: Channel3-Suchen 24 h für alle Nutzer wiederverwenden).
+ * Gemeinsamer Such-Speicher (Davin 21.12.: Channel3-Suchen für alle Nutzer wiederverwenden, 3 h).
  * Nur fertige Treffer-Listen, keine Personendaten. Ohne Upstash: null (es wird normal gesucht).
  */
 export async function loadCached<T>(key: string): Promise<T | null> {

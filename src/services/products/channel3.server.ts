@@ -21,9 +21,10 @@ import { photoPrint, priceFloorStep, priceStep, ProductSourceError, type Product
 import { VISIBLE_SHARE } from './userRules';
 
 const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
-// Gleiche Suchen 24 Stunden wiederverwenden (für alle Nutzer, Davin 21.12.) → spart Guthaben.
-// Die Liste enthält nur Teile, die bei der Suche lieferbar waren; der Shop-Link zeigt immer den aktuellen Preis.
-const CACHE_MS = 24 * 60 * 60 * 1000;
+// Gleiche Suchen 3 Stunden wiederverwenden (für alle Nutzer) → spart Guthaben. Vorher 24 Stunden:
+// Channel3 empfiehlt höchstens „ein paar Stunden“ (channel3.ai/docs/guides/caching, gelesen 23.12.).
+// Die Liste enthält nur Teile, die bei der Suche lieferbar waren; Preis, Link und Bestand prüft die App zusätzlich frisch.
+const CACHE_MS = 3 * 60 * 60 * 1000;
 /** im Speicher des Servers kürzer (Preise!) und nicht unbegrenzt viele; gezeigte Teile prüft die App zusätzlich frisch */
 const MEMORY_MS = 60 * 60 * 1000;
 const MEMORY_MAX = 100;

@@ -183,7 +183,7 @@ describe('Zusätzliche Schuh-Suchen passend zum Anlass', () => {
   });
 });
 
-describe('Gemeinsamer Such-Speicher (Upstash, 24 h)', () => {
+describe('Gemeinsamer Such-Speicher (Upstash, 3 h)', () => {
   const realFetch = global.fetch;
   afterEach(() => {
     global.fetch = realFetch;
@@ -215,7 +215,7 @@ describe('Gemeinsamer Such-Speicher (Upstash, 24 h)', () => {
     const second = await channel3Provider({ apiKey: 'k', fetchImpl: c3fetch }).search(query);
     expect(c3fetch).toHaveBeenCalledTimes(1);
     expect(second.map((p) => p.id)).toEqual(first.map((p) => p.id));
-    expect(ttls).toEqual([String(24 * 60 * 60)]);
+    expect(ttls).toEqual([String(3 * 60 * 60)]);
   });
 });
 

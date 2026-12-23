@@ -1,5 +1,5 @@
 /**
- * Upstash-Speicher (Davin 21.12.): Such-Treffer 24 h, Foto-Prüfungen 30 Tage – ohne echte Abrufe.
+ * Upstash-Speicher (Davin 21.12.): Such-Treffer 3 h, Foto-Prüfungen 30 Tage – ohne echte Abrufe.
  * Ein Treffer im Speicher darf nie eine Prüfung überspringen oder zwei Dinge verwechseln; ist der Speicher
  * kaputt oder abgelaufen, wird ganz normal gesucht bzw. geprüft – nie etwas Ungeprüftes gezeigt.
  * @jest-environment node
@@ -78,8 +78,8 @@ const c3 = (id: string): C3Product =>
 
 const query = { gender: 'men' as const, slot: 'top' as const, type: 'shirt' as const, text: 'Herren Hemd blau', maxPrice: 100 };
 
-describe('Such-Speicher (24 h für alle)', () => {
-  it('gleiche Suche → aus dem Speicher (kein Channel3), 24 h gültig, nur Shop-Daten', async () => {
+describe('Such-Speicher (3 h für alle)', () => {
+  it('gleiche Suche → aus dem Speicher (kein Channel3), 3 h gültig, nur Shop-Daten', async () => {
     const c3fetch = jest.fn(async () => Response.json({ products: [c3('p1')] }));
     const first = await channel3Provider({ apiKey: 'k', fetchImpl: c3fetch as never }).search(query);
     resetSubrequests();
@@ -89,7 +89,7 @@ describe('Such-Speicher (24 h für alle)', () => {
     expect(second.map((p) => p.id)).toEqual(first.map((p) => p.id));
     const [key, entry] = [...redis.entries()][0];
     expect(key).toMatch(/^c3:s2:/);
-    expect(entry.ex).toBe(24 * 60 * 60);
+    expect(entry.ex).toBe(3 * 60 * 60);
     expect(Object.keys(JSON.parse(entry.value))).toEqual(['q', 'products']);
   });
 
