@@ -27,7 +27,7 @@ import {
   styleMessage,
   type AnyPlan,
 } from './claude-stylist.server';
-import type { StylistRequestBody, StylistResponseBody } from './protocol';
+import type { PlannedLook, StylistRequestBody, StylistResponseBody } from './protocol';
 import { cachedResearch, researchKey, type StyleResearch } from './research';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -81,12 +81,58 @@ export function resetAiUsage(): void {
   s.calls = [];
 }
 
-export async function generate(model: string, body: Record<string, unknown>, timeoutMs = PLAN_TIMEOUT_MS): Promise<string> {
+interface GeminiAnswer {
+  candidates?: {
+    content?: { parts?: { text?: string; thought?: boolean }[] };
+    finishReason?: string;
+    groundingMetadata?: { webSearchQueries?: string[] };
+  }[];
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+}
+
+const answerText = (data: GeminiAnswer) =>
+  (data.candidates?.[0]?.content?.parts ?? [])
+    .filter((p) => !p.thought && typeof p.text === 'string')
+    .map((p) => p.text)
+    .join('');
+
+/** Antwort lesen, die Google Stück für Stück schickt; onText bekommt jedes Mal den ganzen Text bis dahin */
+async function readPieces(res: Response, onText: (soFar: string) => void): Promise<GeminiAnswer> {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let waiting = '';
+  let text = '';
+  let usageMetadata: GeminiAnswer['usageMetadata'];
+  for (let end = false; !end; ) {
+    const { done, value } = await reader.read();
+    end = done;
+    waiting += done ? decoder.decode() : decoder.decode(value, { stream: true });
+    const lines = waiting.split(/\r?\n/);
+    waiting = done ? '' : lines.pop()!;
+    lines
+      .filter((l) => l.startsWith('data:'))
+      .forEach((l) => {
+        const piece = JSON.parse(l.slice(5)) as GeminiAnswer;
+        usageMetadata = piece.usageMetadata ?? usageMetadata;
+        text += answerText(piece);
+      });
+    onText(text);
+  }
+  return { candidates: [{ content: { parts: [{ text }] } }], usageMetadata };
+}
+
+/** onText = die Antwort stückweise holen (gleicher Aufruf, gleiche Kosten, nur früher lesbar) */
+export async function generate(
+  model: string,
+  body: Record<string, unknown>,
+  timeoutMs = PLAN_TIMEOUT_MS,
+  onText?: (soFar: string) => void,
+): Promise<string> {
   if (!takeSubrequest('ai')) throw new GeminiError(503, 'subrequest budget used up');
   const started = Date.now();
   let res: Response;
   try {
-    res = await fetch(`${API}/${model}:generateContent`, {
+    res = await fetch(`${API}/${model}:${onText ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },
       body: JSON.stringify(body),
@@ -101,14 +147,14 @@ export async function generate(model: string, body: Record<string, unknown>, tim
     recordAiCall({ model, in: 0, out: 0, ms: Date.now() - started, ok: false, status: res.status });
     throw new GeminiError(res.status, `Gemini ${model} HTTP ${res.status}: ${(await res.text()).slice(0, 600)}`);
   }
-  const data = (await res.json()) as {
-    candidates?: {
-      content?: { parts?: { text?: string; thought?: boolean }[] };
-      finishReason?: string;
-      groundingMetadata?: { webSearchQueries?: string[] };
-    }[];
-    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
-  };
+  let data: GeminiAnswer;
+  try {
+    data = onText ? await readPieces(res, onText) : ((await res.json()) as GeminiAnswer);
+  } catch (error) {
+    // mitten in der Antwort abgebrochen
+    recordAiCall({ model, in: 0, out: 0, ms: Date.now() - started, ok: false, status: 0 });
+    throw error;
+  }
   const u = data.usageMetadata;
   recordAiCall({
     model,
@@ -118,12 +164,7 @@ export async function generate(model: string, body: Record<string, unknown>, tim
     ok: true,
   });
   scope().searches += data.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length ?? 0;
-  const parts = data.candidates?.[0]?.content?.parts ?? [];
-  return parts
-    .filter((p) => !p.thought && typeof p.text === 'string')
-    .map((p) => p.text)
-    .join('')
-    .trim();
+  return answerText(data).trim();
 }
 
 type PlanShape = typeof StylistPlan | typeof OutfitsPlan;
@@ -156,14 +197,48 @@ export function parsePlan(text: string, shape: PlanShape = StylistPlan): AnyPlan
   }
 }
 
-async function plan(system: string, parts: Part[], shape: PlanShape): Promise<AnyPlan> {
+/** die Outfits aus einer noch unfertigen Antwort, die schon ganz da sind (als JSON-Text) */
+export function finishedOutfits(text: string): string[] {
+  const list = /"outfits"\s*:\s*\[/.exec(text);
+  if (!list) return [];
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let quoted = false;
+  for (let i = list.index + list[0].length; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '\\') i++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === '{') {
+      if (!depth++) start = i;
+    } else if (c === '}') {
+      if (!--depth) out.push(text.slice(start, i + 1));
+    } else if (c === ']' && !depth) break;
+  }
+  return out;
+}
+
+type PlannedOutfit = AnyPlan['outfits'][number];
+
+/** onOutfit: jedes fertig geschriebene Outfit sofort melden (nur beim ersten Versuch, sonst kämen sie doppelt) */
+async function plan(system: string, parts: Part[], shape: PlanShape, onOutfit?: (o: PlannedOutfit) => void): Promise<AnyPlan> {
   const base = {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts }],
   };
   const started = Date.now();
   const left = () => PLAN_BUDGET_MS - (Date.now() - started);
-  const withSchema = (model: string) =>
+  let told = 0;
+  const tell = (text: string) => {
+    for (const o of finishedOutfits(text).slice(told)) {
+      told++;
+      const parsed = OutfitsPlan.shape.outfits.element.safeParse(JSON.parse(o));
+      if (parsed.success) onOutfit?.(parsed.data);
+    }
+  };
+  const withSchema = (model: string, onText?: (soFar: string) => void) =>
     generate(
       model,
       {
@@ -175,6 +250,7 @@ async function plan(system: string, parts: Part[], shape: PlanShape): Promise<An
         },
       },
       Math.min(PLAN_TIMEOUT_MS, left()),
+      onText,
     );
   // ohne Schema-Zwang: nur JSON verlangen und selbst prüfen (falls das Modell das Schema nicht annimmt)
   const jsonOnly = (model: string) =>
@@ -194,7 +270,7 @@ async function plan(system: string, parts: Part[], shape: PlanShape): Promise<An
     );
 
   const attempts = [
-    { model: PLAN_MODEL, run: () => withSchema(PLAN_MODEL) },
+    { model: PLAN_MODEL, run: () => withSchema(PLAN_MODEL, onOutfit && tell) },
     { model: PLAN_MODEL, run: () => jsonOnly(PLAN_MODEL) },
     { model: FALLBACK_MODEL, run: () => withSchema(FALLBACK_MODEL) },
     { model: FALLBACK_MODEL, run: () => jsonOnly(FALLBACK_MODEL) },
@@ -247,7 +323,12 @@ async function researchStyle(images: Part[], gender: string, message: string): P
   }
 }
 
-export async function geminiStylist(body: StylistRequestBody, provider: ProductProvider): Promise<StylistResponseBody> {
+/** onLook: nur bei Anfragen ohne Worte und Fotos (formOnly) – jedes fertig geplante Outfit sofort melden */
+export async function geminiStylist(
+  body: StylistRequestBody,
+  provider: ProductProvider,
+  onLook?: (planned: PlannedLook) => void,
+): Promise<StylistResponseBody> {
   const locale = body.locale ?? 'de';
   const baseRequest = normalizeRequest(body.request);
 
@@ -282,7 +363,14 @@ export async function geminiStylist(body: StylistRequestBody, provider: ProductP
 
   // Schritt 2: planen
   const shape = formOnly(body) ? OutfitsPlan : StylistPlan;
-  const out = await timed('plan', () => plan(buildSystemPrompt(locale, provider.id), parts, shape));
+  // jedes Outfit läuft durch denselben Schluss wie die ganze Antwort, damit die App nach genau denselben Teilen sucht
+  const early = (o: PlannedOutfit) =>
+    void finishPlan({ outfits: [o] }, body, baseRequest, provider, 'gemini').then((r) => {
+      if (r.deferred) onLook?.({ look: r.deferred.plans[0], request: r.request });
+    });
+  const out = await timed('plan', () =>
+    plan(buildSystemPrompt(locale, provider.id), parts, shape, onLook && provider.defer ? early : undefined),
+  );
   const result = await finishPlan(out, body, baseRequest, provider, 'gemini');
   return research ? { ...result, research } : result;
 }

@@ -39,10 +39,21 @@ export interface StylistRequestBody {
    * Grund: EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen.
    */
   deferProducts?: boolean;
+  /** die App kann die Antwort stückweise lesen (siehe PlannedLook); der Server darf trotzdem in einem Stück antworten */
+  stream?: boolean;
   /** Stil-Recherche der letzten Anfrage (wird nur benutzt, wenn Fotos/Worte gleich sind) */
   research?: StyleResearch;
   /** Budget wurde schon mit „Ja“ um bis zu 10 % erhöht → nicht noch einmal fragen */
   budgetRaised?: boolean;
+}
+
+/**
+ * Zeile der stückweisen Antwort (NDJSON): ein Outfit ist fertig geplant, die KI schreibt noch am nächsten.
+ * Die App sucht seine Teile schon. Die letzte Zeile ist immer die ganze, gewohnte Antwort.
+ */
+export interface PlannedLook {
+  look: OutfitPlan;
+  request: OutfitRequest;
 }
 
 /** Fertige Pläne, deren Teile die App selbst sucht (siehe deferProducts) */

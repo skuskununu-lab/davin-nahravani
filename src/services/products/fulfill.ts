@@ -35,6 +35,7 @@ import {
   turnOf,
   withoutMark,
   type ProductProvider,
+  type ProductQuery,
 } from './types';
 import { breaksFabric, byFabric, byPlannedColor, colorsInText, hitsNoGoColor, showsColor } from './userRules';
 
@@ -208,7 +209,7 @@ function planTextFits(text: string | undefined, items: Product[]): boolean {
 }
 
 /** Plan aufräumen: ein Teil pro Bereich, eigene Teile erzwingen, Preise begrenzen. */
-export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiece[] {
+export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'request' | 'ownItems'>): PlanPiece[] {
   const own = ctx.ownItems ?? [];
   const ownSlots = new Set(own.map((p) => p.slot));
   const bySlot = new Map<Slot, PlanPiece>();
@@ -253,6 +254,26 @@ export function normalizePieces(plan: OutfitPlan, ctx: FulfillContext): PlanPiec
     }),
   );
   return pieces;
+}
+
+const queryFor = (piece: PlanPiece, text: string, request: OutfitRequest): ProductQuery => ({
+  gender: request.gender,
+  slot: piece.slot,
+  type: piece.type,
+  text,
+  maxPrice: piece.maxPrice,
+  minPrice: piece.minPrice ?? null,
+  tier: request.budget,
+  styles: request.styles,
+  limit: 30,
+});
+
+/** die Suchen, die fulfillPlans für dieses Outfit braucht (Schuhe zuerst: ihre Fotos zu prüfen dauert am längsten) */
+export function searchesFor(plan: OutfitPlan, ctx: Pick<FulfillContext, 'request' | 'ownItems'>): ProductQuery[] {
+  return normalizePieces(plan, ctx)
+    .filter((p) => !p.ownItemId)
+    .sort((a, b) => Number(b.slot === 'shoes') - Number(a.slot === 'shoes'))
+    .map((p) => queryFor(p, p.query, ctx.request));
 }
 
 /** so viele Kleidungs-Suchen fallen weg, wenn die Suche nach Uhr oder Schmuck dazukommt */
@@ -354,17 +375,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const search = async (piece: PlanPiece, text: string) => {
     if (ctx.diag) ctx.diag.searches++;
     try {
-      const found = await provider.search({
-        gender: request.gender,
-        slot: piece.slot,
-        type: piece.type,
-        text,
-        maxPrice: piece.maxPrice,
-        minPrice: piece.minPrice ?? null,
-        tier: request.budget,
-        styles: request.styles,
-        limit: 30,
-      });
+      const found = await provider.search(queryFor(piece, text, request));
       // gewünschter Stoff zuerst, darin die geplante Farbe und der geplante Stil
       const list = byFabric(
         byStyle(
@@ -496,6 +507,13 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const shown: { index: number; outfit: Outfit }[] = [];
   const usedIds = new Set<string>();
   const usedTitles = new Set<string>();
+  /**
+   * alle Outfits stehen schon (Davin 23.12., Kosten): was jetzt noch geprüft würde, käme in keins mehr hinein
+   * → keine weitere Suche oder Foto-Prüfung anfangen und nicht auf laufende warten
+   */
+  const allShown = () => !!shown.length && shown.length === normalized.length;
+  let endEarly = () => {};
+  const complete = new Promise<void>((resolve) => (endEarly = resolve));
   const pickPhotos = provider.pickPhotos?.bind(provider);
   if (pickPhotos) {
     const needed = new Map<string, number>();
@@ -554,9 +572,11 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         ctx.onProgress?.({ stage: 'looks', done: shown.length, total: normalized.length });
         ctx.onOutfit?.(shown.map((s) => s.outfit));
       });
+      if (allShown()) endEarly();
     };
     const want = [...needed.values()].reduce((a, b) => a + b, 0);
     const learn = (part: Map<string, string | null>) => {
+      if (allShown()) return;
       part.forEach((url, id) => verdict.set(id, gone.has(id) ? null : url));
       const done = [...needed].reduce(
         (sum, [key, n]) => sum + Math.min(n, slotOf(key) === 'shoes' ? okShoeCount() : okCount(key)),
@@ -568,6 +588,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // Teile, die gerade geprüft werden (zwei gleichzeitige Runden prüfen nichts doppelt)
     const inFlight = new Set<string>();
     const isOpen = (p: Product) => !verdict.has(p.id) && !inFlight.has(p.id);
+    /** schon einmal nach diesen Teilen im Lager sehen, falls eins davon gleich gebraucht wird (kostenlos) */
+    const lookAhead = (list: Product[]) => {
+      if (list.length) void provider.stock?.(list, true).catch(() => {});
+    };
     /** lieferbare Teile; für jedes ausverkaufte rückt das nächste aus derselben Suche nach */
     const available = async (todo: Product[], taken: Set<string>): Promise<Product[]> => {
       const ready: Product[] = [];
@@ -588,14 +612,14 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     };
     /** prüft diese Teile; jedes fertige Paket zählt sofort (nicht erst, wenn das langsamste da ist) */
     const check = async (todo: Product[]): Promise<boolean> => {
-      if (!todo.length) return true;
+      if (!todo.length || allShown()) return true;
       const taken = new Set(todo.map((p) => p.id));
       taken.forEach((id) => inFlight.add(id));
       try {
         const ready = provider.stock ? await available(todo, taken) : todo;
-        if (!ready.length) return true;
+        if (!ready.length || allShown()) return true;
         if (ctx.diag) ctx.diag.photoAsked++;
-        const found = await pickPhotos(ready, learn);
+        const found = await pickPhotos(ready, learn, allShown);
         if (found && ctx.diag) ctx.diag.photoAnswered++;
         if (found) learn(found);
         return !!found;
@@ -619,10 +643,16 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       });
       return todo;
     };
+    /** prüft diese Schuhe; reicht es danach nicht, ist für die nächste Runde schon im Lager nachgesehen */
+    const checkPairs = async (list: Product[]) => {
+      const checking = check(list);
+      lookAhead(allShoes().filter(isOpen).slice(0, SHOE_ROUND));
+      await checking;
+    };
     /** prüft bis zu `limit` noch ungeprüfte Schuhe; false = keine mehr da */
     const checkShoes = async (limit: number) => {
       const pool = allShoes().filter(isOpen).slice(0, limit);
-      await check(pool);
+      await checkPairs(pool);
       if (pool.length) shoePasses++;
       showReady();
       return pool.length > 0;
@@ -728,7 +758,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
             .filter(isOpen)
             .slice(0, FIRST_SHOES / first.length);
           taken += list.length;
-          await check(list);
+          await checkPairs(list);
         }),
       );
       if (searchFailed) return;
@@ -742,7 +772,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       // Auch die 3/4-Notlösung zählt: in Lauf v hatte keiner von ~28 Shops ein Paar genau von vorne,
       // weiteres Suchen kostete nur Geld (Davin: Preis runter)
       const rounds = SHOE_MORE_ROUNDS + Number(!okShoeCount());
-      for (let r = 0; r < rounds && okShoeCount() < shoeNeed && !searchFailed && timeLeft(); r++) {
+      for (let r = 0; r < rounds && okShoeCount() < shoeNeed && !searchFailed && !allShown() && timeLeft(); r++) {
         // alle Schuhe der Plan-Suchen geprüft und es reicht nicht: erst jetzt die Zusatz-Schuh-Suchen
         if (!(await checkShoes(SHOE_ROUND)) && !((await searchExtraShoes()) && (await checkShoes(SHOE_ROUND)))) break;
       }
@@ -764,7 +794,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // schlägt eine Suche fehl (z. B. Guthaben leer), bricht die Anfrage ab – die frühen Prüfungen nicht unbehandelt lassen
     work.forEach((w) => w.catch(() => {}));
     await searchesDone();
-    await Promise.all(work);
+    await Promise.race([Promise.all(work), complete]);
+    if (allShown()) return shown.map((s) => s.outfit);
     // Outfit des Tages: jedes Outfit braucht Schuhe (Regel 6i) – fehlt ein Paar-Foto, weitere Schuhe prüfen
     if (!sweep && shoeKeys.some((k) => okCount(k) < needed.get(k)!) && clothesTime()) await checkShoes(DAILY_SHOES);
     checked = true;

@@ -45,6 +45,8 @@ export interface RequestScope {
   photo: { error: string | null; model?: string; raw?: unknown };
   searchErrors: string[];
   steps: StepTime[];
+  /** stückweise Antwort: ist fertig, wenn alles geschrieben ist (erst dann stimmen die Messwerte) */
+  open?: Promise<unknown>;
 }
 
 export function newScope(): RequestScope {
@@ -90,10 +92,41 @@ export function scoped<A extends unknown[], R>(handler: (...args: A) => Promise<
         if (out instanceof Response) status = out.status;
         return out;
       } finally {
-        if (request && (s.trace || s.calls.length)) logTiming(s, request, status, Date.now() - started);
+        const log = () => {
+          if (request && (s.trace || s.calls.length)) logTiming(s, request, status, Date.now() - started);
+        };
+        if (s.open) void s.open.then(log);
+        else log();
       }
     });
   };
+}
+
+/** Antwort stückweise schicken: jedes send() ist eine Zeile JSON, das Ergebnis von run ist die letzte */
+export function streamed(run: (send: (line: unknown) => void) => Promise<unknown>): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      let gone = false;
+      const send = (line: unknown) => {
+        if (gone) return;
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
+        } catch {
+          gone = true; // die App hört nicht mehr zu
+        }
+      };
+      scope().open = run(send).then(
+        (last) => {
+          send(last);
+          if (!gone) controller.close();
+        },
+        (error) => controller.error(error),
+      );
+    },
+  });
+  // no-transform: unterwegs nicht zusammenpacken, sonst kommt doch alles auf einmal an
+  return new Response(body, { headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store, no-transform' } });
 }
 
 function logTiming(s: RequestScope, request: Request, status: number | 'error', ms: number): void {

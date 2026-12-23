@@ -8,8 +8,8 @@ import type { AiTokens } from '@/services/ai/aiCost';
 import { addAi, measure, type Trace } from '@/services/timing';
 import type { Product } from '@/services/types';
 
-import { applyFresh, fetchFresh } from './fresh';
-import { loadPhotoData } from './photoData';
+import { applyFresh, fetchFresh, RANK } from './fresh';
+import { loadPhotoData, preloadPhotos } from './photoData';
 import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
 import { wrongKind } from './pieceKind';
 import { photoVerdictKey, ProductSourceError, type ProductProvider, type ProductQuery, type ShoeLook } from './types';
@@ -73,11 +73,22 @@ export function remoteProvider(trace?: Trace): ProductProvider {
       if (data.error || !Array.isArray(data.products)) {
         throw new ProductSourceError(data.error?.reason ?? 'http', data.error?.message ?? 'bad response');
       }
-      return data.products;
+      // hier schon geprüft und kein Foto passt: gar nicht erst in die Auswahl (sonst kostet es nur eine Prüf-Runde)
+      const known = await deviceVerdicts();
+      return data.products.filter((p) => known.get(photoVerdictKey({ ...p, forGender: query.gender })) !== null);
     },
-    async stock(products) {
+    async stock(products, reserve) {
       const now = new Map<string, Product | null>();
-      const fresh = await measure(trace, 'stock', () => fetchFresh(products, Date.now(), undefined, STOCK_TIMEOUT_MS));
+      const shoes = products.some((p) => p.slot === 'shoes');
+      const rank = reserve ? RANK.reserve : shoes ? RANK.shoes : RANK.normal;
+      // nach dem Lager kommt die Foto-Prüfung: die Fotos laden schon, während die Lager-Abfrage läuft
+      if (!reserve)
+        void deviceVerdicts().then((known) => {
+          const open = products.filter((p) => !known.has(photoVerdictKey(p)));
+          preloadPhotos(open, shoes ? 'first' : undefined);
+        });
+      const look = () => fetchFresh(products, Date.now(), undefined, STOCK_TIMEOUT_MS, rank);
+      const fresh = await (reserve ? look() : measure(trace, 'stock', look));
       products.forEach((p) => {
         const f = fresh.get(p.id);
         if (f?.status === 'soldout' || (f?.status === 'ok' && wrongKind(p, f.category))) now.set(p.id, null);
@@ -85,7 +96,7 @@ export function remoteProvider(trace?: Trace): ProductProvider {
       });
       return now;
     },
-    async pickPhotos(products, onPart): Promise<Map<string, string | null> | null> {
+    async pickPhotos(products, onPart, enough): Promise<Map<string, string | null> | null> {
       // schon auf diesem Handy geprüfte Teile: sofort da, kein Gemini
       const out = new Map<string, string | null>();
       const store = await deviceVerdicts();
@@ -118,6 +129,8 @@ export function remoteProvider(trace?: Trace): ProductProvider {
         try {
           // Laden der Fotos und die Prüfung selbst einzeln messen (Davin 22.12.: wo geht die Zeit hin?)
           const photos = await measure(trace, 'photo-load', () => loadPhotoData(batch, look));
+          // Schuhe: die meisten brauchen den zweiten Blick, ihre weiteren Fotos laden schon während des ersten
+          if (look === 'first') preloadPhotos(batch, 'rest');
           const d = await measure(trace, 'photo-check', async () => {
             const a = await post<Answer>(
               '/api/photo-check',
@@ -155,7 +168,7 @@ export function remoteProvider(trace?: Trace): ProductProvider {
           const first = await ask(batch, 'first');
           const unclear = first?.unclear ?? {};
           const more = batch.filter((p) => p.id in unclear);
-          if (more.length) await ask(more, 'rest', unclear);
+          if (more.length && !enough?.()) await ask(more, 'rest', unclear);
           return first;
         }),
       );

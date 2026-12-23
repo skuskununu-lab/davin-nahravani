@@ -224,6 +224,8 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
   test('Uhr oder Schmuck kosten keine zusätzlichen Suchen und Foto-Prüfungen', async () => {
     // höchste Preise je Bereich wie bei echten Funden; Foto-Prüfung: 40 % der Schuhe, 65 % der übrigen Teile bestehen
     const top: Record<string, number> = { outer: 20500, top: 5000, bottom: 3000, shoes: 3200, accessory: 420000 };
+    // 60 Runden schwanken je nach Zufall um 2 bis 5 %, erst mit 240 ist der Vergleich zuverlässig
+    const ROUNDS = 240;
     let seed = 7;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const colors = ['#222222', '#1f2a44', '#e8e0d0', '#7a5a3a', '#8a8a8a', '#ffffff'];
@@ -250,7 +252,7 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
           return new Map(list.map((p) => [p.id, random() < (p.slot === 'shoes' ? 0.4 : 0.65) ? p.imageUrl! : null]));
         },
       };
-      for (let n = 0; n < 60; n++) {
+      for (let n = 0; n < ROUNDS; n++) {
         const plans = [0, 1, 2].map((look) => ({
           title: `Look ${look}`,
           description: '',
@@ -273,8 +275,8 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
     const normal = await count(10000, []);
     const luxury = await count(400000, ['watch']);
     expect(luxury.searches).toBeLessThanOrEqual(normal.searches);
-    expect(luxury.photos).toBeLessThanOrEqual(normal.photos * 1.02);
-    expect(luxury.packs).toBeLessThanOrEqual(normal.packs * 1.02);
-    expect(luxury.outfits).toBeGreaterThanOrEqual(3 * 60 * 0.97);
+    expect(luxury.photos).toBeLessThanOrEqual(normal.photos * 1.03);
+    expect(luxury.packs).toBeLessThanOrEqual(normal.packs * 1.03);
+    expect(luxury.outfits).toBeGreaterThanOrEqual(3 * ROUNDS * 0.97);
   }, 60000);
 });

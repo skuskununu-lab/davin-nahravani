@@ -47,17 +47,42 @@ async function load(url: string): Promise<string | null> {
   }
 }
 
+/** die Fotos, die die Prüfung in diesem Schritt ansieht */
+const photosFor = (products: Product[], look?: ShoeLook): string[] => [
+  ...new Set(
+    products.flatMap((p) =>
+      (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : [])
+        .filter((u) => CHECKABLE_PHOTO.test(u))
+        .slice(...(p.slot !== 'shoes' ? [0, PHOTOS_PER_PRODUCT] : look === 'first' ? [0, 1] : [look ? 1 : 0, SHOE_PHOTOS])),
+    ),
+  ),
+];
+
+/** im Voraus geladene Fotos; jedes wird einmal gebraucht und dann vergessen, die ältesten fliegen raus (Speicher) */
+const early = new Map<string, Promise<string | null>>();
+const EARLY_MAX = 48;
+
+/** Fotos schon laden, während noch auf etwas anderes gewartet wird (Lager-Abfrage, erster Blick auf die Schuhe) */
+export function preloadPhotos(products: Product[], look?: ShoeLook): void {
+  photosFor(products, look).forEach((url) => {
+    if (early.has(url)) return;
+    if (early.size >= EARLY_MAX) early.delete(early.keys().next().value as string);
+    early.set(url, load(url));
+  });
+}
+
 /**
  * alle Fotos, die die Prüfung für diese Teile ansehen darf. undefined = keins geladen (dann wie früher nur die Adressen)
  * look: 'first' = nur das erste Foto jedes Schuhs, 'rest' = nur seine weiteren (es wird nichts geladen, was niemand ansieht)
  */
 export async function loadPhotoData(products: Product[], look?: ShoeLook): Promise<PhotoData | undefined> {
-  const urls = products.flatMap((p) =>
-    (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : [])
-      .filter((u) => CHECKABLE_PHOTO.test(u))
-      .slice(...(p.slot !== 'shoes' ? [0, PHOTOS_PER_PRODUCT] : look === 'first' ? [0, 1] : [look ? 1 : 0, SHOE_PHOTOS])),
+  const loaded = await Promise.all(
+    photosFor(products, look).map(async (url) => {
+      const waiting = early.get(url);
+      early.delete(url);
+      return [url, (await waiting) ?? (await load(url))] as const;
+    }),
   );
-  const loaded = await Promise.all([...new Set(urls)].map(async (url) => [url, await load(url)] as const));
   loaded.forEach(([url, data]) => (data === null ? missing.add(url) : missing.delete(url)));
   const ok = loaded.filter((e): e is [string, string] => e[1] !== null);
   return ok.length ? Object.fromEntries(ok) : undefined;

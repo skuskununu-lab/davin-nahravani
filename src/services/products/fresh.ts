@@ -74,15 +74,27 @@ export function forgetFresh(): void {
  */
 const PER_SECOND = 10;
 const asking = new Map<string, Promise<Fresh | undefined>>();
-const line: { id: string; done: (f?: Fresh) => void }[] = [];
+/** Reihenfolge in der Schlange: Schuhe (auf sie wartet am Ende fast jedes Outfit), alles andere, dann die Reserve */
+export const RANK = { shoes: 0, normal: 1, reserve: 2 };
+const line: { id: string; rank: number; done: (f?: Fresh) => void }[] = [];
 let sending = false;
 /** wann die zuletzt gefragten Teile dran waren */
 let lately: number[] = [];
 
-function ask(id: string): Promise<Fresh | undefined> {
+function queue(entry: (typeof line)[number]) {
+  const place = line.findIndex((l) => l.rank > entry.rank);
+  line.splice(place < 0 ? line.length : place, 0, entry);
+}
+
+function ask(id: string, rank: number): Promise<Fresh | undefined> {
   const same = asking.get(id);
-  if (same) return same;
-  const answer = new Promise<Fresh | undefined>((done) => line.push({ id, done })).finally(() => asking.delete(id));
+  if (same) {
+    // wartet noch als Reserve und wird jetzt gebraucht: vorrücken
+    const at = line.findIndex((l) => l.id === id && l.rank > rank);
+    if (at >= 0) queue({ ...line.splice(at, 1)[0], rank });
+    return same;
+  }
+  const answer = new Promise<Fresh | undefined>((done) => queue({ id, rank, done })).finally(() => asking.delete(id));
   asking.set(id, answer);
   return answer;
 }
@@ -132,6 +144,7 @@ export async function fetchFresh(
   now = Date.now(),
   maxAge = FRESH_FOR_MS,
   maxWait = Infinity,
+  rank = RANK.normal,
 ): Promise<Map<string, Fresh>> {
   const out = new Map<string, Fresh>();
   const answers: Promise<void>[] = [];
@@ -141,7 +154,7 @@ export async function fetchFresh(
     if (k && now - k.checkedAt <= maxAge) return void out.set(id, k);
     if (!asking.has(id) && now - (tried.get(id) ?? -Infinity) < RETRY_MS) return;
     tried.set(id, now);
-    answers.push(ask(id).then((f) => void (f && out.set(id, f))));
+    answers.push(ask(id, rank).then((f) => void (f && out.set(id, f))));
   });
   void sendLine();
   const all = Promise.all(answers);

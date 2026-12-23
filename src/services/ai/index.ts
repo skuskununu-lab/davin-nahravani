@@ -7,17 +7,18 @@ import type { AiTokens } from './aiCost';
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
 import { postApi } from '@/services/api';
 import { blockedByQuota, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
-import { emptyDiag, emptyReason, fulfillPlans, type FulfillProgress } from '@/services/products/fulfill';
+import { earlySearches } from '@/services/products/early';
+import { emptyDiag, emptyReason, fulfillPlans, searchesFor, type FulfillProgress } from '@/services/products/fulfill';
 import { loadPhotoData } from '@/services/products/photoData';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import i18n from '@/i18n';
-import { euroText, raisedBudget, withinRaised } from '@/services/products/budget';
+import { CLOTHES_MAX, euroText, raisedBudget, withinRaised } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
-import { photoVerdictKey, ProductSourceError, withoutMark } from '@/services/products/types';
+import { photoVerdictKey, ProductSourceError, withoutMark, type ProductProvider } from '@/services/products/types';
 import { type Outfit, type Product } from '@/services/types';
 
-import type { StylistRequestBody, StylistResponseBody } from './protocol';
+import type { PlannedLook, StylistRequestBody, StylistResponseBody } from './protocol';
 import type { StyleResearch } from './research';
 
 export type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
@@ -41,6 +42,34 @@ export type FirstOutfit = (outfits: Outfit[], pending: number) => void;
 /** echte Schritte für den Fortschritts-Balken: „plan“ = der Stylist hat geplant, danach Suchen, Prüfen, Outfits */
 export type StylistProgress = (event: FulfillProgress | { stage: 'plan' }) => void;
 
+/** Antwort lesen; kommt sie stückweise, geht jedes fertig geplante Outfit sofort an onLook */
+async function readAnswer(res: Response, onLook: (planned: PlannedLook) => void): Promise<StylistResponseBody> {
+  if (!(res.headers.get('content-type') ?? '').includes('ndjson')) return (await res.json()) as StylistResponseBody;
+  let last: StylistResponseBody | null = null;
+  const line = (text: string) => {
+    if (!text.trim()) return;
+    const data = JSON.parse(text) as PlannedLook | StylistResponseBody;
+    if ('look' in data) onLook(data);
+    else last = data;
+  };
+  const reader = res.body?.getReader();
+  if (!reader) (await res.text()).split('\n').forEach(line);
+  else {
+    const decoder = new TextDecoder();
+    let waiting = '';
+    for (let end = false; !end; ) {
+      const { done, value } = await reader.read();
+      end = done;
+      waiting += done ? decoder.decode() : decoder.decode(value, { stream: true });
+      const lines = waiting.split('\n');
+      waiting = done ? '' : lines.pop()!;
+      lines.forEach(line);
+    }
+  }
+  if (!last) throw new Error('bad response');
+  return last;
+}
+
 export async function askStylist(
   body: StylistRequestBody,
   onFirst?: FirstOutfit,
@@ -53,10 +82,14 @@ export async function askStylist(
   // Zeitmessung pro Schritt (timing.ts): nur Dauer und Fehlercodes, zufällige Nummer je Anfrage
   const trace = body.askFirst ? undefined : newTrace();
   const askStart = Date.now();
+  const early = earlySearches(remoteProvider(trace));
+  const ownItems = ownProducts(body.ownItems);
+  // sehr hohes Budget: die Outfits teilen sich dort Suchen, das steht erst mit dem ganzen Plan fest
+  const stream = !body.askFirst && !((body.request.maxBudget ?? 0) > CLOTHES_MAX);
   try {
     const res = await postApi(
       '/api/stylist',
-      { ...body, deferProducts: true, research: body.research ?? lastResearch ?? undefined },
+      { ...body, deferProducts: true, stream, research: body.research ?? lastResearch ?? undefined },
       controller.signal,
       trace?.id,
     );
@@ -66,7 +99,7 @@ export async function askStylist(
       return limitAnswer(body);
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as StylistResponseBody;
+    const data = await readAnswer(res, ({ look, request }) => early.start(searchesFor(look, { request, ownItems })));
     const q = readQuota(data.quota);
     if (q) setQuota(q);
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
@@ -74,7 +107,7 @@ export async function askStylist(
     serverSteps(trace, data, Date.now() - askStart);
     onProgress?.({ stage: 'plan' });
     const result = withoutDemo(
-      data.deferred ? await completeDeferred(body, data, onFirst, trace, onProgress) : data,
+      data.deferred ? await completeDeferred(body, data, early.provider, onFirst, trace, onProgress) : data,
       body.locale,
     );
     if (result.outfits.length) markSince(trace, 'all');
@@ -133,6 +166,7 @@ function serverSteps(trace: Trace | undefined, data: StylistResponseBody, ms: nu
 async function completeDeferred(
   body: StylistRequestBody,
   data: StylistResponseBody,
+  provider: ProductProvider,
   onFirst?: FirstOutfit,
   trace?: Trace,
   onProgress?: StylistProgress,
@@ -164,7 +198,7 @@ async function completeDeferred(
   let notice = data.notice;
   let products = data.products;
   try {
-    outfits = await fulfillPlans(plans, { ...ctx, provider: remoteProvider(trace) });
+    outfits = await fulfillPlans(plans, { ...ctx, provider });
   } catch (error) {
     // Schlüssel falsch / Guthaben leer → keine Demo-Teile (Davin 17.12.), nur die Meldung
     if (!(error instanceof ProductSourceError)) throw error;

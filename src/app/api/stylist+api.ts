@@ -12,13 +12,13 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 
-import { claudeStylist, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
+import { claudeStylist, formOnly, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
 import { guard } from '@/services/guard.server';
 import { quotaReached, takeQuota } from '@/services/quota.server';
-import { scope, scoped, usageReport } from '@/services/requestScope.server';
+import { scope, scoped, streamed, usageReport } from '@/services/requestScope.server';
 import { GeminiError, geminiStylist, hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import { demoStylist, demoStylistWithProvider, productSourceNotice } from '@/services/ai/demo-stylist';
-import type { StylistRequestBody, StylistResponseBody } from '@/services/ai/protocol';
+import type { PlannedLook, StylistRequestBody, StylistResponseBody } from '@/services/ai/protocol';
 import { demoProvider } from '@/services/products';
 import { channel3FromEnv } from '@/services/products/channel3.server';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
@@ -120,34 +120,36 @@ async function handlePost(request: Request): Promise<Response> {
   const ticket = body.askFirst ? null : await takeQuota(request, 'outfits');
   if (ticket && !ticket.ok) return quotaReached(ticket.state);
   const quota = ticket?.state;
-
-  try {
+  const answer = async (onLook?: (planned: PlannedLook) => void): Promise<StylistResponseBody> => {
+    const ask = (from: ProductProvider) =>
+      stylist === geminiStylist ? geminiStylist(body, from, onLook) : stylist(body, from);
     try {
-      return Response.json({ ...(await stylist(body, live ?? demoProvider)), ...photoDiag(), quota });
-    } catch (error) {
-      // Produktquelle kaputt (Schlüssel/Guthaben)? Dann Claude mit Demo-Produkten.
-      if (live && error instanceof ProductSourceError) {
-        console.warn('[stylist] product source failed, AI with demo products:', error);
-        const result = await stylist(body, demoProvider);
-        return Response.json({
-          ...result,
-          notice: productSourceNotice(error, locale),
-          quota,
-        } satisfies StylistResponseBody);
+      try {
+        return { ...(await ask(live ?? demoProvider)), ...photoDiag(), quota };
+      } catch (error) {
+        // Produktquelle kaputt (Schlüssel/Guthaben)? Dann Claude mit Demo-Produkten.
+        if (live && error instanceof ProductSourceError) {
+          console.warn('[stylist] product source failed, AI with demo products:', error);
+          const result = await ask(demoProvider);
+          return { ...result, notice: productSourceNotice(error, locale), quota };
+        }
+        throw error;
       }
-      throw error;
+    } catch (error) {
+      console.warn('[stylist] AI failed, falling back to demo:', error);
+      const result = await demoAnswer(body, live);
+      // keine echte KI-Antwort → die Runde zählt nicht
+      const back = ticket ? await ticket.refund() : undefined;
+      return {
+        ...result,
+        quota: back,
+        notice: result.notice ?? claudeErrorNotice(error, locale),
+        aiError: mask(error instanceof Error ? `${error.name}: ${error.message}` : String(error)),
+        ...photoDiag(),
+      };
     }
-  } catch (error) {
-    console.warn('[stylist] AI failed, falling back to demo:', error);
-    const result = await demoAnswer(body, live);
-    // keine echte KI-Antwort → die Runde zählt nicht
-    const back = ticket ? await ticket.refund() : undefined;
-    return Response.json({
-      ...result,
-      quota: back,
-      notice: result.notice ?? claudeErrorNotice(error, locale),
-      aiError: mask(error instanceof Error ? `${error.name}: ${error.message}` : String(error)),
-      ...photoDiag(),
-    } satisfies StylistResponseBody);
-  }
+  };
+  // ohne Worte und Fotos: jedes fertig geplante Outfit sofort schicken, die App sucht seine Teile dann schon
+  if (body.stream && stylist === geminiStylist && live?.defer && formOnly(body)) return streamed(answer);
+  return Response.json(await answer());
 }

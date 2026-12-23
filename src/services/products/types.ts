@@ -33,16 +33,19 @@ export interface ProductProvider {
   /**
    * Foto-Prüfung: passendes Foto pro Produkt-ID oder null = kein Foto passt; null = keine Prüfung möglich.
    * onPart: jedes fertige Paket sofort melden (nicht erst, wenn das langsamste da ist)
+   * enough: true = es wird kein Teil mehr gebraucht, keine weitere (kostenpflichtige) Prüfung anfangen
    */
   pickPhotos?(
     products: Product[],
     onPart?: (part: Map<string, string | null>) => void,
+    enough?: () => boolean,
   ): Promise<Map<string, string | null> | null>;
   /**
    * Kostenlos nachsehen, ob Teile gerade kaufbar sind: neuer Stand (Preis, Link) je Produkt-ID, null = ausverkauft
    * oder laut Shop etwas anderes. Was nicht nachgesehen werden konnte, fehlt im Ergebnis.
+   * reserve: nur vorsorglich, alle anderen Teile kommen vorher dran
    */
-  stock?(products: Product[]): Promise<Map<string, Product | null>>;
+  stock?(products: Product[], reserve?: boolean): Promise<Map<string, Product | null>>;
   /** true = nur planen, die Teile sucht danach die App (siehe StylistRequestBody.deferProducts) */
   defer?: boolean;
 }
