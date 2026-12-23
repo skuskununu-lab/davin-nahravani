@@ -5,6 +5,7 @@
 import { noteCutout } from '@/services/timing';
 
 import { cutoutKey } from './cutoutPins';
+import { inTurn } from './inTurn';
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
@@ -22,33 +23,35 @@ function make(url: string, shoes: boolean, attempt = 0): Promise<string | null> 
       attempt < RETRY_MS.length
         ? setTimeout(() => resolve(make(url, shoes, attempt + 1)), RETRY_MS[attempt])
         : resolve(null);
-    img.onload = () => {
-      try {
-        const scale = Math.min(1, KEY_MAX_SIZE / Math.max(img.naturalWidth, img.naturalHeight));
-        const width = Math.max(1, Math.round(img.naturalWidth * scale));
-        const height = Math.max(1, Math.round(img.naturalHeight * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return resolve(null);
-        ctx.drawImage(img, 0, 0, width, height);
-        const pixels = new Uint8Array(ctx.getImageData(0, 0, width, height).data.buffer);
-        const cut = keyOutBackground({ data: pixels, width, height }, undefined, shoes);
-        if (!cut) {
-          uncuttable.add(cutoutKey(url, shoes));
-          return resolve(null);
-        }
-        canvas.width = cut.width;
-        canvas.height = cut.height;
-        ctx.putImageData(new ImageData(new Uint8ClampedArray(cut.data), cut.width, cut.height), 0, 0);
-        resolve(canvas.toDataURL('image/png'));
-      } catch {
-        resolve(null);
-      }
-    };
+    img.onload = () => void inTurn(() => cutOut(img, url, shoes)).then(resolve);
     img.src = url;
   });
+}
+
+function cutOut(img: HTMLImageElement, url: string, shoes: boolean): string | null {
+  try {
+    const scale = Math.min(1, KEY_MAX_SIZE / Math.max(img.naturalWidth, img.naturalHeight));
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, width, height);
+    const pixels = new Uint8Array(ctx.getImageData(0, 0, width, height).data.buffer);
+    const cut = keyOutBackground({ data: pixels, width, height }, undefined, shoes);
+    if (!cut) {
+      uncuttable.add(cutoutKey(url, shoes));
+      return null;
+    }
+    canvas.width = cut.width;
+    canvas.height = cut.height;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(cut.data), cut.width, cut.height), 0, 0);
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null;
+  }
 }
 
 /** Freigestelltes Bild als data-URI, oder null (dann normales Foto zeigen). Schuhe: auch harte Schatten unter der Sohle weg. */

@@ -578,11 +578,16 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const learn = (part: Map<string, string | null>) => {
       if (allShown()) return;
       part.forEach((url, id) => verdict.set(id, gone.has(id) ? null : url));
-      const done = [...needed].reduce(
-        (sum, [key, n]) => sum + Math.min(n, slotOf(key) === 'shoes' ? okShoeCount() : okCount(key)),
-        0,
-      );
-      ctx.onProgress?.({ stage: 'photos', done: Math.min(done, want), total: want });
+      const have = (key: string) => (slotOf(key) === 'shoes' ? okShoeCount() : okCount(key));
+      if (ctx.onOutfit) {
+        // gezeigt wird, sobald EIN Look fertig ist: der Balken misst den, der am weitesten ist (Davin 24.12.)
+        const parts = lookKeys.map((keys) => ({ done: keys.filter(have).length, total: keys.length }));
+        const best = parts.reduce((a, b) => (b.done * a.total > a.done * b.total ? b : a));
+        ctx.onProgress?.({ stage: 'photos', ...best });
+      } else {
+        const done = [...needed].reduce((sum, [key, n]) => sum + Math.min(n, have(key)), 0);
+        ctx.onProgress?.({ stage: 'photos', done: Math.min(done, want), total: want });
+      }
       showReady();
     };
     // Teile, die gerade geprüft werden (zwei gleichzeitige Runden prüfen nichts doppelt)

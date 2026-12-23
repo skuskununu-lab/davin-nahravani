@@ -288,7 +288,7 @@ const en: Translation = {
     check: 'Checking product photos',
     build: 'Putting outfits together',
     images: 'Preparing the pictures',
-    done: 'Your outfits are ready',
+    done: 'Your outfit is ready',
     working: 'One moment, working on it',
   },
   results: {

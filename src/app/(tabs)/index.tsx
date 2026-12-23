@@ -155,6 +155,22 @@ export default function HomeScreen() {
   useEffect(() => {
     playing.current = game && focused;
   }, [game, focused]);
+  // Die Ergebnisse gehen gerade auf: bis die Seite wirklich da ist, bleibt der Balken stehen. Sonst steht für einen
+  // Moment wieder „Outfits erstellen“ da und es sieht aus, als hätte es nicht geklappt (Davin 24.12.)
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (focused) return;
+    // erst nach dem Seitenwechsel, sonst springt der Knopf noch während der Animation zurück
+    const timer = setTimeout(() => setOpening(false), 800);
+    return () => {
+      clearTimeout(timer);
+      setOpening(false);
+    };
+  }, [focused]);
+  const openResults = () => {
+    setOpening(true);
+    router.push('/results');
+  };
 
   const onCreate = async () => {
     setFailed(false);
@@ -168,7 +184,7 @@ export default function HomeScreen() {
         return;
       }
       setGame(false);
-      router.push('/results');
+      openResults();
     };
     setOffer(true);
     setGameReady('no');
@@ -186,7 +202,7 @@ export default function HomeScreen() {
     setGame(false);
     setGameReady('no');
     // Outfit ist schon da → nach dem Spiel gleich zeigen
-    if (view) router.push('/results');
+    if (view) openResults();
   };
   const money = (v: number | null) => (v === null ? t('home.budgetNone') : formatPrice(v, locale).replace(/[.,]00(?!\d)/, ''));
 
@@ -803,7 +819,7 @@ export default function HomeScreen() {
           )
         )}
         <View style={styles.cta}>
-          {busy ? (
+          {busy || opening ? (
             <ProgressBar variant="pill" />
           ) : (
             <HoldButton title={t('home.create')} hint={t('home.holding')} onHold={() => onCreate()} />

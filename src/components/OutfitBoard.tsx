@@ -161,10 +161,11 @@ export function OutfitBoard({
             </Animated.View>
           );
         })}
+      {/* nur, wenn es wirklich dauert: sind die Bilder schon da, blitzt der Hinweis nicht kurz auf */}
       {waiting && !compact && (
-        <View style={styles.status} pointerEvents="none">
+        <Animated.View entering={FadeIn.delay(900)} style={styles.status} pointerEvents="none">
           <T style={styles.statusText}>{t('results.cutting')}</T>
-        </View>
+        </Animated.View>
       )}
     </Animated.View>
   );

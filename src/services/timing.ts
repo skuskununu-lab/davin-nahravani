@@ -134,12 +134,17 @@ export function reasonOf(error: unknown): string {
 }
 
 /** Freistellung eines Bildes (läuft im Bild-Baustein, auch noch kurz nach der Anzeige) */
-export function noteCutout(ms: number, ok: boolean): void {
+export function noteCutout(ms: number, ok: boolean, step = 'cutout'): void {
   const trace = current;
   if (!trace) return;
   const now = Date.now();
   if (trace.finishedAt ? now - trace.finishedAt > CUTOUT_WINDOW_MS : now - trace.started > 5 * 60_000) return;
-  addStep(trace, 'cutout', ms, ok, ok ? undefined : 'fehlgeschlagen');
+  addStep(trace, step, ms, ok, ok ? undefined : 'fehlgeschlagen');
+}
+
+/** Look 1 ist mit allen Bildern zu sehen (look1 = seine Teile stehen fest, die Bilder kommen erst danach) */
+export function noteShown(): void {
+  if (current) addStep(current, 'shown', Date.now() - current.started, true);
 }
 
 /** kompakte Zusammenfassung: pro Schritt Anzahl, Summe, längste Dauer, Fehler */

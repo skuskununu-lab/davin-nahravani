@@ -2,12 +2,13 @@
  * iPhone/Android: Live-Shopfoto laden, mit Skia (steckt in Expo Go) verkleinern,
  * Hintergrund entfernen (keyCutout.ts) und als PNG zurückgeben.
  */
-import { AlphaType, ColorType, ImageFormat, Skia } from '@shopify/react-native-skia';
+import { AlphaType, ColorType, ImageFormat, Skia, type SkImage } from '@shopify/react-native-skia';
 
 import { noteCutout } from '@/services/timing';
 
 import { cleanCutouts, readCutout, writeCutout } from './cutoutDisk';
 import { cutoutKey, isPinned, onPinned, pinnedKeys, pinsReady } from './cutoutPins';
+import { inTurn } from './inTurn';
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
 const cache = new Map<string, Promise<string | null>>();
@@ -71,6 +72,11 @@ class LoadFailed extends Error {}
 async function make(url: string, shoes: boolean): Promise<string | null> {
   const image = await load(url);
   if (!image) throw new LoadFailed();
+  return inTurn(() => cutOut(image, shoes));
+}
+
+function cutOut(image: SkImage, shoes: boolean): string | null {
+  const started = Date.now();
   const scale = Math.min(1, KEY_MAX_SIZE / Math.max(image.width(), image.height()));
   const width = Math.max(1, Math.round(image.width() * scale));
   const height = Math.max(1, Math.round(image.height() * scale));
@@ -92,7 +98,9 @@ async function make(url: string, shoes: boolean): Promise<string | null> {
     cut.width * 4,
   );
   if (!out) return null;
-  return `data:image/png;base64,${out.encodeToBase64(ImageFormat.PNG, 100)}`;
+  const uri = `data:image/png;base64,${out.encodeToBase64(ImageFormat.PNG, 100)}`;
+  noteCutout(Date.now() - started, true, 'cutout-cpu'); // so lange stand die App still
+  return uri;
 }
 
 /** Freigestelltes Bild als data-URI, oder null (dann normales Foto zeigen). Schuhe: auch harte Schatten unter der Sohle weg. */

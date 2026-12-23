@@ -47,59 +47,115 @@ const WEAK_DIRS: [number, number][] = [
 /** so verschieden vom Grund ist ein klar andersfarbiges Teil (Median) */
 const CLEAR_CONTRAST = 45;
 
-/** Vom Rand aus alles füllen, was die Hintergrundfarbe hat (bis tol) */
-function floodBackground(w: number, h: number, edge: number[], diff: (i: number) => number, tol: number): Uint8Array {
-  const isBg = new Uint8Array(w * h);
-  const stack: number[] = [];
-  edge.forEach((i) => {
-    if (!isBg[i] && diff(i) <= tol) {
-      isBg[i] = 1;
-      stack.push(i);
+/*
+ * Tempo (Davin 24.12.): Auf dem iPhone läuft das ohne schnellen Übersetzer, und solange hier gerechnet wird, steht die
+ * App still. Darum in den inneren Schleifen: keine kleinen Listen und Funktionen pro Pixel, feste Zahlenfelder als
+ * Stapel, und weichgezeichnet wird nur, wo es gebraucht wird. Das Ergebnis ist Byte für Byte dasselbe wie vorher.
+ */
+
+/** Pixel mit mark = value, die an ein Pixel mit anderem Wert grenzen (nur dort kann das Füllen weitergehen) */
+function border(mark: Uint8Array, value: number, w: number, h: number, into: Int32Array): number {
+  let size = 0;
+  for (let y = 0, i = 0; y < h; y++) {
+    const up = y > 0 ? w : 0;
+    const down = y < h - 1 ? w : 0;
+    let left = value;
+    let here = mark[i];
+    for (let x = 1; x <= w; x++, i++) {
+      const right = x < w ? mark[i + 1] : value;
+      if (here === value && (left !== value || right !== value || mark[i - up] !== value || mark[i + down] !== value))
+        into[size++] = i;
+      left = here;
+      here = right;
     }
-  });
-  while (stack.length) {
-    const i = stack.pop()!;
+  }
+  return size;
+}
+
+/** Vom Rand aus alles füllen, was die Hintergrundfarbe hat (bis tol) */
+function floodBackground(w: number, h: number, edge: number[], diff: ArrayLike<number>, tol: number): Uint8Array {
+  const n = w * h;
+  const isBg = new Uint8Array(n);
+  const stack = new Int32Array(n);
+  let size = 0;
+  for (const i of edge)
+    if (!isBg[i] && diff[i] <= tol) {
+      isBg[i] = 1;
+      stack[size++] = i;
+    }
+  while (size) {
+    const i = stack[--size];
     const x = i % w;
-    const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
-    for (const n of next) {
-      if (n >= 0 && n < w * h && !isBg[n] && diff(n) <= tol) {
-        isBg[n] = 1;
-        stack.push(n);
-      }
+    if (x > 0 && !isBg[i - 1] && diff[i - 1] <= tol) {
+      isBg[i - 1] = 1;
+      stack[size++] = i - 1;
+    }
+    if (x < w - 1 && !isBg[i + 1] && diff[i + 1] <= tol) {
+      isBg[i + 1] = 1;
+      stack[size++] = i + 1;
+    }
+    if (i >= w && !isBg[i - w] && diff[i - w] <= tol) {
+      isBg[i - w] = 1;
+      stack[size++] = i - w;
+    }
+    if (i + w < n && !isBg[i + w] && diff[i + w] <= tol) {
+      isBg[i + w] = 1;
+      stack[size++] = i + w;
     }
   }
   return isBg;
 }
 
-const countItem = (isBg: Uint8Array) => isBg.length - isBg.reduce((s, v) => s + v, 0);
+function countItem(isBg: Uint8Array): number {
+  let count = 0;
+  for (let i = 0; i < isBg.length; i++) if (!isBg[i]) count++;
+  return count;
+}
+
+/** mittlerer Wert (die ersten `size` Werte; sortiert sie dabei) */
+const middle = (values: Float64Array, size: number): number => (size ? values.subarray(0, size).sort()[Math.floor(size / 2)] : 0);
 
 /** Kleine abgetrennte Reste (Schatten, Ränder) zum Hintergrund zählen – zwei Schuhe bleiben beide */
 function dropSpecks(isBg: Uint8Array, w: number, h: number): void {
-  const label = new Int32Array(w * h).fill(-1);
+  const n = w * h;
+  /** Nummer des Stücks + 1, 0 = noch keins */
+  const label = new Int32Array(n);
+  const stack = new Int32Array(n);
   const sizes: number[] = [];
-  for (let start = 0; start < w * h; start++) {
-    if (isBg[start] || label[start] >= 0) continue;
-    const id = sizes.length;
-    let size = 0;
-    const stack = [start];
+  let biggest = 0;
+  for (let start = 0; start < n; start++) {
+    if (isBg[start] || label[start]) continue;
+    const id = sizes.length + 1;
+    let count = 0;
+    let size = 1;
+    stack[0] = start;
     label[start] = id;
-    while (stack.length) {
-      const i = stack.pop()!;
-      size++;
+    while (size) {
+      const i = stack[--size];
+      count++;
       const x = i % w;
-      const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
-      for (const n of next) {
-        if (n >= 0 && n < w * h && !isBg[n] && label[n] < 0) {
-          label[n] = id;
-          stack.push(n);
-        }
+      if (x > 0 && !isBg[i - 1] && !label[i - 1]) {
+        label[i - 1] = id;
+        stack[size++] = i - 1;
+      }
+      if (x < w - 1 && !isBg[i + 1] && !label[i + 1]) {
+        label[i + 1] = id;
+        stack[size++] = i + 1;
+      }
+      if (i >= w && !isBg[i - w] && !label[i - w]) {
+        label[i - w] = id;
+        stack[size++] = i - w;
+      }
+      if (i + w < n && !isBg[i + w] && !label[i + w]) {
+        label[i + w] = id;
+        stack[size++] = i + w;
       }
     }
-    sizes.push(size);
+    sizes.push(count);
+    if (count > biggest) biggest = count;
   }
   if (sizes.length < 2) return;
-  const biggest = Math.max(...sizes);
-  for (let i = 0; i < w * h; i++) if (label[i] >= 0 && sizes[label[i]] < biggest * MIN_PIECE) isBg[i] = 1;
+  for (let i = 0; i < n; i++) if (label[i] && sizes[label[i] - 1] < biggest * MIN_PIECE) isBg[i] = 1;
 }
 
 /** Lineares Gleichungssystem lösen (Gauß, klein: 6×6) */
@@ -120,58 +176,77 @@ function solve(A: number[][], b: number[]): number[] | null {
   return M.map((row, i) => row[n] / row[i]);
 }
 
-const terms = (x: number, y: number) => [1, x, y, x * x, y * y, x * y];
-
 /**
  * Hintergrund als glatte Fläche: viele Shops fotografieren auf einem Farbverlauf (z. B. oben heller, unten dunkler).
  * Aus den Randpixeln wird pro Farbkanal ein sanfter Verlauf berechnet (Teile, die den Rand berühren, zählen nicht mit).
  * Ergebnis: erwartete Hintergrundfarbe an jeder Stelle + wie gut der Rand dazu passt.
  */
 function fitBackground(data: Uint8Array, w: number, h: number, edge: number[]) {
-  const pos = edge.map((i) => {
-    const x = i % w;
-    return terms(x / w, (i - x) / w / h);
+  const m = edge.length;
+  // je Randpixel: 1, x, y, x², y², xy
+  const pos = new Float64Array(m * 6);
+  edge.forEach((i, j) => {
+    const x = (i % w) / w;
+    const y = (i - (i % w)) / w / h;
+    pos.set([1, x, y, x * x, y * y, x * y], j * 6);
   });
-  const value = (i: number, c: number) => data[i * 4 + c];
-  let keep = edge.map(() => true);
+  const keep = new Uint8Array(m).fill(1);
   let coef: number[][] = [];
-  const predict = (t: number[], c: number) => t.reduce((s, v, k) => s + v * coef[c][k], 0);
-  const residual = (j: number) => Math.max(...[0, 1, 2].map((c) => Math.abs(predict(pos[j], c) - value(edge[j], c))));
-  for (let round = 0; round < 3; round++) {
-    const next: number[][] = [];
-    for (let c = 0; c < 3; c++) {
-      const A = Array.from({ length: 6 }, () => new Array(6).fill(0));
-      const b = new Array(6).fill(0);
-      edge.forEach((i, j) => {
-        if (!keep[j]) return;
-        const t = pos[j];
-        for (let r = 0; r < 6; r++) {
-          b[r] += t[r] * value(i, c);
-          for (let k = 0; k < 6; k++) A[r][k] += t[r] * t[k];
-        }
-      });
-      const sol = solve(A, b);
-      if (!sol) return null;
-      next.push(sol);
-    }
-    coef = next;
-    const res = edge.map((_, j) => residual(j));
-    const kept = res.filter((_, j) => keep[j]).sort((a, b) => a - b);
-    const limit = Math.max(3, (kept[Math.floor(kept.length * 0.8)] ?? 0) * 2.5);
-    keep = res.map((r) => r <= limit);
-  }
-  const residuals = edge.map((_, j) => residual(j));
-  /** erwarteter Hintergrund für jedes Pixel (r, g, b hintereinander) */
-  const plane = new Float32Array(w * h * 3);
-  for (let y = 0; y < h; y++) {
-    const fy = y / h;
-    for (let x = 0; x < w; x++) {
-      const fx = x / w;
-      const i = (y * w + x) * 3;
+  const residuals = new Float64Array(m);
+  const measure = () => {
+    for (let j = 0; j < m; j++) {
+      let worst = 0;
       for (let c = 0; c < 3; c++) {
         const k = coef[c];
-        plane[i + c] = k[0] + k[1] * fx + k[2] * fy + k[3] * fx * fx + k[4] * fy * fy + k[5] * fx * fy;
+        let sum = 0;
+        for (let t = 0; t < 6; t++) sum += pos[j * 6 + t] * k[t];
+        const off = Math.abs(sum - data[edge[j] * 4 + c]);
+        if (off > worst) worst = off;
       }
+      residuals[j] = worst;
+    }
+  };
+  for (let round = 0; round < 3; round++) {
+    // die Randpunkte sind für alle drei Farben gleich
+    const A = Array.from({ length: 6 }, () => new Array<number>(6).fill(0));
+    const b = [0, 1, 2].map(() => new Array<number>(6).fill(0));
+    for (let j = 0; j < m; j++) {
+      if (!keep[j]) continue;
+      const at = j * 6;
+      for (let r = 0; r < 6; r++) {
+        const v = pos[at + r];
+        for (let c = 0; c < 3; c++) b[c][r] += v * data[edge[j] * 4 + c];
+        const row = A[r];
+        for (let k = 0; k < 6; k++) row[k] += v * pos[at + k];
+      }
+    }
+    const next = b.map((right) => solve(A, right));
+    if (next.some((k) => !k)) return null;
+    coef = next as number[][];
+    measure();
+    const kept = residuals.filter((_, j) => keep[j] === 1).sort();
+    const limit = Math.max(3, (kept[Math.floor(kept.length * 0.8)] ?? 0) * 2.5);
+    for (let j = 0; j < m; j++) keep[j] = residuals[j] <= limit ? 1 : 0;
+  }
+  /** erwarteter Hintergrund für jedes Pixel (r, g, b hintereinander) */
+  const plane = new Float32Array(w * h * 3);
+  for (let c = 0; c < 3; c++) {
+    const k = coef[c];
+    // was nur von der Spalte abhängt, einmal vorab
+    const a = new Float64Array(w);
+    const xx = new Float64Array(w);
+    const xy = new Float64Array(w);
+    for (let x = 0; x < w; x++) {
+      const fx = x / w;
+      a[x] = k[0] + k[1] * fx;
+      xx[x] = k[3] * fx * fx;
+      xy[x] = k[5] * fx;
+    }
+    for (let y = 0, i = c; y < h; y++) {
+      const fy = y / h;
+      const by = k[2] * fy;
+      const yy = k[4] * fy * fy;
+      for (let x = 0; x < w; x++, i += 3) plane[i] = a[x] + by + xx[x] + yy + xy[x] * fy;
     }
   }
   return { residuals, plane };
@@ -202,71 +277,105 @@ function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, b
       Math.abs(b / k - bg[i * 3 + 2]) <= SHADOW_CHROMA
     );
   };
-  const fill = (px: ArrayLike<number>, maxStep: number): number[] => {
-    const step = (a: number, b: number) =>
-      Math.max(Math.abs(px[a * 4] - px[b * 4]), Math.abs(px[a * 4 + 1] - px[b * 4 + 1]), Math.abs(px[a * 4 + 2] - px[b * 4 + 2]));
-    const added: number[] = [];
-    const stack: number[] = [];
-    for (let i = 0; i < w * h; i++) if (isBg[i]) stack.push(i);
-    const seen = new Uint8Array(isBg);
-    while (stack.length) {
-      const i = stack.pop()!;
+  const n = w * h;
+  const stack = new Int32Array(n);
+  const added = new Int32Array(n);
+  /** füllt in `seen`, neue Pixel stehen in added[0 … Rückgabe] */
+  const fill = (px: ArrayLike<number>, need: ((i: number) => void) | null, seen: Uint8Array, maxStep: number): number => {
+    let size = border(isBg, 1, w, h, stack);
+    let count = 0;
+    while (size) {
+      const i = stack[--size];
       const x = i % w;
-      const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
-      for (const n of next) {
-        if (n >= 0 && n < w * h && !seen[n] && step(i, n) <= maxStep && shadowish(n)) {
-          seen[n] = 1;
-          added.push(n);
-          stack.push(n);
+      for (let side = 0; side < 4; side++) {
+        let to = i;
+        if (side === 0) {
+          if (x === 0) continue;
+          to = i - 1;
+        } else if (side === 1) {
+          if (x === w - 1) continue;
+          to = i + 1;
+        } else if (side === 2) {
+          to = i - w;
+          if (to < 0) continue;
+        } else {
+          to = i + w;
+          if (to >= n) continue;
         }
+        if (seen[to]) continue;
+        if (need) {
+          need(i);
+          need(to);
+        }
+        const a = i * 4;
+        const b = to * 4;
+        if (!within(px[a] - px[b], maxStep) || !within(px[a + 1] - px[b + 1], maxStep) || !within(px[a + 2] - px[b + 2], maxStep))
+          continue;
+        if (!shadowish(to)) continue;
+        seen[to] = 1;
+        added[count++] = to;
+        stack[size++] = to;
       }
     }
-    return added;
+    return count;
   };
   const item = countItem(isBg);
   // wie bisher: Schritt ≤ 3 auf dem echten Bild
-  const added = fill(data, SHADOW_STEP);
-  const careful = added.length <= item * SHADOW_MAX_SHARE ? added : [];
+  const careful = new Uint8Array(isBg);
+  const some = fill(data, null, careful, SHADOW_STEP) <= item * SHADOW_MAX_SHARE;
   // Gründlicher (Schritt auf leicht geglättetem Bild – sonst stoppt JPEG-Rauschen den Schatten gleich am Anfang):
   // nur, wenn das Teil selbst kaum „schattenartige“ Stellen hat (dunkle oder farbige Teile). Bei weißen/grauen
   // Teilen sehen beschattete Stellen IM Teil (Ferse eines weißen Schuhs) wie Schatten aus → dort vorsichtig bleiben.
-  const thorough = fill(boxBlur(data, w, h), SHADOW_STEP_SOFT);
-  if (thorough.length <= item * SHADOW_MAX_SHARE) {
-    const removed = new Uint8Array(w * h);
-    thorough.forEach((i) => (removed[i] = 1));
-    careful.forEach((i) => (removed[i] = 1));
+  const blur = lazyBlur(data, w, h);
+  const thorough = new Uint8Array(isBg);
+  const more = fill(blur.px, blur.need, thorough, SHADOW_STEP_SOFT);
+  if (more && more <= item * SHADOW_MAX_SHARE) {
     let rest = 0;
     let look = 0;
-    for (let i = 0; i < w * h; i += 3) {
-      if (isBg[i] || removed[i]) continue;
+    for (let i = 0; i < n; i += 3) {
+      if (thorough[i] || (some && careful[i])) continue;
       rest++;
       if (shadowish(i)) look++;
     }
-    if (look <= rest * SHADOW_LOOKALIKE) thorough.forEach((i) => (isBg[i] = 1));
+    if (look <= rest * SHADOW_LOOKALIKE) isBg.set(thorough);
   }
-  careful.forEach((i) => (isBg[i] = 1));
+  if (some) for (let i = 0; i < n; i++) if (careful[i]) isBg[i] = 1;
 }
 
-/** 3×3-Mittelwert (nur RGB), in zwei Durchgängen (schnell genug fürs Handy) */
-function boxBlur(data: Uint8Array, w: number, h: number): Float32Array {
-  const tmp = new Float32Array(w * h * 4);
-  const out = new Float32Array(w * h * 4);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const n = 1 + (x > 0 ? 1 : 0) + (x < w - 1 ? 1 : 0);
-      for (let c = 0; c < 3; c++)
-        tmp[i + c] = (data[i + c] + (x > 0 ? data[i - 4 + c] : 0) + (x < w - 1 ? data[i + 4 + c] : 0)) / n;
+/** höchstens `max` auseinander (in beide Richtungen) */
+const within = (d: number, max: number) => d <= max && d >= -max;
+
+/**
+ * 3×3-Mittelwert (nur RGB), erst waagrecht, dann senkrecht. Gerechnet wird nur für die Pixel, die jemand braucht:
+ * need(i) füllt px an dieser Stelle. source = vorher dieses Pixel der Vorlage bereitstellen (für doppeltes Glätten).
+ */
+function lazyBlur(data: Uint8Array, w: number, h: number, source?: (i: number) => void) {
+  const px = new Float32Array(w * h * 4);
+  const done = new Uint8Array(w * h);
+  const need = (i: number) => {
+    if (done[i]) return;
+    done[i] = 1;
+    const x = i % w;
+    const y = (i - x) / w;
+    const left = x > 0 ? 4 : 0;
+    const right = x < w - 1 ? 4 : 0;
+    const nx = 1 + (left ? 1 : 0) + (right ? 1 : 0);
+    const up = y > 0 ? w : 0;
+    const down = y < h - 1 ? w : 0;
+    const ny = 1 + (up ? 1 : 0) + (down ? 1 : 0);
+    if (source)
+      for (let r = -up; r <= down; r += w) {
+        source(i + r);
+        if (left) source(i + r - 1);
+        if (right) source(i + r + 1);
+      }
+    for (let c = 0; c < 3; c++) {
+      const at = i * 4 + c;
+      const row = (p: number) => Math.fround((data[p] + (left ? data[p - 4] : 0) + (right ? data[p + 4] : 0)) / nx);
+      px[at] = (row(at) + (up ? row(at - up * 4) : 0) + (down ? row(at + down * 4) : 0)) / ny;
     }
-  const row = w * 4;
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      const n = 1 + (y > 0 ? 1 : 0) + (y < h - 1 ? 1 : 0);
-      for (let c = 0; c < 3; c++)
-        out[i + c] = (tmp[i + c] + (y > 0 ? tmp[i - row + c] : 0) + (y < h - 1 ? tmp[i + row + c] : 0)) / n;
-    }
-  return out;
+  };
+  return { px, need };
 }
 
 /** Löcher: Grund, der ganz vom Teil umschlossen ist (im Taschen-Henkel, zwischen den Hosenbeinen) */
@@ -286,77 +395,73 @@ const HOLE_CLEAN = 0.05;
  * die blieben weiß stehen (Davin 16.12. 23:09). Solche Flächen werden auch entfernt – aber nur, wenn sie genau
  * Hintergrundfarbe haben und rundherum ein klar andersfarbiges Teil ist (weißes Shirt mit Naht bleibt ganz, Regel 6c).
  */
-function dropHoles(w: number, h: number, isBg: Uint8Array, diff: (i: number) => number, tol: number): void {
-  // wie weit ist jedes Pixel vom äußeren Grund entfernt (nur bis zur Rand-Breite zählen)
-  const rim = Math.max(3, Math.round(HOLE_RIM * Math.max(w, h)));
-  const dist = new Int32Array(w * h).fill(-1);
-  let front: number[] = [];
-  for (let i = 0; i < w * h; i++) {
-    if (!isBg[i]) continue;
-    dist[i] = 0;
-    front.push(i);
-  }
-  for (let d = 1; d <= rim && front.length; d++) {
-    const next: number[] = [];
-    for (const i of front) {
+function dropHoles(w: number, h: number, isBg: Uint8Array, diff: Float64Array, tol: number): void {
+  const size = w * h;
+  // JPEG-Rauschen mitten im Loch darf das Loch nicht in Stücke teilen (sonst zählen die Rausch-Punkte als „Rand“)
+  const grow = Math.max(tol * 2, HOLE_NOISE);
+  const owner = new Int32Array(size).fill(-1);
+  /** zu welcher Fläche ein Pixel zuletzt als Rand / als Schicht darüber gezählt wurde */
+  const seen = new Int32Array(size).fill(-1);
+  const near = (i: number) => {
+    const x = i % w;
+    return [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w].filter((n) => n >= 0 && n < size);
+  };
+  // wie weit ist jedes Pixel vom äußeren Grund entfernt (nur bis zur Rand-Breite; erst, wenn es ein Loch geben könnte)
+  let dist: Int32Array | null = null;
+  const region = new Int32Array(size);
+  for (let start = 0; start < size; start++) {
+    if (isBg[start] || owner[start] >= 0 || diff[start] > tol) continue;
+    const ring: number[] = [];
+    let count = 1;
+    region[0] = start;
+    owner[start] = start;
+    for (let k = 0; k < count; k++) {
+      const i = region[k];
       const x = i % w;
-      for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-        if (n >= 0 && n < w * h && dist[n] < 0) {
-          dist[n] = d;
-          next.push(n);
+      for (let side = 0; side < 4; side++) {
+        const n = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+        if (n < 0 || n >= size || isBg[n]) continue;
+        if (diff[n] <= grow) {
+          if (owner[n] < 0) {
+            owner[n] = start;
+            region[count++] = n;
+          }
+        } else if (owner[n] !== start && seen[n] !== start) {
+          seen[n] = start;
+          ring.push(n);
         }
       }
     }
-    front = next;
-  }
-  // JPEG-Rauschen mitten im Loch darf das Loch nicht in Stücke teilen (sonst zählen die Rausch-Punkte als „Rand“)
-  const grow = Math.max(tol * 2, HOLE_NOISE);
-  const owner = new Int32Array(w * h).fill(-1);
-  const near = (i: number) => {
-    const x = i % w;
-    return [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w].filter((n) => n >= 0 && n < w * h);
-  };
-  for (let start = 0; start < w * h; start++) {
-    if (isBg[start] || owner[start] >= 0 || diff(start) > tol) continue;
-    const region: number[] = [];
-    const ring = new Set<number>();
-    const stack = [start];
-    owner[start] = start;
-    while (stack.length) {
-      const i = stack.pop()!;
-      region.push(i);
-      for (const n of near(i)) {
-        if (isBg[n]) continue;
-        if (diff(n) <= grow) {
-          if (owner[n] < 0) {
-            owner[n] = start;
-            stack.push(n);
-          }
-        } else if (owner[n] !== start) ring.add(n);
-      }
-    }
-    if (region.length < w * h * HOLE_MIN || !ring.size) continue;
-    if (region.filter((i) => diff(i) > tol).length > region.length * HOLE_CLEAN) continue;
+    if (count < size * HOLE_MIN || !ring.length) continue;
+    let rough = 0;
+    for (let k = 0; k < count; k++) if (diff[region[k]] > tol) rough++;
+    if (rough > count * HOLE_CLEAN) continue;
     // Kontrast ein paar Pixel tiefer im Teil messen: direkt am Loch liegen nur weiche Übergangs-Pixel
-    let layer = [...ring];
-    const visited = new Set(ring);
+    let layer = ring;
     for (let step = 0; step < HOLE_DEPTH; step++) {
       const next: number[] = [];
       for (const i of layer)
         for (const n of near(i))
-          if (!isBg[n] && owner[n] !== start && !visited.has(n)) {
-            visited.add(n);
+          if (!isBg[n] && owner[n] !== start && seen[n] !== start) {
+            seen[n] = start;
             next.push(n);
           }
       if (!next.length) break;
       layer = next;
     }
-    const depthDiffs = layer.map(diff).sort((a, b) => a - b);
-    if (depthDiffs[Math.floor(depthDiffs.length / 2)] < CLEAR_CONTRAST) continue;
+    if (
+      middle(
+        Float64Array.from(layer, (i) => diff[i]),
+        layer.length,
+      ) < CLEAR_CONTRAST
+    )
+      continue;
     // schmaler Riemen auf wenigstens einem Teil des Randes (Henkel); ein Druck mitten im Pullover hat keinen
-    const thin = [...ring].filter((i) => dist[i] >= 0).length;
-    if (thin < ring.size * HOLE_THIN) continue;
-    region.forEach((i) => (isBg[i] = 1));
+    dist ??= outsideDistance(w, h, isBg, Math.max(3, Math.round(HOLE_RIM * Math.max(w, h))));
+    const from = dist;
+    const thin = ring.filter((i) => from[i] >= 0).length;
+    if (thin < ring.length * HOLE_THIN) continue;
+    for (let k = 0; k < count; k++) isBg[region[k]] = 1;
   }
 }
 
@@ -388,43 +493,27 @@ function dropHalo(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: 
   };
   const maxDepth = Math.max(2, Math.round(HALO_MAX * Math.max(w, h)));
   // Abstand jedes Teil-Pixels vom Grund (bis maxDepth)
-  const dist = new Int16Array(w * h).fill(-1);
-  let front: number[] = [];
-  for (let i = 0; i < w * h; i++)
-    if (isBg[i]) {
-      dist[i] = 0;
-      front.push(i);
-    }
-  for (let d = 1; d <= maxDepth && front.length; d++) {
-    const next: number[] = [];
-    for (const i of front) {
-      const x = i % w;
-      for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
-        if (n >= 0 && n < w * h && dist[n] < 0) {
-          dist[n] = d;
-          next.push(n);
-        }
-    }
-    front = next;
-  }
+  const n = w * h;
+  const dist = outsideDistance(w, h, isBg, maxDepth);
   let deep = 0;
   let deepLight = 0;
-  for (let i = 0; i < w * h; i += 3) {
+  for (let i = 0; i < n; i += 3) {
     if (dist[i] >= 0) continue;
     deep++;
     if (light(i)) deepLight++;
   }
   if (!deep || deepLight > deep * HALO_LOOKALIKE) return;
   // vom Grund aus nur durch helle graue Pixel, höchstens maxDepth tief
-  const stack: number[] = [];
-  for (let i = 0; i < w * h; i++) if (isBg[i]) stack.push(i);
-  while (stack.length) {
-    const i = stack.pop()!;
+  const stack = new Int32Array(n);
+  let size = border(isBg, 1, w, h, stack);
+  while (size) {
+    const i = stack[--size];
     const x = i % w;
-    for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-      if (n < 0 || n >= w * h || isBg[n] || dist[n] < 0 || !light(n)) continue;
-      isBg[n] = 1;
-      stack.push(n);
+    for (let side = 0; side < 4; side++) {
+      const to = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+      if (to < 0 || to >= n || isBg[to] || dist[to] < 0 || !light(to)) continue;
+      isBg[to] = 1;
+      stack[size++] = to;
     }
   }
 }
@@ -458,12 +547,15 @@ function peelShoeShadow(data: Uint8Array, w: number, h: number, isBg: Uint8Array
     if (!isBg[i]) {
       const y = Math.floor(i / w);
       if (y < top) top = y;
-      if (y > bottom) bottom = y;
+      bottom = y;
+      // Rest der Zeile bringt nichts Neues
+      i = (y + 1) * w - 1;
     }
   if (bottom < 0) return;
-  const px = boxBlur(data, w, h);
+  const { px, need } = lazyBlur(data, w, h);
   const kOf = (i: number) => (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2] + 1) / (bg[i * 3] + bg[i * 3 + 1] + bg[i * 3 + 2] + 1);
   const grey = (i: number) => {
+    need(i);
     const k = kOf(i);
     if (k < SOLE_SHADOW_MIN_K || k > 1.01) return false;
     return (
@@ -473,17 +565,19 @@ function peelShoeShadow(data: Uint8Array, w: number, h: number, isBg: Uint8Array
     );
   };
   const lum = (i: number) => (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
-  /** eine Linie von außen nach innen (Pixel-Indizes ab dem ersten Teil-Pixel) abtragen, solange es Schatten ist */
-  const peelLine = (line: number[], maxRun: number) => {
-    let k0 = 0;
-    while (k0 < line.length && isBg[line[k0]]) k0++;
-    const run: number[] = [];
+  // von unten (Schatten unter der Sohle): jede Spalte ab dem ersten Teil-Pixel abtragen, solange es Schatten ist
+  const maxUp = Math.max(3, Math.round((bottom - top + 1) * SOLE_SHADOW_MAX));
+  const run = new Int32Array(maxUp + 1);
+  for (let x = 0; x < w; x++) {
+    let y = bottom;
+    while (y >= top && isBg[y * w + x]) y--;
+    let count = 0;
     let prev = -1;
     let edge = false;
     let reachedBg = false;
     let kSum = 0;
-    for (let k = k0; k < line.length && run.length <= maxRun; k++) {
-      const i = line[k];
+    for (; y >= top && count <= maxUp; y--) {
+      const i = y * w + x;
       if (isBg[i]) {
         reachedBg = true;
         break;
@@ -493,19 +587,11 @@ function peelShoeShadow(data: Uint8Array, w: number, h: number, isBg: Uint8Array
         edge = true;
         break;
       }
-      run.push(i);
+      run[count++] = i;
       kSum += kOf(i);
       prev = i;
     }
-    if (!run.length) return;
-    if (edge || (reachedBg && kSum / run.length <= SOLE_SLIVER_K)) run.forEach((i) => (isBg[i] = 1));
-  };
-  // von unten (Schatten unter der Sohle)
-  const maxUp = Math.max(3, Math.round((bottom - top + 1) * SOLE_SHADOW_MAX));
-  for (let x = 0; x < w; x++) {
-    const line: number[] = [];
-    for (let y = bottom; y >= top; y--) line.push(y * w + x);
-    peelLine(line, maxUp);
+    if (count && (edge || (reachedBg && kSum / count <= SOLE_SLIVER_K))) for (let k = 0; k < count; k++) isBg[run[k]] = 1;
   }
   const low = Math.round(bottom - (bottom - top + 1) * SOLE_SPUR_ZONE);
   // schmale Schatten-Zipfel, die zwischen den Spalten stehen bleiben: Öffnen mit Radius 6 im unteren Drittel, aber nur graue
@@ -526,19 +612,24 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
   const fit = fitBackground(data, w, h, edge);
   if (!fit) return null;
   const bgPlane = fit.plane;
-  const diff = (i: number) =>
-    Math.max(
-      Math.abs(data[i * 4] - bgPlane[i * 3]),
-      Math.abs(data[i * 4 + 1] - bgPlane[i * 3 + 1]),
-      Math.abs(data[i * 4 + 2] - bgPlane[i * 3 + 2]),
-    );
+  // Abstand jedes Pixels zum erwarteten Grund (größter der drei Farbkanäle)
+  const diff = new Float64Array(w * h);
+  for (let i = 0, d = 0, p = 0; i < diff.length; i++, d += 4, p += 3) {
+    let r = data[d] - bgPlane[p];
+    let g = data[d + 1] - bgPlane[p + 1];
+    let b = data[d + 2] - bgPlane[p + 2];
+    if (r < 0) r = -r;
+    if (g < 0) g = -g;
+    if (b < 0) b = -b;
+    diff[i] = r > g ? (r > b ? r : b) : g > b ? g : b;
+  }
   const plainEdge = fit.residuals.filter((r) => r <= tol).length / edge.length;
   if (plainEdge < 0.6) return null;
 
   // Wie gleichmäßig ist der Hintergrund? Ganz gleichmäßig → knapp freistellen (weiße Hose auf Hellgrau bleibt ganz).
   const uniform = fit.residuals.filter((r) => r <= 2).length / edge.length;
   // leicht verrauschter Verlauf: Toleranz nach dem Rauschen am Rand (statt gleich der groben Toleranz)
-  const noise = [...fit.residuals].sort((a, b) => a - b)[Math.floor(edge.length * 0.9)] ?? tol;
+  const noise = fit.residuals.slice().sort()[Math.floor(edge.length * 0.9)] ?? tol;
   // Schuhe: knapp freistellen, sonst läuft der Grund durch weiße Sohlen/Kragen ins Innere (Logo-Etikett fiel weg)
   const used =
     uniform >= 0.95 || (shoes && uniform >= 0.8)
@@ -559,10 +650,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
     const careful = floodBackground(w, h, edge, diff, 6);
     dropShadows(data, w, h, careful, bgPlane, clearItem);
     // Deutlich andersfarbiges Teil (z. B. brauner Mantel auf hellem Verlauf)? Dann geht nichts vom Teil verloren.
-    const itemDiffs: number[] = [];
-    for (let i = 0; i < w * h; i += 7) if (!careful[i]) itemDiffs.push(diff(i));
-    itemDiffs.sort((a, b) => a - b);
-    const contrast = itemDiffs[Math.floor(itemDiffs.length / 2)] ?? 0;
+    const contrast = itemContrast(w * h, careful, diff);
     const lost = countItem(careful) - countItem(isBg);
     if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return softKey(data, w, h, edge, bgPlane);
   }
@@ -603,55 +691,66 @@ const SPOT_DARKER = 4;
  * farblos und nah am Grund bleibt. Nur wenn danach ein klar andersfarbiges Teil übrig bleibt: bei einem weißen Teil
  * auf hellem Grund bleibt alles wie vorher (Regel 6c).
  */
-function growSpotlight(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array, diff: (i: number) => number): void {
+function growSpotlight(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array, diff: Float64Array): void {
+  const n = w * h;
   // zweimal glätten (5×5): JPEG-Rauschen im Grund verschwindet, ein echter Sprung bleibt
-  const blur1 = boxBlur(data, w, h);
-  const soft = boxBlur(Uint8Array.from(blur1, (v) => Math.round(v)), w, h);
+  const once = lazyBlur(data, w, h);
+  const rounded = new Uint8Array(n * 4);
+  const { px: soft, need } = lazyBlur(rounded, w, h, (i) => {
+    once.need(i);
+    for (let at = i * 4; at < i * 4 + 3; at++) rounded[at] = Math.round(once.px[at]);
+  });
   const ok = (i: number) => {
     const dr = soft[i * 4] - plane[i * 3];
     const dg = soft[i * 4 + 1] - plane[i * 3 + 1];
     const db = soft[i * 4 + 2] - plane[i * 3 + 2];
     const m = (dr + dg + db) / 3;
-    const tone = Math.max(Math.abs(dr - m), Math.abs(dg - m), Math.abs(db - m));
-    return tone <= SPOT_TONE && m <= SPOT_LIGHTER && m >= -SPOT_DARKER;
-  };
-  const step = (a: number, b: number) =>
-    Math.max(
-      Math.abs(soft[a * 4] - soft[b * 4]),
-      Math.abs(soft[a * 4 + 1] - soft[b * 4 + 1]),
-      Math.abs(soft[a * 4 + 2] - soft[b * 4 + 2]),
+    return (
+      m <= SPOT_LIGHTER &&
+      m >= -SPOT_DARKER &&
+      within(dr - m, SPOT_TONE) &&
+      within(dg - m, SPOT_TONE) &&
+      within(db - m, SPOT_TONE)
     );
+  };
   const grown = new Uint8Array(isBg);
-  const stack: number[] = [];
-  for (let i = 0; i < w * h; i++) if (isBg[i]) stack.push(i);
+  const stack = new Int32Array(n);
+  let size = border(isBg, 1, w, h, stack);
   let added = 0;
-  while (stack.length) {
-    const i = stack.pop()!;
+  while (size) {
+    const i = stack[--size];
     const x = i % w;
-    for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-      if (n < 0 || n >= w * h || grown[n] || step(i, n) > SPOT_STEP || !ok(n)) continue;
-      grown[n] = 1;
+    for (let side = 0; side < 4; side++) {
+      const to = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+      if (to < 0 || to >= n || grown[to]) continue;
+      need(i);
+      need(to);
+      const a = i * 4;
+      const b = to * 4;
+      if (
+        !within(soft[a] - soft[b], SPOT_STEP) ||
+        !within(soft[a + 1] - soft[b + 1], SPOT_STEP) ||
+        !within(soft[a + 2] - soft[b + 2], SPOT_STEP) ||
+        !ok(to)
+      )
+        continue;
+      grown[to] = 1;
       added++;
-      stack.push(n);
+      stack[size++] = to;
     }
   }
-  if (!added || itemContrast(w * h, grown, diff) < CLEAR_CONTRAST) return;
+  if (!added || itemContrast(n, grown, diff) < CLEAR_CONTRAST) return;
   isBg.set(grown);
 }
 
 /** Kante weich machen, Saum entfernen und auf das Teil zuschneiden (gemeinsam für beide Freisteller) */
 function finish(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bgPlane: Float32Array): Rgba | null {
   // Kante 2 Pixel nach innen: dort mischt sich die Teil-Farbe mit dem hellen Grund → sonst heller Saum (Regel 6c)
+  const n = w * h;
+  const edgePx = new Int32Array(n);
   for (let round = 0; round < EDGE_PEEL; round++) {
-    const edgePx: number[] = [];
-    for (let i = 0; i < w * h; i++) {
-      if (isBg[i]) continue;
-      const x = i % w;
-      const y = (i - x) / w;
-      if ((x > 0 && isBg[i - 1]) || (x < w - 1 && isBg[i + 1]) || (y > 0 && isBg[i - w]) || (y < h - 1 && isBg[i + w]))
-        edgePx.push(i);
-    }
-    edgePx.forEach((i) => (isBg[i] = 1));
+    const size = border(isBg, 0, w, h, edgePx);
+    for (let k = 0; k < size; k++) isBg[edgePx[k]] = 1;
   }
 
   // Alpha setzen, Kante weich, Rahmen des Teils merken
@@ -661,26 +760,21 @@ function finish(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bgPlan
   let maxX = -1;
   let maxY = -1;
   let bgCount = 0;
-  for (let i = 0; i < w * h; i++) {
-    const x = i % w;
-    const y = (i - x) / w;
-    let alpha = 255;
-    if (isBg[i]) {
-      alpha = 0;
-      bgCount++;
-    } else {
-      const touchesBg =
-        (x > 0 && isBg[i - 1]) || (x < w - 1 && isBg[i + 1]) || (y > 0 && isBg[i - w]) || (y < h - 1 && isBg[i + w]);
-      if (touchesBg) alpha = EDGE_ALPHA;
-    }
-    out[i * 4 + 3] = alpha;
-    if (alpha > 0) {
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0; x < w; x++, i++) {
+      if (isBg[i]) {
+        out[i * 4 + 3] = 0;
+        bgCount++;
+        continue;
+      }
+      out[i * 4 + 3] = 255;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
     }
-  }
+  const edges = border(isBg, 0, w, h, edgePx);
+  for (let k = 0; k < edges; k++) out[edgePx[k] * 4 + 3] = EDGE_ALPHA;
   defringe(data, out, w, h, isBg, bgPlane);
   if (maxX < 0 || bgCount < w * h * 0.05) return null;
   if ((maxX - minX + 1) * (maxY - minY + 1) < w * h * 0.02) return null;
@@ -707,40 +801,48 @@ function finish(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bgPlan
  * Nichts vom Teil wird weggeschnitten.
  */
 function defringe(data: Uint8Array, out: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array): void {
-  const ring = new Uint8Array(w * h); // 1 = äußerster Ring, 2 = zweiter Ring, 0 = innen / Grund
-  const touches = (i: number, test: (n: number) => boolean) => {
+  const n = w * h;
+  // 0 = Grund, 1 = äußerster Ring, 2 = zweiter Ring, 3 = innen
+  const ring = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (!isBg[i]) ring[i] = 3;
+  const list = new Int32Array(n);
+  const first = border(isBg, 0, w, h, list);
+  for (let k = 0; k < first; k++) ring[list[k]] = 1;
+  let all = first;
+  for (let k = 0; k < first; k++) {
+    const i = list[k];
     const x = i % w;
-    const y = (i - x) / w;
-    return (x > 0 && test(i - 1)) || (x < w - 1 && test(i + 1)) || (y > 0 && test(i - w)) || (y < h - 1 && test(i + w));
-  };
-  for (let i = 0; i < w * h; i++) if (!isBg[i] && touches(i, (n) => isBg[n] === 1)) ring[i] = 1;
-  for (let i = 0; i < w * h; i++) if (!isBg[i] && !ring[i] && touches(i, (n) => ring[n] === 1)) ring[i] = 2;
+    for (let side = 0; side < 4; side++) {
+      const to = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+      if (to < 0 || to >= n || ring[to] !== 3) continue;
+      ring[to] = 2;
+      list[all++] = to;
+    }
+  }
   const R = 3;
-  for (let i = 0; i < w * h; i++) {
-    if (!ring[i]) continue;
+  for (let p = 0; p < all; p++) {
+    const i = list[p];
     const x = i % w;
     const y = (i - x) / w;
     // Teil-Farbe: Mittel der inneren Pixel in der Nähe
     let fr = 0;
     let fg = 0;
     let fb = 0;
-    let n = 0;
-    for (let dy = -R; dy <= R; dy++)
-      for (let dx = -R; dx <= R; dx++) {
-        const xx = x + dx;
-        const yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-        const j = yy * w + xx;
-        if (isBg[j] || ring[j]) continue;
+    let count = 0;
+    const lastX = x + R < w ? x + R : w - 1;
+    const lastY = y + R < h ? y + R : h - 1;
+    for (let yy = y > R ? y - R : 0; yy <= lastY; yy++)
+      for (let j = yy * w + (x > R ? x - R : 0); j <= yy * w + lastX; j++) {
+        if (ring[j] !== 3) continue;
         fr += data[j * 4];
         fg += data[j * 4 + 1];
         fb += data[j * 4 + 2];
-        n++;
+        count++;
       }
-    if (n < 3) continue;
-    fr /= n;
-    fg /= n;
-    fb /= n;
+    if (count < 3) continue;
+    fr /= count;
+    fg /= count;
+    fb /= count;
     const vr = bg[i * 3] - fr;
     const vg = bg[i * 3 + 1] - fg;
     const vb = bg[i * 3 + 2] - fb;
@@ -765,8 +867,10 @@ function defringe(data: Uint8Array, out: Uint8Array, w: number, h: number, isBg:
 function weakEdgeShare(data: Uint8Array, w: number, h: number, isBg: Uint8Array, weakStep: number): number {
   let all = 0;
   let weak = 0;
-  for (let i = 0; i < w * h; i++) {
-    if (isBg[i]) continue;
+  const list = new Int32Array(w * h);
+  const size = border(isBg, 0, w, h, list);
+  for (let k = 0; k < size; k++) {
+    const i = list[k];
     const x = i % w;
     const y = (i - x) / w;
     for (const [dx, dy] of WEAK_DIRS) {
@@ -800,25 +904,25 @@ const TONED_ITEM = 18;
 
 /** Farbton-Unterschied Teil ↔ Grund (Median über das Teil, wie PEEL_TONE gemessen) */
 function itemTone(n: number, data: Uint8Array, isBg: Uint8Array, plane: Float32Array): number {
-  const values: number[] = [];
+  const values = new Float64Array(Math.ceil(n / 7));
+  let size = 0;
   for (let i = 0; i < n; i += 7) {
     if (isBg[i]) continue;
     const dr = data[i * 4] - plane[i * 3];
     const dg = data[i * 4 + 1] - plane[i * 3 + 1];
     const db = data[i * 4 + 2] - plane[i * 3 + 2];
     const m = (dr + dg + db) / 3;
-    values.push(Math.max(Math.abs(dr - m), Math.abs(dg - m), Math.abs(db - m)));
+    values[size++] = Math.max(Math.abs(dr - m), Math.abs(dg - m), Math.abs(db - m));
   }
-  values.sort((a, b) => a - b);
-  return values[Math.floor(values.length / 2)] ?? 0;
+  return middle(values, size);
 }
 
 /** wie verschieden ist das Teil vom Grund (Median über das Teil) */
-function itemContrast(n: number, isBg: Uint8Array, diff: (i: number) => number): number {
-  const values: number[] = [];
-  for (let i = 0; i < n; i += 7) if (!isBg[i]) values.push(diff(i));
-  values.sort((a, b) => a - b);
-  return values[Math.floor(values.length / 2)] ?? 0;
+function itemContrast(n: number, isBg: Uint8Array, diff: Float64Array): number {
+  const values = new Float64Array(Math.ceil(n / 7));
+  let size = 0;
+  for (let i = 0; i < n; i += 7) if (!isBg[i]) values[size++] = diff[i];
+  return middle(values, size);
 }
 
 /** Glätten der Abweichung vom Grund: so groß ist das Fenster (Pixel in jede Richtung) */
@@ -878,19 +982,28 @@ function blurField(v: Float32Array, w: number, h: number, r: number): Float32Arr
 
 /** Teil-Maske um r Pixel wachsen (grow) oder schrumpfen lassen */
 function morph(isBg: Uint8Array, w: number, h: number, r: number, grow: boolean): Uint8Array {
-  let cur = isBg;
-  for (let k = 0; k < r; k++) {
-    const next = new Uint8Array(cur);
-    for (let i = 0; i < w * h; i++) {
+  const n = w * h;
+  const out = new Uint8Array(isBg);
+  const to = grow ? 0 : 1;
+  // Ring für Ring: nur die Pixel am Rand ändern sich, danach ihre Nachbarn
+  const list = new Int32Array(n);
+  let from = 0;
+  let end = border(out, 1 - to, w, h, list);
+  for (let k = 0; k < end; k++) out[list[k]] = to;
+  for (let round = 1; round < r; round++) {
+    const last = end;
+    for (; from < last; from++) {
+      const i = list[from];
       const x = i % w;
-      const y = (i - x) / w;
-      const ns = [x > 0 ? i - 1 : i, x < w - 1 ? i + 1 : i, y > 0 ? i - w : i, y < h - 1 ? i + w : i];
-      if (grow && cur[i] && ns.some((n) => !cur[n])) next[i] = 0;
-      if (!grow && !cur[i] && ns.some((n) => cur[n])) next[i] = 1;
+      for (let side = 0; side < 4; side++) {
+        const next = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+        if (next < 0 || next >= n || out[next] === to) continue;
+        out[next] = to;
+        list[end++] = next;
+      }
     }
-    cur = next;
   }
-  return cur;
+  return out;
 }
 
 /** so viele Ringe darf das Abtragen höchstens wegnehmen */
@@ -906,48 +1019,64 @@ const POCKET_MIN = 0.001;
 const POCKET_REACH = 6;
 
 function peelToItem(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array): void {
-  const soft = boxBlur(data, w, h);
+  const n = w * h;
+  const { px: soft, need } = lazyBlur(data, w, h);
+  /** 0 = noch nicht angesehen, 1 = sicher Stoff, 2 = sieht aus wie Grund */
+  const known = new Uint8Array(n);
   const keep = (i: number) => {
+    if (known[i]) return known[i] === 1;
+    need(i);
     const dr = soft[i * 4] - plane[i * 3];
     const dg = soft[i * 4 + 1] - plane[i * 3 + 1];
     const db = soft[i * 4 + 2] - plane[i * 3 + 2];
     const m = (dr + dg + db) / 3;
     const tone = Math.max(Math.abs(dr - m), Math.abs(dg - m), Math.abs(db - m));
-    return m >= PEEL_LIGHTER || tone >= PEEL_TONE;
+    const cloth = m >= PEEL_LIGHTER || tone >= PEEL_TONE;
+    known[i] = cloth ? 1 : 2;
+    return cloth;
   };
-  for (let round = 0; round < PEEL_MAX; round++) {
-    const peel: number[] = [];
-    for (let i = 0; i < w * h; i++) {
-      if (isBg[i] || keep(i)) continue;
+  // Ring für Ring von außen: nach dem ersten Ring können nur Nachbarn der eben entfernten Pixel dazukommen
+  const list = new Int32Array(n);
+  let end = 0;
+  const outer = border(isBg, 0, w, h, list);
+  for (let k = 0; k < outer; k++) if (!keep(list[k])) list[end++] = list[k];
+  for (let k = 0; k < end; k++) isBg[list[k]] = 1;
+  for (let round = 1, from = 0; round < PEEL_MAX && from < end; round++) {
+    const last = end;
+    for (; from < last; from++) {
+      const i = list[from];
       const x = i % w;
-      const y = (i - x) / w;
-      if ((x > 0 && isBg[i - 1]) || (x < w - 1 && isBg[i + 1]) || (y > 0 && isBg[i - w]) || (y < h - 1 && isBg[i + w]))
-        peel.push(i);
+      for (let side = 0; side < 4; side++) {
+        const to = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+        if (to < 0 || to >= n || isBg[to] || keep(to)) continue;
+        isBg[to] = 1;
+        list[end++] = to;
+      }
     }
-    if (!peel.length) break;
-    peel.forEach((i) => (isBg[i] = 1));
   }
   // Grund-Taschen zwischen Ärmel und Körper (ringsum Stoff, darum vom Rand nicht erreichbar): zusammenhängende
   // Flächen, die wie der Grund aussehen, nah an der Außenkante liegen und nicht winzig sind → auch Grund
-  const pocket = new Int32Array(w * h).fill(-1);
-  const near = (i: number) => {
-    const x = i % w;
-    return [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w].filter((n) => n >= 0 && n < w * h);
-  };
+  const pocket = new Uint8Array(n);
   const dist = outsideDistance(w, h, isBg, POCKET_REACH);
-  for (let start = 0; start < w * h; start++) {
-    if (isBg[start] || pocket[start] >= 0 || keep(start)) continue;
-    const region = [start];
-    pocket[start] = start;
-    for (let k = 0; k < region.length; k++)
-      for (const n of near(region[k]))
-        if (!isBg[n] && pocket[n] < 0 && !keep(n)) {
-          pocket[n] = start;
-          region.push(n);
-        }
-    if (region.length < w * h * POCKET_MIN) continue;
-    if (!region.some((i) => dist[i] >= 0)) continue;
-    region.forEach((i) => (isBg[i] = 1));
+  for (let start = 0; start < n; start++) {
+    if (isBg[start] || pocket[start] || keep(start)) continue;
+    let size = 1;
+    let close = false;
+    list[0] = start;
+    pocket[start] = 1;
+    for (let k = 0; k < size; k++) {
+      const i = list[k];
+      if (dist[i] >= 0) close = true;
+      const x = i % w;
+      for (let side = 0; side < 4; side++) {
+        const to = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+        if (to < 0 || to >= n || isBg[to] || pocket[to] || keep(to)) continue;
+        pocket[to] = 1;
+        list[size++] = to;
+      }
+    }
+    if (size < n * POCKET_MIN || !close) continue;
+    for (let k = 0; k < size; k++) isBg[list[k]] = 1;
   }
   // ausgefranste Kante (Stein-Struktur) glätten: einzelne abstehende Pixel weg
   const smooth = morph(morph(isBg, w, h, 1, false), w, h, 1, true);
@@ -957,24 +1086,24 @@ function peelToItem(data: Uint8Array, w: number, h: number, isBg: Uint8Array, pl
 
 /** Abstand (in Pixeln, bis `reach`) jedes Teil-Pixels zum äußeren Grund; -1 = weiter weg */
 function outsideDistance(w: number, h: number, isBg: Uint8Array, reach: number): Int32Array {
-  const dist = new Int32Array(w * h).fill(-1);
-  let front: number[] = [];
-  for (let i = 0; i < w * h; i++)
-    if (isBg[i]) {
-      dist[i] = 0;
-      front.push(i);
-    }
-  for (let d = 1; d <= reach && front.length; d++) {
-    const next: number[] = [];
-    for (const i of front) {
+  const n = w * h;
+  const dist = new Int32Array(n);
+  for (let i = 0; i < n; i++) if (!isBg[i]) dist[i] = -1;
+  const list = new Int32Array(n);
+  let from = 0;
+  let end = border(isBg, 1, w, h, list);
+  for (let d = 1; d <= reach && from < end; d++) {
+    const last = end;
+    for (; from < last; from++) {
+      const i = list[from];
       const x = i % w;
-      for (const n of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
-        if (n >= 0 && n < w * h && dist[n] < 0) {
-          dist[n] = d;
-          next.push(n);
-        }
+      for (let side = 0; side < 4; side++) {
+        const to = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+        if (to < 0 || to >= n || dist[to] >= 0) continue;
+        dist[to] = d;
+        list[end++] = to;
+      }
     }
-    front = next;
   }
   return dist;
 }
@@ -1000,22 +1129,22 @@ function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: 
     d[i] = Math.max(Math.abs(dr), Math.abs(dg), Math.abs(db));
   }
   // Mitte des Bildes = meist das Teil: heller oder dunkler als der Grund, wie deutlich?
-  const inner: number[] = [];
-  const innerSigned: number[] = [];
+  const inner = new Float64Array(n);
+  const innerSigned = new Float64Array(n);
+  let size = 0;
   for (let y = Math.floor(h * 0.3); y < h * 0.7; y += 2)
     for (let x = Math.floor(w * 0.3); x < w * 0.7; x += 2) {
-      inner.push(d[y * w + x]);
-      innerSigned.push(signed[y * w + x]);
+      inner[size] = d[y * w + x];
+      innerSigned[size++] = signed[y * w + x];
     }
-  const median = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)] ?? 0;
-  const contrast = median(inner);
-  const lighter = median(innerSigned) > 0;
+  const contrast = middle(inner, size);
+  const lighter = middle(innerSigned, size) > 0;
   const ds = blurField(d, w, h, SOFT_RADIUS);
   const edgeVals = edge.map((i) => ds[i]).sort((a, b) => a - b);
   const noise = edgeVals[Math.floor(edgeVals.length * 0.8)] ?? 0;
   if (noise > SOFT_MAX_NOISE) return null;
   const thr = Math.max(SOFT_MIN_STEP, noise * SOFT_NOISE_FACTOR, lighter ? 0 : contrast * SOFT_CONTRAST_SHARE);
-  let isBg = floodBackground(w, h, edge, (i) => ds[i], thr);
+  let isBg = floodBackground(w, h, edge, ds, thr);
   dropSpecks(isBg, w, h);
   // Kante glätten: kleine Zacken weg, kleine Kerben zu
   isBg = morph(morph(isBg, w, h, 2, true), w, h, 2, false);
@@ -1032,8 +1161,8 @@ function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: 
     if (countItem(peeled) >= before * (1 - PEEL_MAX_LOSS)) isBg = peeled;
   }
   const area = countItem(isBg) / n;
-  const border = edge.filter((i) => !isBg[i]).length / edge.length;
-  if (area < SOFT_MIN_AREA || area > SOFT_MAX_AREA || border > SOFT_MAX_BORDER) return null;
+  const onEdge = edge.filter((i) => !isBg[i]).length / edge.length;
+  if (area < SOFT_MIN_AREA || area > SOFT_MAX_AREA || onEdge > SOFT_MAX_BORDER) return null;
   return finish(data, w, h, isBg, plane);
 }
 

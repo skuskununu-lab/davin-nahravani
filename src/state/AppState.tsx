@@ -55,7 +55,7 @@ import {
   type Rating,
 } from '@/services/taste';
 import { changedSince, keepEdits, withRaisedBudget } from '@/state/looks';
-import { prepareImages } from '@/state/prepareImages';
+import { prepareFirst, prepareRest } from '@/state/prepareImages';
 import { startProgress, type ProgressStep } from '@/state/progress';
 import { createRunGuard } from '@/state/runGuard';
 import {
@@ -558,7 +558,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       wishItems?: Product[];
       /** Budget schon nach „Ja“ um bis zu 10 % erhöht → nicht noch einmal fragen */
       budgetRaised?: boolean;
-      /** Outfit 1 zuerst zeigen (Formular, Neu mischen); wird mit dem ersten fertigen Outfit aufgerufen */
+      /** Outfit 1 zuerst zeigen (Formular, Neu mischen); wird aufgerufen, sobald es mit allen Bildern da ist */
       onFirst?: () => void;
     }): Promise<StylistResponseBody | null> => {
       // null = Anfrage zählt nicht mehr (z. B. inzwischen abgemeldet)
@@ -575,27 +575,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const ownIds = opts.ownIds ?? opts.request.ownItemIds ?? [];
       const ownItems = wr.filter((w) => ownIds.includes(w.id));
       const wishItems = opts.wishItems ?? [];
-      // Outfit 1 zuerst (Davin 21.12. abends): sofort zeigen, Look 2 und 3 stehen als „kommt gleich“ da
+      const restore = (list: Outfit[]) =>
+        restoreOwnAndWished(list, wr, wishItems, wishItems.length ? opts.request.maxBudget : undefined);
+      // Outfit 1 zuerst (Davin 21.12. abends): Look 2 und 3 stehen als „kommt gleich“ da. Gezeigt wird erst, wenn die
+      // Bilder von Look 1 da sind (Davin 24.12.); was in der Zeit noch fertig wird, kommt gleich mit.
       // fertige Looks: sofort zeigen; ein Tausch in der Zwischenzeit bleibt
       let early: Outfit[] = [];
-      const put = (list: Outfit[]) => {
+      let ready: Outfit[] = [];
+      let coming = 0;
+      let opening: Promise<void> | null = null;
+      const put = () => {
         const before = early;
+        const list = ready;
         early = list;
         setOutfits((shown) => keepEdits(shown, before, list));
+        setPendingLooks(coming);
+      };
+      const show = (list: Outfit[], pending: number): Promise<void> => {
+        ready = list;
+        coming = pending;
+        if (early.length) put();
+        return (opening ??= prepareFirst(list[0], progress).then(() => {
+          if (!runs.isCurrent(run)) return;
+          put();
+          setLastNotice(null);
+          // eine alte Budget-Frage darf den neuen Look nicht verdecken
+          askRef.current = null;
+          setBudgetAsk(null);
+          progress.finish('images');
+          opts.onFirst?.();
+        }));
       };
       const showFirst = opts.onFirst
         ? (first: Outfit[], pending: number) => {
-            if (!runs.isCurrent(run)) return;
-            const restored = restoreOwnAndWished(first, wr, wishItems, wishItems.length ? opts.request.maxBudget : undefined);
-            if (!restored.length) return;
-            const isFirst = !early.length;
-            put(restored);
-            setLastNotice(null);
-            // eine alte Budget-Frage darf den neuen Look nicht verdecken
-            askRef.current = null;
-            setBudgetAsk(null);
-            setPendingLooks(pending);
-            if (isFirst) opts.onFirst?.();
+            const restored = restore(first);
+            if (restored.length && runs.isCurrent(run)) void show(restored, pending);
           }
         : undefined;
       const result = await askStylist(
@@ -628,19 +642,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           throw error;
         })
         .finally(() => {
+          coming = 0;
           if (runs.isCurrent(run)) setPendingLooks(0);
         });
+      // Eigene Teile kommen ohne Foto zurück – das Foto liegt ja auf dem Handy
+      // Teile von der Merkliste wieder als echtes Shop-Teil einsetzen (Foto, Link, Preis) und Preis neu rechnen
+      const withOwnPhotos = restore(result.outfits);
+      if (runs.isCurrent(run)) {
+        if (withOwnPhotos.length) await show(withOwnPhotos, 0);
+        else await opening;
+      }
       if (!runs.isCurrent(run)) {
         progress.stop();
         return null;
       }
-      if (result.outfits.length) void prepareImages(result.outfits, progress);
-      else progress.stop();
-      // Eigene Teile kommen ohne Foto zurück – das Foto liegt ja auf dem Handy
-      // Teile von der Merkliste wieder als echtes Shop-Teil einsetzen (Foto, Link, Preis) und Preis neu rechnen
-      const restore = (list: Outfit[]) =>
-        restoreOwnAndWished(list, wr, wishItems, wishItems.length ? opts.request.maxBudget : undefined);
-      const withOwnPhotos = restore(result.outfits);
+      if (!early.length) progress.stop();
+      prepareRest(withOwnPhotos);
       // die Anfrage, wie die Person sie gestellt hat (mit dem, was der Chat verstanden hat; ohne den Umweg der Merkliste)
       const asked: OutfitRequest = wishItems.length
         ? {
@@ -664,7 +681,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       askRef.current = nextAsk;
       setBudgetAsk(nextAsk);
       if (withOwnPhotos.length) {
-        put(withOwnPhotos);
         lastRequest.current = asked;
         lastWish.current = wishItems;
         // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden

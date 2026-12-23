@@ -288,7 +288,7 @@ const de = {
     check: 'Produktfotos werden geprüft',
     build: 'Outfits werden zusammengestellt',
     images: 'Bilder werden vorbereitet',
-    done: 'Deine Outfits sind fertig',
+    done: 'Dein Outfit ist fertig',
     working: 'Einen Moment, ich arbeite daran',
   },
   results: {
