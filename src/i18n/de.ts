@@ -216,6 +216,7 @@ const de = {
       'Hi! Ich bin dein Modeberater. Erzähl mir, wofür du ein Outfit brauchst, oder schick mir 2–3 Fotos von Looks, die du magst.',
     thinking: 'Ich schaue mir das an',
     budgetRaised: 'Gern, hier sind deine Looks bis {{raised}}.',
+    thanksReply: 'Gern! Wenn du etwas ändern möchtest, schreib es mir einfach.',
     showOutfits: 'Outfits ansehen',
     suggestions: {
       warmer: 'Wärmer',
@@ -417,6 +418,7 @@ const de = {
     since: 'Preis vom {{date}}',
     build: '3 Outfits damit',
     failed: 'Das hat gerade nicht geklappt. Bitte versuch es gleich noch einmal.',
+    overBudget: 'Das Teil kostet {{price}}, dein Budget ist {{max}}. Stell das Budget höher, dann baue ich 3 Outfits damit.',
   },
   closet: {
     cardTitle: 'Was machst du heute daraus?',

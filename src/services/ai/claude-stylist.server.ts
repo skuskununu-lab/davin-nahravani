@@ -25,6 +25,7 @@ import { watchAllowed, watchHint } from '@/services/products/watches';
 import { fulfillPlans } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
 import { NICHES, type NicheId } from '@/services/niches';
+import { smallTalk } from '@/services/smallTalk';
 import { topPreferences } from '@/services/taste';
 import { normalizeRequest, type GarmentType, type Locale, type OutfitRequest, type Slot } from '@/services/types';
 
@@ -160,9 +161,36 @@ function fabricRule(fabrics: FabricId[]): string {
   return `Fabrics are binding (${parts.join('; ')}); write the fabric into each of these search texts. Every outfit needs at least one piece in a chosen fabric.`;
 }
 
-/** Worte für die Stil-Recherche: die Nachricht und der Stil in eigenen Worten */
-export const researchWords = (message: string | undefined, request: OutfitRequest): string =>
-  [message?.trim(), request.styleText && `Style: ${request.styleText}`].filter(Boolean).join('. ');
+/** „Günstiger“, „Etwas wärmer bitte“ sagt nichts über den Stil */
+const ONLY_ADJUST =
+  /^(?:(?:bitte|etwas|mach(?:e)? es|please|make it|a bit)\s+)*(?:wärmer|günstiger|billiger|warmer|cheaper)(?:\s+(?:bitte|please))?[.!]*$/i;
+
+/**
+ * Nachricht, aus der die Recherche den Stil liest. Bei „Günstiger“ ist es die davor: gleiche Worte wie eben, also gilt
+ * die Recherche von eben weiter. Vorher sollte die KI den Stil aus dem Wort „Günstiger“ lesen und hat einen erfunden.
+ */
+export function styleMessage(body: Pick<StylistRequestBody, 'message' | 'history'>): string | undefined {
+  const message = body.message?.trim();
+  if (!message || !ONLY_ADJUST.test(message)) return message;
+  return (body.history ?? [])
+    .filter((m) => m.role === 'user')
+    .map((m) => m.text.trim())
+    .filter((text) => !ONLY_ADJUST.test(text) && !smallTalk(text))
+    .at(-1);
+}
+
+/** Worte für die Stil-Recherche: die Nachricht und der gewählte Stil (mit Fotos zählt nur deren Stil) */
+export const researchWords = (message: string | undefined, request: OutfitRequest, photos = false): string =>
+  [
+    message?.trim(),
+    request.styleText
+      ? `Style: ${request.styleText}`
+      : !photos &&
+        request.styles.length > 0 &&
+        `Style chosen before (unless these words name another one): ${request.styles.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join('. ');
 
 export function buildUserText(body: StylistRequestBody, request: OutfitRequest): string {
   const prefs = body.taste ? topPreferences(body.taste) : null;
@@ -349,8 +377,9 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
 
   // Schritt 1: Style aus Fotos / Nachricht verstehen und kurz recherchieren, was darin angesagt ist
   let research: StyleResearch | null = null;
-  if (body.images?.length || body.message?.trim()) {
-    const message = researchWords(body.message, baseRequest);
+  const said = styleMessage(body);
+  if (body.images?.length || said) {
+    const message = researchWords(said, baseRequest, !!body.images?.length);
     // gleiche Fotos/Worte wie eben: Recherche vom Handy nehmen (spart Zeit und Geld)
     const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, 3) ?? []);
     research = await cachedResearch(body.research, key, () =>

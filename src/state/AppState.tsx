@@ -32,6 +32,7 @@ import { buildClosetOutfits } from '@/services/closet';
 import { forgetBuys } from '@/services/closetBuys';
 import { localDay, rememberForDaily } from '@/services/daily';
 import { withStyleWords } from '@/services/niches';
+import { smallTalk } from '@/services/smallTalk';
 import { track } from '@/services/stats';
 import { forgetBadLinks } from '@/services/products/badLinks';
 import { applyFresh, fetchFresh, freshOutfit, needsRefresh, type Fresh } from '@/services/products/fresh';
@@ -893,13 +894,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         latest.current.chatRefs = refs;
       }
       track('chat_message');
+      // „Danke“ oder „Hallo“ ist kein Wunsch: sofort antworten, die Outfits bleiben. „Ok“ auf eine Frage ist eine Antwort.
+      const last = latest.current.messages.at(-1);
+      const talk = newImages?.length || askRef.current || runs.current() ? null : smallTalk(text);
+      if (talk && !(talk === 'ok' && last?.text.includes('?'))) {
+        const answer = talk === 'hello' ? welcomeMessage().text : i18n.t('chat.thanksReply');
+        setMessages((prev) => [
+          ...prev,
+          { id: newId('msg'), role: 'user', text, createdAt: Date.now() },
+          { id: newId('msg'), role: 'assistant', text: answer, createdAt: Date.now() },
+        ]);
+        return;
+      }
       await chatTurn({
         text,
         images: refs,
         shownImages: newImages?.map((i) => i.uri),
       });
     },
-    [chatTurn],
+    [chatTurn, runs],
   );
 
   const removeChatRef = useCallback((uri: string) => {

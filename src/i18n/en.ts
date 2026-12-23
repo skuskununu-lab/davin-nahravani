@@ -216,6 +216,7 @@ const en: Translation = {
     welcome: "Hi! I'm your fashion advisor. Tell me what you need an outfit for, or send me 2–3 photos of looks you like.",
     thinking: 'Let me take a look',
     budgetRaised: 'Sure, here are your looks up to {{raised}}.',
+    thanksReply: 'You’re welcome! If you want to change anything, just tell me.',
     showOutfits: 'View outfits',
     suggestions: {
       warmer: 'Warmer',
@@ -417,6 +418,7 @@ const en: Translation = {
     since: 'price from {{date}}',
     build: '3 outfits with it',
     failed: 'That didn’t work just now. Please try again in a moment.',
+    overBudget: 'This piece costs {{price}}, your budget is {{max}}. Raise the budget and I will build 3 outfits with it.',
   },
   closet: {
     cardTitle: 'What will you make of it today?',

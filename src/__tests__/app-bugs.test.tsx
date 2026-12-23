@@ -165,3 +165,19 @@ test('Stil-Fotos: nach einem Neustart zeigt die Vorschau das gespeicherte Foto, 
   await start();
   expect(app.formRefs).toEqual([{ uri: 'data:image/jpeg;base64,AAAA', base64: 'AAAA', mimeType: 'image/jpeg' }]);
 });
+
+test('„Danke“ im Chat: keine neue Runde, die Outfits bleiben; „Ok“ auf eine Frage geht an die KI', async () => {
+  await start();
+  answer({ outfits: [look('a', [TOP, PANTS, BOOTS])], reply: 'Hier sind 3 Looks.' });
+  await act(async () => app.sendChat('Outfit fürs Büro'));
+  await act(async () => app.sendChat('Danke!'));
+  await act(async () => app.sendChat('ok'));
+  expect(asked).toHaveLength(1);
+  expect(app.outfits.map((o) => o.id)).toEqual(['a']);
+  expect(app.messages.at(-1)).toMatchObject({ role: 'assistant' });
+  answer({ reply: 'Soll es wärmer sein?' });
+  await act(async () => app.sendChat('für den Winter'));
+  answer({ outfits: [look('b', [TOP, PANTS, LOAFERS])] });
+  await act(async () => app.sendChat('ok'));
+  expect(asked).toHaveLength(3);
+});

@@ -3,7 +3,15 @@
  */
 import type { Outfit, Product } from '@/services/types';
 import { defaultRequest } from '@/services/types';
-import { MIN_REST_BUDGET, restBudget, restoreOwnAndWished, toggleWishList, WISH_NOTE, wishPayload } from '@/services/wishlist';
+import {
+  fitsBudget,
+  MIN_REST_BUDGET,
+  restBudget,
+  restoreOwnAndWished,
+  toggleWishList,
+  WISH_NOTE,
+  wishPayload,
+} from '@/services/wishlist';
 
 const product = (id: string, slot: Product['slot'], price: number, extra: Partial<Product> = {}): Product => ({
   id,
@@ -77,6 +85,8 @@ it('gibt dem Stylisten nur den Rest des Budgets, damit das ganze Outfit darin bl
   expect(restBudget(130, [pants])).toBe(MIN_REST_BUDGET); // Teil braucht fast alles
   expect(restBudget(null, [pants])).toBeNull(); // kein Limit bleibt kein Limit
   expect(restBudget(undefined, [pants])).toBeNull();
+  // 120 € Hose: bei 130 € Budget läge jedes Outfit darüber → gar nicht erst bauen
+  expect([130, 150, null].map((max) => fitsBudget(max, pants))).toEqual([false, true, true]);
 });
 
 it('zeigt danach wieder das echte Budget aus dem Formular, nicht den Rest', () => {

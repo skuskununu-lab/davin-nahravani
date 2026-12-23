@@ -195,3 +195,19 @@ it('Neu mischen mit denselben Fotos: nimmt die Stil-Recherche von eben (schnelle
   expect(fetchMock).toHaveBeenCalledTimes(5);
   expect(fetchMock.mock.calls[3][0]).toContain('gemini-3.5-flash-lite');
 });
+
+it('„Günstiger“ im Chat: keine neue Stil-Suche, der Stil von eben gilt weiter', async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    String(url).includes('3.5-flash-lite') ? reply('Gorpcore: shell jacket.') : reply(JSON.stringify(plan)),
+  );
+  const ask = { locale: 'de' as const, request: { ...defaultRequest(), gender: 'men' as const } };
+  const first = await geminiStylist({ ...ask, message: 'Gorpcore für Herbst' }, demoProvider);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  const history = [{ role: 'user' as const, text: 'Gorpcore für Herbst' }];
+  await geminiStylist({ ...ask, message: 'Günstiger', history, research: first.research }, demoProvider);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock.mock.calls[2][1].body).toContain('shell jacket');
+  // ohne Stil davor wird gar nicht gesucht (vorher hat die KI einen Stil erfunden)
+  await geminiStylist({ ...ask, message: 'Günstiger' }, demoProvider);
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+});

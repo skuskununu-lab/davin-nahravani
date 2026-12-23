@@ -6,7 +6,7 @@ import { FABRIC_IDS, FABRICS, fabricMatch, fabricsForSlot, fabricsInText, findFa
 import { STYLES } from '@/data/options';
 import de from '@/i18n/de';
 import en from '@/i18n/en';
-import { buildUserText, researchWords } from '@/services/ai/claude-stylist.server';
+import { buildUserText, researchWords, styleMessage } from '@/services/ai/claude-stylist.server';
 import { trendPlan } from '@/services/ai/plan';
 import { stylesInText, withStyleWords } from '@/services/niches';
 import { defaultRequest, emptyTaste, normalizeRequest, STYLE_TEXT_MAX, type OutfitRequest } from '@/services/types';
@@ -81,6 +81,23 @@ describe('Stil in eigenen Worten', () => {
   it('die Recherche bekommt die Worte mit', () => {
     expect(researchWords(' hi ', request({ styleText: 'Gothic' }))).toBe('hi. Style: Gothic');
     expect(researchWords('hi', request({}))).toBe('hi');
+  });
+  it('die Recherche kennt die auf der Startseite gewählten Stile (mit Fotos zählen nur die Fotos)', () => {
+    const r = request({ styles: ['oldmoney'] });
+    expect(researchWords('für eine Hochzeit', r)).toMatch(/^für eine Hochzeit\. Style chosen before .*: oldmoney$/);
+    expect(researchWords('für eine Hochzeit', r, true)).toBe('für eine Hochzeit');
+  });
+  it('„Günstiger“ behält den Stil von vorher statt einen neuen zu erfinden', () => {
+    const history = ['Gorpcore für Herbst', 'Wärmer', 'Danke'].flatMap((text) => [
+      { role: 'user' as const, text },
+      { role: 'assistant' as const, text: 'Gern!' },
+    ]);
+    for (const message of ['Günstiger', 'etwas wärmer bitte', 'Cheaper'])
+      expect(styleMessage({ message, history })).toBe('Gorpcore für Herbst');
+    expect(styleMessage({ message: 'Günstiger' })).toBeUndefined();
+    expect(styleMessage({ message: 'Günstiger, aber Streetwear', history })).toBe('Günstiger, aber Streetwear');
+    // Formular ohne Nachricht: der Chat von vorher zählt nicht
+    expect(styleMessage({ history })).toBeUndefined();
   });
   it('höchstens 200 Zeichen, leer zählt nicht', () => {
     expect(request({ styleText: 'x'.repeat(500) }).styleText).toHaveLength(STYLE_TEXT_MAX);

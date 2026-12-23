@@ -18,6 +18,7 @@ import { useShopLink } from '@/components/useShopLink';
 import { Button, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
 import { sizeForBrand, type Locale, type Outfit, type Slot } from '@/services/types';
+import { fitsBudget } from '@/services/wishlist';
 import { useApp, type WishItem } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
@@ -234,19 +235,24 @@ function WishRow({ item }: { item: WishItem }) {
   // bei der letzten Prüfung nicht mehr kaufbar → nicht ins Leere schicken
   const soldOut = link.soldOut;
   const [working, setWorking] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const date = new Date(item.checkedAt ?? item.wishedAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'de-DE', {
     day: 'numeric',
     month: 'short',
   });
 
   const build = async () => {
-    setFailed(false);
+    setFailed(null);
+    // das Budget reicht nicht für das Teil und den Rest: gleich sagen statt ein zu teures Outfit zu bauen
+    if (!fitsBudget(request.maxBudget, item)) {
+      const [price, max] = [item.price, request.maxBudget!].map((v) => formatPrice(v, locale));
+      return setFailed(t('wishlist.overBudget', { price, max }));
+    }
     setWorking(true);
     const ok = await outfitsWithPiece(item);
     setWorking(false);
     if (ok) router.push('/results');
-    else setFailed(true);
+    else setFailed(t('wishlist.failed'));
   };
 
   return (
@@ -310,7 +316,7 @@ function WishRow({ item }: { item: WishItem }) {
         {!soldOut && <LinkHelp link={link} />}
         {failed && (
           <T variant="small" style={{ color: colors.muted }}>
-            {t('wishlist.failed')}
+            {failed}
           </T>
         )}
       </View>
