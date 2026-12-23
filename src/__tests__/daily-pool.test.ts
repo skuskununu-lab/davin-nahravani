@@ -54,12 +54,14 @@ test('Teilen: persönliche Angaben fallen weg, eigene Fotos werden nie geteilt',
 });
 
 /** Upstash zum Testen: Listen (Vorrat) + gespeicherte Foto-Prüfungen (pc:…) */
-function fakeUpstash(lists: Map<string, string[]>, checked: Record<string, string>) {
+function fakeUpstash(lists: Map<string, string[]>, checked: Record<string, string | null>) {
+  const verdict = (k: string) =>
+    k in checked ? JSON.stringify({ url: checked[k], model: 'gemini-3.8-flash', at: 1, prints: { 0: 'f' } }) : null;
   return jest.fn(async (_u: string | URL | Request, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as string[] | string[][];
     if (typeof body[0] === 'string') {
       const [cmd, ...keys] = body as string[];
-      if (cmd === 'MGET') return Response.json({ result: keys.map((k) => checked[k.split('|')[1]] ?? null) });
+      if (cmd === 'MGET') return Response.json({ result: keys.map((k) => verdict(k.split('|')[1])) });
       return Response.json({ result: 'OK' });
     }
     return Response.json(
@@ -121,8 +123,8 @@ test('nur vom Server geprüfte Teile kommen in den Vorrat (nie ungeprüfte Bilde
   global.fetch = fakeUpstash(lists, { a: 'https://img.example/a.jpg', b: 'https://img.example/b-front.jpg' });
   expect(await (await post(outfit())).json()).toMatchObject({ stored: false });
   expect(lists.size).toBe(0);
-  // Prüfung sagte „kein Foto passt“ (leer gespeichert) → auch nicht
+  // Prüfung sagte „kein Foto passt“ (gespeichert als null) → auch nicht
   lists = new Map();
-  global.fetch = fakeUpstash(lists, { a: 'https://img.example/a.jpg', b: '' });
+  global.fetch = fakeUpstash(lists, { a: 'https://img.example/a.jpg', b: null });
   expect(await (await post(outfit())).json()).toMatchObject({ stored: false });
 });

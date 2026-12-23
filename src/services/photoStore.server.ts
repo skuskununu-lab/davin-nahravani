@@ -7,8 +7,18 @@
 import { takeSubrequest } from '@/services/subrequests.server';
 
 const TIMEOUT_MS = 2_000;
-/** „kein Foto passt“ wird als leerer Text gespeichert */
-const NONE = '';
+
+/** Ein gespeichertes Prüf-Ergebnis: nur Ergebnis und Eckdaten, nie das Bild selbst und nichts über Personen */
+export interface StoredVerdict {
+  /** das freigegebene Foto · null = kein Foto passt */
+  url: string | null;
+  /** welches KI-Modell geprüft hat */
+  model: string;
+  /** wann geprüft wurde (Millisekunden) */
+  at: number;
+  /** Fingerabdruck (SHA-256) der angesehenen Fotos, nach ihrem Platz in der Galerie */
+  prints: Record<number, string>;
+}
 
 export function hasPhotoStore(): boolean {
   return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
@@ -41,13 +51,18 @@ export async function pingStore(): Promise<boolean> {
   return (await command<string>(['PING'])) === 'PONG';
 }
 
-/** gespeicherte Ergebnisse: Schlüssel → Foto-URL oder null (kein Foto passt); fehlt ein Schlüssel, ist nichts gespeichert */
-export async function loadVerdicts(keys: string[]): Promise<Map<string, string | null>> {
-  const out = new Map<string, string | null>();
+/** gespeicherte Ergebnisse je Schlüssel; fehlt ein Schlüssel oder ist der Eintrag unlesbar, ist nichts gespeichert */
+export async function loadVerdicts(keys: string[]): Promise<Map<string, StoredVerdict>> {
+  const out = new Map<string, StoredVerdict>();
   if (!keys.length) return out;
   const values = await command<(string | null)[]>(['MGET', ...keys.map((k) => `pc:${k}`)]);
   values?.forEach((v, i) => {
-    if (typeof v === 'string') out.set(keys[i], v === NONE ? null : v);
+    try {
+      const entry = JSON.parse(v ?? 'null') as StoredVerdict | null;
+      if (entry?.model && entry.prints) out.set(keys[i], entry);
+    } catch {
+      // unlesbar → neu prüfen
+    }
   });
   return out;
 }
@@ -55,10 +70,10 @@ export async function loadVerdicts(keys: string[]): Promise<Map<string, string |
 /** Foto-Prüfungen gelten 30 Tage (Davin 21.12.), dann wird neu geprüft (Shops ändern Fotos, Teile verschwinden) */
 export const VERDICT_TTL_S = 30 * 24 * 60 * 60;
 
-export async function saveVerdicts(entries: [string, string | null][]): Promise<void> {
+export async function saveVerdicts(entries: [string, StoredVerdict][]): Promise<void> {
   if (!entries.length) return;
   // mehrere SET … EX in EINEM Abruf (Upstash „pipeline“), wegen der Grenze von 10 Abrufen
-  await pipeline(entries.map(([k, v]) => ['SET', `pc:${k}`, v ?? NONE, 'EX', String(VERDICT_TTL_S)]));
+  await pipeline(entries.map(([k, v]) => ['SET', `pc:${k}`, JSON.stringify(v), 'EX', String(VERDICT_TTL_S)]));
 }
 
 async function pipeline(commands: string[][]): Promise<void> {

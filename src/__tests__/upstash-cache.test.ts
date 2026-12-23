@@ -143,18 +143,70 @@ describe('Foto-Prüfungen (30 Tage für alle)', () => {
       JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ results: [{ product: 0, photo }] }) }] } }] }),
     );
 
-  it('gespeichertes Foto gehört nicht (mehr) zu diesem Teil → neu prüfen statt ungeprüft zeigen', async () => {
-    geminiMock.mockImplementation(async () => gemini(0));
-    const p = product('x', ['https://cdn.trychannel3.com/x0.jpg']);
-    await pickPhotos([p]);
-    const key = [...redis.keys()].find((k) => k.startsWith('pc:'))!;
-    redis.set(key, { value: 'https://cdn.trychannel3.com/fremd.jpg', ex: 1 });
+  const url = 'https://cdn.trychannel3.com/x0.jpg';
+  const photo = { [url]: '/9j/bild' };
+  /** neue Server-Instanz: Arbeitsspeicher leer, Upstash bleibt */
+  const newServer = () => {
     clearPhotoCache();
     resetSubrequests();
     geminiMock.mockClear();
-    const found = await pickPhotos([p]);
+  };
+  const saveFirst = async () => {
+    geminiMock.mockImplementation(async () => gemini(0));
+    await pickPhotos([product('x', [url])], photo);
+    newServer();
+    return [...redis.keys()].find((k) => k.startsWith('pc:'))!;
+  };
+  const change = (key: string, by: object) =>
+    redis.set(key, { value: JSON.stringify({ ...JSON.parse(redis.get(key)!.value), ...by }), ex: 1 });
+
+  it('dasselbe Bild, dieselben Regeln, dasselbe Modell → gespeichertes Ergebnis gilt, kein KI-Aufruf', async () => {
+    await saveFirst();
+    const found = await pickPhotos([product('x', [url])], photo);
+    expect(geminiMock).not.toHaveBeenCalled();
+    expect(found?.get('x')).toBe(url);
+  });
+
+  it('gespeichertes Foto gehört nicht (mehr) zu diesem Teil → neu prüfen statt ungeprüft zeigen', async () => {
+    change(await saveFirst(), { url: 'https://cdn.trychannel3.com/fremd.jpg' });
+    const found = await pickPhotos([product('x', [url])], photo);
     expect(geminiMock).toHaveBeenCalledTimes(1);
-    expect(found?.get('x')).toBe('https://cdn.trychannel3.com/x0.jpg');
+    expect(found?.get('x')).toBe(url);
+  });
+
+  it('Shop tauscht das Bild unter derselben Adresse → neu prüfen (Davin 23.12.)', async () => {
+    await saveFirst();
+    await pickPhotos([product('x', [url])], { [url]: '/9j/anderes' });
+    expect(geminiMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('auch „kein Foto passt“ gilt nur für dasselbe Bild', async () => {
+    change(await saveFirst(), { url: null });
+    expect((await pickPhotos([product('x', [url])], photo))?.get('x')).toBeNull();
+    expect(geminiMock).not.toHaveBeenCalled();
+    newServer();
+    expect((await pickPhotos([product('x', [url])], { [url]: '/9j/anderes' }))?.get('x')).toBe(url);
+  });
+
+  it('von einem Modell geprüft, das nicht mehr im Einsatz ist, oder alter Eintrag ohne Angaben → neu prüfen', async () => {
+    const key = await saveFirst();
+    change(key, { model: 'altes-modell' });
+    await pickPhotos([product('x', [url])], photo);
+    expect(geminiMock).toHaveBeenCalledTimes(1);
+    newServer();
+    redis.set(key, { value: url, ex: 1 });
+    await pickPhotos([product('x', [url])], photo);
+    expect(geminiMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('ohne mitgeschicktes Bild lässt sich nichts vergleichen → nichts speichern, neu prüfen', async () => {
+    await saveFirst();
+    await pickPhotos([product('x', [url])]);
+    expect(geminiMock).toHaveBeenCalledTimes(1);
+    redis.clear();
+    newServer();
+    await pickPhotos([product('x', [url])]);
+    expect(redis.size).toBe(0);
   });
 
   it('Speicher kaputt UND KI nicht erreichbar → kein Ergebnis (das Teil kommt nicht ungeprüft ins Outfit)', async () => {
@@ -166,12 +218,12 @@ describe('Foto-Prüfungen (30 Tage für alle)', () => {
 
   it('abgelaufene Prüfung → wird neu geprüft und wieder 30 Tage gespeichert', async () => {
     geminiMock.mockImplementation(async () => gemini(0));
-    const p = product('z', ['https://cdn.trychannel3.com/z0.jpg']);
-    await pickPhotos([p]);
+    const p = product('x', [url]);
+    await pickPhotos([p], photo);
     redis.clear();
     clearPhotoCache();
     resetSubrequests();
-    await pickPhotos([p]);
+    await pickPhotos([p], photo);
     expect(geminiMock).toHaveBeenCalledTimes(2);
     expect([...redis.values()][0].ex).toBe(30 * 24 * 60 * 60);
   });

@@ -76,7 +76,7 @@ async function allChecked(outfit: Outfit): Promise<boolean> {
   const keys = outfit.items.map((p) => photoVerdictKey(checkableGallery(p)));
   const stored = await loadVerdicts(keys);
   return outfit.items.every((p, i) => {
-    const url = stored.get(keys[i]);
+    const url = stored.get(keys[i])?.url;
     return typeof url === 'string' && !!p.imageUrl && withoutMark(url) === withoutMark(p.imageUrl);
   });
 }

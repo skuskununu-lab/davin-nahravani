@@ -4,7 +4,7 @@
  * flach ausgelegt bzw. als sauberes Produktfoto, von vorne, ganz zu sehen – kein Model, nichts gefaltet.
  * Schuhe: immer beide Schuhe auf dem Foto. Passt kein Foto, fliegt das Teil raus (das nächste kommt dran).
  */
-import { loadVerdicts, saveVerdicts } from '@/services/photoStore.server';
+import { hasPhotoStore, loadVerdicts, saveVerdicts, type StoredVerdict } from '@/services/photoStore.server';
 import { scope, type RequestScope } from '@/services/requestScope.server';
 import {
   CHECKABLE_PHOTO,
@@ -200,26 +200,57 @@ export async function pickPhotos(
   };
   // dauerhaft gespeicherte Prüfungen (für alle Nutzer): diese Teile kosten kein Gemini mehr
   const open = products.filter((p) => !cached.has(p.id));
-  const stored = await loadVerdicts(open.map(cacheKey));
-  // nur übernehmen, wenn das gespeicherte Foto zu DIESEM Teil gehört (sonst lieber neu prüfen, nie ungeprüft zeigen)
-  const belongs = (p: Product, url: string | null) => url === null || galleryOf(p).includes(withoutMark(url));
+  const prints = await photoPrints(open, data);
+  const stored = await loadVerdicts(open.filter((p) => Object.keys(prints.get(p.id) ?? {}).length).map(cacheKey));
   open.forEach((p) => {
-    const url = stored.get(cacheKey(p));
-    if (url !== undefined && belongs(p, url)) remember(p, url);
+    const verdict = stored.get(cacheKey(p));
+    if (verdict && stillValid(p, verdict, prints.get(p.id) ?? {})) remember(p, verdict.url);
   });
   const fresh = open.filter((p) => !cached.has(p.id));
   if (!fresh.length) return cached;
   const found = await checkPhotos(fresh, data, step);
   if (!found) return cached.size ? cached : null;
-  const toSave: [string, string | null][] = [];
+  const toSave: [string, StoredVerdict][] = [];
+  const model = photoCheckDiag().model;
   fresh.forEach((p) => {
     if (!found.has(p.id)) return;
-    remember(p, found.get(p.id) ?? null);
-    toSave.push([cacheKey(p), found.get(p.id) ?? null]);
+    const url = found.get(p.id) ?? null;
+    remember(p, url);
+    const seen = prints.get(p.id) ?? {};
+    if (model && Object.keys(seen).length) toSave.push([cacheKey(p), { url, model, at: Date.now(), prints: seen }]);
   });
   await saveVerdicts(toSave);
   cached.forEach((url, id) => found.set(id, url));
   return found;
+}
+
+/** Fingerabdrücke der mitgeschickten Fotos je Teil (nur nötig, wenn es den gemeinsamen Speicher gibt) */
+async function photoPrints(products: Product[], data?: PhotoData): Promise<Map<string, StoredVerdict['prints']>> {
+  const out = new Map<string, StoredVerdict['prints']>();
+  if (!data || !hasPhotoStore()) return out;
+  await Promise.all(
+    products.map(async (p) => {
+      const prints: StoredVerdict['prints'] = {};
+      for (const [i, url] of galleryOf(p).slice(0, SHOE_PHOTOS).entries()) {
+        if (!imageType(data[url])) continue;
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data[url]));
+        prints[i] = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+      out.set(p.id, prints);
+    }),
+  );
+  return out;
+}
+
+/**
+ * Darf ein gespeichertes Ergebnis gelten? Nur wenn dasselbe Bild geprüft wurde (nicht nur dieselbe Adresse), das
+ * freigegebene Foto zu diesem Teil gehört und das Modell noch im Einsatz ist. Im Zweifel wird neu geprüft.
+ */
+function stillValid(p: Product, v: StoredVerdict, prints: StoredVerdict['prints']): boolean {
+  const seen = Object.keys(prints).map(Number);
+  const same = (i: number) => prints[i] !== undefined && prints[i] === v.prints[i];
+  if (!MODELS.includes(v.model) || seen.some((i) => v.prints[i] !== undefined && !same(i))) return false;
+  return v.url === null ? seen.some(same) : same(galleryOf(p).indexOf(withoutMark(v.url)));
 }
 
 /**

@@ -2,6 +2,8 @@
  * Foto-Prüfung für „Ausgelegt“ – ohne echte Anfrage, fetch wird simuliert.
  * @jest-environment node
  */
+import { createHash } from 'crypto';
+
 import { resetSubrequests } from '@/services/subrequests.server';
 import {
   PHOTO_PROMPT,
@@ -358,6 +360,11 @@ describe('dauerhafter Speicher (Davin 16.12. 23:08: jedes Foto nur einmal prüfe
 
   it('gespeicherte Teile kosten kein Gemini, neue werden geprüft und gespeichert', async () => {
     const saved: string[][] = [];
+    // die Fotos schickt das Handy mit; gespeichert ist ihr Fingerabdruck
+    const data = Object.fromEntries(['a0', 'a1', 'b0', 'c0'].map((n) => [`https://x/${n}.jpg`, `/9j/${n}`]));
+    const print = (n: string) => createHash('sha256').update(`/9j/${n}`).digest('hex');
+    const entry = (url: string | null, ...names: string[]) =>
+      JSON.stringify({ url, model: 'gemini-3-flash-preview', at: 1, prints: { ...names.map(print) } });
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === 'https://redis.test/pipeline') {
         saved.push(...(JSON.parse(String(init?.body)) as string[][]));
@@ -368,7 +375,9 @@ describe('dauerhafter Speicher (Davin 16.12. 23:08: jedes Foto nur einmal prüfe
         if (args[0] === 'MGET')
           return new Response(
             JSON.stringify({
-              result: args.slice(1).map((k) => (k.includes('|a|') ? 'https://x/a1.jpg' : k.includes('|b|') ? '' : null)),
+              result: args
+                .slice(1)
+                .map((k) => (k.includes('|a|') ? entry('https://x/a1.jpg', 'a0', 'a1') : k.includes('|b|') ? entry(null, 'b0') : null)),
             }),
           );
         saved.push(args);
@@ -376,21 +385,31 @@ describe('dauerhafter Speicher (Davin 16.12. 23:08: jedes Foto nur einmal prüfe
       }
       return gemini([{ product: 0, photo: 0 }]);
     });
-    const found = await pickPhotos([
-      product('a', ['https://x/a0.jpg', 'https://x/a1.jpg']),
-      product('b', ['https://x/b0.jpg']),
-      product('c', ['https://x/c0.jpg']),
-    ]);
+    const found = await pickPhotos(
+      [
+        product('a', ['https://x/a0.jpg', 'https://x/a1.jpg']),
+        product('b', ['https://x/b0.jpg']),
+        product('c', ['https://x/c0.jpg']),
+      ],
+      data,
+    );
     expect(found?.get('a')).toBe('https://x/a1.jpg');
     expect(found?.get('b')).toBeNull(); // gespeichert: kein Foto passt
     expect(found?.get('c')).toBe('https://x/c0.jpg');
     // Gemini nur einmal, und nur mit Teil c
     const geminiCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes('generativelanguage'));
     expect(geminiCalls).toHaveLength(1);
-    expect(String(geminiCalls[0][1]?.body)).not.toMatch(/a0\.jpg|b0\.jpg/);
+    expect(String(geminiCalls[0][1]?.body)).not.toMatch(/\/9j\/a0|\/9j\/b0/);
     expect(saved).toHaveLength(1);
     // 30 Tage gültig (Davin 21.12.), Schlüssel enthält den Foto-Fingerabdruck (neue Fotos → neu prüfen)
-    expect(saved[0]).toEqual(['SET', expect.stringMatching(/\|c\|.+\|\w+$/), 'https://x/c0.jpg', 'EX', String(30 * 86400)]);
+    expect(saved[0]).toEqual(['SET', expect.stringMatching(/\|c\|.+\|\w+$/), expect.any(String), 'EX', String(30 * 86400)]);
+    // gespeichert werden Ergebnis, Modell, Zeit und Fingerabdruck, nie das Bild
+    expect(JSON.parse(saved[0][2])).toEqual({
+      url: 'https://x/c0.jpg',
+      model: expect.stringMatching(/^gemini-/),
+      at: expect.any(Number),
+      prints: { 0: print('c0') },
+    });
   });
 
   it('andere Shop-Fotos → anderer Schlüssel (Teil wird neu geprüft)', () => {
