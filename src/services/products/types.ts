@@ -38,6 +38,11 @@ export interface ProductProvider {
     products: Product[],
     onPart?: (part: Map<string, string | null>) => void,
   ): Promise<Map<string, string | null> | null>;
+  /**
+   * Kostenlos nachsehen, ob Teile gerade kaufbar sind: neuer Stand (Preis, Link) je Produkt-ID, null = ausverkauft
+   * oder laut Shop etwas anderes. Was nicht nachgesehen werden konnte, fehlt im Ergebnis.
+   */
+  stock?(products: Product[]): Promise<Map<string, Product | null>>;
   /** true = nur planen, die Teile sucht danach die App (siehe StylistRequestBody.deferProducts) */
   defer?: boolean;
 }

@@ -48,10 +48,10 @@ describe('No-Go-Farben', () => {
   });
 
   it('Titel: Farbwörter (auch gebeugt) zählen, „mit schwarzem Logo“ nicht', () => {
-    expect(hitsNoGoColor(prod('c', { title: 'Herren Sneaker weiß/schwarze Sohle' }), ['black'])).toBe(true);
+    expect(hitsNoGoColor(prod('c', { title: 'Herren Sneaker weiß/schwarze Sohle' }, 50, 'shoes'), ['black'])).toBe(true);
     expect(hitsNoGoColor(prod('d', { title: 'Herren Hoodie dunkelblau' }), ['navy'])).toBe(true);
     expect(hitsNoGoColor(prod('e', { title: 'Herren T-Shirt weiß mit schwarzem Logo' }), ['black'])).toBe(false);
-    expect(hitsNoGoColor(prod('f', { title: 'Herren Hose dunkelgrau' }), ['grey'])).toBe(false);
+    expect(hitsNoGoColor(prod('f', { title: 'Herren Hose dunkelgrau' }, 50, 'bottom'), ['grey'])).toBe(false);
   });
 
   it('eigene Teile aus dem Schrank sind ausgenommen', () => {

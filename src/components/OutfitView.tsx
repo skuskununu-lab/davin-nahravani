@@ -161,8 +161,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
       .slice(0, 4);
     for (const q of candidates) {
       if (await keyedImageUri(q.imageUrl!, q.slot === 'shoes')) {
-        await swapItem(outfit.id, p, q, { learn: false });
-        return;
+        // inzwischen ausverkauft → das nächste versuchen
+        if (!(await swapItem(outfit.id, p, q, { learn: false }))) return;
       }
     }
   };

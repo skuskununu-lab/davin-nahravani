@@ -366,6 +366,7 @@ const de = {
         'Für {{max}} habe ich gerade kein Outfit gefunden, das nah genug an dein Budget kommt. Das teuerste läge bei {{total}}. Wähle ein niedrigeres Budget oder ändere einen Wunsch.',
       few: 'Ich habe Teile gefunden, aber nicht genug mit gutem, geprüftem Foto für ein ganzes Outfit. Versuche es nochmal oder ändere einen Wunsch.',
     },
+    swapSoldOut: 'Dieses Teil ist gerade ausverkauft – nimm bitte ein anderes.',
     noPairPhoto: 'Für diesen Schuh gibt es kein Foto mit beiden Schuhen – nimm bitte einen anderen.',
     noAlternatives: 'Keine weiteren passenden Teile im Budget gefunden.',
     by_claude: 'erstellt von Claude',

@@ -8,12 +8,16 @@ import type { AiTokens } from '@/services/ai/aiCost';
 import { addAi, measure, type Trace } from '@/services/timing';
 import type { Product } from '@/services/types';
 
+import { applyFresh, fetchFresh } from './fresh';
 import { loadPhotoData } from './photoData';
 import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
+import { wrongKind } from './pieceKind';
 import { photoVerdictKey, ProductSourceError, type ProductProvider, type ProductQuery, type ShoeLook } from './types';
 
 const SEARCH_TIMEOUT_MS = 15_000;
 const PHOTO_TIMEOUT_MS = 30_000;
+/** Lager nachsehen darf ein Outfit nie lange aufhalten: danach gilt der Stand der Suche */
+const STOCK_TIMEOUT_MS = 5_000;
 /**
  * so viele Teile prüft der Server pro Anfrage. Kleinere Pakete laufen gleichzeitig und jedes ist schneller fertig
  * (die KI schreibt pro Paket weniger) – gleiches Modell, gleiche Regeln, gleiche Qualität (Davin 17.12.: schneller,
@@ -70,6 +74,16 @@ export function remoteProvider(trace?: Trace): ProductProvider {
         throw new ProductSourceError(data.error?.reason ?? 'http', data.error?.message ?? 'bad response');
       }
       return data.products;
+    },
+    async stock(products) {
+      const now = new Map<string, Product | null>();
+      const fresh = await measure(trace, 'stock', () => fetchFresh(products, Date.now(), undefined, STOCK_TIMEOUT_MS));
+      products.forEach((p) => {
+        const f = fresh.get(p.id);
+        if (f?.status === 'soldout' || (f?.status === 'ok' && wrongKind(p, f.category))) now.set(p.id, null);
+        else if (f?.status === 'ok') now.set(p.id, applyFresh(p, f));
+      });
+      return now;
     },
     async pickPhotos(products, onPart): Promise<Map<string, string | null> | null> {
       // schon auf diesem Handy geprüfte Teile: sofort da, kein Gemini

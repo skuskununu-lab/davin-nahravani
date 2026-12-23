@@ -366,6 +366,7 @@ const en: Translation = {
         'I could not find an outfit for {{max}} that gets close enough to your budget right now. The most expensive one would be {{total}}. Choose a lower budget or change one wish.',
       few: 'I found pieces, but not enough with a good, checked photo for a whole outfit. Try again or change one wish.',
     },
+    swapSoldOut: 'This piece is sold out right now – please pick another one.',
     noPairPhoto: 'This shoe has no photo showing both shoes – please pick another one.',
     noAlternatives: 'No other matching pieces found within the budget.',
     by_claude: 'created by Claude',

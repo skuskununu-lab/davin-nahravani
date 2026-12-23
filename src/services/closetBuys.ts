@@ -6,7 +6,7 @@
  */
 import { pairScore } from '@/services/ai/engine';
 import { fitsAudience } from '@/services/ai/intent';
-import { WRONG_KIND } from '@/services/products/fulfill';
+import { wrongKind } from '@/services/products/pieceKind';
 import { remoteProvider } from '@/services/products/remote';
 import { ProductSourceError, isAngledFallback, turnOf, withoutMark, type ProductProvider } from '@/services/products/types';
 import { normalizeRequest, type BuyIdea, type Outfit, type Product } from '@/services/types';
@@ -82,14 +82,17 @@ export async function findBuys(outfit: Outfit, provider: ProductProvider = remot
             styles: req.styles,
             limit: 30,
           });
-          return list
+          const best = list
             .map((p) => ({ ...p, slot: idea.slot, type: idea.type, forGender: req.gender }))
             .filter((p) => fitsAudience(p, req.gender) && (!cap || p.price <= cap))
-            .filter((p) => !WRONG_KIND[idea.slot]?.test(`${p.name.de} ${p.name.en}`))
+            .filter((p) => !wrongKind(p))
             .map((p, rank) => ({ p, s: outfit.items.reduce((sum, o) => sum + pairScore(p, o), 0) - rank * 0.15 }))
             .sort((a, b) => b.s - a.s)
             .slice(0, idea.slot === 'shoes' ? SHOE_CANDIDATES : CANDIDATES)
             .map((x) => x.p);
+          // nur direkt Kaufbares (Davin 23.12.): im Shop schon Ausverkauftes braucht auch keine Foto-Prüfung
+          const now = await provider.stock?.(best);
+          return best.filter((p) => now?.get(p.id) !== null).map((p) => now?.get(p.id) ?? p);
         } catch (e) {
           error = e instanceof ProductSourceError && e.reason === 'credits' ? 'credits' : (error ?? 'down');
           return null;

@@ -16,6 +16,7 @@ import { COLORS, nearestColorId } from '@/data/catalog';
 import { fabricsInText } from '@/data/fabrics';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
+import { wrongKind } from './pieceKind';
 import { photoPrint, priceFloorStep, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 import { VISIBLE_SHARE } from './userRules';
 
@@ -58,7 +59,11 @@ export interface C3Product {
   materials?: string[] | null;
   colors?: { hex?: string; percentage?: number }[] | null;
   offers?: C3Offer[] | null;
+  /** Kategorie mit Pfad von oben, z. B. apparel-accessories > shoes > slippers */
+  category?: { path?: { slug?: string }[] | null } | null;
 }
+
+const categoryPath = (p: C3Product): string[] => (p.category?.path ?? []).flatMap((c) => c?.slug ?? []);
 
 type SearchCache = Map<string, { at: number; products: C3Product[] }>;
 
@@ -237,8 +242,10 @@ function cheapestOffer(p: Pick<C3Product, 'offers' | 'brands'>, currency: string
   return { offer: sameCurrency[0], sameCurrency };
 }
 
-/** Wandelt ein Channel3-Produkt in unser Format. Ohne Foto oder ohne kaufbares Angebot → null. */
+/** Wandelt ein Channel3-Produkt in unser Format. Falsche Art, ohne Foto oder ohne kaufbares Angebot → null. */
 export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): Product | null {
+  // Schuhe bei der Pullover-Suche & Co.: gehört nicht an diesen Platz (Davin 23.12.)
+  if (wrongKind({ name: { de: p.title, en: p.title }, slot: query.slot, type: query.type }, categoryPath(p))) return null;
   const best = cheapestOffer(p, currency);
   if (!best) return null;
   const { offer, sameCurrency } = best;
@@ -432,6 +439,8 @@ export type FreshState =
       shopCount: number;
       /** Angebote verschiedener Shops, günstigstes zuerst – falls ein Link nicht geht (Davin 22.12.) */
       offers: ShopOffer[];
+      /** Kategorie-Pfad, damit ein Schuh nie als Oberteil gezeigt wird */
+      category: string[];
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }
@@ -513,6 +522,7 @@ export async function refreshProducts(
       shop: hostName(offer.domain, offer.url),
       shopCount: new Set(sameCurrency.map((o) => hostName(o.domain, o.url))).size,
       offers: offersByShop(sameCurrency),
+      category: categoryPath(data),
       checkedAt: Date.now(),
     });
   };

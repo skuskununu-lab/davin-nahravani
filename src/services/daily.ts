@@ -9,7 +9,9 @@
  */
 import { GARMENTS } from '@/data/garments';
 import { trendPlan } from '@/services/ai/plan';
+import { needsRefresh } from '@/services/products/fresh';
 import { fulfillPlans } from '@/services/products/fulfill';
+import { completeLook } from '@/services/products/pieceKind';
 import { hitsNoGoColor } from '@/services/products/userRules';
 import { remoteProvider } from '@/services/products/remote';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
@@ -36,8 +38,8 @@ interface DayEntry {
   /** Wetter-Stufe, für die das Outfit gewählt wurde */
   ctx: string;
   outfit: Outfit;
-  /** heute schon einmal neu gebaut? (dann nicht noch einmal) */
-  built: boolean;
+  /** wie oft heute schon neu gebaut (ältere Einträge: true = einmal) */
+  built: number | boolean;
 }
 interface PoolEntry {
   day: string;
@@ -55,6 +57,10 @@ const POOL_DAYS = 14;
 /** dasselbe Outfit frühestens nach so vielen Tagen wieder, kein Teil von gestern/vorgestern … */
 const REPEAT_DAYS = 14;
 const PIECE_REPEAT_DAYS = 5;
+/** Ausverkauftes darf ein neues Outfit auslösen, aber höchstens so viele am Tag (Kosten) */
+const MAX_BUILDS = 2;
+/** so viele frühere Outfits höchstens auf Verfügbarkeit ansehen (kostenlos, aber jede Abfrage dauert) */
+const STOCK_TRIES = 4;
 /** ab dieser Punktzahl ist ein früheres Outfit gut genug */
 export const GOOD_ENOUGH = 1.2;
 
@@ -74,9 +80,9 @@ export function dailyScore(o: Outfit): number | null {
   const items = o.items;
   if (!items.length) return null;
   // Bildqualität: nur echte Live-Teile mit geprüftem Foto, keine eigenen Teile (Foto liegt nur auf dem Handy)
-  if (items.some((p) => p.source === 'own' || !p.photoOk)) return null;
-  // Regeln 6e/6i: jedes Outfit braucht Schuhe als Paar, dazu Oberteil + Unterteil
-  if (!['shoes', 'top', 'bottom'].every((slot) => items.some((p) => p.slot === slot))) return null;
+  if (items.some((p) => p.source === 'own' || !p.photoOk || p.soldOut)) return null;
+  // Regeln 6e/6i: genau ein Paar Schuhe, ein Oberteil, ein Unterteil, kein Teil auf dem falschen Platz (Davin 23.12.)
+  if (!completeLook(items)) return null;
   const harmony = harmonyScore(items.map((p) => p.colorHex));
   if (harmony < 0) return null; // Farben beißen sich
   let s = 1 + harmony;
@@ -155,6 +161,18 @@ export async function rememberForDaily(outfits: Outfit[], day: string): Promise<
     const added = list.map((o) => ({ day, outfit: { ...o, options: undefined } }));
     await saveJson(poolKey(gender), [...added, ...fresh].slice(0, POOL_MAX));
   }
+}
+
+/**
+ * Outfit mit aktuellem Preis, wenn alles vollständig und gerade kaufbar ist, sonst null (Davin 23.12.: Schuh am Platz
+ * des Pullovers, zwei von vier Teilen ausverkauft). Kostenlose Abfrage; nicht erreichbar → bisheriger Stand.
+ */
+async function buyable(o: Outfit): Promise<Outfit | null> {
+  if (!completeLook(o.items)) return null;
+  const now = await remoteProvider().stock!(needsRefresh(o.items));
+  if ([...now.values()].includes(null)) return null;
+  const items = o.items.map((p) => now.get(p.id) ?? p);
+  return items.some((p) => p.soldOut) ? null : { ...o, items };
 }
 
 /** Bestes früheres Outfit, das nicht kürzlich gezeigt wurde und gut genug ist. */
@@ -252,8 +270,11 @@ async function dailyFor(
   const avoid = request.preferences?.avoidColors;
   const noGo = (o: Outfit) => o.items.some((p) => hitsNoGoColor(p, avoid));
   const stored = await loadJson<DayEntry | null>(key(day, request.gender), null);
-  // No-Go-Farbe im Outfit von vorhin (z. B. gerade in den Einstellungen gewählt) → nicht mehr zeigen, neu wählen
-  const cached = stored && noGo(stored.outfit) ? null : stored;
+  // No-Go-Farbe im Outfit von vorhin (z. B. gerade in den Einstellungen gewählt), unvollständig oder ausverkauft
+  // → nicht mehr zeigen, neu wählen
+  const still = stored && !noGo(stored.outfit) ? await buyable(stored.outfit) : null;
+  const cached = stored && still ? { ...stored, outfit: still } : null;
+  const built = Number(stored?.built ?? 0);
   if (cached && cached.ctx === ctx) return cached.outfit;
   // Wetter hat sich geändert, aber das Outfit von vorhin passt immer noch → bleibt (kein unnötiges Springen)
   if (cached && weatherFit(cached.outfit, request.temperature, request.rain) !== null) {
@@ -278,24 +299,31 @@ async function dailyFor(
     );
   };
   // das Outfit von vorhin (anderes Wetter) nicht als „neues“ nehmen
-  const earlier = pickEarlier(
-    candidates.filter((o) => o.id !== cached?.outfit.id),
-    shown,
-    day,
-    bonus,
-  );
+  const rejected = new Set([stored?.outfit.id]);
+  /** bestes Outfit der Liste, dessen Teile es gerade alle zu kaufen gibt */
+  const pick = async (list: Outfit[], points: (o: Outfit) => number) => {
+    for (let i = 0; i < STOCK_TRIES; i++) {
+      const best = pickEarlier(list.filter((o) => !rejected.has(o.id)), shown, day, points);
+      if (!best) return null;
+      const now = await buyable(best);
+      if (now) return now;
+      rejected.add(best.id);
+    }
+    return null;
+  };
+  const earlier = await pick(candidates, bonus);
   if (earlier) {
-    await saveJson(key(day, request.gender), { ctx, outfit: earlier, built: cached?.built ?? false });
+    await saveJson(key(day, request.gender), { ctx, outfit: earlier, built });
     await markShown(request.gender, day, earlier);
     return earlier;
   }
   // 1b. fertiges Outfit aus dem gemeinsamen Vorrat (gleiches Geschlecht + Wetter), passend zum Stil
-  const known = new Set([...candidates.map((o) => o.id), cached?.outfit.id]);
+  const known = new Set(candidates.map((o) => o.id));
   const shared = (await fetchSharedPool(request.gender, ctx)).filter((o) => !known.has(o.id));
   // Ein Vorrats-Outfit ist genauso gebaut wie ein neues → es muss nur zum Wetter passen (keine höhere Hürde)
-  const fromShared = pickEarlier(shared, shown, day, (o) => bonus(o) + GOOD_ENOUGH - (dailyScore(o) ?? 0));
+  const fromShared = await pick(shared, (o) => bonus(o) + GOOD_ENOUGH - (dailyScore(o) ?? 0));
   if (fromShared) {
-    await saveJson(key(day, request.gender), { ctx, outfit: fromShared, built: cached?.built ?? false });
+    await saveJson(key(day, request.gender), { ctx, outfit: fromShared, built });
     await markShown(request.gender, day, fromShared);
     await rememberForDaily([fromShared], day);
     return fromShared;
@@ -303,7 +331,9 @@ async function dailyFor(
 
   // heute schon gebaut: nicht noch einmal (Kosten) – dann bleibt das Outfit von vorhin
   // (hatte es eine No-Go-Farbe, darf einmal neu gebaut werden: Vorgaben gehen vor Kosten)
-  if (cached?.built) return cached.outfit;
+  if (cached && built) return cached.outfit;
+  // ausverkauft: höchstens ein zweites Mal neu bauen, danach lieber keins als eins, das man nicht kaufen kann
+  if (stored && !noGo(stored.outfit) && built >= MAX_BUILDS) return null;
 
   // 2. sonst ein neues bauen
   const seed = Number(day.replace(/-/g, '')) + (request.gender === 'men' ? 7 : 0);
@@ -319,9 +349,10 @@ async function dailyFor(
       usePlanText: true,
       extraShoes: false,
     });
-    // nur mit echtem Paar-Foto bei den Schuhen (Regeln 6e, 6i)
-    if (!outfit || noGo(outfit) || !outfit.items.some((p) => p.slot === 'shoes' && p.photoOk)) return cached?.outfit ?? null;
-    await saveJson(key(day, request.gender), { ctx, outfit, built: true });
+    // nur vollständig und mit echtem Paar-Foto bei den Schuhen (Regeln 6e, 6i)
+    if (!outfit || noGo(outfit) || !completeLook(outfit.items) || !outfit.items.some((p) => p.slot === 'shoes' && p.photoOk))
+      return cached?.outfit ?? null;
+    await saveJson(key(day, request.gender), { ctx, outfit, built: built + 1 });
     await markShown(request.gender, day, outfit);
     await rememberForDaily([outfit], day);
     void shareToPool(request.gender, ctx, outfit);

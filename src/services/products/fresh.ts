@@ -25,6 +25,8 @@ export type Fresh =
       shopCount: number;
       /** Angebote verschiedener Shops, günstigstes zuerst */
       offers?: { url: string; shop: string; price: number; originalPrice?: number }[];
+      /** Kategorie-Pfad des Shops, z. B. shoes > slippers */
+      category?: string[];
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }
@@ -66,45 +68,90 @@ export function forgetFresh(): void {
   tried.clear();
 }
 
-/** Teile prüfen (höchstens 8 je Server-Anfrage, höchstens 2 Anfragen gleichzeitig). Fehler → leere Antwort. */
+/**
+ * Channel3 erlaubt 10 Abfragen pro Sekunde (sonst kommt gar keine Antwort) → höchstens so viele Teile pro Sekunde fragen,
+ * der Rest wartet kurz. Dasselbe Teil wird nie doppelt gefragt.
+ */
+const PER_SECOND = 10;
+const asking = new Map<string, Promise<Fresh | undefined>>();
+const line: { id: string; done: (f?: Fresh) => void }[] = [];
+let sending = false;
+/** wann die zuletzt gefragten Teile dran waren */
+let lately: number[] = [];
+
+function ask(id: string): Promise<Fresh | undefined> {
+  const same = asking.get(id);
+  if (same) return same;
+  const answer = new Promise<Fresh | undefined>((done) => line.push({ id, done })).finally(() => asking.delete(id));
+  asking.set(id, answer);
+  return answer;
+}
+
+async function sendLine(): Promise<void> {
+  if (sending) return;
+  sending = true;
+  while (line.length) {
+    lately = lately.filter((at) => Date.now() - at < 1000);
+    const chunk = line.splice(0, Math.min(PER_REQUEST, PER_SECOND - lately.length));
+    if (!chunk.length) {
+      await new Promise((r) => setTimeout(r, 100));
+      continue;
+    }
+    lately.push(...chunk.map(() => Date.now()));
+    void request(chunk.map((c) => c.id)).then((found) => chunk.forEach((c) => c.done(found.get(c.id))));
+  }
+  sending = false;
+}
+
+async function request(ids: string[]): Promise<Map<string, Fresh>> {
+  const out = new Map<string, Fresh>();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await postApi('/api/fresh', { ids }, controller.signal);
+    if (!res.ok) return out;
+    const data = (await res.json()) as { items?: Fresh[] };
+    (Array.isArray(data.items) ? data.items : []).forEach((f) => {
+      if (!f || typeof f.id !== 'string' || !ids.includes(f.id) || !valid(f)) return;
+      out.set(f.id, f);
+      if (f.status === 'unknown') return;
+      if (known.size >= KNOWN_MAX) known.delete(known.keys().next().value as string);
+      known.set(f.id, f);
+    });
+  } catch {
+    // egal: dann bleibt der bisherige Stand
+  } finally {
+    clearTimeout(timer);
+  }
+  return out;
+}
+
+/** Teile prüfen. Fehler oder länger als maxWait → was bis dahin da ist (die Antwort zählt trotzdem beim nächsten Mal). */
 export async function fetchFresh(
   items: Product[],
   now = Date.now(),
   maxAge = FRESH_FOR_MS,
+  maxWait = Infinity,
 ): Promise<Map<string, Fresh>> {
   const out = new Map<string, Fresh>();
-  const ids: string[] = [];
+  const answers: Promise<void>[] = [];
+  if (tried.size > KNOWN_MAX) tried.clear();
   new Set(items.map((p) => p.id)).forEach((id) => {
     const k = known.get(id);
-    if (k && now - k.checkedAt <= maxAge) out.set(id, k);
-    else if (now - (tried.get(id) ?? -Infinity) >= RETRY_MS) ids.push(id);
+    if (k && now - k.checkedAt <= maxAge) return void out.set(id, k);
+    if (!asking.has(id) && now - (tried.get(id) ?? -Infinity) < RETRY_MS) return;
+    tried.set(id, now);
+    answers.push(ask(id).then((f) => void (f && out.set(id, f))));
   });
-  if (tried.size > KNOWN_MAX) tried.clear();
-  ids.forEach((id) => tried.set(id, now));
-  const chunks: string[][] = [];
-  for (let i = 0; i < ids.length; i += PER_REQUEST) chunks.push(ids.slice(i, i + PER_REQUEST));
-  const run = async (chunk: string[]) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    try {
-      const res = await postApi('/api/fresh', { ids: chunk }, controller.signal);
-      if (!res.ok) return;
-      const data = (await res.json()) as { items?: Fresh[] };
-      (Array.isArray(data.items) ? data.items : []).forEach((f) => {
-        if (!f || typeof f.id !== 'string' || !chunk.includes(f.id) || !valid(f)) return;
-        out.set(f.id, f);
-        if (f.status === 'unknown') return;
-        if (known.size >= KNOWN_MAX) known.delete(known.keys().next().value as string);
-        known.set(f.id, f);
-      });
-    } catch {
-      // egal: dann bleibt der bisherige Stand
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-  for (let i = 0; i < chunks.length; i += 2) await Promise.all(chunks.slice(i, i + 2).map(run));
-  return out;
+  void sendLine();
+  const all = Promise.all(answers);
+  if (maxWait === Infinity) await all;
+  else {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([all, new Promise((r) => (timer = setTimeout(r, maxWait)))]);
+    clearTimeout(timer);
+  }
+  return new Map(out);
 }
 
 function valid(f: Fresh): boolean {

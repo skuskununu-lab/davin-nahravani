@@ -36,6 +36,8 @@ import { track } from '@/services/stats';
 import { forgetBadLinks } from '@/services/products/badLinks';
 import { applyFresh, fetchFresh, freshOutfit, needsRefresh, type Fresh } from '@/services/products/fresh';
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
+import { completeLook } from '@/services/products/pieceKind';
+import { remoteProvider } from '@/services/products/remote';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { clearAdminCode } from '@/services/admin';
 import { addFavourite, favouritesToStore, findFavourite } from '@/services/favourites';
@@ -385,7 +387,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const savedOutfits = await loadJsonSplit<Outfit[]>(keys.saved(u.id), []);
     const data = {
       saved: savedOutfits,
-      looks: await loadJsonSplit<Outfit[]>(keys.looks(u.id), []),
+      // unvollständige Outfits aus älteren Fassungen (z. B. zwei Paar Schuhe) nicht mehr zeigen; Gespeichertes bleibt unberührt
+      looks: (await loadJsonSplit<Outfit[]>(keys.looks(u.id), [])).filter(
+        (o) => o.items.every((p) => p.source === 'own') || completeLook(o.items, o.request.slots),
+      ),
       wishlist: await loadJson<WishItem[]>(keys.wishlist(u.id), []),
       ratings: await loadJson<Record<string, Rating>>(keys.ratings(u.id), {}),
       taste: await loadJson<TasteProfile>(keys.taste(u.id), emptyTaste()),
@@ -1025,13 +1030,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const swapItem = useCallback(async (outfitId: string, oldItem: Product, picked: Product, opts?: { learn?: boolean }) => {
     // Ungeprüftes Live-Teil: erst das passende Foto suchen lassen (nur das Teil, ausgelegt, Schuhe als Paar)
     let newItem = picked;
+    if (picked.source === 'channel3') {
+      // Erst nachsehen, ob es das Teil noch gibt (kostenlos, Davin 23.12.: nur direkt Kaufbares), dann erst das Foto prüfen
+      const now = (await remoteProvider().stock!([picked])).get(picked.id);
+      if (now === null) {
+        patchOutfits((o) => {
+          const list = o.id === outfitId ? o.options?.[picked.slot] : undefined;
+          return list ? { ...o, options: { ...o.options, [picked.slot]: list.filter((q) => q.id !== picked.id) } } : o;
+        });
+        return i18n.t('results.swapSoldOut');
+      }
+      newItem = now ?? picked;
+    }
     if (picked.source === 'channel3' && !picked.photoOk) {
       const url = await checkPhoto(picked);
       // Prüfung nicht erreichbar: ungeprüfte Teile kommen nicht ins Outfit (kein Model, Schuhe nur von vorne)
       if (url === undefined) return i18n.t('results.photoCheckDown');
       // Schuhe nur mit geprüftem Paar-Foto (beide Schuhe)
       if (!url) return i18n.t(picked.slot === 'shoes' ? 'results.noPairPhoto' : 'results.noFlatPhoto');
-      newItem = { ...picked, imageUrl: url, photoOk: true };
+      newItem = { ...newItem, imageUrl: url, photoOk: true };
     }
     const replace = (o: Outfit): Outfit => {
       if (o.id !== outfitId) return o;
