@@ -10,10 +10,13 @@ import { knownVerdict } from './photoVerdicts';
 import { remoteProvider } from './remote';
 
 const NEW_PER_TAP = 3;
-/** Teile pro Prüf-Paket (4 Schuhe = ca. 0,5 ct) */
+/** Teile pro Prüf-Paket */
 const PACK = 4;
-/** Kosten-Deckel pro Tipp: höchstens so viele Teile sieht die KI an (Schuhe: ca. 3 ct) */
-export const MAX_PER_TAP = 24;
+/**
+ * Kosten-Deckel pro Tipp: höchstens so viele Teile sieht die KI an (Schuhe: im Schnitt unter 1 ct).
+ * 36 statt 24, weil Gemini Decision 2 mehr schräge Paare ablehnt (23.12.)
+ */
+export const MAX_PER_TAP = 36;
 /** danach beginnt keine neue Runde mehr (die KI ist dann gerade sehr langsam) */
 const NO_NEW_ROUND_AFTER_MS = 30_000;
 

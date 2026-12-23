@@ -852,10 +852,10 @@ it('Zeitgrenze: dauert die Foto-Prüfung lange, startet keine weitere Runde (Dav
   const request = { ...defaultRequest(), gender: 'men' as const };
   await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
   clock.mockRestore();
-  // nur Runde 1: 12 Kleidungs-Teile in 3 Paketen + 8 Schuhe in 2 Paketen gleichzeitig, keine zweite Runde,
+  // nur Runde 1: 12 Kleidungs-Teile in 4 Paketen + 16 Schuhe in 2 Paketen gleichzeitig, keine zweite Runde,
   // keine weiteren Schuh-Runden
-  expect(calls).toBe(5);
-  expect(checked).toBe(20);
+  expect(calls).toBe(6);
+  expect(checked).toBe(28);
 });
 
 it('Zusatz-Schuh-Suchen nur bei Bedarf: reichen die Schuhe des Plans, wird nicht extra gesucht (Live-Test 21.12.)', async () => {

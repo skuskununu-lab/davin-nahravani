@@ -6,6 +6,7 @@
  */
 import { hasPhotoStore, loadVerdicts, saveVerdicts, type StoredVerdict } from '@/services/photoStore.server';
 import { scope, type RequestScope } from '@/services/requestScope.server';
+import { subrequestsLeft } from '@/services/subrequests.server';
 import {
   CHECKABLE_PHOTO,
   isAngledFallback,
@@ -21,7 +22,10 @@ import {
 import type { Product } from '@/services/types';
 
 import { generate, thinking } from './gemini-stylist.server';
+import { DECISION_MODEL, ratePhoto } from './photoDecision.server';
 
+// Zuerst prüft Gemini Decision 2 (photoDecision.server.ts, Davins Ja 23.12.2026). Die Modelle hier springen ein, wenn es
+// nicht antwortet oder die Fotos nicht mitgekommen sind.
 // Stärkere Modelle erkennen Blickwinkel (Schuhe von vorne / von oben) zuverlässiger → zuerst.
 // Jedes Modell hat im Gratis-Tarif sein eigenes Tageslimit: ist eins aufgebraucht, kommt das nächste dran.
 // Die kleinen „lite“-Modelle zuletzt (sie lehnen im Zweifel ab – dann lieber ohne Schuhe als Schuhe von oben).
@@ -249,7 +253,7 @@ async function photoPrints(products: Product[], data?: PhotoData): Promise<Map<s
 function stillValid(p: Product, v: StoredVerdict, prints: StoredVerdict['prints']): boolean {
   const seen = Object.keys(prints).map(Number);
   const same = (i: number) => prints[i] !== undefined && prints[i] === v.prints[i];
-  if (!MODELS.includes(v.model) || seen.some((i) => v.prints[i] !== undefined && !same(i))) return false;
+  if (![DECISION_MODEL, ...MODELS].includes(v.model) || seen.some((i) => v.prints[i] !== undefined && !same(i))) return false;
   return v.url === null ? seen.some(same) : same(galleryOf(p).indexOf(withoutMark(v.url)));
 }
 
@@ -309,7 +313,7 @@ async function checkPhotos(products: Product[], data?: PhotoData, step?: ShoeSte
     .map((p) => ({ product: p, photos: usable(galleryOf(p).slice(0, p.slot === 'shoes' ? 1 : PHOTOS_PER_PRODUCT)) }))
     // Foto nicht mitgekommen → Teil bleibt ungeprüft (nicht „passt nicht“ speichern)
     .filter((e) => e.photos.length || !galleryOf(e.product).length);
-  const one = await judge(first, deadline, 4, data);
+  const one = await judge(first, deadline, 4, data, step?.look);
   if (!one) return null;
   const out = new Map<string, string | null>();
   const unclear: Entry[] = [];
@@ -366,8 +370,71 @@ const SHOE_FIELDS = {
   turn: { type: 'integer' },
 };
 
-/** Eine Gemini-Anfrage für diese Teile und Fotos. null = Prüfung lief nicht. */
+/** so viele Abrufe bleiben für das bisherige Modell (und das Speichern) übrig */
+const KEEP_SUBREQUESTS = 2;
+
+/** Diese Teile und Fotos beurteilen: erst Decision 2, was dort offen bleibt das bisherige Modell. null = Prüfung lief nicht. */
 async function judge(
+  loaded: Entry[],
+  deadline: number,
+  maxModels: number,
+  data?: PhotoData,
+  look?: ShoeLook,
+): Promise<Map<string, Verdict> | null> {
+  const out = data ? await decide(loaded, data) : new Map<string, Verdict>();
+  const open = loaded.filter((e) => !out.has(e.product.id));
+  if (!open.length) return out;
+  // Das bisherige Modell kostet je Schuh rund das Fünffache. Die App schickt seit Decision 2 doppelt so viele Schuhe:
+  // hier nur die Hälfte ansehen, die anderen bleiben ungeprüft und kommen dran, wenn noch Paare fehlen → Kosten wie vorher
+  const todo = look === 'first' ? open.slice(0, Math.ceil(open.length / 2)) : open;
+  const rest = await judgeTogether(todo, deadline, maxModels, data);
+  rest?.forEach((v, id) => out.set(id, v));
+  return rest || out.size ? out : null;
+}
+
+/** Decision 2: ein Aufruf je Foto, alle gleichzeitig. Teile, die im Ergebnis fehlen, sind nicht beurteilt. */
+async function decide(loaded: Entry[], data: PhotoData): Promise<Map<string, Verdict>> {
+  const out = new Map<string, Verdict>();
+  const count = loaded.reduce((n, e) => n + e.photos.length, 0);
+  if (!count || count > subrequestsLeft() - KEEP_SUBREQUESTS || (pausedUntil.get(DECISION_MODEL) ?? 0) > Date.now()) return out;
+  await Promise.all(
+    loaded.map(async ({ product, photos }) => {
+      const shoes = product.slot === 'shoes';
+      const rated = await Promise.all(
+        photos.map(async (photo) => {
+          try {
+            return { photo, ...(await ratePhoto(product, data[photo], imageType(data[photo])!)) };
+          } catch (error) {
+            const status = (error as { status?: number }).status;
+            if (status && PAUSE_MS[status]) pausedUntil.set(DECISION_MODEL, Date.now() + PAUSE_MS[status]);
+            photoCheckDiag().error = `${photoCheckDiag().error ?? ''} | ${error instanceof Error ? error.message.slice(0, 300) : String(error)}`;
+            return null;
+          }
+        }),
+      );
+      const seen = rated.filter((r) => r !== null);
+      const verdicts = seen
+        .filter((r) => r.tier)
+        // Kleidung: das Foto, das am sichersten passt
+        .sort((a, b) => b.margin - a.margin)
+        .map((r): Verdict => ({
+          url: shoes ? markShoe(r.photo, r.tier === 'fallback', r.turn) : r.photo,
+          tier: r.tier,
+          turn: r.turn,
+          final: !shoes || (r.tier === 'ok' && r.turn <= CLEAR_TURN),
+        }));
+      if (verdicts.length) out.set(product.id, shoes ? verdicts.reduce(better) : verdicts[0]);
+      // „kein Foto passt“ gilt nur, wenn die KI alle Fotos beurteilt hat
+      else if (seen.length === photos.length)
+        out.set(product.id, { url: null, tier: null, turn: 90, final: !shoes || seen.some((r) => r.wrongAudience) });
+    }),
+  );
+  if (out.size) photoCheckDiag().model = DECISION_MODEL;
+  return out;
+}
+
+/** Eine Gemini-Anfrage an das bisherige Modell für alle diese Teile zusammen. null = Prüfung lief nicht. */
+async function judgeTogether(
   loaded: Entry[],
   deadline: number,
   maxModels: number,
@@ -385,9 +452,7 @@ async function judge(
       parts.push({ text: `Product ${i}, photo ${j}:` });
       const type = data && imageType(data[url]);
       parts.push(
-        type
-          ? { inline_data: { mime_type: type, data: data[url] } }
-          : { file_data: { mime_type: 'image/webp', file_uri: url } },
+        type ? { inline_data: { mime_type: type, data: data[url] } } : { file_data: { mime_type: 'image/webp', file_uri: url } },
       );
     });
   });
@@ -395,7 +460,6 @@ async function judge(
     photoCheckDiag().error = `no photos (${loaded.length} products)`;
     return null;
   }
-  photoCheckDiag().error = null;
 
   // Kleidung: nur die Felder abfragen, die wir auswerten (Davin 22.12.: weniger Antwort-Bausteine = schneller und
   // günstiger). Die Schuh-Felder wurden bei Kleidung nie gelesen; das Foto wählt die KI weiter zuerst.

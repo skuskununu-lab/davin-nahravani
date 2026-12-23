@@ -378,7 +378,7 @@ describe('Outfit 1 zuerst (Davin 21.12. abends)', () => {
     return { outfits, checkedIds, checksBeforeRelease, shown };
   }
 
-  it('Schuhe von Outfit 1 werden geprüft, während die anderen Schuh-Suchen noch laufen; insgesamt zuerst 8 (Davin 22.12.)', async () => {
+  it('Schuhe von Outfit 1 werden geprüft, während die anderen Schuh-Suchen noch laufen; insgesamt zuerst 16 (Davin 23.12.)', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));
     let open = false;
@@ -408,11 +408,11 @@ describe('Outfit 1 zuerst (Davin 21.12. abends)', () => {
     open = true;
     release();
     expect(await done).toHaveLength(3);
-    expect(early).toHaveLength(4);
+    expect(early).toHaveLength(8);
     expect(early.every((id) => /_a-\d$/.test(id))).toBe(true);
-    // zusammen 8 Schuhe wie bisher, keiner doppelt
-    expect(batches.flat()).toHaveLength(8);
-    expect(new Set(batches.flat()).size).toBe(8);
+    // zusammen 16 Schuhe, keiner doppelt
+    expect(batches.flat()).toHaveLength(16);
+    expect(new Set(batches.flat()).size).toBe(16);
   });
 
   it('Foto-Prüfung für Outfit 1 startet, sobald seine Suchen fertig sind – nicht erst nach allen Suchen', async () => {

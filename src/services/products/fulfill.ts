@@ -63,15 +63,15 @@ const SHOE_SEARCHES: Record<'men' | 'women', [GarmentType, string][]> = {
 const EXTRA_SHOE_SEARCHES = 2;
 const SHOE_OPTIONS = 150;
 /**
- * Schuhe zuerst prüfen (Davin 21.12. abends, S1): 8 Schuhe aus den Schuh-Suchen des Plans.
- * Vorher waren es bis zu 24 Schuhe mit je 4 Fotos (≈ 80 % der Kosten einer Anfrage), gebraucht werden nur 3 Paare.
+ * Schuhe zuerst prüfen (Davin 21.12. abends, S1): 16 Schuhe aus den Schuh-Suchen des Plans, gebraucht werden 3 Paare.
+ * Seit 23.12. 16 statt 8: die neue Foto-KI ist günstiger, lehnt aber mehr schräge Paare ab (Davins Ja 23.12.).
  */
-const FIRST_SHOES = 8;
+const FIRST_SHOES = 16;
 /** fehlen danach noch Paare: automatisch weitere Runden mit je so vielen Schuhen (nie ein schlechtes Paar nehmen) */
 const SHOE_MORE_ROUNDS = 4;
-const SHOE_ROUND = 4;
+const SHOE_ROUND = 8;
 /** Kleidung: so viele Teile gehen zusammen in ein Prüf-Paket (wie PHOTO_BATCH in remote.ts) */
-const CLOTHES_PACK = 4;
+const CLOTHES_PACK = 3;
 /** ausverkaufte Teile: so oft rückt höchstens das nächste nach (jede Runde ist eine kostenlose Lager-Abfrage) */
 const STOCK_ROUNDS = 3;
 /** Outfit des Tages: fehlen Schuhe, so viele auf einmal nachprüfen */
@@ -688,7 +688,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     let clothesStart = 0;
     const clothesTime = () => !clothesStart || budgetFrom(clothesStart)();
     /**
-     * Kleidung (Davin 22.12., Tempo): Pakete von 4 Teilen gehen los, sobald genug Suchen fertig sind – nicht erst nach
+     * Kleidung (Davin 22.12., Tempo): Pakete von 3 Teilen gehen los, sobald genug Suchen fertig sind – nicht erst nach
      * der letzten Suche. Eine Gruppe (mit Vorab-Anzeige jedes Outfit für sich, sonst alle zusammen) wartet auf keine
      * andere: sind ihre Suchen da, geht ihr Rest raus; ist sie geprüft und es fehlt noch ein Teil, kommt ihre zweite Runde.
      */

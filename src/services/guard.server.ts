@@ -25,12 +25,12 @@ export type GuardedRoute =
   | 'quota'
   | 'fresh';
 
-/** Anfragen pro Gerät und Tag. Großzügig: eine Outfit-Anfrage braucht ca. 16 Suchen und 10–15 Foto-Prüfungen. */
+/** Anfragen pro Gerät und Tag. Großzügig: eine Outfit-Anfrage braucht ca. 16 Suchen und 20–25 Foto-Prüfungen (kleine Pakete). */
 export const DAILY_LIMITS: Record<GuardedRoute, number> = {
   stylist: 40,
   closet: 40,
   search: 600,
-  'photo-check': 400,
+  'photo-check': 700,
   tryon: 15,
   'wardrobe-detect': 60,
   // Meldungen und Feedback: kostenlos, aber gegen Spam begrenzt

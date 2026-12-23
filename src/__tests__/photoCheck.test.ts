@@ -1,5 +1,6 @@
 /**
  * Foto-Prüfung für „Ausgelegt“ – ohne echte Anfrage, fetch wird simuliert.
+ * Hier antwortet Gemini Decision 2 nie (photoDecision.test.ts): geprüft wird das bisherige Modell, das dann einspringt.
  * @jest-environment node
  */
 import { createHash } from 'crypto';
@@ -27,7 +28,8 @@ const fetchMock = jest.fn();
 beforeEach(() => {
   process.env.GEMINI_API_KEY = 'test';
   fetchMock.mockReset();
-  global.fetch = fetchMock as unknown as typeof fetch;
+  global.fetch = (async (url: string, init?: RequestInit) =>
+    url.endsWith('/decisions') ? new Response('', { status: 503 }) : fetchMock(url, init)) as typeof fetch;
 });
 afterAll(() => {
   delete process.env.GEMINI_API_KEY;
@@ -377,7 +379,9 @@ describe('dauerhafter Speicher (Davin 16.12. 23:08: jedes Foto nur einmal prüfe
             JSON.stringify({
               result: args
                 .slice(1)
-                .map((k) => (k.includes('|a|') ? entry('https://x/a1.jpg', 'a0', 'a1') : k.includes('|b|') ? entry(null, 'b0') : null)),
+                .map((k) =>
+                  k.includes('|a|') ? entry('https://x/a1.jpg', 'a0', 'a1') : k.includes('|b|') ? entry(null, 'b0') : null,
+                ),
             }),
           );
         saved.push(args);
@@ -522,7 +526,8 @@ describe('Schuhe in zwei Anfragen (Davin 22.12., Tempo): gleiche Regeln wie in e
         { product: 2, photo: -1, turn: 90, ...seen, view: 'side' },
       ]),
     );
-    const list = [shoe('klar'), shoe('schraeg'), shoe('seite')];
+    // das bisherige Modell sieht nur die Hälfte an (Kosten), die anderen bleiben ungeprüft und kommen später dran
+    const list = ['klar', 'schraeg', 'seite', 'spaeter1', 'spaeter2', 'spaeter3'].map(shoe);
     const step = { look: 'first' as const, unclear: {} as Record<string, string | null> };
     const first = await pickPhotos(list, data(...list.map((p) => p.gallery![0])), step);
     expect([...first!]).toEqual([['klar', 'https://img/klar1#turn-4']]);

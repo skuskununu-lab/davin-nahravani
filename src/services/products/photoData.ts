@@ -1,14 +1,17 @@
 /**
  * Shop-Fotos für die Foto-Prüfung auf dem Gerät laden und als Daten mitschicken (Davin 22.12.):
  * der Foto-Server von Channel3 sperrt automatische Abrufer, darum kann Google die Fotos nicht selbst holen.
- * Das Gerät lädt dieselben Fotos wie beim Anzeigen und schickt sie unverändert mit → gleiche Prüfung, gleiche Regeln.
+ * Das Gerät lädt dieselben Fotos wie beim Anzeigen und schickt sie mit, große verkleinert (Hochladen ist im
+ * Mobilfunknetz das Langsamste).
  */
 import type { Product } from '@/services/types';
-import { shrinkImage } from '@/utils/images';
+import { shrinkShopPhoto } from '@/utils/images';
 
 import { CHECKABLE_PHOTO, PHOTOS_PER_PRODUCT, SHOE_PHOTOS, type PhotoData, type ShoeLook } from './types';
 
-/** größere Fotos werden vor dem Schicken verkleinert (üblich sind 10–150 KB) */
+/** kleinere Fotos gehen unverändert mit (zwei von drei Shop-Fotos, gemessen 23.12.) */
+const SMALL_PHOTO_BYTES = 40_000;
+/** größere Fotos nie unverkleinert schicken */
 const MAX_PHOTO_BYTES = 600_000;
 
 const LOAD_TIMEOUT_MS = 8_000;
@@ -36,8 +39,11 @@ async function load(url: string): Promise<string | null> {
     const res = await fetch(url, { signal: controller.signal });
     if (!res.ok) return null;
     const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.length <= MAX_PHOTO_BYTES) return bytes.length ? toBase64(bytes) : null;
-    return (await shrinkImage(url)).base64;
+    if (!bytes.length) return null;
+    const data = toBase64(bytes);
+    if (bytes.length <= SMALL_PHOTO_BYTES) return data;
+    // Verkleinern klappt nicht: das Original ist genauso gut, nur langsamer
+    return await shrinkShopPhoto(data).catch(() => (bytes.length <= MAX_PHOTO_BYTES ? data : null));
   } catch {
     return null;
   } finally {
@@ -60,7 +66,7 @@ const photosFor = (products: Product[], look?: ShoeLook): string[] => [
 
 /** im Voraus geladene Fotos; jedes wird einmal gebraucht und dann vergessen, die ältesten fliegen raus (Speicher) */
 const early = new Map<string, Promise<string | null>>();
-const EARLY_MAX = 48;
+const EARLY_MAX = 96;
 
 /** Fotos schon laden, während noch auf etwas anderes gewartet wird (Lager-Abfrage, erster Blick auf die Schuhe) */
 export function preloadPhotos(products: Product[], look?: ShoeLook): void {

@@ -298,7 +298,8 @@ describe('ausverkaufte Teile', () => {
       o.items.forEach((p) => expect(soldOut.has(p.id)).toBe(false));
     });
     expect(photoChecked.filter((id) => soldOut.has(id))).toEqual([]);
-  });
+    // (die Lager-Abfrage lässt höchstens 10 Teile pro Sekunde zu)
+  }, 20_000);
   it('Abfrage nicht erreichbar: Outfits kommen trotzdem (Stand der Suche)', async () => {
     freshDown = true;
     expect(await make()).toHaveLength(3);

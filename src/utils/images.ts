@@ -46,6 +46,19 @@ export async function shrinkImage(
   };
 }
 
+/**
+ * Shop-Foto (Daten ohne "data:…") für die Foto-Prüfung auf 640 px verkleinern: im Vergleich vom 23.12.2026 kam bei
+ * allen 70 Fotos dasselbe Urteil heraus. WebP behält einen durchsichtigen Hintergrund. Wird es nicht kleiner, bleibt das Original.
+ */
+export async function shrinkShopPhoto(base64: string): Promise<string> {
+  const ctx = ImageManipulator.manipulate(`data:image/webp;base64,${base64}`, { maxWidth: 640, maxHeight: 640 });
+  const image = await ctx.renderAsync();
+  const small = await image.saveAsync({ base64: true, compress: 0.82, format: SaveFormat.WEBP });
+  ctx.release();
+  image.release();
+  return small.base64 && small.base64.length < base64.length ? small.base64 : base64;
+}
+
 /** "data:image/jpeg;base64,AAAA" → "AAAA" */
 export function base64FromDataUri(dataUri: string): string | undefined {
   const i = dataUri.indexOf('base64,');

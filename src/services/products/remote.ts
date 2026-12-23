@@ -19,14 +19,13 @@ const PHOTO_TIMEOUT_MS = 30_000;
 /** Lager nachsehen darf ein Outfit nie lange aufhalten: danach gilt der Stand der Suche */
 const STOCK_TIMEOUT_MS = 5_000;
 /**
- * so viele Teile prüft der Server pro Anfrage. Kleinere Pakete laufen gleichzeitig und jedes ist schneller fertig
- * (die KI schreibt pro Paket weniger) – gleiches Modell, gleiche Regeln, gleiche Qualität (Davin 17.12.: schneller,
- * ohne Qualität zu senken). Kostet nur den kurzen Regel-Text pro Paket zusätzlich (ca. 0,3–0,5 ct pro Anfrage).
+ * so viele Teile prüft der Server pro Anfrage: höchstens 6 Fotos (jedes ist ein eigener KI-Aufruf), weil der Server pro
+ * Anfrage nur 10 Abrufe machen darf und noch welche für das Ersatz-Modell und den Speicher braucht (photoCheck.server.ts).
  */
-const PHOTO_BATCH = 4;
-// Schuhe: erst 1 Foto je Schuh, nur unklare bekommen weitere (Davin 21.12., S3) → 4 Schuhe pro Paket
-// (weniger Pakete = der lange Regel-Text wird seltener mitgeschickt)
+const PHOTO_BATCH = 3;
+// Schuhe: erst 1 Foto je Schuh, nur unklare bekommen ihre bis zu 3 weiteren (Davin 21.12., S3)
 const SHOE_BATCH = 4;
+const SHOE_REST_BATCH = 2;
 
 /** Zur Fehlersuche (Live-Test): wie viele Foto-Prüfungen liefen, wie viele scheiterten, längste Dauer */
 export const photoCheckStats = {
@@ -109,11 +108,11 @@ export function remoteProvider(trace?: Trace): ProductProvider {
       if (!open.length) return out;
       // schon bekannte Teile sofort melden, jedes weitere Paket, sobald es fertig ist (Davin 22.12., Phase 4)
       if (out.size) onPart?.(new Map(out));
-      const batches: Product[][] = [];
       const shoes = open.filter((p) => p.slot === 'shoes');
       const rest = open.filter((p) => p.slot !== 'shoes');
-      for (let i = 0; i < shoes.length; i += SHOE_BATCH) batches.push(shoes.slice(i, i + SHOE_BATCH));
-      for (let i = 0; i < rest.length; i += PHOTO_BATCH) batches.push(rest.slice(i, i + PHOTO_BATCH));
+      const split = (list: Product[], size: number) =>
+        Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+      const batches = [...split(shoes, SHOE_BATCH), ...split(rest, PHOTO_BATCH)];
       type Answer = {
         results?: Record<string, string | null> | null;
         /** Schuhe, bei denen erst die weiteren Fotos entscheiden (Ergebnis des ersten Fotos) */
@@ -168,7 +167,8 @@ export function remoteProvider(trace?: Trace): ProductProvider {
           const first = await ask(batch, 'first');
           const unclear = first?.unclear ?? {};
           const more = batch.filter((p) => p.id in unclear);
-          if (more.length && !enough?.()) await ask(more, 'rest', unclear);
+          if (more.length && !enough?.())
+            await Promise.all(split(more, SHOE_REST_BATCH).map((part) => ask(part, 'rest', unclear)));
           return first;
         }),
       );

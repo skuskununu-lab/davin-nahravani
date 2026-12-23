@@ -47,6 +47,8 @@ beforeEach(() => {
   global.fetch = jest.fn(async (u: string | URL | Request, init?: RequestInit) => {
     const url = String(u);
     if (url.startsWith('https://redis.test')) return fakeRedis(url, init);
+    // Gemini Decision 2 antwortet hier nicht, das bisherige Modell springt ein
+    if (url.endsWith('/decisions')) return new Response('', { status: 503 });
     if (url.includes('generativelanguage')) return geminiMock(url, init);
     return new Response('', { status: 404 });
   }) as typeof fetch;

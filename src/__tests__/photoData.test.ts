@@ -2,9 +2,9 @@
 import { CATALOG } from '@/data/catalog';
 import { loadPhotoData } from '@/services/products/photoData';
 import type { Product } from '@/services/types';
-import { shrinkImage } from '@/utils/images';
+import { shrinkShopPhoto } from '@/utils/images';
 
-jest.mock('@/utils/images', () => ({ shrinkImage: jest.fn(async () => ({ base64: '/9j/klein' })) }));
+jest.mock('@/utils/images', () => ({ shrinkShopPhoto: jest.fn(async () => 'UklGRklein') }));
 
 const url = (n: string) => `https://cdn.trychannel3.com/${n}`;
 const item = (slot: Product['slot'], gallery: string[]): Product => ({ ...CATALOG[0], id: gallery[0], slot, gallery });
@@ -42,8 +42,16 @@ it('nicht ladbare Fotos fehlen einfach; geht gar keins, kommt undefined', async 
   expect(await loadPhotoData([item('top', [url('b1')])])).toBeUndefined();
 });
 
-it('sehr große Fotos werden vor dem Schicken verkleinert', async () => {
-  fetchMock.mockImplementation(async () => answer(new Uint8Array(700_000)));
-  expect(await loadPhotoData([item('top', [url('gross')])])).toEqual({ [url('gross')]: '/9j/klein' });
-  expect(shrinkImage).toHaveBeenCalledTimes(1);
+it('Fotos über 40 KB werden auf dem Handy verkleinert; klappt es nicht, geht das Original mit (nur nicht über 600 KB)', async () => {
+  const bytes = (n: number) => new Uint8Array(n).fill(65);
+  const size: Record<string, number> = { klein: 40_000, riesig: 700_000 };
+  fetchMock.mockImplementation(async (u: string) => answer(bytes(size[u.split('/').pop()!] ?? 60_000)));
+  const load = async (n: string) => (await loadPhotoData([item('top', [url(n)])]))?.[url(n)];
+  expect(await load('klein')).toBe(btoa('A'.repeat(40_000)));
+  expect(shrinkShopPhoto).not.toHaveBeenCalled();
+  expect(await load('mittel')).toBe('UklGRklein');
+  expect(await load('riesig')).toBe('UklGRklein');
+  jest.mocked(shrinkShopPhoto).mockRejectedValue(new Error('kaputt'));
+  expect(await load('kaputt')).toBe(btoa('A'.repeat(60_000)));
+  expect(await load('riesig')).toBeUndefined();
 });

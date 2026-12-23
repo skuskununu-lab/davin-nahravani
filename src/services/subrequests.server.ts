@@ -14,6 +14,11 @@ export function subrequestsUsed(): number {
   return scope().subrequests;
 }
 
+/** so viele Abrufe darf die laufende Anfrage noch machen */
+export function subrequestsLeft(): number {
+  return TOTAL_LIMIT - scope().subrequests;
+}
+
 /** am Anfang einer Anfrage: Zähler dieser Anfrage auf 0 (außerhalb einer Anfrage, z. B. in Tests: Ersatz-Zähler) */
 export function resetSubrequests(): void {
   resetScope();

@@ -7,6 +7,8 @@ const PRICES: Record<string, [number, number]> = {
   'gemini-3.8-flash': [0.75, 3.75],
   'gemini-3-flash-preview': [0.5, 3],
   'gemini-3.5-flash-lite': [0.3, 2.5],
+  // Foto-Prüfung, Antworten sind kostenlos (geprüft am 23.12.2026)
+  'gemini-decision-2': [0.1, 0],
 };
 /** ab 1.1.2027 laut Google doppelt so teuer */
 const PRICES_2027: Record<string, [number, number]> = { 'gemini-3.8-flash': [1.5, 7.5] };
