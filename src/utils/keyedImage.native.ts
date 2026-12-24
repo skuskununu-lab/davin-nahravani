@@ -15,6 +15,8 @@ import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 const cache = new Map<string, Promise<string | null>>();
 /** Foto war da, ließ sich aber nicht freistellen */
 const uncuttable = new Set<string>();
+/** Schuh schon auf dem Shop-Foto abgeschnitten (keyCutout.ts) */
+const cropped = new Set<string>();
 
 /**
  * Gespeicherte Outfits + Outfit des Tages (cutoutPins.ts): fertiges Bild auf dem Handy ablegen (Davin 21.12.).
@@ -25,7 +27,7 @@ let cleanTimer: ReturnType<typeof setTimeout> | null = null;
 onPinned((added) => {
   added.forEach((key) =>
     cache.get(key)?.then((uri) => {
-      if (uri) void writeCutout(key, uri);
+      if (uri && !cropped.has(key)) void writeCutout(key, uri);
     }),
   );
   if (!cleanTimer && pinsReady()) cleanTimer = setTimeout(() => void cleanCutouts(pinnedKeys()), 30_000);
@@ -93,6 +95,7 @@ function cutOut(image: SkImage, url: string, shoes: boolean): string | null {
   if (!(pixels instanceof Uint8Array)) return null;
   const cut = keyOutBackground({ data: pixels, width, height }, undefined, shoes);
   if (!cut) return null;
+  if (cut.cropped) cropped.add(cutoutKey(url, shoes));
   if (!shoes) noteShape(cutoutKey(url, shoes), shapeOf(cut));
   const out = Skia.Image.MakeImage(
     { width: cut.width, height: cut.height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul },
@@ -125,7 +128,8 @@ export function keyedImageUri(url: string, shoes = false): Promise<string | null
         })
         .then((uri) => {
           noteCutout(Date.now() - started, !!uri); // Zeitmessung (timing.ts), ändert das Bild nicht
-          if (uri && isPinned(key)) void writeCutout(key, uri);
+          // angeschnittene Schuhe nicht ablegen: nach einem Neustart soll die App sie wieder erkennen
+          if (uri && isPinned(key) && !cropped.has(key)) void writeCutout(key, uri);
           return uri;
         });
     });
@@ -137,4 +141,9 @@ export function keyedImageUri(url: string, shoes = false): Promise<string | null
 /** true = das Foto lässt sich nicht freistellen (nicht: es lädt gerade nicht) */
 export function isUncuttable(url: string, shoes = false): boolean {
   return uncuttable.has(cutoutKey(url, shoes));
+}
+
+/** true = der Schuh ist auf dem Shop-Foto nicht ganz zu sehen (bekannt, sobald keyedImageUri fertig ist) */
+export function isCropped(url: string): boolean {
+  return cropped.has(cutoutKey(url, true));
 }

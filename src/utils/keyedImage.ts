@@ -12,6 +12,8 @@ import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 const cache = new Map<string, Promise<string | null>>();
 /** Foto war da, ließ sich aber nicht freistellen */
 const uncuttable = new Set<string>();
+/** Schuh schon auf dem Shop-Foto abgeschnitten (keyCutout.ts) */
+const cropped = new Set<string>();
 
 /** Lehnt der Shop-Server kurz ab, zweimal neu versuchen (wie auf dem Handy, keyedImage.native.ts) */
 const RETRY_MS = [800, 2000];
@@ -46,6 +48,7 @@ function cutOut(img: HTMLImageElement, url: string, shoes: boolean): string | nu
       uncuttable.add(cutoutKey(url, shoes));
       return null;
     }
+    if (cut.cropped) cropped.add(cutoutKey(url, shoes));
     if (!shoes) noteShape(cutoutKey(url, shoes), shapeOf(cut));
     canvas.width = cut.width;
     canvas.height = cut.height;
@@ -74,4 +77,9 @@ export function keyedImageUri(url: string, shoes = false): Promise<string | null
 /** true = das Foto lässt sich nicht freistellen (nicht: es lädt gerade nicht) */
 export function isUncuttable(url: string, shoes = false): boolean {
   return uncuttable.has(cutoutKey(url, shoes));
+}
+
+/** true = der Schuh ist auf dem Shop-Foto nicht ganz zu sehen (bekannt, sobald keyedImageUri fertig ist) */
+export function isCropped(url: string): boolean {
+  return cropped.has(cutoutKey(url, true));
 }

@@ -20,3 +20,13 @@ export function useSubstitute(): (outfit: Outfit, p: Product) => Promise<boolean
     return job;
   };
 }
+
+/**
+ * Schuhe, die schon der Shop abgeschnitten hat (Davin 24.12.), genauso ersetzen.
+ * Gemerkte Outfits bleiben, wie sie sind; ohne Ersatz bleiben die Schuhe zu sehen.
+ */
+export function useCroppedShoes(): (outfit: Outfit) => ((p: Product) => Promise<boolean>) | undefined {
+  const { favouriteOf } = useApp();
+  const substitute = useSubstitute();
+  return (outfit) => (favouriteOf(outfit) ? undefined : (p) => substitute(outfit, p));
+}

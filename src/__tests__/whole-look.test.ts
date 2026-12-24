@@ -22,9 +22,12 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 /** Teile (Ende der Foto-Adresse), deren Foto sich nicht freistellen lässt */
 const mockUncuttable = new Set<string>();
 const mockBad = (url: string) => [...mockUncuttable].some((id) => url.endsWith(id));
+/** Schuhe, die schon auf dem Shop-Foto abgeschnitten sind */
+const mockCropped = new Set<string>();
 jest.mock('@/utils/keyedImage', () => ({
   keyedImageUri: async (url: string) => (mockBad(url) ? null : 'data:image/png;base64,AA'),
   isUncuttable: (url: string) => mockBad(url),
+  isCropped: (url: string) => [...mockCropped].some((id) => url.endsWith(id)),
 }));
 
 type Kind = 'top' | 'bottom' | 'shoes' | 'outer' | 'dress' | 'bag';
@@ -94,6 +97,7 @@ beforeEach(async () => {
   calls = { search: 0, fresh: 0 };
   soldOut = new Set();
   mockUncuttable.clear();
+  mockCropped.clear();
   photoChecked = [];
   freshDown = false;
   freshPrice = 40;
@@ -444,6 +448,34 @@ describe('Teile, deren Foto sich nicht freistellen lässt (sie fehlen sonst im B
     freshPrice = 55;
     expect(await within(130)).toBeNull();
     expect((await within(140))!.price).toBe(55);
+  });
+});
+
+describe('Schuhe, die schon auf dem Shop-Foto abgeschnitten sind (Davin 24.12.: „nur zur Hälfte zu sehen“)', () => {
+  const shoesOf = (o: Outfit) => o.items.find((p) => p.slot === 'shoes')!;
+  it('Outfit des Tages: ein ganzes, schon geprüftes Paar kommt kostenlos an die Stelle', async () => {
+    const o = stored('halb', GOOD);
+    const [auchHalb, ganz] = stored('paar', [
+      ['shoes', 'shoes', 'Loafer Leder'],
+      ['shoes', 'shoes', 'Loafer Wildleder'],
+    ]).items;
+    mockCropped.add(shoesOf(o).id).add(auchHalb.id);
+    await save({ ...o, options: { shoes: [auchHalb, ganz] } });
+    const now = (await liveDailyOutfit(request, 'de', DAY))!;
+    whole(now);
+    expect(now.id).toBe('halb');
+    expect(shoesOf(now).id).toBe(ganz.id);
+    expect(calls.search).toBe(0);
+    expect(photoChecked).toEqual([]);
+  });
+  it('gibt es keinen Ersatz, bleibt das Outfit des Tages stehen; aus dem Vorrat kommt lieber ein anderes', async () => {
+    const o = stored('halb', GOOD);
+    mockCropped.add(shoesOf(o).id);
+    await save(o);
+    expect((await liveDailyOutfit(request, 'de', DAY))!.id).toBe('halb');
+    await AsyncStorage.clear();
+    await rememberForDaily([o, stored('klar', GOOD)], DAY);
+    expect((await liveDailyOutfit(request, 'de', DAY))!.id).toBe('klar');
   });
 });
 

@@ -212,6 +212,7 @@ describe('keyedImageUri mit Ablage', () => {
  * in cutoutDisk.native.ts hochzählen – sonst zeigen gespeicherte Outfits noch die alten Bilder.
  * Danach hier die neuen Prüfsummen eintragen.
  * 24.12.: weiße und graue Reste weg, glatte Kanten, Umriss der Jacke wird mit abgelegt → c2.
+ * 24.12. abends: abgeschnittene Schuhe werden nur erkannt, die Bilder sind gleich (825 Fotos verglichen) → bleibt c3.
  */
 it('Freistellung unverändert oder Version hochgezählt', () => {
   const dir = join(__dirname, '..', 'utils');
@@ -223,5 +224,5 @@ it('Freistellung unverändert oder Version hochgezählt', () => {
     version: disk.CUTOUT_CACHE_VERSION,
     keyCutout: sum(readFileSync(join(dir, 'keyCutout.ts'), 'utf8')),
     make: sum(make),
-  }).toEqual({ version: 'c3', keyCutout: '4f9598b007c8df94', make: '6c7144ff0beb3e9e' });
+  }).toEqual({ version: 'c3', keyCutout: '9d312bf6b85fa18c', make: '00fcd5959402de98' });
 });

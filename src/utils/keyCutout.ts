@@ -8,6 +8,8 @@ export interface Rgba {
   data: Uint8Array;
   width: number;
   height: number;
+  /** Schuhe: schon auf dem Shop-Foto links oder rechts abgeschnitten */
+  cropped?: boolean;
 }
 
 const TOLERANCE = 14;
@@ -721,12 +723,60 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
   dropSpecks(isBg, w, h);
   // Helles Teil auf hellem Grund, und an der neuen Kante ist meist gar keine echte Kante (nur Grund-Verlauf oder
   // mitten im Stoff abgeschnitten)? Dann lieber das normale Foto als ein angefressenes Teil oder ein Schattenrand (Regel 6c).
-  if (
+  const weak =
     weakEdgeShare(data, w, h, isBg, used <= TIGHT ? WEAK_STEP_TIGHT : WEAK_STEP) > WEAK_EDGE_MAX &&
-    itemContrast(w * h, isBg, diff) < CLEAR_CONTRAST
-  )
-    return softKey(data, w, h, edge, bgPlane, blur);
-  return finish(data, w, h, isBg, bgPlane);
+    itemContrast(w * h, isBg, diff) < CLEAR_CONTRAST;
+  const cut = weak ? softKey(data, w, h, edge, bgPlane, blur) : finish(data, w, h, isBg, bgPlane);
+  return cut && shoes && cutByPhoto(data, w, h, isBg, diff) ? { ...cut, cropped: true } : cut;
+}
+
+/** ab diesem Abstand zum Grund ist es sicher Schuh und kein Schatten */
+const CROP_CONTRAST = 25;
+/** Schuh am Bildrand: so lang (Anteil der Höhe) muss er ihn berühren; knapp beschnittene ganze Schuhe kommen auf 0,08 */
+const CROP_BORDER = 0.12;
+/** aufgefüllter Rand: auf so viel der Höhe fängt das eigentliche Foto genau an derselben Linie an… */
+const CROP_LINE = 0.3;
+/** …und so lang liegt der Schuh an dieser Linie an; ganze Schuhe kommen dabei höchstens auf eine Linie von 0,2 */
+const CROP_TOUCH = 0.05;
+
+/**
+ * Hat schon der Shop den Schuh links oder rechts abgeschnitten (Davin 24.12.: „nur zur Hälfte zu sehen“)?
+ * Entweder läuft er aus dem Foto heraus, oder das Foto wurde danach mit einem einfarbigen Streifen verbreitert:
+ * dann endet der Schuh mitten im Bild an einer schnurgeraden Linie. Oben und unten zählt nicht, Schäfte und Sohlen sind gerade.
+ */
+function cutByPhoto(data: Uint8Array, w: number, h: number, isBg: Uint8Array, diff: ArrayLike<number>): boolean {
+  return [false, true].some((right) => {
+    const at = (y: number, d: number) => y * w + (right ? w - 1 - d : d);
+    /** längstes Stück der Höhe, auf dem `hit` gilt (Anteil) */
+    const longest = (hit: (y: number) => boolean) => {
+      let best = 0;
+      for (let y = 0, run = 0; y < h; y++) best = Math.max(best, (run = hit(y) ? run + 1 : 0));
+      return best / h;
+    };
+    const shoeAt = (y: number, d: number, far: (i: number) => number) =>
+      [0, 1, 2].some((k) => !isBg[at(y, d + k)] && far(at(y, d + k)) > CROP_CONTRAST);
+    if (longest((y) => shoeAt(y, 0, (i) => diff[i])) >= CROP_BORDER) return true;
+
+    // mittlere Farbe des Streifens ganz außen (Median)
+    const [r, g, b] = [0, 1, 2].map((c) => Uint8Array.from({ length: h }, (_, y) => data[at(y, 0) * 4 + c]).sort()[h >> 1]);
+    const off = (i: number) => Math.max(Math.abs(data[i * 4] - r), Math.abs(data[i * 4 + 1] - g), Math.abs(data[i * 4 + 2] - b));
+    /** Anteil der Höhe, der hier nicht mehr die Farbe des Streifens hat */
+    const share: number[] = [];
+    const reach = Math.floor(w / 3);
+    for (let d = 0; d < reach && (share[d - 8] ?? 0) <= 0.03; d++) {
+      let other = 0;
+      for (let y = 0; y < h; y++) if (off(at(y, d)) > 3) other++;
+      share.push(other / h);
+    }
+    let line = 0;
+    let jump = 0;
+    for (let d = 1; d + 1 < share.length; d++)
+      if (share[d + 1] - share[d - 1] > jump) {
+        jump = share[d + 1] - share[d - 1];
+        line = d;
+      }
+    return jump >= CROP_LINE && longest((y) => shoeAt(y, line + 1, off)) >= CROP_TOUCH;
+  });
 }
 
 /** Reste vom Grund: höchstens so viel dunkler / heller als der erwartete Grund */

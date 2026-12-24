@@ -22,7 +22,7 @@ jest.mock('@/services/ai', () => ({
   askStylist: jest.fn(),
   fetchServerStatus: jest.fn(async () => ({ ai: 'gemini', products: 'channel3', tryon: true })),
 }));
-jest.mock('@/utils/keyedImage', () => ({ keyedImageUri: async () => null, isUncuttable: () => false }));
+jest.mock('@/utils/keyedImage', () => ({ keyedImageUri: async () => null, isUncuttable: () => false, isCropped: () => false }));
 jest.mock('@/services/stats', () => ({ track: jest.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

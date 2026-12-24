@@ -14,12 +14,24 @@ export function MiniLook({
   width,
   height,
   onUncuttable,
+  onCropped,
 }: {
   items: Product[];
   width: number;
   height: number;
   max?: number;
   onUncuttable?(product: Product): void;
+  onCropped?(product: Product): Promise<boolean>;
 }) {
-  return <OutfitBoard items={items} width={width} height={height} numbered={false} compact onUncuttable={onUncuttable} />;
+  return (
+    <OutfitBoard
+      items={items}
+      width={width}
+      height={height}
+      numbered={false}
+      compact
+      onUncuttable={onUncuttable}
+      onCropped={onCropped}
+    />
+  );
 }

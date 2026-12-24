@@ -6,7 +6,7 @@ import { alternativesFor } from '@/services/ai/engine';
 import type { Outfit, Product, TasteProfile } from '@/services/types';
 import { cutoutUri } from '@/utils/api';
 import { needsKeying } from '@/utils/keyCutout';
-import { isUncuttable, keyedImageUri } from '@/utils/keyedImage';
+import { isCropped, isUncuttable, keyedImageUri } from '@/utils/keyedImage';
 
 import { outfitTotal } from './budget';
 import { needsRefresh } from './fresh';
@@ -20,7 +20,10 @@ const TRIES = 6;
 /** länger wartet niemand auf ein Foto */
 const CUT_WAIT_MS = 10_000;
 
-/** Lässt sich das Teil in „Ausgelegt“ zeigen? false = nein, undefined = Foto lädt gerade nicht */
+/** Schuh schon auf dem Shop-Foto abgeschnitten (bekannt, sobald er freigestellt ist)? */
+const cropped = (p: Product) => p.slot === 'shoes' && needsKeying(p.source) && isCropped(cutoutUri(p) ?? '');
+
+/** Lässt sich das Teil in „Ausgelegt“ ganz zeigen? false = nein, undefined = Foto lädt gerade nicht */
 export async function showable(p: Product): Promise<boolean | undefined> {
   const url = needsKeying(p.source) ? cutoutUri(p) : null;
   if (!url) return true;
@@ -31,7 +34,7 @@ export async function showable(p: Product): Promise<boolean | undefined> {
     new Promise<null>((r) => (timer = setTimeout(() => r(null), CUT_WAIT_MS))),
   ]);
   clearTimeout(timer);
-  if (uri) return true;
+  if (uri) return !cropped(p);
   return isUncuttable(url, shoes) ? false : undefined;
 }
 
@@ -71,9 +74,12 @@ export async function wholeOutfit(
   const [stock, seen] = await Promise.all([remoteProvider().stock!(needsRefresh(o.items), wish), Promise.all(o.items.map(showable))]);
   const { size, shoeSize } = wish;
   let look: Outfit = { ...o, request: { ...o.request, size, shoeSize }, items: o.items.map((p) => stock.get(p.id) ?? p) };
-  const bad = look.items.filter((p, i) => stock.get(p.id) === null || p.soldOut || inSize(p, wish) === false || (strict ? !seen[i] : seen[i] === false));
+  const gone = (p: Product) => stock.get(p.id) === null || p.soldOut || inSize(p, wish) === false;
+  const bad = look.items.filter((p, i) => gone(p) || (strict ? !seen[i] : seen[i] === false));
   for (const p of bad) {
     const other = await substituteFor(p, look, taste);
+    // angeschnittene Schuhe ohne Ersatz sind besser als gar kein Outfit
+    if (!other && !strict && !gone(p) && cropped(p)) continue;
     if (!other) return null;
     look = { ...look, items: look.items.map((q) => (q.id === p.id ? other : q)) };
   }

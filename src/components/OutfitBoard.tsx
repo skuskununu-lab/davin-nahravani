@@ -24,7 +24,7 @@ import { cutoutKey } from '@/utils/cutoutPins';
 import { cutoutShape, type CutoutShape } from '@/utils/cutoutShape';
 import { needsKeying } from '@/utils/keyCutout';
 import { releaseTurns } from '@/utils/inTurn';
-import { keyedImageUri } from '@/utils/keyedImage';
+import { isCropped, keyedImageUri } from '@/utils/keyedImage';
 
 import { bodyLayout, type PlacedPiece } from './bodyLayout';
 import { sortHeadToToe } from './pieces';
@@ -52,6 +52,7 @@ export function OutfitBoard({
   numbered = true,
   compact = false,
   onUncuttable,
+  onCropped,
 }: {
   items: Product[];
   width: number;
@@ -61,6 +62,8 @@ export function OutfitBoard({
   compact?: boolean;
   /** Shopfoto lässt sich nicht freistellen → Teil ersetzen */
   onUncuttable?(product: Product): void;
+  /** Schuh schon auf dem Shop-Foto abgeschnitten → ersetzen; false = kein Ersatz, dann bleibt er zu sehen */
+  onCropped?(product: Product): Promise<boolean>;
 }) {
   const styles = useStyles();
   const colors = useColors();
@@ -69,6 +72,8 @@ export function OutfitBoard({
   const sorted = sortHeadToToe(items);
   const [aspects, setAspects] = useState<Record<string, number>>({});
   const [failed, setFailed] = useState<Record<string, boolean>>({});
+  /** angeschnittene Schuhe: true = Ersatz wird gerade gesucht (so lange nicht zeigen), false = es gibt keinen */
+  const [replacing, setReplacing] = useState<Record<string, boolean>>({});
   // Packshots liegen fest in der App (Größe bekannt), sonst wird übers Netz freigestellt.
   const cutSource = (p: Product) => (packshotOf(p) ? 'local' : cutoutUri(p) ? 'server' : null);
   const known: Record<string, number> = { ...aspects };
@@ -77,7 +82,7 @@ export function OutfitBoard({
     if (ps) known[p.id] = ps.aspect;
   });
   // Live-Shopfotos, die sich nicht freistellen lassen, werden ausgeblendet statt gerahmt (Regel 6p)
-  const hidden = (p: Product) => !!failed[p.id] && needsKeying(p.source);
+  const hidden = (p: Product) => !!replacing[p.id] || (!!failed[p.id] && needsKeying(p.source));
   const photos = new Set(sorted.filter((p) => !cutSource(p) || (failed[p.id] && !hidden(p))).map((p) => p.id));
   const shapes: Record<string, CutoutShape | undefined> = {};
   sorted.forEach((p) => {
@@ -147,6 +152,14 @@ export function OutfitBoard({
                   setFailed((f) => ({ ...f, [pp.product.id]: true }));
                   if (needsKeying(pp.product.source)) onUncuttable?.(pp.product);
                 }}
+                onCropped={() => {
+                  const { id } = pp.product;
+                  if (!onCropped || id in replacing) return;
+                  setReplacing((r) => ({ ...r, [id]: true }));
+                  void onCropped(pp.product).then((done) => {
+                    if (!done) setReplacing((r) => ({ ...r, [id]: false }));
+                  });
+                }}
               />
             </Animated.View>
           </React.Fragment>
@@ -214,6 +227,7 @@ function Piece({
   asPhoto,
   onSize,
   onFail,
+  onCropped,
 }: {
   product: Product;
   w: number;
@@ -228,6 +242,7 @@ function Piece({
   asPhoto: boolean;
   onSize(aspect: number): void;
   onFail(): void;
+  onCropped(): void;
 }) {
   const styles = useStyles();
   const packshot = packshotOf(product);
@@ -239,6 +254,10 @@ function Piece({
   useEffect(() => {
     if (keyFailed) onFail();
   }, [keyFailed, onFail]);
+  const cropped = live && !!keyed?.uri && product.slot === 'shoes' && isCropped(uri);
+  useEffect(() => {
+    if (cropped) onCropped();
+  }, [cropped, onCropped]);
   // Teil ohne ladbares Foto: nichts zeigen statt einer Karte mit Zeichnung (Davin 21.12.: keine Teile ohne echtes Bild)
   const [missing, setMissing] = useState(false);
   const onMissing = useCallback(() => setMissing(true), []);

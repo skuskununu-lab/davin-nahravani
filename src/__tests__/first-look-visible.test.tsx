@@ -25,6 +25,7 @@ jest.mock('@/utils/keyedImage', () => ({
   keyedImageUri: (url: string) =>
     new Promise((done) => mockCuts.set(/c3-[\w-]+/.exec(url)![0], () => done('data:image/png;base64,AA'))),
   isUncuttable: () => false,
+  isCropped: () => false,
 }));
 jest.mock('@/services/stats', () => ({ track: jest.fn() }));
 

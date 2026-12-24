@@ -20,6 +20,7 @@ jest.mock('@/services/ai', () => ({
 jest.mock('@/utils/keyedImage', () => ({
   keyedImageUri: async () => null,
   isUncuttable: (url: string) => url.includes('c3-blass'),
+  isCropped: () => false,
 }));
 jest.mock('@/services/stats', () => ({ track: jest.fn() }));
 

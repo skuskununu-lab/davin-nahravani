@@ -391,6 +391,38 @@ describe('Schuhe (Davin 17.12.: saubere Konturen, keine Hintergrundreste, nichts
   });
 });
 
+describe('Davin 24.12.: Schuh schon auf dem Shop-Foto abgeschnitten („nur zur Hälfte zu sehen“)', () => {
+  /** zwei ovale Schuhe nebeneinander, der linke geht von x = 10 bis 90, der rechte von 105 bis 185 */
+  const pair = (x: number, y: number): [number, number, number] =>
+    [50, 145].some((cx) => ((x - cx) / 40) ** 2 + ((y - 100) / 70) ** 2 < 1) ? [40, 60, 50] : [236, 236, 234];
+  const cropped = (paint: typeof pair, shoes = true) => keyOutBackground(image(200, 200, paint), undefined, shoes)!.cropped;
+
+  it('ein ganzes Paar ist in Ordnung, auch wenn das Foto links und rechts verbreitert wurde', () => {
+    expect(cropped(pair)).toBeFalsy();
+    expect(cropped((x, y) => (x < 6 || x > 189 ? [222, 222, 219] : pair(x, y)))).toBeFalsy();
+  });
+  it('das Foto hört mitten im Schuh auf und wurde mit einem Streifen verbreitert (Sneaker aus dem Vergleichsbild)', () => {
+    expect(cropped((x, y) => (x < 30 ? [222, 222, 219] : pair(x, y)))).toBe(true);
+    expect(cropped((x, y) => (x >= 160 ? [222, 222, 219] : pair(x, y)))).toBe(true);
+  });
+  it('der Schuh läuft aus dem Bild heraus', () => {
+    expect(cropped((x, y) => pair(x + 13, y))).toBe(true);
+  });
+  it('gilt nur für Schuhe und ändert am Bild nichts', () => {
+    const half = image(200, 200, (x, y) => (x < 30 ? [222, 222, 219] : pair(x, y)));
+    expect(keyOutBackground(half)!.cropped).toBeUndefined();
+    const { cropped: _, ...cut } = keyOutBackground(half, undefined, true)!;
+    expect(cut.data).toHaveLength(cut.width * cut.height * 4);
+  });
+  it('gerade Schäfte von Stiefeln sind keine Schnittkante', () => {
+    // so groß wie in der App (640 px): hoher Schaft, der nach unten nur 16 px breiter wird
+    const boots = image(640, 640, (x, y) =>
+      y >= 64 && y < 576 && Math.abs(x - 320) < 128 + (y - 64) / 32 ? [60, 40, 30] : [240, 240, 240],
+    );
+    expect(keyOutBackground(boots, undefined, true)!.cropped).toBeFalsy();
+  });
+});
+
 describe('Davin 24.12.: weiße Reste, Taschen-Henkel, ausgefranste Kanten', () => {
   const alphaIn = (cut: { data: Uint8Array; width: number }, x: number, y: number) => cut.data[(y * cut.width + x) * 4 + 3];
   /** wie viele fast weiße Pixel sind im Bild noch zu sehen? */

@@ -13,7 +13,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Button, T, formatPrice, tap } from '@/components/ui';
 import { budgetMiss } from '@/services/products/budget';
-import { useSubstitute } from '@/components/useSubstitute';
+import { useCroppedShoes, useSubstitute } from '@/components/useSubstitute';
 import { useApp } from '@/state/AppState';
 import { useProgress } from '@/state/progress';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -40,6 +40,7 @@ export default function ResultsScreen() {
   const budgetAsk = daily ? null : openAsk;
   const progress = useProgress();
   const substitute = useSubstitute();
+  const replaceCropped = useCroppedShoes();
   const locale = i18n.language === 'en' ? 'en' : 'de';
   // gewählt wird der Look selbst, nicht seine Nummer: kommen neue Looks, steht wieder der erste da
   // und eine Wahl währenddessen bleibt
@@ -145,7 +146,7 @@ export default function ResultsScreen() {
                     accessibilityState={{ selected: i === index }}
                     style={[styles.look, i === index && styles.lookActive]}
                   >
-                    <MiniLook items={o.items} width={64} height={84} max={3} onUncuttable={(p) => void substitute(o, p)} />
+                    <MiniLook items={o.items} width={64} height={84} max={3} onUncuttable={(p) => void substitute(o, p)} onCropped={replaceCropped(o)} />
                     <T numberOfLines={1} style={[styles.lookText, i === index && styles.lookTextActive]}>
                       {t('results.look', { n: i + 1 })}
                     </T>
