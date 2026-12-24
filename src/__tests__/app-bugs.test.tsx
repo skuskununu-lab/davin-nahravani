@@ -7,6 +7,7 @@ import { act, useEffect } from 'react';
 import { AppState } from 'react-native';
 import { createRoot } from 'test-renderer';
 
+import { typedNumber } from '@/components/Stepper';
 import { askStylist, fetchServerStatus } from '@/services/ai';
 import { forgetFresh } from '@/services/products/fresh';
 import { ADD_ITEM_ID } from '@/services/products/types';
@@ -180,6 +181,39 @@ test('„Danke“ im Chat: keine neue Runde, die Outfits bleiben; „Ok“ auf e
   answer({ outfits: [look('b', [TOP, PANTS, LOAFERS])] });
   await act(async () => app.sendChat('ok'));
   expect(asked).toHaveLength(3);
+});
+
+test('neuer Chat: die Budget-Frage von vorher ist weg, ein „Hallo“ startet keine Runde', async () => {
+  await start();
+  answer((r) => ({ request: r, budgetAsk: { max: 100, raised: 110, outfits: [] } }));
+  await act(async () => app.sendChat('bis 100 Euro'));
+  await act(async () => app.newChat());
+  jest.mocked(askStylist).mockClear();
+  await act(async () => app.sendChat('Hallo'));
+  expect(askStylist).not.toHaveBeenCalled();
+});
+
+test('Chat ohne Ergebnis: der Hinweis steht allein da, ohne leere Zeilen davor', async () => {
+  await start();
+  answer({ reply: '', notice: 'Gerade nichts gefunden.' });
+  await act(async () => app.sendChat('etwas in Lila'));
+  expect(app.messages.at(-1)!.text).toBe('Gerade nichts gefunden.');
+});
+
+test('Temperatur tippen: Komma und Punkt sind Nachkommastellen, das lange Minus zählt', () => {
+  expect(['12,5', '12.5', '3,4', '−5', '-5', '18', '18°', '-', ''].map(typedNumber)).toEqual([13, 13, 3, -5, -5, 18, 18, null, null]);
+});
+
+test('Outfit des Tages: neue Fassung (andere Größe) gilt auch, wenn es schon offen war; eigene Änderungen bleiben', async () => {
+  await start();
+  const before = look('tag', [TOP, PANTS, BOOTS]);
+  const other = look('tag', [TOP, PANTS, LOAFERS]);
+  await act(async () => app.showDaily(before));
+  await act(async () => app.updateDaily(before, other));
+  expect(app.today).toBe(other);
+  // inzwischen selbst getauscht: das zählt
+  await act(async () => app.updateDaily(before, before));
+  expect(app.today).toBe(other);
 });
 
 test('Formular nach einem Chat: nur Fotos und Knöpfe zählen, alte Chat-Wünsche nicht (Davin 24.12.)', async () => {

@@ -90,17 +90,23 @@ export async function findBuys(outfit: Outfit, provider: ProductProvider = remot
             styles: req.styles,
             limit: 30,
           });
-          const best = list
+          const ranked = list
             .map((p) => ({ ...p, slot: idea.slot, type: idea.type, forGender: req.gender }))
             .filter((p) => fitsAudience(p, req.gender) && (!cap || p.price <= cap))
             .filter((p) => !wrongKind(p))
             .map((p, rank) => ({ p, s: outfit.items.reduce((sum, o) => sum + pairScore(p, o), 0) - rank * 0.15 }))
             .sort((a, b) => b.s - a.s)
-            .slice(0, idea.slot === 'shoes' ? SHOE_CANDIDATES : CANDIDATES)
             .map((x) => x.p);
-          // nur direkt Kaufbares (Davin 23.12.): im Shop schon Ausverkauftes braucht auch keine Foto-Prüfung
-          const now = await provider.stock?.(best, req);
-          return best.filter((p) => now?.get(p.id) !== null).map((p) => now?.get(p.id) ?? p);
+          // nur direkt Kaufbares in der eigenen Größe (Davin 23.12.): alles andere braucht auch keine Foto-Prüfung.
+          // Fällt etwas weg, rücken die nächsten Treffer nach; geprüft werden nie mehr als n Fotos.
+          const n = idea.slot === 'shoes' ? SHOE_CANDIDATES : CANDIDATES;
+          const best: Product[] = [];
+          for (let at = 0; best.length < n && at < Math.min(ranked.length, n * 3); at += n) {
+            const part = ranked.slice(at, at + n);
+            const now = await provider.stock?.(part, req);
+            best.push(...part.filter((p) => now?.get(p.id) !== null).map((p) => now?.get(p.id) ?? p));
+          }
+          return best.slice(0, n);
         } catch (e) {
           error = e instanceof ProductSourceError && e.reason === 'credits' ? 'credits' : (error ?? 'down');
           return null;

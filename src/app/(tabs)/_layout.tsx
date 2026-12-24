@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router/js-tabs';
 import { useTranslation } from 'react-i18next';
+import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useColors } from '@/theme';
@@ -9,6 +10,7 @@ export default function TabsLayout() {
   const { t } = useTranslation();
   const colors = useColors();
   const { bottom } = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   return (
     <Tabs
       screenOptions={{
@@ -20,7 +22,8 @@ export default function TabsLayout() {
           borderTopColor: colors.line,
           height: 54 + bottom,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        // sehr schmale Handys: „Favourites“ passt sonst nicht ganz hin
+        tabBarLabelStyle: { fontSize: width < 340 ? 10 : 11, fontWeight: '600' },
         // Android: Tab-Leiste beim Tippen ausblenden, damit die Eingabe Platz hat
         tabBarHideOnKeyboard: true,
       }}

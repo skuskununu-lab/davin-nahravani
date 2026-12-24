@@ -31,6 +31,12 @@ interface Props {
   allowNegative?: boolean;
 }
 
+/** getippte Zahl, gerundet: „12,5“ und „12.5“ sind 13 (nicht 125), auch das lange Minus („−5“) zählt; null = keine Zahl */
+export function typedNumber(text: string): number | null {
+  const n = parseFloat(text.replace(/[−–]/g, '-').replace(',', '.').replace(/[^\d.-]/g, ''));
+  return Number.isFinite(n) ? Math.round(n) : null;
+}
+
 export function Stepper({
   value,
   onChange,
@@ -80,8 +86,8 @@ export function Stepper({
           onBlur={() => setEditing(false)}
           onChangeText={(t) => {
             setText(t);
-            const n = parseInt(t.replace(/[^\d-]/g, ''), 10);
-            if (!Number.isFinite(n)) onChange(null);
+            const n = typedNumber(t);
+            if (n === null) onChange(null);
             else onChange(Math.max(allowNegative ? min : Math.max(0, min), Math.min(max, n)));
           }}
           placeholder={emptyLabel}

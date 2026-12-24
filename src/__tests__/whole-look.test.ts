@@ -230,7 +230,7 @@ const GOOD: [Product['slot'], Kind, string][] = [
   ['shoes', 'shoes', 'Chelsea Boots Wildleder'],
 ];
 const dailyKey = `ob.daily.v4.${DAY}.men`;
-const save = (outfit: Outfit, built = false) => AsyncStorage.setItem(dailyKey, JSON.stringify({ ctx: 'x', outfit, built }));
+const save = (outfit: Outfit, built: boolean | number = false) => AsyncStorage.setItem(dailyKey, JSON.stringify({ ctx: 'x', outfit, built }));
 
 describe('falsche Teile in der Suche', () => {
   const wrongFirst = (first: (text: string) => ReturnType<typeof raw>[]) => {
@@ -384,6 +384,11 @@ describe('gespeichertes Outfit des Tages', () => {
     expect(await liveDailyOutfit(request, 'de', DAY)).toBeNull();
     expect(calls.search).toBe(searches);
   });
+  it('passt es wieder nicht (z. B. noch eine No-Go-Farbe), wird höchstens zweimal am Tag gebaut (Kosten)', async () => {
+    await save(stored('davin', DAVIN), 2);
+    expect(await liveDailyOutfit(request, 'de', DAY)).toBeNull();
+    expect(calls.search).toBe(0);
+  });
   it('alte Tage werden weggeräumt', async () => {
     await AsyncStorage.setItem('ob.daily.v4.2026-12-20.men', '{}');
     await save(stored('gut', GOOD));
@@ -431,6 +436,14 @@ describe('Teile, deren Foto sich nicht freistellen lässt (sie fehlen sonst im B
     expect(await substituteFor(o.items[0], { ...o, options })).toBeNull();
     expect((await substituteFor(o.items[0], { ...o, options: { top: [...options.top, gut] } }))!.id).toBe(gut.id);
     expect(photoChecked).toEqual([]);
+  });
+  it('inzwischen teurer geworden: von selbst kommt nichts ins Outfit, das über dem Budget liegt', async () => {
+    const o = stored('alt', GOOD); // 3 Teile zu je 40 €
+    const options = { top: stored('neu', [['top', 'top', 'Strickpullover']]).items };
+    const within = (maxBudget: number) => substituteFor(o.items[0], { ...o, options, request: { ...o.request, maxBudget } });
+    freshPrice = 55;
+    expect(await within(130)).toBeNull();
+    expect((await within(140))!.price).toBe(55);
   });
 });
 

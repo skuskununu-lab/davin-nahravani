@@ -164,7 +164,7 @@ function withoutDemo(result: StylistResponseBody, locale?: string): StylistRespo
     (locale === 'en'
       ? 'The product search is not reachable right now – your last outfits stay. Please try again in a moment.'
       : 'Die Produktsuche ist gerade nicht erreichbar – deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.');
-  return { ...result, outfits: [], notice, products: 'demo' };
+  return { ...result, outfits: [], reply: notice, notice, products: 'demo' };
 }
 
 /**

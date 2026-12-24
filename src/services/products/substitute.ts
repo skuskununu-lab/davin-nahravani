@@ -8,6 +8,7 @@ import { cutoutUri } from '@/utils/api';
 import { needsKeying } from '@/utils/keyCutout';
 import { isUncuttable, keyedImageUri } from '@/utils/keyedImage';
 
+import { outfitTotal } from './budget';
 import { needsRefresh } from './fresh';
 import { checkedVersion, deviceVerdicts } from './photoVerdicts';
 import { completeLook } from './pieceKind';
@@ -43,8 +44,13 @@ export async function substituteFor(p: Product, outfit: Outfit, taste?: TastePro
     .slice(0, TRIES);
   if (!list.length) return null;
   const stock = await remoteProvider().stock!(needsRefresh(list), outfit.request);
+  const others = outfitTotal(outfit.items.filter((q) => q.id !== p.id));
+  const max = outfit.request.maxBudget;
   for (const q of list) {
-    if (stock.get(q.id) !== null && (await showable(q))) return stock.get(q.id) ?? q;
+    const now = stock.get(q.id) === null ? null : (stock.get(q.id) ?? q);
+    // inzwischen teurer geworden: nie von selbst über das Budget
+    if (!now || (max && now.price > p.price && others + now.price > max)) continue;
+    if (await showable(now)) return now;
   }
   return null;
 }

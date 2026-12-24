@@ -324,7 +324,7 @@ async function dailyFor(
 
   // heute schon gebaut: nicht noch einmal (Kosten) – dann bleibt das Outfit von vorhin, oder es gibt heute keins
   // (hatte es eine No-Go-Farbe oder war es unvollständig, darf einmal neu gebaut werden: Vorgaben gehen vor Kosten)
-  if (built && !wrong) return cached?.outfit ?? null;
+  if (built && (!wrong || built > 1)) return cached?.outfit ?? null;
 
   // 2. sonst ein neues bauen
   const diag = emptyDiag();

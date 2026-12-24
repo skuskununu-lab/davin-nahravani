@@ -117,6 +117,7 @@ export default function HomeScreen() {
     createOutfits,
     today: opened,
     showDaily,
+    updateDaily,
     showLastLooks,
     busy,
     aiMode,
@@ -238,6 +239,10 @@ export default function HomeScreen() {
   const sizes = `${request.size}|${request.shoeSize}`;
   const [dailySizes, setDailySizes] = useState(sizes);
   if (!sliding && dailySizes !== sizes) setDailySizes(sizes);
+  // No-Go-Farben und Größen je Marke aus den Einstellungen gelten, sobald man wieder auf der Startseite ist
+  const rules = JSON.stringify([preferences.avoidColors, preferences.brandSizes]);
+  const [dailyRules, setDailyRules] = useState(rules);
+  if (focused && dailyRules !== rules) setDailyRules(rules);
 
   // Outfit des Tages: jeden Tag ein anderer Look aus echten Teilen (Live-Suche, Schuhe nur als geprüftes Paar).
   // Ohne Live-Suche oder ohne Paar-Foto gibt es heute keins (keine alten Beispiel-Fotos mit einzelnem Schuh).
@@ -315,13 +320,18 @@ export default function HomeScreen() {
       saved,
       // gelernter Geschmack inkl. Nischen (Davin 21.12.) – gewählte Stile gehen vor
       taste,
-    ).then((o) => alive && setDaily(o));
+    ).then((o) => {
+      if (!alive) return;
+      setDaily(o);
+      // war es schon offen, gilt auch dort die neue Fassung
+      if (o) updateDaily(opened, o);
+    });
     return () => {
       alive = false;
     };
-    // nur Geschlecht, Alter, Größen, Tag und Wetter-Stufe zählen – sonst ändert sich der Look bei jedem Tippen
+    // nur Geschlecht, Alter, Größen, No-Go-Farben, Tag und Wetter-Stufe zählen – sonst ändert sich der Look bei jedem Tippen
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [today, request.gender, request.age, dailySizes, locale, productMode, weatherReady, dailyWeatherKey]);
+  }, [today, request.gender, request.age, dailySizes, dailyRules, locale, productMode, weatherReady, dailyWeatherKey]);
 
   const weatherLine = weather
     ? [
@@ -375,8 +385,9 @@ export default function HomeScreen() {
                 <T style={styles.heroGreeting}>
                   {firstName ? t(`home.greeting_${dayPart}`, { name: firstName }) : t(`home.hello_${dayPart}`)}
                 </T>
-                <T style={styles.heroTitle}>
-                  {t('home.titleStart')} <T style={styles.heroTitleItalic}>{t('home.titleItalic')}</T> {t('home.titleEnd')}
+                <T style={[styles.heroTitle, width < 340 && styles.heroTitleSmall]}>
+                  {t('home.titleStart')}{' '}
+                  <T style={[styles.heroTitleItalic, width < 340 && styles.heroTitleSmall]}>{t('home.titleItalic')}</T> {t('home.titleEnd')}
                 </T>
               </View>
               <View style={styles.heroArch}>
@@ -880,6 +891,8 @@ const useStyles = makeStyles((colors) =>
     heroGreeting: { fontFamily: fonts.serifItalic, fontSize: 16, color: CREAM.espressoSoft },
     heroTitle: { fontFamily: fonts.serifBold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6, color: CREAM.espresso },
     heroTitleItalic: { fontFamily: fonts.serifItalic, fontSize: 32, lineHeight: 38, color: CREAM.espresso },
+    // sehr schmale Handys: sonst bricht „wearing“ mitten im Wort um
+    heroTitleSmall: { fontSize: 27, lineHeight: 33 },
     heroArch: {
       width: 136,
       height: 184,

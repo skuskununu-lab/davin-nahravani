@@ -171,6 +171,8 @@ interface AppState {
   /** geöffnetes „Outfit des Tages“ (/results?today=1); `outfits` sind immer die zuletzt erstellten */
   today: Outfit | null;
   showDaily(outfit: Outfit): void;
+  /** neue Fassung des „Outfit des Tages“ (z. B. andere Größe); hat man es inzwischen selbst geändert, bleibt es so */
+  updateDaily(before: Outfit | null, outfit: Outfit): void;
   /** vor dem Öffnen der zuletzt erstellten Outfits: eine offene Budget-Frage oder alte Meldung verdeckt sie nicht */
   showLastLooks(): void;
   sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
@@ -235,8 +237,8 @@ function assistantMessage(result: StylistResponseBody): ChatMessage {
   return {
     id: newId('msg'),
     role: 'assistant',
-    // Hinweis nicht doppelt zeigen (Tageslimit: Antwort und Hinweis sind derselbe Satz)
-    text: result.notice && result.notice !== result.reply ? `${result.reply}\n\n${result.notice}` : result.reply,
+    // Hinweis nicht doppelt zeigen (Tageslimit: Antwort und Hinweis sind derselbe Satz); ohne Outfits ist die Antwort leer
+    text: [...new Set([result.reply, result.notice])].filter(Boolean).join('\n\n'),
     outfitIds: result.outfits.map((o) => o.id),
     suggestions: result.suggestions,
     createdAt: Date.now(),
@@ -712,6 +714,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLastNotice(null);
   }, []);
 
+  const updateDaily = useCallback((before: Outfit | null, outfit: Outfit) => {
+    setToday((o) => (o === before && o?.id === outfit.id ? outfit : o));
+  }, []);
+
   // im Chat bleibt die Budget-Frage offen (askRef), dort steht sie als Nachricht
   const showLastLooks = useCallback(() => {
     setLastNotice(null);
@@ -948,6 +954,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const newChat = useCallback(() => {
     resetChatState();
+    // die Budget-Frage gehört zum alten Chat: sonst startet ein „Hallo“ im neuen eine Runde
+    askRef.current = null;
     setLastNotice(null);
   }, [resetChatState]);
 
@@ -1335,6 +1343,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       shuffleOutfits,
       today,
       showDaily,
+      updateDaily,
       showLastLooks,
       sendChat,
       removeChatRef,
@@ -1411,6 +1420,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       shuffleOutfits,
       today,
       showDaily,
+      updateDaily,
       showLastLooks,
       sendChat,
       removeChatRef,

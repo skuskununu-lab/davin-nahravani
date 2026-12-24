@@ -29,14 +29,14 @@ export default function OnboardingScreen() {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'en' ? 'en' : 'de';
-  const { request, completeOnboarding } = useApp();
+  const { request, preferences, completeOnboarding } = useApp();
   const [step, setStep] = useState(0);
   const [gender, setGender] = useState<Audience>(request.gender);
   const [age, setAge] = useState<number | null>(request.age ?? null);
   const [size, setSize] = useState<ClothingSize | null>(request.size ?? null);
   const [shoeSize, setShoeSize] = useState<number | null>(request.shoeSize ?? null);
   const [styleIds, setStyleIds] = useState<StyleId[]>(request.styles);
-  const [likeColors, setLikeColors] = useState<string[]>([]);
+  const [likeColors, setLikeColors] = useState<string[]>(preferences.likeColors);
   const [sliding, setSliding] = useState(false);
 
   const finish = () => {

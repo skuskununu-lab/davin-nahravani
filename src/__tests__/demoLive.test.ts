@@ -9,6 +9,7 @@ import { POST as stylistRoute } from '@/app/api/stylist+api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { askStylist } from '@/services/ai';
+import { demoStylist } from '@/services/ai/demo-stylist';
 import { resetDeviceVerdicts } from '@/services/products/photoVerdicts';
 import { defaultRequest } from '@/services/types';
 
@@ -112,6 +113,21 @@ describe('nie Demo-Teile (Davin 17.12.: immer dieselben 5 Schuhe von der Seite)'
       const res = await ask();
       expect(res.outfits).toHaveLength(0);
       expect(res.notice).toMatch(/letzten Outfits bleiben stehen/);
+    } finally {
+      global.fetch = realFetch;
+    }
+  });
+
+  it('KI und Produktsuche beide aus: die Antwort verspricht keine Vorschläge, die es nicht gibt', async () => {
+    const realFetch = global.fetch;
+    // dann schickt der Server Outfits aus der alten Beispiel-Liste
+    global.fetch = (async (_url: string, init?: RequestInit) =>
+      new Response(JSON.stringify(demoStylist(JSON.parse(String(init?.body)))))) as typeof fetch;
+    try {
+      const res = await ask();
+      expect(res.outfits).toHaveLength(0);
+      expect(res.reply).toBe(res.notice);
+      expect(res.reply).toMatch(/Produktsuche ist gerade nicht erreichbar/);
     } finally {
       global.fetch = realFetch;
     }

@@ -400,6 +400,26 @@ describe('Kaufempfehlungen als Shop-Teile', () => {
     expect(paid).toEqual(['Suche', 'Foto-Prüfung']);
   });
 
+  it('die ersten Treffer gibt es nicht in der eigenen Größe: die nächsten rücken nach, geprüft werden nicht mehr Fotos', async () => {
+    const checked: string[] = [];
+    const provider: ProductProvider = {
+      id: 'channel3',
+      async search() {
+        return Array.from({ length: 12 }, (_, i) => ({ ...shopItem(`c3-${i}`, 'shoes', 'loafers', 90), source: 'channel3' as const }));
+      },
+      async pickPhotos(list) {
+        checked.push(...list.map((p) => p.id));
+        return new Map(list.map((p) => [p.id, p.imageUrl!]));
+      },
+      async stock(list) {
+        return new Map(list.map((p) => [p.id, Number(p.id.slice(3)) < 6 ? null : p]));
+      },
+    };
+    const res = await findBuys(outfit([ideas[0]]), provider);
+    expect(res.picks.map((p) => p.product.id)).toEqual(['c3-6']);
+    expect(checked).toEqual(['c3-6', 'c3-7', 'c3-8', 'c3-9']);
+  });
+
   it('Produktsuche leer (402): klare Meldung, nichts gemerkt', async () => {
     const { ProductSourceError } = jest.requireActual('@/services/products/types');
     const provider: ProductProvider = {

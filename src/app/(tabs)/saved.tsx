@@ -19,6 +19,7 @@ import { Button, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
 import { inSize, wishedSize } from '@/services/products/sizes';
 import type { Locale, Outfit, Slot } from '@/services/types';
+import { quotaHit } from '@/services/quota';
 import { fitsBudget } from '@/services/wishlist';
 import { useApp, type WishItem } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -190,7 +191,9 @@ function Wishlist() {
   }, [refreshWishlist]);
   const [slot, setSlot] = useState<Slot | null>(null);
   const slots = SLOT_ORDER.filter((s) => wishlist.some((w) => w.slot === s));
-  const shown = slot ? wishlist.filter((w) => w.slot === slot) : wishlist;
+  // letztes Teil dieser Art entfernt: wieder alle zeigen, sonst bleibt die Seite leer
+  const active = slot && slots.includes(slot) ? slot : null;
+  const shown = active ? wishlist.filter((w) => w.slot === active) : wishlist;
 
   if (!wishlist.length)
     return (
@@ -207,13 +210,13 @@ function Wishlist() {
     <View style={{ gap: spacing.md }}>
       {slots.length > 1 && (
         <ChipRow>
-          <Chip label={t('wishlist.all', { n: wishlist.length })} selected={!slot} onPress={() => setSlot(null)} />
+          <Chip label={t('wishlist.all', { n: wishlist.length })} selected={!active} onPress={() => setSlot(null)} />
           {slots.map((s) => (
             <Chip
               key={s}
               label={t(s === 'bottom' && request.gender === 'men' ? 'pieceChoice.bottom_men' : `pieceChoice.${s}`)}
-              selected={slot === s}
-              onPress={() => setSlot(slot === s ? null : s)}
+              selected={active === s}
+              onPress={() => setSlot(active === s ? null : s)}
             />
           ))}
         </ChipRow>
@@ -255,7 +258,8 @@ function WishRow({ item }: { item: WishItem }) {
     const ok = await outfitsWithPiece(item);
     setWorking(false);
     if (ok) router.push('/results');
-    else setFailed(t('wishlist.failed'));
+    // Tageslimit: dafür kommt schon die eigene Meldung (LimitSheet)
+    else if (!quotaHit()) setFailed(t('wishlist.failed'));
   };
 
   return (

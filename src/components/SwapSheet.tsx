@@ -51,9 +51,10 @@ export function SwapSheet({
   const locale = i18n.language === 'en' ? 'en' : 'de';
   // Bei vielen Optionen nach Art filtern (z. B. nur Sneaker)
   const [filter, setFilter] = useState<{ id?: string; type: GarmentType | null }>({ type: null });
-  const type = filter.id === current?.id ? filter.type : null;
-  const setType = (ty: GarmentType | null) => setFilter({ id: current?.id, type: ty });
   const types = Array.from(new Set(alternatives.map((p) => p.type)));
+  // letztes Teil dieser Art aus der Liste gefallen (z. B. ausverkauft): wieder alle zeigen
+  const type = filter.id === current?.id && filter.type && types.includes(filter.type) ? filter.type : null;
+  const setType = (ty: GarmentType | null) => setFilter({ id: current?.id, type: ty });
   const shown = type ? alternatives.filter((p) => p.type === type) : alternatives;
   // Hinweis (z. B. „Neue Schuhe gefunden“) und neue Teile stehen oben → dorthin scrollen, sonst sieht man sie unten am Knopf nicht
   const scroll = useRef<ScrollViewInstance>(null);
