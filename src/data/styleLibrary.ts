@@ -7,6 +7,7 @@
 import type { StyleId } from '@/services/types';
 
 import { STYLE_GUIDE } from './styleGuide';
+import { brandKey, traitsIn, type StyleHint } from './traits';
 
 interface StyleEntry {
   name: string;
@@ -376,8 +377,9 @@ const GENERAL: StyleEntry[] = STYLE_GUIDE.slice(LIBRARY, STYLIST)
 
 export const STYLE_LIBRARY: StyleEntry[] = [...GENERAL, ...SPECIAL];
 
+const shortName = (s: StyleEntry) => s.name.replace(/ \(.*\)$/, '');
 /** alle Stil-Namen in einer Zeile (die KI wählt daraus den, der zu den Fotos passt) */
-export const STYLE_NAMES = STYLE_LIBRARY.map((s) => s.name.replace(/ \(.*\)$/, '')).join(', ');
+export const STYLE_NAMES = STYLE_LIBRARY.map(shortName).join(', ');
 
 /** höchstens so viele Stile bekommt die KI ausführlich (Fotos: bis zu 3 verschiedene) */
 const MAX_STYLES = 4;
@@ -392,8 +394,40 @@ export function stylesNamed(text: string): StyleEntry[] {
     .slice(0, MAX_STYLES);
 }
 
+/** Namen der Stile, die ein Text nennt (die ersten `max`) */
+export const styleNamesIn = (text: string, max: number): string[] => stylesNamed(text).slice(0, max).map(shortName);
+
 /** die nächsten Style-Chips zu einem Stil-Namen (höchstens 3), für alles, was ohne KI rechnet */
 export const chipsNamed = (text: string): StyleId[] => [...new Set(stylesNamed(text).flatMap((s) => s.chips))].slice(0, 3);
+
+/** ein Stil der Sammlung in Merkmalen: „typische Teile – Marken – avoid: …“ */
+function hintOf({ text }: StyleEntry): StyleHint {
+  const parts = text.replace(/\.$/, '').split(' – ');
+  const avoid = parts.filter((p) => p.startsWith('avoid:'));
+  // „no logo at all“ steht bei den typischen Teilen, heißt aber: passt nicht
+  const never = text.match(/\bno \w+/g) ?? [];
+  const names = (p: string) => p.split(/[,;]/).map((b) => b.replace(/^ ?cheaper:/, '').trim());
+  // Marken: ein Abschnitt, in dem jedes Wort zwischen den Kommas groß anfängt
+  const brands = parts.slice(1).filter((p) => !avoid.includes(p) && names(p).every((b) => /^[A-ZÉ]/.test(b)));
+  const typical = parts.filter((p) => !avoid.includes(p) && !brands.includes(p)).join(', ').replace(/\bno \w+/g, '');
+  // „logos“ heißt hier: große, auffällige
+  const wrong = [...avoid, ...never].join(', ').replace(/\blogos?\b/g, 'big logo');
+  return { typical: traitsIn(typical), avoid: traitsIn(wrong), brands: brands.flatMap(names).map(brandKey) };
+}
+
+/**
+ * Das Stil-Wissen auch beim Aussuchen der Teile (bisher las es nur die KI beim Planen), kostenlos.
+ * title = Titel des Outfits: Bei Fotos mit verschiedenen Stilen bekommt jedes Outfit seinen eigenen.
+ */
+export function styleHint(words: string, title = ''): StyleHint | undefined {
+  const named = stylesNamed(words);
+  const own = stylesNamed(title).filter((s) => named.includes(s));
+  const hints = (own.length ? own : named).map(hintOf);
+  if (!hints.length) return undefined;
+  const all = (key: 'typical' | 'avoid') => [...new Set(hints.flatMap((h) => h[key]))];
+  const typical = all('typical');
+  return { typical, avoid: all('avoid').filter((t) => !typical.includes(t)), brands: [...new Set(hints.flatMap((h) => h.brands))] };
+}
 
 /** „STYLE: …“ aus der Stil-Recherche; fehlt die Zeile, steht der Name in den ersten Worten */
 export const researchedStyle = (note = ''): string =>

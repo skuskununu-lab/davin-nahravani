@@ -8,6 +8,7 @@
 import { COLORS } from '@/data/catalog';
 import { FABRICS, fabricsForSlot, type FabricId } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
+import type { StyleHint } from '@/data/traits';
 import { slotCap } from '@/services/products/budget';
 import type { Audience, GarmentType, Locale, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 
@@ -31,12 +32,16 @@ export interface PlanPiece {
   ownItemId?: string | null;
   /** hat die Person selbst genannt („mit Schal“): macht nie Platz für die Uhr, die sonst das Budget trägt */
   wished?: boolean;
+  /** Stil des ganzen Outfits (setzt die App selbst, s. OutfitPlan) */
+  style?: StyleHint;
 }
 
 export interface OutfitPlan {
   title: string;
   description: string;
   pieces: PlanPiece[];
+  /** was der gewählte Stil mag und was nicht (Server, aus der Stil-Sammlung): zählt beim Aussuchen der Teile mit */
+  style?: StyleHint;
 }
 
 const AUDIENCE_WORD: Record<Audience, Record<Locale, string>> = {

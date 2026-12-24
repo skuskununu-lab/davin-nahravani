@@ -5,8 +5,10 @@
  */
 import { colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
+import { brandKey, hasEffect, traitsIn, type StyleHint, type TraitId } from '@/data/traits';
 import type { GarmentType, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 import { colorsClash, colorsTonal, hexToHsl, isNeutralHex } from '@/utils/colorHarmony';
+import { nichesInText } from '@/services/niches';
 import { remember } from '@/utils/remember';
 
 import { CLOTHES_MAX, SLOT_SHARE } from './budget';
@@ -40,13 +42,14 @@ export interface StyleFeatures {
 export type Planned = Partial<Record<Slot, Wanted>>;
 
 const clamp = (v: number) => Math.max(1, Math.min(5, v));
-const hits = (re: RegExp, text: string) => Number(re.test(text));
 
-const featuresOf = (type: GarmentType, text: string, hex = ''): StyleFeatures => features(`${type}|${hex}|${text}`);
+const featuresOf = (type: GarmentType, text: string, hex = '', seen: TraitId[] = []): StyleFeatures =>
+  features(`${type}|${hex}|${seen.join(',')}|${text}`);
 
 const features = remember((key): StyleFeatures => {
-  const [type, hex] = key.split('|') as [GarmentType, string];
-  const text = key.slice(type.length + hex.length + 2);
+  const [type, hex, traits] = key.split('|') as [GarmentType, string, string];
+  const text = key.slice(type.length + hex.length + traits.length + 3);
+  const seen = traits ? (traits.split(',') as TraitId[]) : [];
   const base = GARMENTS[type];
   let leather: StyleFeatures['leather'] = null;
   const c = hex ? hexToHsl(hex) : null;
@@ -55,18 +58,31 @@ const features = remember((key): StyleFeatures => {
     else if (c.h >= 10 && c.h <= 45 && c.s > 0.18 && c.l < 0.6) leather = 'brown';
   }
   return {
-    formality: clamp(base.formality + hits(DRESSY, text) - hits(CASUAL, text)),
-    warmth: clamp(base.warmth + hits(WARMER, text) - hits(LIGHTER, text)),
-    pattern: PATTERN.test(text),
-    loud: LOUD.test(text),
+    formality: clamp(
+      base.formality +
+        Number(DRESSY.test(text) || hasEffect(seen, 'dressy')) -
+        Number(CASUAL.test(text) || hasEffect(seen, 'casual')),
+    ),
+    warmth: clamp(
+      base.warmth +
+        Number(WARMER.test(text) || hasEffect(seen, 'warmer')) -
+        Number(LIGHTER.test(text) || hasEffect(seen, 'lighter')),
+    ),
+    pattern: PATTERN.test(text) || hasEffect(seen, 'pattern'),
+    loud: LOUD.test(text) || hasEffect(seen, 'loud'),
     leather,
   };
 });
 
-/** Der Shop liefert nur Name, Farbe und Stoff – daraus werden die Merkmale abgelesen. */
-export function styleFeatures(p: Pick<Product, 'type' | 'name' | 'colorHex' | 'fabrics'>): StyleFeatures {
-  return featuresOf(p.type, `${p.name.de} ${p.name.en} ${(p.fabrics ?? []).join(' ')}`, p.colorHex);
+/** Der Shop liefert Name, Farbe, Stoff und Bild-Beschreibungen – daraus werden die Merkmale abgelesen. */
+export function styleFeatures(p: Pick<Product, 'type' | 'name' | 'colorHex' | 'fabrics' | 'seen'>): StyleFeatures {
+  return featuresOf(p.type, `${p.name.de} ${p.name.en} ${(p.fabrics ?? []).join(' ')}`, p.colorHex, p.seen);
 }
+
+/** Merkmale eines Teils aus Name, Stoff und Bild-Beschreibung */
+const traitsOf = (p: Product): TraitId[] => [
+  ...new Set([...traitsIn(`${p.name.de} ${p.name.en} ${(p.fabrics ?? []).join(' ')}`), ...(p.seen ?? [])]),
+];
 
 /** wie schick ein Teil ist: Shop-Teile bringen keinen echten Wert mit (immer 3), darum aus Art und Name ablesen */
 export function formalityOf(p: Product): number {
@@ -127,6 +143,8 @@ export interface Wanted {
   query: string;
   /** Wunschpreis aus dem Budget (s. slotAim) */
   aimPrice?: number | null;
+  /** was der gewählte Stil mag und was nicht (Stil-Sammlung) */
+  style?: StyleHint;
 }
 
 /** Wünsche der Person, die bei der Auswahl der Teile zählen */
@@ -154,14 +172,34 @@ const inTitle = (title: string, w: string) =>
  * Geschmack: was in den Einstellungen als Lieblings-Farbe oder -Marke steht, zählt voll (kam bis 24.12. nur bei der KI an,
  * nicht bei der Auswahl der Teile), Gelerntes je nachdem, wie oft es vorkam.
  */
-function likes(p: Product, prefs: OutfitRequest['preferences'], taste: TasteProfile | null | undefined): number {
+function likes(
+  p: Product,
+  prefs: OutfitRequest['preferences'],
+  taste: TasteProfile | null | undefined,
+  styled: boolean,
+): number {
   const color = colorIdFromHex(p.colorHex) ?? '';
   const brand = p.brand.trim().toLowerCase();
   const learned = taste && taste.events >= 3 ? taste : null;
   const cap = (v: number) => Math.max(-1, Math.min(1, v));
   const likesColor = prefs?.likeColors?.includes(color) ? 1 : cap(learned?.colors[color] ?? 0);
   const likesBrand = prefs?.likeBrands?.some((b) => b.trim().toLowerCase() === brand) ? 2 : cap(learned?.brands[p.brand] ?? 0);
-  return 0.4 * likesColor + 0.3 * likesBrand;
+  // Lieblings-Richtung (Vintage, Workwear …) laut Name und Marke; ein für diese Runde gewählter Stil geht vor
+  const niches = learned && !styled ? nichesInText(`${p.name.de} ${p.name.en} ${brand}`) : [];
+  const likesNiche = Math.max(0, ...niches.map((n) => cap(learned?.niches?.[n] ?? 0)));
+  return 0.4 * likesColor + 0.3 * likesBrand + 0.3 * likesNiche;
+}
+
+/**
+ * Passt das Teil zum gewählten Stil? Typisches zählt ein wenig, Unpassendes mehr – aber weniger als die falsche Farbe.
+ * Was die KI selbst geplant hat (asked), ist nie unpassend; Muster und Aufdruck bringen ohne Plan keine Punkte.
+ */
+function stylePoints(p: Product, has: TraitId[], asked: TraitId[], style: StyleHint): number {
+  const calm = (t: TraitId) => !hasEffect([t], 'pattern') && !hasEffect([t], 'loud');
+  const typical = has.filter((t) => style.typical.includes(t) && calm(t)).length;
+  const wrong = has.filter((t) => style.avoid.includes(t) && !asked.includes(t)).length;
+  const brand = style.brands.includes(brandKey(p.brand));
+  return 0.25 * Math.min(2, typical) + (brand ? 0.3 : 0) - 0.6 * Math.min(2, wrong);
 }
 
 /** so viel zählt eine sicher vorhandene Größe: etwas weniger als „eine Stufe zu lässig“ oder die falsche Farbe */
@@ -189,7 +227,12 @@ export function pieceScore(
   const title = `${p.name.de} ${p.name.en}`.toLowerCase();
   // die Shop-Suche liefert kurze Hosen auch für „Hose“
   if (wanted.type !== 'shorts' && p.slot === 'bottom' && SHORTS.test(title)) s -= 3;
-  s += 0.4 * Math.min(2, wordsOf(wanted.query).filter((w) => inTitle(title, w)).length);
+  // geplante Einzelheiten, im Namen wörtlich oder als Merkmal (geplant „Nietenjacke“, im Shop „Studded Jacket“)
+  const asked = traitsIn(wanted.query);
+  const has = traitsOf(p);
+  const words = wordsOf(wanted.query).filter((w) => inTitle(title, w)).length;
+  s += 0.4 * Math.min(2, Math.max(words, asked.filter((t) => has.includes(t)).length));
+  if (wanted.style) s += stylePoints(p, has, asked, wanted.style);
   // nah am Budget (Davin 22.12.): halber oder doppelter Wunschpreis kostet so viel wie ein kleiner Stil-Unterschied
   // (trägt ein Teil fast das ganze Budget, wie die Uhr bei 450.000 €, zählt sein Preis stärker)
   if (wanted.aimPrice) {
@@ -203,7 +246,7 @@ export function pieceScore(
   }
   // sicher in der eigenen Größe da: vor Teilen, zu denen der Shop keine Größen nennt
   if (inSize(p, request)) s += SIZE_SURE;
-  return s + likes(p, request.preferences, taste);
+  return s + likes(p, request.preferences, taste, !!wanted.style);
 }
 
 /**

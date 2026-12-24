@@ -267,6 +267,7 @@ export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'req
     const aim = big ? big.aim : watch ? null : slotAim(piece.slot, clothes, ctx.request, carried);
     return {
       ...piece,
+      style: plan.style,
       maxPrice,
       minPrice: [minPrice, lowest].find((v) => v && (!maxPrice || v < maxPrice)) ?? null,
       aimPrice: aim && maxPrice ? Math.min(aim, maxPrice) : aim,
@@ -413,7 +414,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const list = byFabric(
         byStyle(
           byPlannedColor(shapeFound(found, piece.slot, piece.type, request, piece.maxPrice), wanted),
-          { type: piece.type, query: wanted, aimPrice: piece.aimPrice },
+          { type: piece.type, query: wanted, aimPrice: piece.aimPrice, style: piece.style },
           request,
           ctx.taste,
         ),

@@ -47,6 +47,7 @@ import { forgetTryOns, pinTryOns, tryOnKey } from '@/services/tryon/tryonCache';
 import { restBudget, restoreOwnAndWished, toggleWishList, wishPayload, type WishItem } from '@/services/wishlist';
 import {
   learnFromChoices,
+  learnFromLooks,
   learnFromProducts,
   learnFromRating,
   learnFromSave,
@@ -701,6 +702,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (withOwnPhotos.length) {
         const { request: wished, message, images: photos, history, ownIds: mine } = opts;
         lastRound.current = { request: wished, message, images: photos, history, ownIds: mine, wishItems };
+        // auf den Fotos erkannter Stil: nur der Name kommt ins Stil-Profil, nie das Foto
+        if (result.seenStyles) setTaste((t) => learnFromLooks(t, result.seenStyles!));
         // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden
         if (result.products === 'channel3') rememberForDaily(withOwnPhotos, localDay()).catch(() => {});
       }

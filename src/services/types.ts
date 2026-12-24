@@ -4,6 +4,7 @@
  */
 
 import type { FabricId } from '@/data/fabrics';
+import type { TraitId } from '@/data/traits';
 
 export type Locale = 'de' | 'en';
 export type Localized = Record<Locale, string>;
@@ -65,6 +66,8 @@ export interface Product {
   /** alle deutlich sichtbaren Farben laut Foto-Analyse des Shops (Farb-ids aus COLORS), für No-Go-Farben */
   colorIds?: string[];
   fabrics: FabricId[];
+  /** Merkmale aus den Bild-Beschreibungen des Shops (gestreift, Aufdruck …), die im Namen oft fehlen */
+  seen?: TraitId[];
   /** 1 = sehr leicht, 5 = sehr warm */
   warmth: 1 | 2 | 3 | 4 | 5;
   /** 1 = sehr lässig, 5 = sehr formell */
@@ -268,6 +271,8 @@ export interface TasteProfile {
   tiers: Partial<Record<PriceTier, number>>;
   /** feinere Stil-Richtungen (Vintage, Gorpcore, Quiet Luxury …), siehe services/niches.ts – fehlt bei alten Profilen */
   niches?: Record<string, number>;
+  /** auf Referenzfotos erkannte Stile (Namen aus der Stil-Sammlung, nie das Foto) – fehlt bei alten Profilen */
+  looks?: Record<string, number>;
   events: number;
 }
 

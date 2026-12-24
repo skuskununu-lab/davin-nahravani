@@ -15,6 +15,7 @@ import { BABY_WORD } from '@/services/ai/intent';
 import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS, nearestColorId } from '@/data/catalog';
 import { fabricsInText } from '@/data/fabrics';
+import { traitsDescribed, type TraitId } from '@/data/traits';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
 import { wrongKind } from './pieceKind';
@@ -220,14 +221,34 @@ function bestImage(images?: C3Image[] | null, shoes = false): C3Image | undefine
 
 const GALLERY_MAX = 4;
 
+/** Fotos ohne Model, auf denen das ganze Teil von vorne zu sehen ist (laut Shop), beste zuerst */
+const isWhole = (i: C3Image, shoes: boolean) => !isPart(i, shoes) && (!!i.is_main_image || !BACK_VIEW.test(altText(i)));
+
 /** Kandidaten für die Foto-Prüfung, beste zuerst: nie Model-Fotos; Rück- und Teilansichten nur, wenn es sonst nichts gibt */
 function galleryOf(images: C3Image[] | null | undefined, shoes: boolean): string[] {
   const list = rankedImages(images, shoes).filter((i) => !isModelShot(i, shoes));
-  const good = list.filter((i) => !isPart(i, shoes) && (i.is_main_image || !BACK_VIEW.test(altText(i))));
+  const good = list.filter((i) => isWhole(i, shoes));
   return (good.length ? good : list)
     .map((i) => i.cleaned_url || i.url)
     .filter((u, n, all): u is string => !!u && all.indexOf(u) === n)
     .slice(0, GALLERY_MAX);
+}
+
+/**
+ * Merkmale, die nur die Bild-Beschreibung nennt („Oversized striped t-shirt laid flat“, der Name sagt nur „T-Shirt“).
+ * Nur Fotos ohne Model: bei den anderen steht auch die übrige Kleidung im Text. Beschreibt ein Text ein anderes Teil
+ * (z. B. eine Strickjacke bei der Hose), zählt er nicht.
+ */
+function seenTraits(images: C3Image[] | null | undefined, query: ProductQuery): TraitId[] {
+  const shoes = query.slot === 'shoes';
+  const texts = (images ?? []).filter((i) => !isModelShot(i, shoes) && isWhole(i, shoes)).map(altText);
+  return [
+    ...new Set(
+      texts
+        .filter((text) => !wrongKind({ name: { de: text, en: text }, slot: query.slot, type: query.type }))
+        .flatMap(traitsDescribed),
+    ),
+  ];
 }
 
 /**
@@ -316,6 +337,7 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
 
   const gender = genderFrom(p.gender);
   const sizes = appSizes({ slot: query.slot, gender }, listed);
+  const seen = seenTraits(p.images, query);
   return {
     id: `c3-${p.id}`,
     name: { de: p.title, en: p.title },
@@ -328,6 +350,7 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
     ...(colorIds.length ? { colorIds } : {}),
     ...(sizes ? { sizes } : {}),
     fabrics: fabricsFrom(p),
+    ...(seen.length ? { seen } : {}),
     warmth: 3,
     formality: 3,
     styles: query.styles ?? [],

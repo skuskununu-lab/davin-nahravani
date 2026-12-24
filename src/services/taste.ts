@@ -20,6 +20,7 @@ function clone(t: TasteProfile): TasteProfile {
     brands: { ...t.brands },
     tiers: { ...t.tiers },
     niches: { ...(t.niches ?? {}) },
+    ...(t.looks ? { looks: { ...t.looks } } : {}),
     events: t.events,
   };
 }
@@ -58,6 +59,15 @@ export function learnFromText(t: TasteProfile, text: string, weight = 0.6): Tast
   if (!found.length) return t;
   const next = clone(t);
   found.forEach((n) => bump(next.niches!, n, weight));
+  next.events += 1;
+  return next;
+}
+
+/** Stile, die die KI auf den Referenzfotos erkannt hat („Goth“). Einmal reicht noch nicht, s. topPreferences */
+export function learnFromLooks(t: TasteProfile, names: string[]): TasteProfile {
+  const next = clone(t);
+  next.looks ??= {};
+  names.forEach((name) => bump(next.looks!, name, 0.3));
   next.events += 1;
   return next;
 }
@@ -104,6 +114,7 @@ export function topPreferences(t: TasteProfile, limit = 3) {
     tiers: top(t.tiers),
     // Nische erst ab etwas Gewicht (einmal erwähnt reicht nicht)
     niches: top(Object.fromEntries(Object.entries(t.niches ?? {}).filter(([, v]) => v >= 0.6))),
+    looks: top(Object.fromEntries(Object.entries(t.looks ?? {}).filter(([, v]) => v >= 0.6))),
     avoidColors: avoid(t.colors),
   };
 }

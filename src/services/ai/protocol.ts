@@ -93,6 +93,8 @@ export interface StylistResponseBody {
   deferred?: DeferredOutfits;
   /** Stil-Recherche dieser Anfrage (die App schickt sie beim nächsten Mal mit) */
   research?: StyleResearch;
+  /** auf den Referenzfotos erkannte Stile (nur Namen aus der Stil-Sammlung), die App merkt sie sich im Stil-Profil */
+  seenStyles?: string[];
   /** Tageslimit nach dieser Anfrage (Anzeige „noch X übrig“) */
   quota?: QuotaState;
   /** Anfrage lief nicht, weil das Tageslimit erreicht ist */

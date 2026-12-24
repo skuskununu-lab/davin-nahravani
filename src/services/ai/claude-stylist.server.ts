@@ -20,7 +20,7 @@ import { COLORS } from '@/data/catalog';
 import { FABRICS, fabricsForSlot, fabricsInText, type FabricId } from '@/data/fabrics';
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { STYLE_GUIDE } from '@/data/styleGuide';
-import { chipsNamed, researchedStyle, styleGuideFor, STYLE_NAMES } from '@/data/styleLibrary';
+import { chipsNamed, researchedStyle, styleGuideFor, styleHint, STYLE_NAMES, styleNamesIn } from '@/data/styleLibrary';
 import { budgetFloor, budgetSplit, CLOTHES_MAX } from '@/services/products/budget';
 import { watchAllowed, watchHint, withBigPiece } from '@/services/products/watches';
 import { fulfillPlans } from '@/services/products/fulfill';
@@ -231,10 +231,14 @@ export function buildUserText(body: StylistRequestBody, request: OutfitRequest):
   const photoStyle = (body.images?.length ?? 0) > 0;
   // Stil in eigenen Worten (Davin 22.12.) zählt genauso: Chips und gelernte Stile würden ihn verwässern
   const ownStyle = photoStyle ? 'reference photos' : request.styleText ? "user's own style words" : null;
+  // auf Fotos erkannte Stile zuerst, zusammen höchstens drei Namen wie bisher
+  const niches = (prefs ? [...prefs.looks.slice(0, 2), ...prefs.niches.map((n) => NICHES[n as NicheId]?.en ?? n)] : [])
+    .filter((n, i, all) => all.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i)
+    .slice(0, 3);
   const tasteText =
     prefs && body.taste!.events > 0
       ? `Learned taste – likes styles: ${ownStyle ? `(ignored – ${ownStyle} set the style)` : prefs.styles.join(', ') || '–'}; niche styles: ${
-          ownStyle ? '(ignored)' : prefs.niches.map((n) => NICHES[n as NicheId]?.en ?? n).join(', ') || '–'
+          ownStyle ? '(ignored)' : niches.join(', ') || '–'
         }; colours: ${prefs.colors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'}; garment types: ${
           prefs.types.join(', ') || '–'
         }; brands: ${prefs.brands.join(', ') || '–'}; price levels: ${prefs.tiers.join(', ') || '–'}; dislikes colours: ${
@@ -451,6 +455,9 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   return research ? { ...result, research } : result;
 }
 
+/** „kein Streetwear“: aus solchen Worten lässt sich ohne KI nicht ablesen, welcher Stil gemeint ist */
+const NOT_THIS = /\b(?:kein|keine|keinen|nicht|ohne|weniger|no|not|without|less)\b/i;
+
 /**
  * Gemeinsamer Schluss für Claude und Gemini: Wünsche übernehmen, feste Regeln aus der
  * neuesten Nachricht erzwingen, echte Teile suchen und alles streng prüfen.
@@ -517,6 +524,9 @@ export async function finishPlan(
     };
   }
 
+  // der Stil dieser Anfrage auch für die Auswahl der Teile: aus Fotos, eigenen Worten oder den Knöpfen
+  const ownWords = [request.styleText, styleMessage(body)].filter((words) => words && !NOT_THIS.test(words));
+  const styleWords = [out.style, ...ownWords, request.styles.join(' ')].find((words) => words && styleHint(words));
   const planned: OutfitPlan[] = out.outfits.map((o) => ({
     title: o.title,
     description: o.description,
@@ -529,6 +539,7 @@ export async function finishPlan(
         query: p.query,
         maxPrice: p.maxPrice,
       })),
+    ...(styleWords && { style: styleHint(styleWords, o.title) }),
   }));
   const said = [
     request.preferences?.notes,
@@ -537,6 +548,8 @@ export async function finishPlan(
   ];
   const plans = withBigPiece(planned, request, [...said, message].filter(Boolean).join('\n'));
   if (provider.defer) {
+    // je Foto höchstens ein Stil: weitere Namen im Text beschreiben meist nur einzelne Teile
+    const seenStyles = out.style ? styleNamesIn(out.style, body.images?.length ?? 0) : [];
     return {
       mode,
       products: provider.id,
@@ -544,6 +557,7 @@ export async function finishPlan(
       request,
       outfits: [],
       suggestions,
+      ...(seenStyles.length && { seenStyles }),
       deferred: { plans, usePlanText: true, replyBase: reply },
     };
   }
