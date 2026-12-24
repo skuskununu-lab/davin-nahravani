@@ -457,6 +457,24 @@ it('richtige Teile bleiben erlaubt (Overshirt als Jacke, Oxford-Hemd, Strickjack
   ok('accessory', 'bag', 'Shopper Canvas', ['luggage-bags', 'tote-bags']);
 });
 
+it('Jeansjacke, Jeanshemd und Band-Shirts sind keine Hosen und keine Röcke (Fund vom 24.12.: sie flogen alle raus)', () => {
+  const wrong = (slot: Product['slot'], type: Product['type'], name: string, category?: string[]) =>
+    wrongKind({ name: { de: name, en: name }, slot, type }, category);
+  ['Jeansjacke Oversized', 'Herren Jeans Jacke', 'Trucker Jeansjacke mit Fell', 'Rock Rebel Lederjacke', 'Multi-Taschen Weste'].forEach((n) =>
+    expect([n, wrong('outer', 'jacket', n)]).toEqual([n, false]),
+  );
+  ['Jeanshemd', 'Westernhemd Jeans', 'Jeansbluse'].forEach((n) => expect([n, wrong('top', 'shirt', n)]).toEqual([n, false]));
+  ['Hard Rock T-Shirt', 'Rock Band Tee', 'Rock ’n’ Roll Shirt'].forEach((n) => expect([n, wrong('top', 'tshirt', n)]).toEqual([n, false]));
+  expect(wrong('outer', 'jacket', 'Kimono Satin', ['clothing', 'shirts-tops'])).toBe(false);
+  // was wirklich nicht dorthin gehört, bleibt draußen
+  ['Slim Fit Jeans', 'Jeans Hose', 'Jeansrock', 'Minirock', 'Rock Plissee', 'Midi Skirt', 'Jeanshemd', 'Umhängetasche'].forEach((n) =>
+    expect([n, wrong('outer', 'jacket', n)]).toEqual([n, true]),
+  );
+  ['Slim Fit Jeans', 'Baggy Jeans blau', 'Faltenrock', 'Rock schwarz', 'Jeansjacke', 'Lederjacke'].forEach((n) =>
+    expect([n, wrong('top', 'shirt', n)]).toEqual([n, true]),
+  );
+});
+
 it('Koffer-Kategorie (Tasche) landet nie auf dem Platz eines Kleidungsstücks', () => {
   const p = { name: { de: 'Canal Suede', en: 'Canal Suede' }, slot: 'top' as const, type: 'sweater' as const };
   expect(wrongKind(p, ['luggage-bags', 'tote-bags'])).toBe(true);

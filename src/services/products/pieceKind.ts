@@ -14,15 +14,24 @@ const SHOES =
 // Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe („Blazer“ heißt ein Nike-Schuh)
 const NOT_SHOES =
   /handschuh|glove|socke|\bsocks?\b|schnürsenkel|shoelace|einlegesohle|insole|schuhcreme|schuhpflege|shoe ?care|schuhspanner|shoe ?tree|schuhanzieher|shoe ?horn|t-?shirt|\bshirt|hemd|\bhose\b|trousers|\bjacke|jacket|mütze|tasche|\bbag\b|pullover|sweater|hoodie|cardigan|mantel\b|bluse\b|kleid\b/i;
+/** Rock als Kleidungsstück, nicht die Musik („Rock Band T-Shirt“, „Rock Rebel“) */
+const SKIRT = /rock\b(?![ -]?(?:band|rebel|star|tee\b|t-?shirt|shirt|hoodie|print|and\b|&|['’´`]?n\b))|skirt/;
+/** Jeans als Hose – Jeansjacke und Jeanshemd sind keine (Fund vom 24.12.: sie flogen alle raus) */
+const JEANS = /(?<!(?:hemd|shirt|bluse|jacke|jacket)[ -])jeans(?![ -]?(?:hemd|shirt|bluse|top\b|jacke|jacket|blouson|blazer|mantel|weste|hoodie))/;
 /** ganze Kleider und Einteiler sind weder Oberteil noch Jacke noch Hose („Dress Shirt“ ist ein Hemd) */
 const ONE_PIECE = /kleid\b|\bdress\b(?![ -]?(shirt|coat|pants|trousers|chino|slacks|shorts|sweater|vest))|jumpsuit/i;
 // Suchen liefern manchmal Teile einer anderen Art (z. B. eine Hose bei der Jacken-Suche) – die gehören nicht in diesen Bereich
 const WRONG_KIND: Partial<Record<Slot, RegExp>> = {
   shoes: NOT_SHOES,
   // deutsche Wörter auch am Wortende (z. B. „Chinohose“, „Strickjacke“, „Minirock“)
-  outer:
-    /hosen?\b|trousers|\bpants\b|jeans|shorts|rock\b|skirt|t-?shirt|(?<!über)hemd\b|pullover|socke|\bsocks?\b|mütze|tasche|\bbag\b|gürtel|\bbelt\b/i,
-  top: /hosen?\b|trousers|\bpants\b|jeans|shorts|rock\b|skirt|mantel\b|\bcoat\b|blazer|parka|trench|(leder|daunen|stepp|bomber|regen|winter)jacke\b|socke|\bsocks?\b|tasche|\bbag\b|gürtel|\bbelt\b/i,
+  outer: new RegExp(
+    `hosen?\\b|trousers|\\bpants\\b|${JEANS.source}|shorts|${SKIRT.source}|t-?shirt|(?<!über)hemd\\b|pullover|socke|\\bsocks?\\b|mütze|tasche(?!n?[ -]?(?:weste|jacke))|\\bbag\\b|gürtel|\\bbelt\\b`,
+    'i',
+  ),
+  top: new RegExp(
+    `hosen?\\b|trousers|\\bpants\\b|${JEANS.source}|shorts|${SKIRT.source}|mantel\\b|\\bcoat\\b|blazer|parka|trench|(leder|daunen|stepp|bomber|regen|winter|jeans[ -]?)jacke\\b|socke|\\bsocks?\\b|tasche|\\bbag\\b|gürtel|\\bbelt\\b`,
+    'i',
+  ),
   bottom:
     /jacke\b|jacket|mantel\b|\bcoat\b|blazer|shirt\b|hemd\b|bluse\b|pullover|sweater|hoodie|strick(?!hose|rock)|socke|\bsocks?\b|tasche|\bbag\b|gürtel|\bbelt\b/i,
 };
@@ -54,7 +63,7 @@ const AREAS: [string, Area][] = [
   ['clothing-accessories', 'accessory'],
 ];
 // Jacke oder Oberteil ist beim Shop nicht immer klar getrennt (Overshirt, Strickjacke, Fleecejacke) → der Name entscheidet
-const OUTER_NAME = /jacke\b|jacket|overshirt|blazer|mantel\b|\bcoat\b|cardigan|parka|weste\b|\bvest\b|windbreaker|fleece/i;
+const OUTER_NAME = /jacke\b|jacket|overshirt|blazer|mantel\b|\bcoat\b|cardigan|parka|weste\b|\bvest\b|windbreaker|fleece|kimono|poncho|\bcape\b|bolero/i;
 const TOP_NAME = /overshirt|hemd\b|strick|\bknit|cardigan|pullover|sweat|hoodie|polo/i;
 
 function wrongCategory(path: string[], name: string, slot: Slot, type?: GarmentType): boolean {

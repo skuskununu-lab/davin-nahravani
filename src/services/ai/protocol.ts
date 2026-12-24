@@ -41,8 +41,8 @@ export interface StylistRequestBody {
   deferProducts?: boolean;
   /** die App kann die Antwort stückweise lesen (siehe PlannedLook); der Server darf trotzdem in einem Stück antworten */
   stream?: boolean;
-  /** Stil-Recherche der letzten Anfrage (wird nur benutzt, wenn Fotos/Worte gleich sind) */
-  research?: StyleResearch;
+  /** letzte Stil-Recherchen (benutzt wird nur eine zu genau diesen Fotos/Worten); ältere Apps schicken nur eine */
+  research?: StyleResearch | StyleResearch[];
   /** Budget wurde schon mit „Ja“ um bis zu 10 % erhöht → nicht noch einmal fragen */
   budgetRaised?: boolean;
 }

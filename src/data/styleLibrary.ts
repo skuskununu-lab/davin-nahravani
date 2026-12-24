@@ -403,7 +403,7 @@ const READ_PHOTOS = `HOW TO READ THE STYLE (clothes only – never identify the 
 Look at silhouette and volume, key pieces, colours, logos, materials and era – and most of all shoes and accessories, the strongest scene signal.
 Trust your own eyes: if the research note and the photos disagree, the photos win.
 The style decides everything. Plan its typical, special pieces and name them in the search text the way a German shop does; the unusual piece is the point, so never tone the style down to a safe everyday look. Where a style lives from loud colours, mixed prints, all-black or extreme volume, do that on purpose – the calm colour and volume rules below are only for styles that are calm themselves.
-Only the listed garment types exist. Use the closest one: corset, mesh or tank top = tshirt or shirt; waistcoat = shirt or jacket; cape or kimono = jacket; leather, cargo or parachute trousers = trousers; clogs or creepers = loafers; for a dress look plan a top and skirt in the same colour or fabric.
+Only the listed garment types exist. Use the closest one: corset, mesh or tank top = tshirt or shirt; waistcoat, cape or kimono = jacket; leather, cargo or parachute trousers = trousers; clogs or creepers = loafers; for a dress look plan a top and skirt in the same colour or fabric.
 If a jacket or coat is the key piece of the style, plan it (unless it is hot) and leave out headwear and accessory instead.`;
 
 /**

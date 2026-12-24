@@ -17,6 +17,7 @@ import { remoteProvider } from '@/services/products/remote';
 import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
 import { photoVerdictKey, ProductSourceError, withoutMark, type ProductProvider } from '@/services/products/types';
 import { type Outfit, type Product } from '@/services/types';
+import { loadJson, saveJson } from '@/state/storage';
 
 import type { PlannedLook, StylistRequestBody, StylistResponseBody } from './protocol';
 import type { StyleResearch } from './research';
@@ -25,8 +26,17 @@ export type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './
 
 const TIMEOUT_MS = 60_000;
 
-/** Stil-Recherche der letzten Anfrage: gleiche Fotos/Worte → der Server spart sich die Recherche (Neu mischen ist schneller) */
-let lastResearch: StyleResearch | null = null;
+/**
+ * Letzte Stil-Recherchen: gleiche Fotos/Worte am selben Tag → der Server spart sich die Recherche. Liegen auf dem Handy,
+ * damit sie auch nach einem Neustart oder einer anderen Runde dazwischen noch da sind.
+ */
+const RESEARCH_KEY = 'ob.research.v1';
+const loadResearch = () => loadJson<StyleResearch[]>(RESEARCH_KEY, []);
+async function keepResearch(note: StyleResearch) {
+  const others = (await loadResearch()).filter((n) => n.key !== note.key);
+  await saveJson(RESEARCH_KEY, [note, ...others].slice(0, 4));
+}
+
 /** Antwort, wenn das Tageslimit erreicht ist: keine KI, die letzten Outfits bleiben stehen */
 function limitAnswer(body: StylistRequestBody): StylistResponseBody {
   const notice =
@@ -87,9 +97,10 @@ export async function askStylist(
   // sehr hohes Budget: die Outfits teilen sich dort Suchen, das steht erst mit dem ganzen Plan fest
   const stream = !body.askFirst && !((body.request.maxBudget ?? 0) > CLOTHES_MAX);
   try {
+    const research = body.images?.length || body.message ? await loadResearch() : undefined;
     const res = await postApi(
       '/api/stylist',
-      { ...body, deferProducts: true, stream, research: body.research ?? lastResearch ?? undefined },
+      { ...body, deferProducts: true, stream, research },
       controller.signal,
       trace?.id,
     );
@@ -103,7 +114,7 @@ export async function askStylist(
     const q = readQuota(data.quota);
     if (q) setQuota(q);
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
-    if (data.research) lastResearch = data.research;
+    if (data.research) void keepResearch(data.research);
     serverSteps(trace, data, Date.now() - askStart);
     onProgress?.({ stage: 'plan' });
     const result = withoutDemo(

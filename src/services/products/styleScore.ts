@@ -67,8 +67,8 @@ export function formalityOf(p: Product): number {
   return p.source === 'channel3' ? styleFeatures(p).formality : p.formality;
 }
 
-/** Merkmale für den Vergleich zweier Teile; formality null und meant = genau so geplant, zählt nicht als Bruch */
-type PairFeatures = Omit<StyleFeatures, 'formality'> & { formality: number | null; meant?: boolean };
+/** Merkmale für den Vergleich zweier Teile: color = geplante Farbe, wenn das Teil sie hat; plan = wie schick es geplant war */
+type PairFeatures = StyleFeatures & { color?: string; plan?: number };
 
 /**
  * Bei einem Stil aus Fotos oder Worten gehören Muster-Mix, Farbblöcke und „Bandshirt zur Anzughose“ oft dazu (Davin
@@ -81,28 +81,32 @@ function pairFeatures(p: Product, planned?: Planned): PairFeatures {
   if (!wanted) return f;
   const plan = featuresOf(wanted.type, wanted.query);
   const colors = colorsInText(wanted.query);
-  const meant = colors.length > 0 && showsColor(p, colors);
-  return {
-    warmth: f.warmth,
-    formality: null,
-    pattern: f.pattern && !plan.pattern,
-    loud: f.loud && !plan.loud,
-    leather: meant ? null : f.leather,
-    meant,
-  };
+  const color = colors.length && showsColor(p, colors) ? colors.join() : undefined;
+  return { ...f, pattern: f.pattern && !plan.pattern, loud: f.loud && !plan.loud, plan: plan.formality, color };
 }
+
+/** Unterschied „schick zu lässig“ zweier Teile; einen Kontrast, den die KI selbst geplant hat, zählt er nicht mit */
+function formalityBreak(a: PairFeatures, b: PairFeatures): number {
+  const gap = Math.abs(a.formality - b.formality);
+  const planned = Math.abs((a.plan ?? 0) - (b.plan ?? 0));
+  return a.plan && b.plan && planned >= 2 ? gap - planned : gap;
+}
+
+/** genau diese zwei verschiedenen Farben hat die KI zusammen geplant */
+const plannedColors = (a: PairFeatures, b: PairFeatures) => !!a.color && !!b.color && a.color !== b.color;
 
 /** Wie gut passen zwei Teile zusammen? 0 = neutral, negativ = Stilbruch */
 function pairPoints(a: Product, b: Product, fa: PairFeatures, fb: PairFeatures): number {
   let s = 0;
-  if (!(fa.meant && fb.meant)) {
+  const planned = plannedColors(fa, fb);
+  if (!planned) {
     if (colorsClash(a.colorHex, b.colorHex)) s -= 4;
     else if (!isNeutralHex(a.colorHex) && !isNeutralHex(b.colorHex)) s += colorsTonal(a.colorHex, b.colorHex) ? 0.3 : -0.6;
   }
   if (fa.pattern && fb.pattern) s -= 2;
   if (fa.loud && fb.loud) s -= 1.5;
-  if (fa.leather && fb.leather && fa.leather !== fb.leather) s -= 1.5;
-  const gap = fa.formality === null || fb.formality === null ? 0 : Math.abs(fa.formality - fb.formality);
+  if (fa.leather && fb.leather && fa.leather !== fb.leather && !planned) s -= 1.5;
+  const gap = formalityBreak(fa, fb);
   if (gap >= 3) s -= 1.5;
   else if (gap === 2) s -= 0.3;
   // dicker Mantel zur kurzen Hose
@@ -269,9 +273,10 @@ export function styleBreaks(items: Product[], planned?: Planned): string[] {
   items.forEach((a, i) =>
     items.slice(i + 1).forEach((b, k) => {
       const j = i + 1 + k;
-      if (!(f[i].meant && f[j].meant) && colorsClash(a.colorHex, b.colorHex)) out.push('farbe');
-      if (f[i].leather && f[j].leather && f[i].leather !== f[j].leather) out.push('leder');
-      if (Math.abs((f[i].formality ?? 3) - (f[j].formality ?? 3)) >= 3) out.push('schick');
+      const together = plannedColors(f[i], f[j]);
+      if (!together && colorsClash(a.colorHex, b.colorHex)) out.push('farbe');
+      if (!together && f[i].leather && f[j].leather && f[i].leather !== f[j].leather) out.push('leder');
+      if (formalityBreak(f[i], f[j]) >= 3) out.push('schick');
     }),
   );
   if (f.filter((x) => x.pattern).length > 1) out.push('muster');

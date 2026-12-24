@@ -22,11 +22,12 @@ export async function researchKey(
 
 /** Recherche vom Handy wiederverwenden, wenn sie zu genau diesen Fotos/Worten gehört, sonst neu recherchieren */
 export async function cachedResearch(
-  known: StyleResearch | undefined,
+  known: StyleResearch | StyleResearch[] | undefined,
   key: string,
   run: () => Promise<string>,
 ): Promise<StyleResearch | null> {
-  if (known?.key === key && known.text) return known;
+  const same = [known ?? []].flat().find((k) => k.key === key && k.text);
+  if (same) return same;
   const text = await run();
   return text ? { key, text } : null;
 }

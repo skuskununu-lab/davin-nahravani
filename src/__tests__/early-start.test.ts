@@ -326,6 +326,25 @@ describe('App', () => {
     expect([...searched].sort()).toEqual([...texts].sort());
   });
 
+  it('gleiche Style-Fotos am selben Tag: die Recherche liegt auf dem Handy, auch wenn andere Fotos dazwischen waren', async () => {
+    let research = 0;
+    world(() => Response.json({ candidates: [{ content: { parts: [{ text: PARTS.join('') }] } }] }));
+    const shops = global.fetch;
+    global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const isResearch = String(input).includes('flash-lite') && String(init?.body).includes('google_search');
+      if (isResearch) research++;
+      return isResearch ? Response.json({ candidates: [{ content: { parts: [{ text: 'STYLE: Goth' }] } }] }) : shops(input, init);
+    }) as typeof fetch;
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    const round = (base64: string) =>
+      askStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men' }, images: [{ base64, mimeType: 'image/png' }] });
+    await round('AAAA');
+    await round('BBBB');
+    expect(research).toBe(2);
+    await round('AAAA');
+    expect(research).toBe(2);
+  });
+
   it('kann das Gerät die Antwort nicht stückweise lesen, geht es wie bisher in einem Stück', async () => {
     const gemini = geminiStream(PARTS);
     world(gemini.response);
