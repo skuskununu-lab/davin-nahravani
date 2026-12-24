@@ -5,7 +5,7 @@
 import type { Product } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 
-import { currentPhoto, photoVerdictKey, withoutMark } from './types';
+import { currentPhoto, isTurned, photoVerdictKey, strictPhoto, withoutMark } from './types';
 
 const KEY = 'ob.photoVerdicts.v1';
 /** so viele Teile merkt sich das Handy (die ältesten fliegen raus) */
@@ -16,14 +16,19 @@ const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 let memory: Map<string, string | null> | null = null;
 /** wann das Teil geprüft wurde */
 const checkedAt = new Map<string, number>();
+/** stark gedrehte Paare (isTurned): in `memory` stehen sie als „kein Foto passt“, ihr Foto für die Notlösung hier */
+const turned = new Map<string, string>();
 let loading: Promise<Map<string, string | null>> | null = null;
 
 export function deviceVerdicts(): Promise<Map<string, string | null>> {
   if (memory) return Promise.resolve(memory);
-  loading ??= loadJson<[string, string | null, number?][]>(KEY, []).then((list) => {
+  loading ??= loadJson<[string, string | null, number?, string?][]>(KEY, []).then((list) => {
     // Einträge ohne Datum sind von vor dem 24.12.: ihre Schlüssel passen zu keinem Teil mehr
     const valid = (Array.isArray(list) ? list : []).filter(([, , at]) => at && Date.now() - at < MAX_AGE_MS);
-    valid.forEach(([key, , at]) => checkedAt.set(key, at!));
+    valid.forEach(([key, , at, photo]) => {
+      checkedAt.set(key, at!);
+      if (photo) turned.set(key, photo);
+    });
     memory = new Map(valid.map(([key, url]) => [key, url]));
     return memory;
   });
@@ -34,6 +39,11 @@ export function deviceVerdicts(): Promise<Map<string, string | null>> {
 export function knownVerdict(p: Product): string | null | undefined {
   const known = memory?.get(photoVerdictKey(p));
   return known === undefined ? undefined : currentPhoto(p, known);
+}
+
+/** stark gedrehtes Paar (nur Notlösung, siehe isTurned): sein Foto mit Markierung, sonst null */
+export function turnedPhoto(p: Product): string | null {
+  return currentPhoto(p, turned.get(photoVerdictKey(p)) ?? null);
 }
 
 /** Teil mit seinem geprüften Foto; durchgefallen → null, noch nie geprüft → unverändert */
@@ -50,13 +60,16 @@ export async function rememberVerdicts(entries: [Product, string | null][]): Pro
   entries.forEach(([p, url]) => {
     const key = photoVerdictKey(p);
     store.delete(key);
-    store.set(key, url);
+    store.set(key, strictPhoto(url));
+    if (isTurned(url)) turned.set(key, url!);
+    else turned.delete(key);
     checkedAt.set(key, Date.now());
   });
   while (store.size > MAX) {
     const oldest = store.keys().next().value as string;
     store.delete(oldest);
     checkedAt.delete(oldest);
+    turned.delete(oldest);
   }
   await save(store);
 }
@@ -71,7 +84,7 @@ function save(store: Map<string, string | null>): Promise<void> {
   }
   saving = saveJson(
     KEY,
-    [...store].map(([key, url]) => [key, url, checkedAt.get(key)]),
+    [...store].map(([key, url]) => [key, url, checkedAt.get(key), turned.get(key)]),
   ).finally(() => {
     saving = null;
     if (dirty) {
@@ -85,6 +98,7 @@ function save(store: Map<string, string | null>): Promise<void> {
 /** nur für Tests */
 export function resetDeviceVerdicts(): void {
   checkedAt.clear();
+  turned.clear();
   memory = null;
   loading = null;
   dirty = false;
@@ -93,6 +107,7 @@ export function resetDeviceVerdicts(): void {
 /** nach „Alle Daten löschen“: auch im Arbeitsspeicher vergessen */
 export function forgetVerdicts(): void {
   checkedAt.clear();
+  turned.clear();
   memory = null;
   loading = null;
 }

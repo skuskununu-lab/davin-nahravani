@@ -11,11 +11,14 @@ import {
   CHECKABLE_PHOTO,
   currentPhoto,
   isAngledFallback,
+  isTurned,
   markShoe,
   photoId,
   PHOTOS_PER_PRODUCT,
   photoVerdictKey,
   SHOE_PHOTOS,
+  strictPhoto,
+  TURNED,
   turnOf,
   withoutMark,
   type PhotoData,
@@ -275,7 +278,7 @@ export interface ShoeStep {
   /** 'first' füllt es: Schuhe, die den zweiten Blick brauchen · 'rest' liest es (Ergebnis des ersten Fotos je Schuh) */
   unclear: Record<string, string | null>;
 }
-export type Verdict = { url: string | null; tier: 'ok' | 'fallback' | null; turn: number; final: boolean };
+export type Verdict = { url: string | null; tier: 'ok' | 'fallback' | 'turned' | null; turn: number; final: boolean };
 
 const galleryOf = (p: Product) => (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []);
 
@@ -290,7 +293,8 @@ function imageType(base64: unknown): string | null {
 /** Ergebnis des ersten Fotos aus der vorigen Anfrage; es muss wirklich das erste Foto dieses Schuhs sein */
 function firstVerdict(p: Product, url: string | null | undefined): Verdict {
   if (!url || withoutMark(url) !== galleryOf(p)[0]) return { url: null, tier: null, turn: 90, final: false };
-  return { url, tier: isAngledFallback(url) ? 'fallback' : 'ok', turn: turnOf(url), final: false };
+  const tier = isTurned(url) ? 'turned' : isAngledFallback(url) ? 'fallback' : 'ok';
+  return { url, tier, turn: turnOf(url), final: false };
 }
 
 async function checkPhotos(products: Product[], data?: PhotoData, step?: ShoeStep): Promise<Map<string, string | null> | null> {
@@ -310,7 +314,7 @@ async function checkPhotos(products: Product[], data?: PhotoData, step?: ShoeSte
       if (photos.length && !b) return; // keine Antwort zu diesem Teil → bleibt ungeprüft
       const { url } = b ? better(a, b) : a;
       // „kein Foto passt“ nur merken, wenn wirklich alle Fotos angesehen wurden
-      if (url || photos.length === galleryOf(product).slice(1, SHOE_PHOTOS).length) out.set(product.id, url);
+      if (strictPhoto(url) || photos.length === galleryOf(product).slice(1, SHOE_PHOTOS).length) out.set(product.id, url);
     });
     return out;
   }
@@ -345,14 +349,15 @@ async function checkPhotos(products: Product[], data?: PhotoData, step?: ShoeSte
   products.forEach((p) => {
     const all = galleryOf(p).slice(0, p.slot === 'shoes' ? SHOE_PHOTOS : PHOTOS_PER_PRODUCT);
     // (im ersten von zwei Schritten steht null nur bei Kinder- oder falschen Damen/Herren-Schuhen: das bleibt so)
-    if (out.get(p.id) === null && usable(all).length < all.length && !(step && p.slot === 'shoes')) out.delete(p.id);
+    const none = out.has(p.id) && !strictPhoto(out.get(p.id)!);
+    if (none && usable(all).length < all.length && !(step && p.slot === 'shoes')) out.delete(p.id);
   });
   return out;
 }
 
-/** besseres Schuh-Foto: von vorne / leicht schräg vor der 3/4-Notlösung, dann das weniger gedrehte */
+/** besseres Schuh-Foto: von vorne / leicht schräg, dann die 3/4-Notlösung, dann stark gedreht; darin das weniger gedrehte */
 export function better(a: Verdict, b: Verdict): Verdict {
-  const rank = (v: Verdict) => (v.tier === 'ok' ? 0 : v.tier === 'fallback' ? 1 : 2);
+  const rank = (v: Verdict) => (v.tier ? ['ok', 'fallback', 'turned'].indexOf(v.tier) : 3);
   const diff = rank(a) - rank(b) || a.turn - b.turn;
   return diff <= 0 ? a : b;
 }
@@ -423,15 +428,17 @@ async function decide(loaded: Entry[], data: PhotoData): Promise<Map<string, Ver
         // Kleidung: das Foto, das am sichersten passt
         .sort((a, b) => b.margin - a.margin)
         .map((r): Verdict => ({
-          url: shoes ? markShoe(r.photo, r.tier === 'fallback', r.turn) : r.photo,
+          url: shoes ? markShoe(r.photo, r.tier !== 'ok', r.turn + (r.tier === 'turned' ? TURNED : 0)) : r.photo,
           tier: r.tier,
           turn: r.turn,
           final: !shoes || (r.tier === 'ok' && r.turn <= CLEAR_TURN),
         }));
-      if (verdicts.length) out.set(product.id, shoes ? verdicts.reduce(better) : verdicts[0]);
-      // „kein Foto passt“ gilt nur, wenn die KI alle Fotos beurteilt hat
+      const best = verdicts.length ? (shoes ? verdicts.reduce(better) : verdicts[0]) : null;
+      const wrong = seen.some((r) => r.wrongAudience);
+      if (best && best.tier !== 'turned') out.set(product.id, best);
+      // „kein Foto passt“ (oder nur ein stark gedrehtes) gilt nur, wenn die KI alle Fotos beurteilt hat
       else if (seen.length === photos.length)
-        out.set(product.id, { url: null, tier: null, turn: 90, final: !shoes || seen.some((r) => r.wrongAudience) });
+        out.set(product.id, best && !wrong ? best : { url: null, tier: null, turn: 90, final: !shoes || wrong });
     }),
   );
   if (out.size) photoCheckDiag().model = DECISION_MODEL;

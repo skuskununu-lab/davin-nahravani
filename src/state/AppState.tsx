@@ -39,7 +39,7 @@ import { applyFresh, fetchFresh, freshOutfit, needsRefresh, type Fresh } from '@
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { completeLook } from '@/services/products/pieceKind';
 import { remoteProvider } from '@/services/products/remote';
-import { showable } from '@/services/products/substitute';
+import { pairsApart, showable } from '@/services/products/substitute';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { clearAdminCode } from '@/services/admin';
 import { addFavourite, favouritesToStore, findFavourite } from '@/services/favourites';
@@ -206,6 +206,8 @@ interface AppState {
   /** Merkliste: Preise und Verfügbarkeit nachsehen (kostenlos, höchstens 24 auf einmal) */
   refreshWishlist(): Promise<void>;
   findOutfit(outfitId: string): Outfit | undefined;
+  /** die anderen Outfits derselben Auswahl, neuester Stand (leer: es ist nicht in der aktuellen Auswahl) */
+  looksBeside(outfitId: string): Outfit[];
   resetTaste(): void;
   addWardrobeItem(item: WardrobeItem): void;
   updateWardrobeItem(id: string, patch: Partial<WardrobeItem>): void;
@@ -347,6 +349,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     chatOwnIds,
     preferences,
     formRefs,
+    outfits,
   });
   useEffect(() => {
     latest.current = {
@@ -360,8 +363,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       chatOwnIds,
       preferences,
       formRefs,
+      outfits,
     };
-  }, [request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds, preferences, formRefs]);
+  }, [request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds, preferences, formRefs, outfits]);
 
   // ---- Start: gespeicherte Daten laden ----
   useEffect(() => {
@@ -596,7 +600,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const before = early;
         const list = ready;
         early = list;
-        setOutfits((shown) => keepEdits(shown, before, list));
+        const shownIds = before.map((o) => o.id);
+        setOutfits((shown) => pairsApart(keepEdits(shown, before, list), shownIds, tst));
         setPendingLooks(coming);
       };
       const show = (list: Outfit[], pending: number): Promise<void> => {
@@ -644,6 +649,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (e.stage === 'plan') progress.finish('style');
           else progress.step(PROGRESS_STEP[e.stage], e.done, e.total);
         },
+        // die noch nicht gezeigten zuerst
+        latest.current.outfits
+          .flatMap((o) => [...(o.options?.shoes ?? []), ...o.items])
+          .filter((p) => p.slot === 'shoes' && p.source === 'channel3' && p.photoOk),
       )
         .catch((error) => {
           progress.stop();
@@ -1210,6 +1219,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [outfits, saved],
   );
 
+  const looksBeside = useCallback((outfitId: string) => {
+    const looks = latest.current.outfits;
+    return looks.some((o) => o.id === outfitId) ? looks.filter((o) => o.id !== outfitId) : [];
+  }, []);
+
   const resetTaste = useCallback(() => setTaste(emptyTaste()), []);
 
   const addWardrobeItem = useCallback((item: WardrobeItem) => {
@@ -1365,6 +1379,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refreshWishlist,
       rateOutfit,
       findOutfit,
+      looksBeside,
       resetTaste,
       addWardrobeItem,
       updateWardrobeItem,
@@ -1442,6 +1457,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refreshWishlist,
       rateOutfit,
       findOutfit,
+      looksBeside,
       resetTaste,
       addWardrobeItem,
       updateWardrobeItem,

@@ -1,6 +1,8 @@
 /**
  * Outfit des Tages aus der Live-Suche: Schuhe nur mit geprüftem Paar-Foto, einmal pro Tag gebaut.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import {
   dailyScore,
   GOOD_ENOUGH,
@@ -12,6 +14,7 @@ import {
   weatherFit,
 } from '@/services/daily';
 import { toProduct } from '@/services/products/channel3.server';
+import { rememberVerdicts } from '@/services/products/photoVerdicts';
 import type { ProductQuery } from '@/services/products/types';
 import { defaultRequest } from '@/services/types';
 
@@ -157,6 +160,18 @@ describe('früheres gutes Outfit wiederverwenden', () => {
     const day = await liveDailyOutfit(request, 'de', '2026-12-23');
     expect(day?.id).toBe('zweites');
     expect(calls.search).toBe(0);
+  });
+
+  it('stark gedrehte Schuhe sind nur eine Notlösung: das Outfit kommt nicht in den Vorrat (Davin 24.12.)', async () => {
+    const pair = good.items.find((p) => p.slot === 'shoes')!;
+    const withPair = (id: string) => outfit(id, good.items.map((p) => (p === pair ? { ...pair, id: `c3-${id}` } : p)));
+    const turned = withPair('gedreht');
+    await rememberVerdicts([[turned.items.find((p) => p.slot === 'shoes')!, `${pair.imageUrl}#schraeg-158`]]);
+    await rememberForDaily([turned, withPair('normal')], '2026-11-01');
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => !/verdict/i.test(k));
+    const saved = (await Promise.all(keys.map((k) => AsyncStorage.getItem(k)))).join();
+    expect(saved).toContain('c3-normal');
+    expect(saved).not.toContain('c3-gedreht');
   });
 
   describe('Wetter und Stil (Davin 20.12.)', () => {

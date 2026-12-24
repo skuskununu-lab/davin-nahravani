@@ -93,7 +93,7 @@ export async function findBuys(outfit: Outfit, provider: ProductProvider = remot
           const ranked = list
             .map((p) => ({ ...p, slot: idea.slot, type: idea.type, forGender: req.gender }))
             .filter((p) => fitsAudience(p, req.gender) && (!cap || p.price <= cap))
-            .filter((p) => !wrongKind(p))
+            .filter((p) => !wrongKind(p) && !provider.turnedPhoto?.(p))
             .map((p, rank) => ({ p, s: outfit.items.reduce((sum, o) => sum + pairScore(p, o), 0) - rank * 0.15 }))
             .sort((a, b) => b.s - a.s)
             .map((x) => x.p);

@@ -12,6 +12,7 @@ import { trendPlan } from '@/services/ai/plan';
 import { emptyDiag, emptyReason, fulfillPlans } from '@/services/products/fulfill';
 import { completeLook } from '@/services/products/pieceKind';
 import { wholeOutfit } from '@/services/products/substitute';
+import { turnedPhoto } from '@/services/products/photoVerdicts';
 import { hitsNoGoColor } from '@/services/products/userRules';
 import { remoteProvider } from '@/services/products/remote';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
@@ -152,11 +153,14 @@ export function styleFit(o: Outfit, styles: string[]): number {
   return styles.some((s) => own.has(s)) ? 0.3 : 0;
 }
 
+/** stark gedrehte Schuhe sind nur die Notlösung für dieses eine Mal: nicht wiederverwenden und nicht weitergeben */
+const turnedShoes = (o: Outfit) => o.items.some((p) => turnedPhoto(p));
+
 /** Gute Live-Outfits merken – daraus kann später ein Outfit des Tages werden (kostet dann nichts). */
 export async function rememberForDaily(outfits: Outfit[], day: string): Promise<void> {
   const byGender = new Map<string, Outfit[]>();
   outfits
-    .filter((o) => dailyScore(o) !== null)
+    .filter((o) => dailyScore(o) !== null && !turnedShoes(o))
     .forEach((o) => byGender.set(o.request.gender, [...(byGender.get(o.request.gender) ?? []), o]));
   for (const [gender, list] of byGender) {
     const pool = await loadJson<PoolEntry[]>(poolKey(gender), []);
@@ -225,7 +229,7 @@ export async function fetchSharedPool(gender: string, bucket: string): Promise<O
 /** selbst gebautes Tages-Outfit in den Vorrat stellen (nur Shop-Teile, nichts Persönliches) */
 export async function shareToPool(gender: string, bucket: string, outfit: Outfit): Promise<void> {
   const shared = shareableOutfit(outfit);
-  if (!shared) return;
+  if (!shared || turnedShoes(outfit)) return;
   try {
     await postApi('/api/daily-pool', { gender, bucket, outfit: shared });
   } catch {

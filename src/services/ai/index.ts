@@ -15,7 +15,7 @@ import i18n from '@/i18n';
 import { CLOTHES_MAX, euroText, raisedBudget, withinRaised } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
-import { currentPhoto, photoVerdictKey, ProductSourceError, withoutMark, type ProductProvider } from '@/services/products/types';
+import { currentPhoto, photoVerdictKey, ProductSourceError, strictPhoto, withoutMark, type ProductProvider } from '@/services/products/types';
 import { type Outfit, type Product } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 
@@ -84,6 +84,8 @@ export async function askStylist(
   body: StylistRequestBody,
   onFirst?: FirstOutfit,
   onProgress?: StylistProgress,
+  /** Schuhe der letzten Runde (siehe FulfillContext) */
+  earlierShoes?: Product[],
 ): Promise<StylistResponseBody> {
   // Limit schon erreicht → gar nicht erst fragen (spart Anfragen); der Server prüft trotzdem selbst
   if (!body.askFirst && blockedByQuota('outfits')) return limitAnswer(body);
@@ -122,7 +124,7 @@ export async function askStylist(
     serverSteps(trace, data, Date.now() - askStart);
     onProgress?.({ stage: 'plan' });
     const result = withoutDemo(
-      data.deferred ? await completeDeferred(body, data, early.provider, show, trace, onProgress) : data,
+      data.deferred ? await completeDeferred(body, data, early.provider, show, trace, onProgress, earlierShoes) : data,
       body.locale,
     );
     if (result.outfits.length) {
@@ -189,6 +191,7 @@ async function completeDeferred(
   onFirst?: FirstOutfit,
   trace?: Trace,
   onProgress?: StylistProgress,
+  earlierShoes?: Product[],
 ): Promise<StylistResponseBody> {
   const { plans, usePlanText, replyBase, understood } = data.deferred!;
   const locale = body.locale ?? 'de';
@@ -211,6 +214,7 @@ async function completeDeferred(
     onProgress,
     ownStyle: !!(body.images?.length || body.message?.trim() || request.styleText?.trim()),
     taste: body.taste,
+    earlierShoes,
     diag,
     trace,
   };
@@ -251,6 +255,8 @@ async function completeDeferred(
       total: euroText(diag.tooCheap ?? 0, locale),
       piece: i18n.t(`slots.${diag.missing ?? 'shoes'}`, { lng: locale }),
     });
+  // weniger als drei Outfits, weil derselbe Schuh nie zweimal kommt (Davin 24.12.): das steht ehrlich dabei
+  if (outfits.length && diag.fewPairs) notice ??= i18n.t('results.fewPairs', { lng: locale, count: outfits.length });
   const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
   return { ...data, reply, outfits, notice, products, deferred: undefined };
 }
@@ -329,15 +335,16 @@ export async function checkPhoto(product: Product): Promise<string | null | unde
   try {
     const res = await postApi(
       '/api/photo-check',
-      { products: [product], photos: await loadPhotoData([product]) },
+      { products: [product], photos: await loadPhotoData([product]), turned: true },
       controller.signal,
     );
     if (!res.ok) return undefined;
     const data = (await res.json()) as { results?: Record<string, string | null> | null };
     if (!data.results || !(product.id in data.results)) return undefined;
     // beim Tauschen hat die Person den Schuh selbst gewählt: auch die 3/4-Notlösung ist dann ok
-    const url = data.results[product.id];
-    await rememberVerdicts([[product, url]]);
+    const answer = data.results[product.id];
+    await rememberVerdicts([[product, answer]]);
+    const url = strictPhoto(answer);
     return url && withoutMark(url);
   } catch {
     return undefined;

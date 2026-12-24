@@ -19,7 +19,15 @@ import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
 import { wrongKind } from './pieceKind';
 import { appSizes, kidsSizes, shopSizes, type ShopSize } from './sizes';
-import { photoPrint, priceFloorStep, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import {
+  photoPrint,
+  priceFloorStep,
+  priceStep,
+  ProductSourceError,
+  strictPhoto,
+  type ProductProvider,
+  type ProductQuery,
+} from './types';
 import { VISIBLE_SHARE } from './userRules';
 
 const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
@@ -458,7 +466,14 @@ export function channel3FromEnv(): ProductProvider | null {
     cache: searchMemory,
   });
   // Mit Gemini-Schlüssel: Shop-Fotos prüfen (nur das Teil, ausgelegt, Schuhe als Paar)
-  return hasPhotoCheck() ? { ...provider, pickPhotos: (products) => pickPhotos(products) } : provider;
+  if (!hasPhotoCheck()) return provider;
+  return {
+    ...provider,
+    pickPhotos: async (products) => {
+      const found = await pickPhotos(products);
+      return found && new Map([...found].map(([id, url]) => [id, strictPhoto(url)]));
+    },
+  };
 }
 
 /**

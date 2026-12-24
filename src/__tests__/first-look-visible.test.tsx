@@ -37,7 +37,7 @@ const piece = (id: string, slot: Product['slot'], type: Product['type']) =>
     slot,
     type,
     name: { de: id, en: id },
-    brand: 'B',
+    brand: `Marke${'abcdefghij'[+id.at(-1)!]}x`,
     gender: 'men',
     colorName: { de: 'x', en: 'x' },
     colorHex: '#6E6A66',

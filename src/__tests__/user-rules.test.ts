@@ -10,11 +10,14 @@ import { ProductSourceError, type ProductProvider, type ProductQuery } from '@/s
 import { breaksFabric, byFabric, byPlannedColor, colorsInText, hitsNoGoColor } from '@/services/products/userRules';
 import { defaultRequest, emptyPreferences, type Outfit, type Product } from '@/services/types';
 
+/** jedes Test-Paar hat eine eigene Marke, sonst gilt es als derselbe Schuh (sameShoe.ts) */
+const ownBrand = (id: string) => `Mx${id.replace(/\d/g, (d) => 'abcdefghij'[+d]).replace(/[^a-z]/gi, '')}x`;
+
 function c3(id: string, patch: Partial<C3Product> = {}, price = 50): C3Product {
   return {
     id,
     title: `Herren Teil ${id}`,
-    brands: [{ name: 'Marke' }],
+    brands: [{ name: id.startsWith('shoes') ? ownBrand(id) : 'Marke' }],
     images: [{ url: `https://img.example/${id}.jpg`, is_main_image: true, shot_type: 'hero' }],
     gender: 'male',
     materials: [],

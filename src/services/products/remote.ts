@@ -10,13 +10,14 @@ import type { Product } from '@/services/types';
 
 import { applyFresh, fetchFresh, RANK } from './fresh';
 import { loadPhotoData, preloadPhotos } from './photoData';
-import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
+import { deviceVerdicts, knownVerdict, rememberVerdicts, turnedPhoto } from './photoVerdicts';
 import { wrongKind } from './pieceKind';
 import { inSize, kidsSizes } from './sizes';
 import {
   currentPhoto,
   photoVerdictKey,
   ProductSourceError,
+  strictPhoto,
   type ProductProvider,
   type ProductQuery,
   type ShoeLook,
@@ -82,8 +83,13 @@ export function remoteProvider(trace?: Trace): ProductProvider {
       }
       // hier schon geprüft und kein Foto passt: gar nicht erst in die Auswahl (sonst kostet es nur eine Prüf-Runde)
       const known = await deviceVerdicts();
-      return data.products.filter((p) => known.get(photoVerdictKey({ ...p, forGender: query.gender })) !== null);
+      return data.products.filter((p) => {
+        const q = { ...p, forGender: query.gender };
+        return known.get(photoVerdictKey(q)) !== null || !!turnedPhoto(q);
+      });
     },
+    photoKnown: (p) => !!knownVerdict(p),
+    turnedPhoto,
     async stock(products, wish, reserve) {
       const now = new Map<string, Product | null>();
       const shoes = products.some((p) => p.slot === 'shoes');
@@ -143,7 +149,7 @@ export function remoteProvider(trace?: Trace): ProductProvider {
           const d = await measure(trace, 'photo-check', async () => {
             const a = await post<Answer>(
               '/api/photo-check',
-              { products: batch, photos: photos ?? (look && {}), look, unclear },
+              { products: batch, photos: photos ?? (look && {}), look, unclear, turned: true },
               PHOTO_TIMEOUT_MS,
               trace,
             );
@@ -158,9 +164,10 @@ export function remoteProvider(trace?: Trace): ProductProvider {
             sum.in += t.in;
             sum.out += t.out;
           });
-          const part = new Map(Object.entries(d.results!));
+          const answer = new Map(Object.entries(d.results!));
+          void rememberVerdicts(batch.filter((p) => answer.has(p.id)).map((p) => [p, answer.get(p.id) ?? null]));
+          const part = new Map([...answer].map(([id, url]) => [id, strictPhoto(url)]));
           part.forEach((url, id) => out.set(id, url));
-          void rememberVerdicts(batch.filter((p) => part.has(p.id)).map((p) => [p, part.get(p.id) ?? null]));
           if (part.size) onPart?.(part);
           return d;
         } catch {

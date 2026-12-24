@@ -31,6 +31,7 @@ export interface ProductQuery {
  */
 export interface ProductProvider {
   id: 'demo' | 'channel3';
+  /** Teile, von denen auf diesem Handy kein Foto passt, fehlen; stark gedrehte Paare (turnedPhoto) sind dabei */
   search(query: ProductQuery): Promise<Product[]>;
   /**
    * Foto-Prüfung: passendes Foto pro Produkt-ID oder null = kein Foto passt; null = keine Prüfung möglich.
@@ -42,6 +43,10 @@ export interface ProductProvider {
     onPart?: (part: Map<string, string | null>) => void,
     enough?: () => boolean,
   ): Promise<Map<string, string | null> | null>;
+  /** Foto auf diesem Handy schon geprüft und gut: kostet keine Prüfung mehr */
+  photoKnown?(p: Product): boolean;
+  /** stark gedrehtes Paar (nur Notlösung, siehe isTurned): sein Foto mit Markierung, sonst null */
+  turnedPhoto?(p: Product): string | null;
   /**
    * Kostenlos nachsehen, ob Teile gerade kaufbar sind: neuer Stand (Preis, Link) je Produkt-ID, null = ausverkauft
    * oder laut Shop etwas anderes. Was nicht nachgesehen werden konnte, fehlt im Ergebnis.
@@ -81,6 +86,15 @@ export const turnOf = (url: string | null | undefined): number => {
   return m[2] ? Number(m[2]) : m[1] === 'schraeg' ? 45 : 25;
 };
 export const withoutMark = (url: string): string => url.replace(MARK, '');
+/**
+ * Stark gedrehtes Paar (ca. 53–65°), beide Schuhe gut zu sehen. Davin (24.12. 17:44): „Ja, nur als Notlösung“, wenn
+ * sonst ein Outfit fehlt oder „Weitere Schuhe prüfen“ zu wenig findet. Zählt überall sonst als „kein Foto passt“.
+ * Steht als „#schraeg-158“ am Foto (Drehung + 100): eine ältere Version liest das als schlechteste Notlösung.
+ */
+export const TURNED = 100;
+export const isTurned = (url: string | null | undefined): boolean => isAngledFallback(url) && turnOf(url) >= TURNED;
+/** Foto-Adresse für alle Stellen, an denen stark gedrehte Paare nicht erlaubt sind */
+export const strictPhoto = (url: string | null): string | null => (isTurned(url) ? null : url);
 
 /**
  * Foto-Prüfung nur einmal pro Teil (spart Gemini-Guthaben, Davin 16.12. 23:08): das Ergebnis wird gespeichert –

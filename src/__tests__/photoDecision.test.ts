@@ -8,12 +8,14 @@ import { POST as photoCheckRoute } from '@/app/api/photo-check+api';
 import { CATALOG } from '@/data/catalog';
 import { clearPhotoCache, pickPhotos } from '@/services/ai/photoCheck.server';
 import { DECISION_MODEL, rate } from '@/services/ai/photoDecision.server';
+import { postApi } from '@/services/api';
 import { resetGuardMemory } from '@/services/guard.server';
-import { resetDeviceVerdicts } from '@/services/products/photoVerdicts';
+import { deviceVerdicts, knownVerdict, resetDeviceVerdicts, turnedPhoto } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
 import { resetSubrequests, takeSubrequest } from '@/services/subrequests.server';
 import type { Product } from '@/services/types';
 
+import TURNED_PAIRS from './photoDecision.gedreht.json';
 import RECORDED from './photoDecision.vergleich.json';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -45,6 +47,8 @@ const pair = (turn: string): Answers => ({
 const FRONT = pair('a_front');
 const HALF = pair('c_three_quarter');
 const SIDE: Answers = { ...pair('e_side'), toes: no };
+/** stark gedreht, beide Schuhe klar zu sehen */
+const TURNED: Answers = { ...HALF, turn: { probabilities: { c_three_quarter: 0.3, d_mostly_side: 0.7 } } };
 
 /** Antwort je Foto (Name → Antworten oder HTTP-Status); alles andere ist das bisherige Modell */
 let photos: Record<string, Answers | number> = {};
@@ -97,20 +101,24 @@ const oldSaysYes = (count: number) =>
     }),
   );
 
-it('kommt bei allen 70 Fotos aus dem Vergleich zum selben Urteil (Fragen und Grenzen nicht ohne neuen Vergleich ändern)', () => {
-  const list = RECORDED as unknown as [
+it.each([
+  ['allen 70 Fotos aus dem Vergleich', RECORDED, 70],
+  // Test mit 400 Fotos (24.12.): alle 15 stark gedrehten Paare und die 15 Schuh-Fotos, die am knappsten durchfallen
+  ['den stark gedrehten Paaren', TURNED_PAIRS, 30],
+])('kommt bei %s zum selben Urteil (Fragen und Grenzen nicht ohne neuen Vergleich ändern)', (_, recorded, count) => {
+  const list = recorded as unknown as [
     Product['slot'],
     Product['gender'],
     string,
     Record<string, number | Record<string, number>>,
   ][];
-  expect(list).toHaveLength(70);
+  expect(list).toHaveLength(count);
   list.forEach(([slot, gender, verdict, seen], i) => {
     const answers = Object.fromEntries(
       Object.entries(seen).map(([k, v]) => [k, typeof v === 'number' ? { noul: v } : { probabilities: v }]),
     );
     const { tier } = rate({ ...CATALOG[0], slot, gender, forGender: undefined }, answers);
-    expect([i, { ok: 'ja', fallback: 'notloesung' }[tier!] ?? 'nein']).toEqual([i, verdict]);
+    expect([i, { ok: 'ja', fallback: 'notloesung', turned: 'gedreht' }[tier!] ?? 'nein']).toEqual([i, verdict]);
   });
 });
 
@@ -154,6 +162,41 @@ it('Schuhe: klares Paar sofort, schräge Paare gehen in den zweiten Blick, das f
   // nur 3/4 von vorne: bleibt als Notlösung markiert
   expect(rest!.get('c')).toMatch(/c3#schraeg/);
   expect(old).not.toHaveBeenCalled();
+});
+
+it('stark gedrehtes Paar: weitere Fotos wie bei „passt nicht“, jedes bessere Foto gewinnt, sonst eigene Markierung', async () => {
+  photos = { a1: TURNED, b1: TURNED, a2: SIDE, a3: SIDE, a4: SIDE, b2: SIDE, b3: HALF, b4: TURNED };
+  const step = { look: 'first' as const, unclear: {} as Record<string, string | null> };
+  expect([...(await pickPhotos([shoe('a'), shoe('b')], data('a1', 'b1'), step))!]).toEqual([]);
+  expect(Object.keys(step.unclear)).toEqual(['a', 'b']);
+  resetSubrequests();
+  const rest = await pickPhotos([shoe('a'), shoe('b')], data('a2', 'a3', 'a4', 'b2', 'b3', 'b4'), { ...step, look: 'rest' });
+  expect(rest!.get('a')).toBe(`${url('a1')}#schraeg-158`);
+  expect(rest!.get('b')).toBe(`${url('b3')}#schraeg-40`);
+  expect(sent).toHaveLength(8);
+});
+
+it('ein Schuh fast verdeckt: auch als Notlösung nicht (Davin 24.12.: „immer 2 paar zu sehen“)', async () => {
+  photos = { a1: { ...TURNED, pair: { noul: 0.8 } } };
+  expect([...(await pickPhotos([shoe('a', 1)], data('a1')))!]).toEqual([['a', null]]);
+});
+
+it('auf dem Handy gilt ein stark gedrehtes Paar als „passt nicht“, sein Foto bleibt für die Notlösung gemerkt', async () => {
+  photos = { a1: TURNED };
+  const a = shoe('a', 1);
+  expect((await remoteProvider().pickPhotos!([a]))!.get('a')).toBeNull();
+  await deviceVerdicts();
+  expect(knownVerdict(a)).toBeNull();
+  // auch nach einem Neustart der App
+  resetDeviceVerdicts();
+  await deviceVerdicts();
+  expect(knownVerdict(a)).toBeNull();
+  expect(turnedPhoto(a)).toBe(`${url('a1')}#schraeg-158`);
+  // eine ältere App kennt die Notlösung nicht: „kein Foto passt“
+  const post = (extra: object) =>
+    postApi('/api/photo-check', { products: [a], photos: data('a1'), ...extra }).then((r) => r.json());
+  expect((await post({})).results).toEqual({ a: null });
+  expect((await post({ turned: true })).results).toEqual({ a: `${url('a1')}#schraeg-158` });
 });
 
 it('fehlt eine Antwort oder scheitert ein Foto, prüft das bisherige Modell nur dieses Teil', async () => {

@@ -55,6 +55,8 @@ const until = async (ok: () => boolean) => {
 const item = (id: string, type: GarmentType, slot: Slot): Product => ({
   ...CATALOG[0],
   id,
+  // jedes Test-Paar hat eine eigene Marke, sonst gilt es als derselbe Schuh (sameShoe.ts)
+  brand: `Mx${id.replace(/\d/g, (d) => 'abcdefghij'[+d]).replace(/[^a-z]/gi, '')}x`,
   type,
   slot,
   name: { de: id, en: id },
@@ -287,7 +289,7 @@ describe('App', () => {
           products: [0, 1, 2, 3].map((i) => ({
             id: `p${n++}`,
             title: query,
-            brands: [{ id: 'b', name: 'B' }],
+            brands: [{ id: 'b', name: `Marke${'abcdefghij'[n % 10]}${'abcdefghij'[Math.floor(n / 10) % 10]}x` }],
             images: [{ url: `https://x/${n}.jpg`, is_main_image: true, shot_type: 'hero' }],
             offers: [
               {

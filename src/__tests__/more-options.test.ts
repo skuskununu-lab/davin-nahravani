@@ -124,6 +124,41 @@ it('Foto lädt auf dem Handy nicht → Teil verschwindet aus der Liste, statt je
   fetch.mockRestore();
 });
 
+describe('stark gedrehte Paare (Davin 24.12.: nur als Notlösung, wenn es sonst zu wenig findet)', () => {
+  /** Schuhe, die die KI als stark gedreht erkennt; alle anderen passen nur, wenn good es sagt */
+  const turnedAi = (turned: (n: number) => boolean, good: (n: number) => boolean) =>
+    mockPick.mockImplementation(async (batch: Product[], onPart: (m: Map<string, string | null>) => void) => {
+      const url = (p: Product) => (good(nr(p)) ? 'https://img.example/a#turn-10' : null);
+      void rememberVerdicts(batch.map((p) => [p, turned(nr(p)) ? 'https://img.example/a#schraeg-158' : url(p)]));
+      onPart(new Map(batch.map((p) => [p.id, url(p)])));
+    });
+  const tap = async (list: Product[], max?: number) => {
+    const shown: number[] = [];
+    const r = await findMoreOptions(list, NO_SIZE, (ids) => shown.push(...ids.map((id) => Number(id.split('-')[2]))), max);
+    return { r, shown };
+  };
+
+  it('fehlen nach dem Suchen noch welche, füllen sie auf 3 auf; Ausverkauftes nicht', async () => {
+    mockStock.mockImplementation(async (list: Product[]) => new Map(list.filter((p) => nr(p) === 1).map((p) => [p.id, null])));
+    turnedAi((n) => n < 6, (n) => n === 9);
+    const list = pieces(12);
+    await rememberVerdicts([[list[1], 'https://img.example/a#schraeg-158']]);
+    const { r, shown } = await tap(list);
+    expect(shown).toEqual([9, 0, 2]);
+    expect(r).toMatchObject({ found: 3, gone: [list[1].id] });
+  });
+  it('findet es genug andere, bleiben sie draußen', async () => {
+    turnedAi((n) => n < 3, (n) => n >= 3);
+    const { shown } = await tap(pieces(12));
+    expect(shown.length).toBeGreaterThanOrEqual(3);
+    expect(Math.min(...shown)).toBeGreaterThanOrEqual(3);
+  });
+  it('ohne Tippen kommen sie nicht', async () => {
+    turnedAi(() => true, () => false);
+    expect((await tap(pieces(12), 4)).r.found).toBe(0);
+  });
+});
+
 it('ohne Tippen (Auswahl wird geöffnet) bleibt es bei einem Prüf-Paket', async () => {
   ai(() => false);
   await findMoreOptions(pieces(25), NO_SIZE, () => {}, 4);

@@ -14,10 +14,11 @@ import { keepDailyChanges } from '@/services/daily';
 import { needsSwapOptions, searchSwapOptions } from '@/services/swapOptions';
 import { outfitTotal } from '@/services/products/budget';
 import { findMoreOptions } from '@/services/products/moreOptions';
-import { checkedVersion, deviceVerdicts, knownVerdict } from '@/services/products/photoVerdicts';
+import { checkedVersion, deviceVerdicts, knownVerdict, turnedPhoto } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
+import { otherShoes, pairsOf } from '@/services/products/sameShoe';
 import { inSize } from '@/services/products/sizes';
-import { ADD_ITEM_ID } from '@/services/products/types';
+import { ADD_ITEM_ID, withoutMark } from '@/services/products/types';
 import { canShareImage } from '@/utils/shareImage';
 import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
@@ -45,7 +46,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { saveOutfit, removeSaved, favouriteOf, swapItem, addSwapOptions, refreshOutfit, taste, ratings, rateOutfit } = useApp();
+  const { saveOutfit, removeSaved, favouriteOf, swapItem, addSwapOptions, refreshOutfit, taste, ratings, rateOutfit, looksBeside } = useApp();
   const { width: windowWidth } = useWindowDimensions();
   const pageWidth = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const [swapTarget, setSwapTarget] = useState<Product | null>(null);
@@ -114,11 +115,20 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const offered = (p: Product): Product | null => {
     return rejected.has(p.id) ? null : checkedVersion(p);
   };
+  // gerade neu gefundene Schuhe stehen ganz oben (sonst tauchen sie irgendwo in der Liste auf)
+  const [freshIds, setFreshIds] = useState<string[]>([]);
+  const fresh = (p: Product) => (freshIds.includes(p.id) ? 0 : 1);
+  // stark gedrehtes Paar (Notlösung): wählbar erst, wenn „Weitere Schuhe prüfen“ es bringt; bis dahin zählt es als ungeprüft
+  const lastResort = (p: Product): Product | null => {
+    const url = rejected.has(p.id) ? null : turnedPhoto(p);
+    if (!url) return null;
+    return freshIds.includes(p.id) ? { ...p, imageUrl: withoutMark(url), photoOk: true } : p;
+  };
   const pool = useMemo(
     () =>
       swapTarget
         ? alternativesFor(swapTarget, outfit, taste)
-            .map(offered)
+            .map((p) => offered(p) ?? lastResort(p))
             .filter((p): p is Product => !!p)
         : [],
     // verdictTick: nach „Weitere Schuhe prüfen“ neu rechnen
@@ -129,10 +139,10 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   // seit Davin 21.12. („keine Produkte vorschlagen, wo es keine richtigen Bilder gibt“). Ungeprüfte erst nach „Weitere prüfen“.
   const liveChecked = swapTarget?.source === 'channel3';
   const swapShoes = swapTarget?.slot === 'shoes';
-  // gerade neu gefundene Schuhe stehen ganz oben (sonst tauchen sie irgendwo in der Liste auf)
-  const [freshIds, setFreshIds] = useState<string[]>([]);
-  const fresh = (p: Product) => (freshIds.includes(p.id) ? 0 : 1);
-  const alternatives = liveChecked ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b)) : pool;
+  const turned = (p: Product) => Number(!!turnedPhoto(p));
+  const alternatives = liveChecked
+    ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b) || turned(a) - turned(b))
+    : pool;
   const unchecked = liveChecked ? pool.filter((p) => !p.photoOk) : [];
   const checkMore = async (open: Product[], target: Product, max?: number) => {
     setLoadingMore((ids) => [...ids, target.id]);
@@ -184,6 +194,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   // Spar-Tipp bei Live-Teilen nur mit geprüftem Foto (Schuhe: Paar von vorne) – nie ein Teil ohne richtiges Bild vorschlagen
   const twinFor = (p: Product) =>
     similarCheaper(p, outfit, taste, (q) => {
+      // nie der Schuh aus einem der anderen Outfits
+      if (q.slot === 'shoes' && !otherShoes([q], pairsOf(looksBeside(outfit.id))).length) return null;
       if (p.source !== 'channel3') return q;
       const c = offered(q);
       return c?.photoOk ? c : null;

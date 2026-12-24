@@ -1,12 +1,13 @@
 /**
  * „Weitere Schuhe prüfen“ / „Weitere Teile prüfen“ (Davin 23.12.: „dass dann immer 3 neue Schuhe kommen“, bei allen Teilen):
  * sucht pro Tipp weiter, bis 3 neue Teile mit passendem Foto da sind oder nichts mehr übrig ist.
+ * Sind es weniger, kommen stark gedrehte Paare dazu (Davin 24.12.: nur als Notlösung; beide Schuhe sind zu sehen).
  */
 import type { Product } from '@/services/types';
 
 import { needsRefresh } from './fresh';
 import { photoMissing } from './photoData';
-import { knownVerdict } from './photoVerdicts';
+import { knownVerdict, turnedPhoto } from './photoVerdicts';
 import { remoteProvider } from './remote';
 import type { SizeWish } from './sizes';
 
@@ -35,7 +36,7 @@ export interface MoreOptions {
   down: boolean;
 }
 
-/** open = noch ungeprüfte Teile einer Art, beste zuerst. onFound meldet jedes neue Teil sofort. */
+/** open = noch ungeprüfte Teile einer Art (und stark gedrehte Paare), beste zuerst. onFound meldet jedes neue Teil sofort. */
 export async function findMoreOptions(
   open: Product[],
   wish: SizeWish,
@@ -91,5 +92,17 @@ export async function findMoreOptions(
     // genug gefunden → sofort fertig; was dann noch läuft, wird gespeichert und ist beim nächsten Tipp schon da
     await Promise.race([done, Promise.all(Array.from({ length: packs }, checkPack))]);
   }
-  return { found: hits(), refused: answers.size - hits() + gone.length, gone, down: !answers.size && silent > 0 };
+  let found = hits();
+  let refused = answers.size - found + gone.length;
+  // (max kleiner = die App sieht nur kurz von selbst nach, niemand hat getippt)
+  if (max === MAX_PER_TAP && found < NEW_PER_TAP) {
+    const turned = open.filter((p) => turnedPhoto(p) && !gone.includes(p.id)).slice(0, PACK);
+    const stock = await provider.stock!(needsRefresh(turned), wish);
+    gone.push(...turned.filter((p) => stock.get(p.id) === null).map((p) => p.id));
+    const last = turned.filter((p) => stock.get(p.id) !== null).slice(0, NEW_PER_TAP - found);
+    if (last.length) onFound(last.map((p) => p.id));
+    found += last.length;
+    refused -= last.filter((p) => answers.has(p.id)).length;
+  }
+  return { found, refused, gone, down: !answers.size && silent > 0 };
 }

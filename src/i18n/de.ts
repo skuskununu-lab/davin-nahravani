@@ -365,6 +365,10 @@ const de = {
     atShop: 'bei {{shop}}',
     noFlatPhoto: 'Für dieses Teil gibt es kein Foto, auf dem es ausgelegt ist – nimm bitte ein anderes.',
     photoCheckDown: 'Die Foto-Prüfung ist gerade nicht erreichbar – bitte gleich nochmal versuchen.',
+    fewPairs_one:
+      'Diesmal ist es nur {{count}} Outfit. Für mehr habe ich nicht genug verschiedene Schuhe mit gutem Foto gefunden, und derselbe Schuh kommt nie zweimal.',
+    fewPairs_other:
+      'Diesmal sind es nur {{count}} Outfits. Für mehr habe ich nicht genug verschiedene Schuhe mit gutem Foto gefunden, und derselbe Schuh kommt nie zweimal.',
     none: {
       search: 'Die Produktsuche ist gerade nicht erreichbar. Deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.',
       nothing: 'Zu deinen Wünschen habe ich gerade keine passenden Teile gefunden. Ändere am besten Budget, Stoffe oder Farben.',

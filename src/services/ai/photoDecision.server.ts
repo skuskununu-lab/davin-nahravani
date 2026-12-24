@@ -114,8 +114,8 @@ const SHOE_QUESTIONS = {
 type Answers = Record<string, { noul?: number; probabilities?: Record<string, number> }>;
 
 export interface PhotoRating {
-  /** 'ok' = passt, 'fallback' = Schuhe nur als 3/4-Notlösung, null = passt nicht */
-  tier: 'ok' | 'fallback' | null;
+  /** 'ok' = passt, 'fallback' = Schuhe nur als 3/4-Notlösung, 'turned' = stark gedreht (isTurned), null = passt nicht */
+  tier: 'ok' | 'fallback' | 'turned' | null;
   /** Kinderartikel oder das andere Geschlecht: das ändert auch ein anderes Foto nicht */
   wrongAudience: boolean;
   /** Schuhe: ungefähre Drehung weg von „genau von vorne“ in Grad */
@@ -127,7 +127,11 @@ export interface PhotoRating {
 /** Mitte der Winkel-Stufen aus SHOE_QUESTIONS.turn in Grad */
 const DEGREES: Record<string, number> = { a_front: 5, b_slight: 20, c_three_quarter: 40, d_mostly_side: 65, e_side: 90 };
 
-/** Grenzen festgelegt vor dem Vergleich vom 23.12.2026 (alle müssen erfüllt sein) */
+/**
+ * Grenzen festgelegt vor dem Vergleich vom 23.12.2026 (alle müssen erfüllt sein).
+ * 'turned' seit 24.12.2026 (Test mit 400 Fotos, danach Davins Ja): 15 schräge Paare mehr, kein schlechtes Foto mehr.
+ * Davin: „aber immer 2 paar zu sehen“ → dort muss die KI sicherer sein, dass beide Schuhe ganz zu sehen sind (0,85).
+ */
 export function rate(p: Product, a: Answers): PhotoRating {
   const yesTo = (k: string) => a[k].noul!;
   const share = (k: string, option: string) => a[k].probabilities![option] ?? 0;
@@ -143,9 +147,12 @@ export function rate(p: Product, a: Answers): PhotoRating {
   const pair = Math.min(...base, yesTo('pair') - 0.6, 0.3 - yesTo('above'), 0.3 - yesTo('sole'), yesTo('toes') - 0.6);
   const front = share('turn', 'a_front') + share('turn', 'b_slight');
   const ok = Math.min(pair, front - 0.5);
-  const fallback = Math.min(pair, front + share('turn', 'c_three_quarter') - 0.5);
+  const angled = front + share('turn', 'c_three_quarter');
+  const fallback = Math.min(pair, angled - 0.5);
+  const turned = Math.min(pair, angled - 0.2, yesTo('pair') - 0.85);
   const turn = Math.round(Object.entries(DEGREES).reduce((sum, [k, deg]) => sum + deg * share('turn', k), 0));
-  return { tier: ok > 0 ? 'ok' : fallback > 0 ? 'fallback' : null, wrongAudience, turn, margin: Math.max(ok, fallback) };
+  const tier = ok > 0 ? 'ok' : fallback > 0 ? 'fallback' : turned > 0 ? 'turned' : null;
+  return { tier, wrongAudience, turn, margin: Math.max(ok, fallback) };
 }
 
 /** Ein Foto (base64) beurteilen. Wirft bei jedem Fehler und bei unvollständiger Antwort. */
