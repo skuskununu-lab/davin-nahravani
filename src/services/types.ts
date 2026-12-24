@@ -100,6 +100,8 @@ export interface Product {
   photoOk?: boolean;
   /** Shop sagt: Hauptfoto ist flach ausgelegt / reines Produktfoto (Ersatz, wenn die Foto-Prüfung nicht läuft) */
   flatShot?: boolean;
+  /** Schuhe: laut Shop gibt es ein Foto mit beiden Schuhen (nur dafür lohnt sich die Foto-Prüfung) */
+  pairShot?: boolean;
   /** Demo-Teile: freigestelltes Produktfoto, das fest in der App liegt (Schlüssel in data/packshots.ts) */
   packshot?: string;
 }

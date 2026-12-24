@@ -367,7 +367,11 @@ const de = {
       photos: 'Die Foto-Prüfung ist gerade nicht erreichbar. Ungeprüfte Teile zeige ich dir nicht. Bitte gleich nochmal versuchen.',
       tooCheap:
         'Für {{max}} habe ich gerade kein Outfit gefunden, das nah genug an dein Budget kommt. Das teuerste läge bei {{total}}. Wähle ein niedrigeres Budget oder ändere einen Wunsch.',
-      few: 'Ich habe Teile gefunden, aber nicht genug mit gutem, geprüftem Foto für ein ganzes Outfit. Versuche es nochmal oder ändere einen Wunsch.',
+      missing:
+        'Für ein ganzes Outfit hat noch etwas gefehlt: {{piece}}. Keins der gefundenen Teile war lieferbar und hatte ein gutes, geprüftes Foto. Versuche es nochmal oder ändere einen Wunsch.',
+      tooDear:
+        'Ich habe passende Teile gefunden, aber zusammen kosten sie mehr als {{max}}. Erhöhe das Budget oder ändere einen Wunsch.',
+      few: 'Ich habe Teile gefunden, aber daraus ist kein ganzes Outfit geworden, das zu deinen Wünschen passt. Versuche es nochmal oder ändere einen Wunsch.',
     },
     swapSoldOut: 'Dieses Teil ist gerade ausverkauft – nimm bitte ein anderes.',
     noCutPhoto: 'Das Shop-Foto von diesem Teil lässt sich nicht freistellen – nimm bitte ein anderes.',

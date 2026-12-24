@@ -90,11 +90,24 @@ export const photoVerdictKey = (
 ): string => `${PHOTO_RULES_VERSION}|${p.id}|${p.forGender ?? p.gender}|${p.slot}|${photoPrint(p)}`;
 
 /**
+ * Welches Bild ist das? Channel3 hängt an jede Foto-Adresse die Nummer der Suche („?aid=…“), die jedes Mal anders ist;
+ * das Bild selbst steht im Pfad. Bis 24.12. wurde die ganze Adresse verglichen: von 153 Teilen, die in zwei Suchen
+ * vorkamen, wurde keins wiedererkannt, also jedes neu geprüft.
+ */
+export const photoId = (url: string): string => (CHECKABLE_PHOTO.test(url) ? url.replace(/[?#].*$/, '') : withoutMark(url));
+
+/** gemerktes Prüf-Ergebnis mit der heutigen Adresse desselben Fotos (Markierung der Schuhe bleibt) */
+export function currentPhoto(p: Pick<Product, 'gallery'>, url: string | null): string | null {
+  const now = url && p.gallery?.find((u) => photoId(u) === photoId(url));
+  return now ? `${now}${MARK.exec(url)?.[0] ?? ''}` : url;
+}
+
+/**
  * Fingerabdruck der Shop-Fotos (Davin 21.12.: Cache ungültig, wenn sich die Fotos ändern):
  * tauscht der Shop die Fotos aus, gibt es einen neuen Schlüssel → das Teil wird neu geprüft.
  */
 export function photoPrint(p: Partial<Pick<Product, 'gallery' | 'imageUrl'>>): string {
-  const text = (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []).slice(0, 4).join('\n');
+  const text = (p.gallery?.length ? p.gallery : p.imageUrl ? [p.imageUrl] : []).slice(0, 4).map(photoId).join('\n');
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(36);

@@ -9,8 +9,10 @@ import { scope, type RequestScope } from '@/services/requestScope.server';
 import { subrequestsLeft } from '@/services/subrequests.server';
 import {
   CHECKABLE_PHOTO,
+  currentPhoto,
   isAngledFallback,
   markShoe,
+  photoId,
   PHOTOS_PER_PRODUCT,
   photoVerdictKey,
   SHOE_PHOTOS,
@@ -196,7 +198,9 @@ export async function pickPhotos(
 ): Promise<Map<string, string | null> | null> {
   if (!hasPhotoCheck() || !products.length) return null;
   const cached = new Map<string, string | null>();
-  products.forEach((p) => verdictCache.has(cacheKey(p)) && cached.set(p.id, verdictCache.get(cacheKey(p)) ?? null));
+  products.forEach(
+    (p) => verdictCache.has(cacheKey(p)) && cached.set(p.id, currentPhoto(p, verdictCache.get(cacheKey(p)) ?? null)),
+  );
   const remember = (p: Product, url: string | null) => {
     if (verdictCache.size >= CACHE_MAX) verdictCache.delete(verdictCache.keys().next().value as string);
     verdictCache.set(cacheKey(p), url);
@@ -208,7 +212,7 @@ export async function pickPhotos(
   const stored = await loadVerdicts(open.filter((p) => Object.keys(prints.get(p.id) ?? {}).length).map(cacheKey));
   open.forEach((p) => {
     const verdict = stored.get(cacheKey(p));
-    if (verdict && stillValid(p, verdict, prints.get(p.id) ?? {})) remember(p, verdict.url);
+    if (verdict && stillValid(p, verdict, prints.get(p.id) ?? {})) remember(p, currentPhoto(p, verdict.url));
   });
   const fresh = open.filter((p) => !cached.has(p.id));
   if (!fresh.length) return cached;
@@ -254,7 +258,8 @@ function stillValid(p: Product, v: StoredVerdict, prints: StoredVerdict['prints'
   const seen = Object.keys(prints).map(Number);
   const same = (i: number) => prints[i] !== undefined && prints[i] === v.prints[i];
   if (![DECISION_MODEL, ...MODELS].includes(v.model) || seen.some((i) => v.prints[i] !== undefined && !same(i))) return false;
-  return v.url === null ? seen.some(same) : same(galleryOf(p).indexOf(withoutMark(v.url)));
+  const approved = v.url && photoId(v.url);
+  return approved ? same(galleryOf(p).findIndex((u) => photoId(u) === approved)) : seen.some(same);
 }
 
 /**

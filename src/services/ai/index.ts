@@ -15,7 +15,7 @@ import i18n from '@/i18n';
 import { CLOTHES_MAX, euroText, raisedBudget, withinRaised } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
-import { photoVerdictKey, ProductSourceError, withoutMark, type ProductProvider } from '@/services/products/types';
+import { currentPhoto, photoVerdictKey, ProductSourceError, withoutMark, type ProductProvider } from '@/services/products/types';
 import { type Outfit, type Product } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 
@@ -241,6 +241,7 @@ async function completeDeferred(
       lng: locale,
       max: euroText(max ?? 0, locale),
       total: euroText(diag.tooCheap ?? 0, locale),
+      piece: i18n.t(`slots.${diag.missing ?? 'shoes'}`, { lng: locale }),
     });
   const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
   return { ...data, reply, outfits, notice, products, deferred: undefined };
@@ -312,8 +313,8 @@ export async function checkPhoto(product: Product): Promise<string | null | unde
   const store = await deviceVerdicts();
   const key = photoVerdictKey(product);
   if (store.has(key)) {
-    const known = store.get(key);
-    return known ? withoutMark(known) : null;
+    const known = currentPhoto(product, store.get(key) ?? null);
+    return known && withoutMark(known);
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 40_000);

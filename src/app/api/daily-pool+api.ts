@@ -8,7 +8,7 @@ import { POOL_MAX, POOL_TTL_DAYS, poolKey, shareableOutfit, validPoolKey } from 
 import { guard } from '@/services/guard.server';
 import { checkableGallery } from '@/services/ai/photoCheck.server';
 import { loadVerdicts } from '@/services/photoStore.server';
-import { photoVerdictKey, withoutMark } from '@/services/products/types';
+import { photoId, photoVerdictKey } from '@/services/products/types';
 import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import type { Outfit } from '@/services/types';
@@ -77,6 +77,6 @@ async function allChecked(outfit: Outfit): Promise<boolean> {
   const stored = await loadVerdicts(keys);
   return outfit.items.every((p, i) => {
     const url = stored.get(keys[i])?.url;
-    return typeof url === 'string' && !!p.imageUrl && withoutMark(url) === withoutMark(p.imageUrl);
+    return typeof url === 'string' && !!p.imageUrl && photoId(url) === photoId(p.imageUrl);
   });
 }

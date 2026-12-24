@@ -12,7 +12,14 @@ import { applyFresh, fetchFresh, RANK } from './fresh';
 import { loadPhotoData, preloadPhotos } from './photoData';
 import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
 import { wrongKind } from './pieceKind';
-import { photoVerdictKey, ProductSourceError, type ProductProvider, type ProductQuery, type ShoeLook } from './types';
+import {
+  currentPhoto,
+  photoVerdictKey,
+  ProductSourceError,
+  type ProductProvider,
+  type ProductQuery,
+  type ShoeLook,
+} from './types';
 
 const SEARCH_TIMEOUT_MS = 15_000;
 const PHOTO_TIMEOUT_MS = 30_000;
@@ -102,7 +109,7 @@ export function remoteProvider(trace?: Trace): ProductProvider {
       const open = products.filter((p) => {
         const key = photoVerdictKey(p);
         if (!store.has(key)) return true;
-        out.set(p.id, store.get(key) ?? null);
+        out.set(p.id, currentPhoto(p, store.get(key) ?? null));
         return false;
       });
       if (!open.length) return out;

@@ -72,6 +72,8 @@ const SHOE_MORE_ROUNDS = 4;
 const SHOE_ROUND = 8;
 /** Kleidung: so viele Teile gehen zusammen in ein Prüf-Paket (wie PHOTO_BATCH in remote.ts) */
 const CLOTHES_PACK = 3;
+/** Oberteil oder Hose ohne geprüftes Foto: so viele weitere Runden mit den schon gefundenen Teilen, bevor neu gesucht wird */
+const CLOTHES_MORE_ROUNDS = 3;
 /** ausverkaufte Teile: so oft rückt höchstens das nächste nach (jede Runde ist eine kostenlose Lager-Abfrage) */
 const STOCK_ROUNDS = 3;
 /** Outfit des Tages: fehlen Schuhe, so viele auf einmal nachprüfen */
@@ -92,6 +94,8 @@ function interleave(lists: Product[][]): Product[] {
     lists.forEach((l) => l[i] && !out.some((p) => p.id === l[i].id) && out.push(l[i]));
   return out;
 }
+/** Schuhe, zu denen der Shop ein Foto vom Paar hat, zuerst prüfen: ein einzelner Schuh besteht die Prüfung nie */
+const pairsFirst = (list: Product[]): Product[] => [...list].sort((a, b) => Number(!!b.pairShot) - Number(!!a.pairShot));
 /** nach so vielen ms Foto-Prüfung keine weitere Runde mehr anfangen (die laufende darf fertig werden) */
 const PHOTO_BUDGET_MS = 20_000;
 
@@ -143,17 +147,22 @@ export interface FulfillDiag {
   photoAnswered: number;
   /** nur Outfits weit unter dem Budget gefunden: so viel hätte das teuerste gekostet */
   tooCheap?: number;
+  /** Pflicht-Teil, für das kein lieferbares Teil mit geprüftem Foto da war */
+  missing?: Slot;
+  /** Outfits waren fertig, lagen aber alle über dem Budget */
+  tooDear?: boolean;
 }
 
 export const emptyDiag = (): FulfillDiag => ({ searches: 0, searchesFailed: 0, found: 0, photoAsked: 0, photoAnswered: 0 });
 
 /** warum kein Outfit herauskam (Davin 22.12., Phase 9: nie wieder pauschal „Foto-Prüfung nicht erreichbar“) */
-export function emptyReason(d: FulfillDiag): 'search' | 'nothing' | 'photos' | 'few' | 'tooCheap' {
+export function emptyReason(d: FulfillDiag): 'search' | 'nothing' | 'photos' | 'few' | 'missing' | 'tooDear' | 'tooCheap' {
   if (d.tooCheap) return 'tooCheap';
   if (d.searches && d.searchesFailed === d.searches) return 'search';
   if (!d.found) return 'nothing';
   if (d.photoAsked && d.photoAnswered * 2 < d.photoAsked) return 'photos';
-  return 'few';
+  if (d.tooDear) return 'tooDear';
+  return d.missing ? 'missing' : 'few';
 }
 
 export interface FulfillContext {
@@ -389,7 +398,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         request.fabrics,
       );
       if (ctx.diag) ctx.diag.found += list.length;
-      return list;
+      return piece.slot === 'shoes' ? pairsFirst(list) : list;
     } catch (error) {
       // Schlüssel falsch / Guthaben leer → ganz abbrechen, sonst nur dieses Teil leer lassen
       if (error instanceof ProductSourceError && (error.reason === 'auth' || error.reason === 'credits')) throw error;
@@ -529,7 +538,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         ...interleave([...unique.keys()].filter((k) => slotOf(k) === 'shoes').map((k) => results.get(k) ?? [])),
         ...extraShoes,
       ];
-      return all.filter((p, i) => all.findIndex((q) => q.id === p.id) === i);
+      return pairsFirst(all.filter((p, i) => all.findIndex((q) => q.id === p.id) === i));
     };
     const okShoeCount = () => allShoes().filter(isOk).length;
     const shoeKeys = [...unique.keys()].filter((k) => slotOf(k) === 'shoes');
@@ -714,10 +723,19 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       if (!keys.length || searchFailed) return;
       keys.forEach((k) => again.add(k));
       jobs.push(
-        check(clothesTime() ? nextFor(2, keys) : []).then(() => {
+        (async () => {
+          await check(clothesTime() ? nextFor(2, keys) : []);
+          // Pflicht-Teil immer noch ohne Foto: die nächsten schon gefundenen Teile ansehen (Davin 24.12.). Vorher blieben
+          // sie liegen, und die App hat stattdessen noch einmal kostenpflichtig gesucht
+          for (let r = 0; r < CLOTHES_MORE_ROUNDS && clothesTime() && !allShown(); r++) {
+            const missing = keys.filter((k) => required.includes(slotOf(k)!) && !okCount(k));
+            const todo = nextFor(2, missing);
+            if (!todo.length) break;
+            await check(todo);
+          }
           keys.forEach((k) => settled.add(k));
           showReady();
-        }),
+        })(),
       );
     };
     const clothesSearched = clothesKeys.map((key) =>
@@ -761,7 +779,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           if (searchFailed) return;
           // die Zeitgrenze zählt wie vorher ab der letzten fertigen Suche
           start = Date.now();
-          const list = interleave(keys.map((k) => results.get(k) ?? []))
+          const list = pairsFirst(interleave(keys.map((k) => results.get(k) ?? [])))
             .filter(isOpen)
             .slice(0, FIRST_SHOES / first.length);
           taken += list.length;
@@ -831,7 +849,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           if (simple === piece.query) return;
           const found = await search(piece, simple);
           // neue Treffer brauchen auch die Foto-Prüfung, sonst dürfen sie nicht ins Outfit
-          const near = await inStock(found.slice(0, 4));
+          const near = await inStock(found.filter((p) => !chosenPhoto.has(p.id)).slice(0, 4));
           const verdict = near.length && provider.pickPhotos ? await provider.pickPhotos(near) : null;
           verdict?.forEach((url, id) => {
             if (isAngledFallback(url)) angledOnly.add(id);
@@ -839,7 +857,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
             chosenPhoto.set(id, url && withoutMark(url));
             if (url) okIds.add(id);
           });
-          results.set(key, [...clean([...near, ...found.slice(4)], true), ...(results.get(key) ?? [])]);
+          results.set(key, [
+            ...clean([...near, ...found.filter((p) => !near.some((n) => n.id === p.id))], true),
+            ...(results.get(key) ?? []),
+          ]);
         }),
       PARALLEL_SEARCHES,
     );
@@ -991,7 +1012,13 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   // Passt keins, merkt sich die App die günstigsten für die Frage „Budget um bis zu 10 % erhöhen?“
   // Weit unter dem Budget (unter 70 %) ist genauso falsch (Davin 22.12.: „für 400.000 € kein Outfit für 10.000 €“)
   const within = outfits.filter((o) => (!o.budget || o.budget.ok) && !tooCheap(o));
-  if (ctx.diag && !within.length) ctx.diag.tooCheap = Math.max(0, ...outfits.filter(tooCheap).map((o) => o.budget!.total));
+  if (ctx.diag && !within.length) {
+    ctx.diag.tooCheap = Math.max(0, ...outfits.filter(tooCheap).map((o) => o.budget!.total));
+    ctx.diag.tooDear = outfits.length > 0;
+    const pool = [...extraShoes, ...[...results.values()].flat()].filter((p) => !strict || okIds.has(p.id));
+    const own = ctx.ownItems ?? [];
+    ctx.diag.missing = required.find((slot) => ![...own, ...pool].some((p) => p.slot === slot));
+  }
   if (ctx.overBudget) ctx.overBudget.splice(0, ctx.overBudget.length, ...outfits.filter((o) => o.budget && !o.budget.ok));
   return within.slice(0, 3);
 }

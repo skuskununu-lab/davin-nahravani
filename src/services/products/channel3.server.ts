@@ -139,23 +139,50 @@ const SHOT_RANK: Record<string, number> = {
 };
 const MODEL_SHOTS = ['on_model', 'lifestyle', 'in_use'];
 
-// Rückansicht (z. B. Jacke mit Kapuze von hinten) erkennt man oft am Bildtext
+// Rückansicht (z. B. Jacke mit Kapuze von hinten): der Bildtext ist nur ein Hinweis, er verwechselt vorne und hinten oft
+// (24.12.: Hoodie von vorne als „shown from the back“) → solche Fotos nur später ansehen, das Hauptbild trotzdem
 const BACK_VIEW = /\b(back|rear|behind)\b|rück|hinten/i;
 
-// Schuhe: Bildtexte, die auf ein Paar von vorne deuten (zuerst prüfen) bzw. auf Seite/Sohle/Detail (zuletzt)
-const SHOE_FRONT = /\b(front|pair|paar)\b|vorne|vorder/i;
-const SHOE_OTHER = /\b(side|sole|top|above|detail|close|heel|inside|outer|inner)\b|seite|sohle|oben|ferse|innen|außen/i;
+// Bildtext sagt, dass jemand das Teil trägt („Man wearing a blue linen shirt“): Channel3 stuft auch solche Fotos oft als
+// „hero“ ein (28 von 224 bei Kleidung, 24.12.). Die Foto-Prüfung lehnt sie immer ab → gar nicht erst hinschicken.
+const PERSON_TEXT =
+  /\bwearing\b|\bworn (by|on|with)\b|\b(on|by) an? (\w+ )?(model|man|woman|person)\b|\b(model|man|woman|person) (\w+ing|\w+ed|in|wears|from)\b|\bträgt\b|\bgetragen\b|\bam (model|fuß)\b/i;
+
+// Schuhe: Bildtexte, die auf das Paar deuten (zuerst prüfen) bzw. auf Seite/oben/Ferse (zuletzt)
+const SHOE_PAIR = /\b(pair|(two|both)(?![- ](tone|sides?))|together|paar\w*|(zwei|beide)(?! seiten))\b/i;
+/** so beschreibt der Shop-Text fast alle Paare, die wirklich von vorne zu sehen sind (10 von 11, 24.12.) */
+const SHOE_TOGETHER = /\btogether\b|next to each other|nebeneinander/i;
+const SHOE_OTHER = /\b(side|top|above|heel|inside|outer|inner)\b|seite|oben|ferse|innen|außen/i;
+// Nahaufnahmen, Sohlen, Kartons: darauf ist nie das ganze Teil zu sehen, die Foto-Prüfung lehnt sie immer ab
+const CLOSE_UP = /\bclose-?up\b|\bdetail(s|ed)? (shot|view|of)\b|nahaufnahme|detailansicht/i;
+const SHOE_PART = /\b(of|on) the (\w+ ){0,4}(out)?sole\b|\b(insole|bottom|interior|box)\b|sohle|karton/i;
+
+const altText = (i: C3Image) => (i.alt_text ?? '').replace(/\bside[ -]by[ -]side\b/gi, 'together');
+/** Channel3 nennt das Foto, auf dem beide Schuhe stehen, meistens „lifestyle“ – gebraucht wird genau dieses */
+const isPair = (i: C3Image, shoes: boolean) => shoes && i.shot_type !== 'on_model' && SHOE_PAIR.test(altText(i));
+const isPart = (i: C3Image, shoes: boolean) => CLOSE_UP.test(altText(i)) || (shoes && SHOE_PART.test(altText(i)));
+/** Foto mit Model oder Szene (nach Fotoart oder Bildtext) */
+const isModelShot = (i: C3Image, shoes: boolean) =>
+  PERSON_TEXT.test(altText(i)) || (MODEL_SHOTS.includes(i.shot_type ?? '') && !isPair(i, shoes));
 
 function rankedImages(images?: C3Image[] | null, shoes = false): C3Image[] {
-  const model = (i: C3Image) => MODEL_SHOTS.includes(i.shot_type ?? '');
   // Das Hauptbild der Shops zeigt das Teil fast immer von vorne → stark bevorzugen
-  const rank = (i: C3Image) =>
-    (SHOT_RANK[i.shot_type ?? ''] ?? 3) -
-    (i.cleaned_url ? 0.5 : 0) -
-    (i.is_main_image && !model(i) ? 2 : 0) +
-    (BACK_VIEW.test(i.alt_text ?? '') ? 5 : 0) +
-    (shoes && SHOE_FRONT.test(i.alt_text ?? '') ? -3 : 0) +
-    (shoes && SHOE_OTHER.test(i.alt_text ?? '') ? 2 : 0);
+  const rank = (i: C3Image) => {
+    const text = altText(i);
+    const model = isModelShot(i, shoes);
+    const pair = !model && isPair(i, shoes);
+    return (
+      (model ? 6 : pair ? 1 : (SHOT_RANK[i.shot_type ?? ''] ?? 3)) -
+      (i.cleaned_url ? 0.5 : 0) -
+      (i.is_main_image && !model ? 2 : 0) +
+      (!BACK_VIEW.test(text) ? 0 : i.is_main_image ? 1 : 4) +
+      (isPart(i, shoes) ? 5 : 0) +
+      // ein einzelner Schuh besteht die Prüfung nie → das Paar immer zuerst ansehen
+      (pair ? -5 : 0) +
+      (shoes && SHOE_TOGETHER.test(text) ? -1 : 0) +
+      (shoes && SHOE_OTHER.test(text) ? 3 : 0)
+    );
+  };
   return (images ?? []).filter((i) => usableImage(i?.cleaned_url || i?.url)).sort((a, b) => rank(a) - rank(b));
 }
 
@@ -175,13 +202,21 @@ export function usableImage(url?: string | null): url is string {
   return !sizes.some((n) => n < 200);
 }
 
-function bestImage(images?: C3Image[] | null): C3Image | undefined {
-  return rankedImages(images)[0];
+function bestImage(images?: C3Image[] | null, shoes = false): C3Image | undefined {
+  return rankedImages(images, shoes)[0];
 }
 
 const GALLERY_MAX = 4;
-// Das Paar-Foto von vorne / schräg vorne ist bei Schuhen oft nicht unter den ersten 4 Fotos
-const SHOE_GALLERY_MAX = 4;
+
+/** Kandidaten für die Foto-Prüfung, beste zuerst: nie Model-Fotos; Rück- und Teilansichten nur, wenn es sonst nichts gibt */
+function galleryOf(images: C3Image[] | null | undefined, shoes: boolean): string[] {
+  const list = rankedImages(images, shoes).filter((i) => !isModelShot(i, shoes));
+  const good = list.filter((i) => !isPart(i, shoes) && (i.is_main_image || !BACK_VIEW.test(altText(i))));
+  return (good.length ? good : list)
+    .map((i) => i.cleaned_url || i.url)
+    .filter((u, n, all): u is string => !!u && all.indexOf(u) === n)
+    .slice(0, GALLERY_MAX);
+}
 
 /**
  * Kinderartikel (Regel 6h): der Titel sagt es oft nicht („Cargobukser I Felt – Varsity“), die Beschreibung schon.
@@ -194,12 +229,6 @@ const KIDS_TEXT = new RegExp(
 
 export function isKidsItem(p: Pick<C3Product, 'title' | 'description' | 'brands'>): boolean {
   return KIDS_TEXT.test(`${p.title} ${p.description ?? ''} ${(p.brands ?? []).map((b) => b?.name ?? '').join(' ')}`);
-}
-
-/** true, wenn das beste Foto nur ein Model / eine Szene zeigt. */
-export function onlyModelPhotos(p: C3Product): boolean {
-  const best = bestImage(p.images);
-  return !!best && MODEL_SHOTS.includes(best.shot_type ?? '');
 }
 
 /**
@@ -254,7 +283,8 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
   if (!best) return null;
   const { offer, sameCurrency } = best;
 
-  const main = bestImage(p.images);
+  const shoes = query.slot === 'shoes';
+  const main = bestImage(p.images, shoes);
   const imageUrl = main?.cleaned_url || main?.url || undefined;
   if (!imageUrl) return null;
 
@@ -296,12 +326,8 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
     source: 'channel3',
     imageUrl,
     flatShot: ['flat_lay', 'hero'].includes(main?.shot_type ?? ''),
-    // Kandidaten für die Foto-Prüfung: keine Model-Fotos, keine Rückansichten
-    gallery: rankedImages(p.images, query.slot === 'shoes')
-      .filter((i) => !MODEL_SHOTS.includes(i.shot_type ?? '') && !BACK_VIEW.test(i.alt_text ?? ''))
-      .map((i) => i.cleaned_url || i.url)
-      .filter((u, n, all): u is string => !!u && all.indexOf(u) === n)
-      .slice(0, query.slot === 'shoes' ? SHOE_GALLERY_MAX : GALLERY_MAX),
+    ...(shoes && main && isPair(main, shoes) ? { pairShot: true } : {}),
+    gallery: galleryOf(p.images, shoes),
   };
 }
 
@@ -390,10 +416,14 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
         config: { country, currency, language },
       };
       const raw = await rawSearch(body);
-      // Davin will nur das Teil selbst sehen, nie eine Person: Produkte mit Model-Foto fliegen raus,
+      // Davin will nur das Teil selbst sehen, nie eine Person: Produkte nur mit Model-Fotos fliegen raus,
       // sicher flach/frontal fotografierte Teile kommen zuerst
-      const sure = (p: C3Product) => ['flat_lay', 'hero'].includes(bestImage(p.images)?.shot_type ?? '');
-      const flat = raw.filter((p) => !onlyModelPhotos(p) && !isKidsItem(p));
+      const shoes = query.slot === 'shoes';
+      const sure = (p: C3Product) => {
+        const best = bestImage(p.images, shoes);
+        return !!best && ['flat_lay', 'hero'].includes(best.shot_type ?? '') && !isPart(best, shoes);
+      };
+      const flat = raw.filter((p) => galleryOf(p.images, shoes).length && !isKidsItem(p));
       const picked = [...flat.filter(sure), ...flat.filter((p) => !sure(p))];
       return picked
         .map((p) => toProduct(p, query, currency))

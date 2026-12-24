@@ -367,7 +367,10 @@ const en: Translation = {
       photos: 'The photo check is not reachable right now. I never show you unchecked pieces. Please try again in a moment.',
       tooCheap:
         'I could not find an outfit for {{max}} that gets close enough to your budget right now. The most expensive one would be {{total}}. Choose a lower budget or change one wish.',
-      few: 'I found pieces, but not enough with a good, checked photo for a whole outfit. Try again or change one wish.',
+      missing:
+        'One thing was missing for a whole outfit: {{piece}}. None of the pieces I found were in stock and had a good, checked photo. Try again or change one wish.',
+      tooDear: 'I found pieces that fit, but together they cost more than {{max}}. Raise the budget or change one wish.',
+      few: 'I found pieces, but they did not make a whole outfit that fits your wishes. Try again or change one wish.',
     },
     swapSoldOut: 'This piece is sold out right now – please pick another one.',
     noCutPhoto: 'The shop photo of this piece cannot be cut out – please pick another one.',

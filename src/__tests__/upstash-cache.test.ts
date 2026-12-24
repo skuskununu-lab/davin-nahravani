@@ -153,6 +153,10 @@ describe('Foto-Prüfungen (30 Tage für alle)', () => {
     resetSubrequests();
     geminiMock.mockClear();
   };
+  const pickPhotosFrom = (search: string) => {
+    geminiMock.mockImplementation(async () => gemini(0));
+    return pickPhotos([product('x', [`${url}?aid=${search}`])], { [`${url}?aid=${search}`]: '/9j/bild' });
+  };
   const saveFirst = async () => {
     geminiMock.mockImplementation(async () => gemini(0));
     await pickPhotos([product('x', [url])], photo);
@@ -167,6 +171,13 @@ describe('Foto-Prüfungen (30 Tage für alle)', () => {
     const found = await pickPhotos([product('x', [url])], photo);
     expect(geminiMock).not.toHaveBeenCalled();
     expect(found?.get('x')).toBe(url);
+  });
+
+  it('dasselbe Foto aus einer anderen Suche (Channel3 hängt jedes Mal eine neue Nummer an) → gilt auch, mit heutiger Adresse', async () => {
+    await pickPhotosFrom('SUCHE1');
+    newServer();
+    expect((await pickPhotosFrom('SUCHE2'))?.get('x')).toBe(`${url}?aid=SUCHE2`);
+    expect(geminiMock).not.toHaveBeenCalled();
   });
 
   it('gespeichertes Foto gehört nicht (mehr) zu diesem Teil → neu prüfen statt ungeprüft zeigen', async () => {

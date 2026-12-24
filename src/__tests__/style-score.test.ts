@@ -151,6 +151,8 @@ describe('ehrlicher Grund, wenn kein Outfit herauskommt', () => {
     ['photos', { searches: 9, found: 80, photoAsked: 4 }],
     ['photos', { searches: 9, found: 80, photoAsked: 4, photoAnswered: 1 }],
     ['few', { searches: 9, found: 80, photoAsked: 4, photoAnswered: 4 }],
+    ['missing', { searches: 9, found: 80, photoAsked: 4, photoAnswered: 4, missing: 'shoes' as const }],
+    ['tooDear', { searches: 9, found: 80, photoAsked: 4, photoAnswered: 4, tooDear: true }],
   ])('%s', (reason, diag) => {
     expect(emptyReason({ ...emptyDiag(), ...diag })).toBe(reason);
   });
