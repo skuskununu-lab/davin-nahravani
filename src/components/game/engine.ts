@@ -300,12 +300,15 @@ export function release(w: World) {
 
 function substep(w: World, dt: number) {
   'worklet';
-  if (w.teach && w.sinceTap > EARLY) {
-    const ahead = w.items.some((i) => i.kind === 'spike' && i.at !== FREE && i.at - w.dist <= w.speed * AIR * 0.4);
-    if (ahead) {
-      w.waiting = true;
-      return;
-    }
+  let canJump = true;
+  if (w.teach) {
+    let first = Infinity;
+    for (const i of w.items) if (i.kind === 'spike' && i.at !== FREE) first = Math.min(first, i.at);
+    const left = first - w.dist - w.speed * AIR * 0.4;
+    w.waiting = left <= 0;
+    if (w.waiting && w.sinceTap > EARLY && !w.holding) return;
+    // ein früherer Tipp zählt nur, wenn Zik vor dem Anhalten wieder landet (sonst hinge Zik in der Luft)
+    canJump = w.waiting || left > w.speed * AIR;
   }
   const wasY = w.y;
   w.time += dt;
@@ -314,7 +317,7 @@ function substep(w: World, dt: number) {
   w.sinceLand += dt;
   if (w.flight >= 0) w.flight += dt;
 
-  if ((w.sinceTap <= EARLY && w.sinceGround <= LATE) || (w.holding && w.grounded)) {
+  if (canJump && ((w.sinceTap <= EARLY && w.sinceGround <= LATE) || (w.holding && w.grounded))) {
     w.vy = JUMP;
     w.grounded = false;
     w.sinceTap = 9;

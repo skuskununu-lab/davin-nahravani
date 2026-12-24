@@ -179,3 +179,23 @@ test('Beim allerersten Sprung wartet das Spiel vor dem Kristall auf den Tipp', (
   expect(w.crash).toBe(false);
   expect(w.score).toBe(1);
 });
+
+test('Zu frühe Tipps beim allerersten Sprung: Zik bleibt nie in der Luft stehen und kommt immer über den Kristall', () => {
+  for (let tap = 0; tap < 100; tap++) {
+    for (const held of [0, 6, 40]) {
+      const w = newWorld(7, true);
+      const past = Math.min(...w.items.filter((i) => i.at !== FREE).map((i) => i.at)) + SIZE.spike.w + 20;
+      for (let frame = 0; w.dist < past && !(w.waiting && frame > tap + held); frame++) {
+        if (frame === tap) press(w);
+        if (frame === tap + held) release(w);
+        const crash = step(w, FRAME);
+        expect({ tap, held, frame, crash, stuck: w.waiting && !w.grounded }).toMatchObject({ crash: false, stuck: false });
+      }
+      // hat der frühe Tipp nicht gezählt, steht jetzt „Jetzt tippen“ da, und der nächste Tipp klappt
+      if (w.waiting) press(w);
+      release(w);
+      while (w.dist < past) expect({ tap, held, crash: step(w, FRAME) }).toEqual({ tap, held, crash: false });
+      expect(w.teach).toBe(false);
+    }
+  }
+});
