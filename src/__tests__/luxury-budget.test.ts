@@ -1,10 +1,10 @@
 import { BUDGET_STOPS, budgetFineStep } from '@/data/options';
 import { parseBudget } from '@/services/ai/intent';
-import { buildUserText } from '@/services/ai/claude-stylist.server';
-import { bigPiece, budgetFloor, fitToBudget } from '@/services/products/budget';
+import { buildUserText, finishPlan } from '@/services/ai/claude-stylist.server';
+import { bigPiece, budgetFloor, classFloor, fitToBudget, outfitTotal } from '@/services/products/budget';
 import { emptyDiag, emptyReason, fulfillPlans, normalizePieces, shapeFound } from '@/services/products/fulfill';
 import { priceFloorStep, priceStep, type ProductQuery } from '@/services/products/types';
-import { watchAllowed, watchCap, watchFloor, watchHint } from '@/services/products/watches';
+import { watchAllowed, watchCap, watchFloor, watchHint, withBigPiece } from '@/services/products/watches';
 import { GARMENTS } from '@/data/garments';
 import { normalizeRequest, type GarmentType, type Product } from '@/services/types';
 
@@ -100,11 +100,7 @@ describe('Budget bis 500.000 €', () => {
   test('Teile werden nur so weit teurer getauscht, dass das Budget hält', () => {
     const items = [item('t', 'sweater', 900), item('b', 'trousers', 700), item('s', 'loafers', 800)];
     const pools = { top: [items[0], item('t2', 'sweater', 9000)] };
-    expect(fitToBudget(items, pools, { maxBudget: 10000, maxItemPrice: null }).items.map((p) => p.id)).toEqual([
-      't',
-      'b',
-      's',
-    ]);
+    expect(fitToBudget(items, pools, { maxBudget: 10000, maxItemPrice: null }).items.map((p) => p.id)).toEqual(['t', 'b', 's']);
     const mid = { top: [items[0], item('t3', 'sweater', 6700)] };
     expect(fitToBudget(items, mid, { maxBudget: 10000, maxItemPrice: null }).items.map((p) => p.id)).toEqual(['t3', 'b', 's']);
   });
@@ -185,7 +181,9 @@ describe('Uhren', () => {
     expect(kept.map((p) => p.name.de)).toEqual(['Tank Must Armbanduhr', 'Armbanduhr mit Lederarmband']);
   });
   test('findet sich bis 15.000 € keine passende Uhr, bleibt das Outfit ohne Uhr – ohne zweite Suche', async () => {
-    const { asked, out } = await run(10000, ['sweater', 'trousers', 'loafers', 'watch'], (q) => (q.type === 'watch' ? [] : [2600]));
+    const { asked, out } = await run(10000, ['sweater', 'trousers', 'loafers', 'watch'], (q) =>
+      q.type === 'watch' ? [] : [2600],
+    );
     expect(asked.filter((q) => q.type === 'watch')).toHaveLength(1);
     expect(out[0].items.map((p) => p.type).sort()).toEqual(['loafers', 'sweater', 'trousers']);
   });
@@ -215,6 +213,72 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
     expect(found.out[0].budget!.total).toBe(359000);
     // kleine Budgets genauso
     expect((await run(3000, clothes, () => [100])).out).toEqual([]);
+  });
+
+  // Prüfung auf dem Mac, 24.12.: ohne Uhr im Plan kamen ab 16.000 € weniger Outfits, bei 50.000 € keins
+  test.each([16000, 20000])('%i € ganz ohne Accessoire: Kleidung und Schuhe tragen das ganze Budget', async (maxBudget) => {
+    const clothes: GarmentType[] = ['coat', 'sweater', 'trousers', 'loafers'];
+    // wie echte Treffer: viele günstige zuerst, teure weiter hinten
+    const { out, asked } = await run(maxBudget, clothes, () => [900, 1100, 1300, 1700, 2300, 2900, 3600, 4400, 5200, 6100]);
+    expect(out).toHaveLength(1);
+    expect(outfitTotal(out[0].items)).toBeLessThanOrEqual(maxBudget);
+    expect(outfitTotal(out[0].items)).toBeGreaterThanOrEqual(maxBudget * 0.7);
+    // die Mindestpreise reichen zusammen fast für die 70 %, und keiner liegt unter der Preisklasse
+    const lowest = asked.reduce((sum, q) => sum + q.minPrice!, 0);
+    expect(lowest).toBeGreaterThan(maxBudget * 0.65);
+    asked.forEach((q) => expect(q.minPrice!).toBeGreaterThanOrEqual(classFloor(q.slot, { maxBudget, maxItemPrice: null })!));
+  });
+
+  describe('die KI hat bei einem sehr hohen Budget Uhr und Schmuck vergessen', () => {
+    const plan = (...types: GarmentType[]) => ({ title: 'Look', description: '', pieces: types.map(piece) });
+    const bare = [plan('coat', 'sweater', 'trousers', 'loafers'), plan('sweater', 'trousers', 'boots', 'scarf')];
+    const accessories = (list: ReturnType<typeof withBigPiece>) =>
+      list.map((p) => p.pieces.filter((x) => x.slot === 'accessory').map((x) => x.type));
+    const of = (over: Parameters<typeof req>[0], said = '', plans = bare) => accessories(withBigPiece(plans, req(over), said));
+
+    test('die App plant das eine Accessoire selbst, der Rest des Plans bleibt', () => {
+      expect(of({ maxBudget: 50000 })).toEqual([['watch'], ['watch']]);
+      const [first] = withBigPiece(bare, req({ maxBudget: 50000 }), '');
+      expect(first.pieces.slice(0, 4)).toEqual(bare[0].pieces);
+    });
+    test('nie gegen einen Wunsch', () => {
+      const avoid = (...avoidTypes: GarmentType[]) => ({
+        maxBudget: 50000,
+        preferences: { notes: '', likeColors: [], avoidColors: [], likeTypes: [], avoidTypes, likeBrands: [] },
+      });
+      expect(of(avoid('watch'))).toEqual([['jewelry'], ['jewelry']]);
+      expect(of(avoid('watch', 'jewelry'))).toEqual([['bag'], ['bag']]);
+      expect(of(avoid('watch', 'jewelry', 'bag'))).toEqual([[], ['scarf']]);
+      expect(of({ maxBudget: 50000 }, 'Edel fürs Theater, aber keine Uhr')).toEqual([['jewelry'], ['jewelry']]);
+      for (const said of ['Bitte ohne Accessoires', 'no accessories please', 'Accessoires bitte nicht'])
+        expect(of({ maxBudget: 50000 }, said)).toEqual([[], ['scarf']]);
+      expect(of({ maxBudget: 50000, slots: ['top', 'bottom', 'shoes'] })).toEqual([[], ['scarf']]);
+    });
+    test('hat die KI eins geplant oder reicht Kleidung für das Budget, bleibt alles wie geplant', () => {
+      const planned = [plan('sweater', 'trousers', 'loafers', 'jewelry'), bare[0]];
+      expect(withBigPiece(planned, req({ maxBudget: 50000 }), '')).toBe(planned);
+      expect(withBigPiece(bare, req({ maxBudget: 15000 }), '')).toBe(bare);
+      expect(withBigPiece(bare, req({}), '')).toBe(bare);
+    });
+    test('auch ein „keine Uhr“ von früher im Chat gilt', async () => {
+      const out = { reply: '', suggestions: [], outfits: bare } as never;
+      const provider = { id: 'channel3', defer: true } as never;
+      const types = async (history: { role: 'user' | 'assistant'; text: string }[]) => {
+        const request = req({ maxBudget: 50000 });
+        const res = await finishPlan(
+          out,
+          { locale: 'de', request, message: 'Etwas wärmer', history } as never,
+          request,
+          provider,
+          'gemini',
+        );
+        return accessories(res.deferred!.plans);
+      };
+      expect(await types([])).toEqual([['watch'], ['watch']]);
+      expect(await types([{ role: 'user', text: 'Bitte keine Uhr.' }])).toEqual([['jewelry'], ['jewelry']]);
+      // was die KI selbst geschrieben hat, ist kein Wunsch
+      expect(await types([{ role: 'assistant', text: 'Hier ohne Uhr.' }])).toEqual([['watch'], ['watch']]);
+    });
   });
 
   test('eigene Teile kosten nichts: das Outfit bleibt, auch wenn es weit unter dem Budget liegt', async () => {

@@ -250,6 +250,7 @@ export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'req
   const max = ctx.request.maxBudget;
   // trägt das Accessoire den großen Teil des Budgets (Uhr, Schmuck), teilen sich nur die anderen Teile den Rest
   const clothes = buySlots.filter((s) => !bigPiece(bySlot.get(s)!.type, max));
+  const carried = clothes.length < buySlots.length || (!!max && max > CLOTHES_MAX && ownSlots.has('accessory'));
   const pieces: PlanPiece[] = [...bySlot.values()].map((piece) => {
     const watch = piece.type === 'watch';
     const big = bigPiece(piece.type, max);
@@ -262,8 +263,8 @@ export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'req
     ].filter((v): v is number => typeof v === 'number' && v > 0);
     const maxPrice = caps.length ? Math.floor(Math.min(...caps)) : null;
     // Budget nutzen (Davin 21.12.): Mindestpreis je Teil, damit bei 3.000 € keine 30-€-Teile kommen
-    const minPrice = big ? big.min : watch ? watchFloor(ctx.request) : slotFloor(piece.slot, clothes, ctx.request);
-    const aim = big ? big.aim : watch ? null : slotAim(piece.slot, clothes, ctx.request);
+    const minPrice = big ? big.min : watch ? watchFloor(ctx.request) : slotFloor(piece.slot, clothes, ctx.request, carried);
+    const aim = big ? big.aim : watch ? null : slotAim(piece.slot, clothes, ctx.request, carried);
     return {
       ...piece,
       maxPrice,

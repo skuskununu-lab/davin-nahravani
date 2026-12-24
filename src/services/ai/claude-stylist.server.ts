@@ -22,7 +22,7 @@ import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { STYLE_GUIDE } from '@/data/styleGuide';
 import { chipsNamed, researchedStyle, styleGuideFor, STYLE_NAMES } from '@/data/styleLibrary';
 import { budgetFloor, budgetSplit, CLOTHES_MAX } from '@/services/products/budget';
-import { watchAllowed, watchHint } from '@/services/products/watches';
+import { watchAllowed, watchHint, withBigPiece } from '@/services/products/watches';
 import { fulfillPlans } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
 import { NICHES, type NicheId } from '@/services/niches';
@@ -517,7 +517,7 @@ export async function finishPlan(
     };
   }
 
-  const plans: OutfitPlan[] = out.outfits.map((o) => ({
+  const planned: OutfitPlan[] = out.outfits.map((o) => ({
     title: o.title,
     description: o.description,
     // Uhr nur, wenn sie für diese Anfrage erlaubt ist (egal was die KI meint)
@@ -530,6 +530,12 @@ export async function finishPlan(
         maxPrice: p.maxPrice,
       })),
   }));
+  const said = [
+    request.preferences?.notes,
+    request.styleText,
+    ...(body.history ?? []).filter((m) => m.role === 'user').map((m) => m.text),
+  ];
+  const plans = withBigPiece(planned, request, [...said, message].filter(Boolean).join('\n'));
   if (provider.defer) {
     return {
       mode,

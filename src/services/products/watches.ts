@@ -4,7 +4,8 @@
  * (statt Tasche oder Schal), dadurch höchstens eine Suche mehr.
  */
 import { avoidedTypes } from '@/services/ai/intent';
-import type { OutfitRequest } from '@/services/types';
+import type { OutfitPlan } from '@/services/ai/plan';
+import type { GarmentType, OutfitRequest } from '@/services/types';
 
 import { bigPiece, CLOTHES_MAX } from './budget';
 
@@ -64,19 +65,51 @@ export function watchHint(req: WatchRequest, message = ''): string {
   }`;
 }
 
+type BigType = 'watch' | 'jewelry' | 'bag';
+const BIG_KINDS: Record<BigType, { hint: string; search: string }> = {
+  watch: { hint: 'a fine wristwatch (type "watch")', search: 'Armbanduhr Automatik' },
+  jewelry: { hint: 'fine jewellery (type "jewelry")', search: 'Schmuck Gold' },
+  bag: { hint: 'a luxury leather bag (type "bag")', search: 'Ledertasche' },
+};
+
+/** was bei einem sehr hohen Budget den Rest tragen darf, ohne einen Wunsch zu brechen (beste Wahl zuerst) */
+function bigTypes(req: WatchRequest, message: string): BigType[] {
+  const big = bigPiece('watch', req.maxBudget);
+  if (!big || (req.slots?.length && !req.slots.includes('accessory'))) return [];
+  const never = [...(req.preferences?.avoidTypes ?? []), ...avoidedTypes(req.preferences?.notes), ...avoidedTypes(message)];
+  const allowed = {
+    watch: watchAllowed(req, message),
+    jewelry: !never.includes('jewelry'),
+    bag: !never.includes('bag') && big.aim <= 40_000,
+  };
+  return (Object.keys(BIG_KINDS) as BigType[]).filter((type) => allowed[type]);
+}
+
+const NO_ACCESSORY =
+  /\b(?:kein\w*|ohne|no|not|without)\s+(?:\w+\s+)?acc?ess?oi?r|\bacc?ess?oi?r\w*\s+(?:\w+\s+)?(?:nicht|weg)\b/i;
+
+/**
+ * Hat die KI das teure Accessoire in allen Outfits vergessen, plant es die App selbst (sonst käme bei 50.000 € kein
+ * einziges Outfit nah genug ans Budget). Nie gegen einen Wunsch: `said` ist alles, was die Person geschrieben hat.
+ */
+export function withBigPiece(plans: OutfitPlan[], req: WatchRequest & Pick<OutfitRequest, 'gender'>, said: string): OutfitPlan[] {
+  const isBig = (type: GarmentType) => !!bigPiece(type, req.maxBudget);
+  const [type] = NO_ACCESSORY.test(said) ? [] : bigTypes(req, said);
+  if (!type || plans.some((plan) => plan.pieces.some((p) => isBig(p.type)))) return plans;
+  const query = `${req.gender === 'men' ? 'Herren' : 'Damen'} ${BIG_KINDS[type].search}`;
+  return plans.map((plan) => ({
+    ...plan,
+    pieces: [...plan.pieces.filter((p) => p.slot !== 'accessory'), { slot: 'accessory', type, query, maxPrice: null }],
+  }));
+}
+
 /**
  * Sehr hohe Budgets (Davin 22.12. abends: „nah dran am Preisziel“): Kleidung allein kommt nie in die Nähe, darum trägt
  * das eine Accessoire den Rest – eine feine Uhr oder Schmuck, die wirklich zum Outfit passen.
  */
 function bigPieceHint(req: WatchRequest, message: string): string {
-  if (req.slots?.length && !req.slots.includes('accessory')) return '';
-  const never = [...(req.preferences?.avoidTypes ?? []), ...avoidedTypes(req.preferences?.notes), ...avoidedTypes(message)];
   const big = bigPiece('watch', req.maxBudget)!;
-  const kinds = [
-    watchAllowed(req, message) && 'a fine wristwatch (type "watch")',
-    !never.includes('jewelry') && 'fine jewellery (type "jewelry")',
-    !never.includes('bag') && big.aim <= 40_000 && 'a luxury leather bag (type "bag")',
-  ].filter(Boolean);
+  const kinds = bigTypes(req, message).map((type) => BIG_KINDS[type].hint);
   if (!kinds.length) return '';
   const brands =
     big.aim >= 100_000
