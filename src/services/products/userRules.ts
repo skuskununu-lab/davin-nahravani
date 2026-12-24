@@ -9,6 +9,7 @@ import { nearestColorId } from '@/data/catalog';
 import { fabricMatch, fabricsForSlot, type FabricId } from '@/data/fabrics';
 import type { Product } from '@/services/types';
 import { hexToHsl } from '@/utils/colorHarmony';
+import { remember } from '@/utils/remember';
 
 /** Farbwörter in Titeln (DE/EN) je Farbe aus data/catalog.ts COLORS – auch gebeugt („schwarze“, „dunkelblauer“) */
 const COLOR_WORDS: Record<string, RegExp> = {
@@ -88,14 +89,14 @@ export function hitsNoGoColor(p: Product & { colorIds?: string[] }, avoid?: stri
 }
 
 /** Farben (ids), die ein Text nennt – z. B. der Suchtext oder die Beschreibung der KI („dunkelblaues Overshirt“) */
-export function colorsInText(text: string): string[] {
+export const colorsInText = remember((text): string[] => {
   const clean = text.replace(LOGO_WORD, ' ');
   return [
     ...Object.keys(COLOR_WORDS).filter((c) => COLOR_WORDS[c].test(clean)),
     ...Object.keys(HUES).filter((c) => HUES[c].words.test(clean)),
     ...(BEIGE.test(clean) ? ['beige'] : []),
   ];
-}
+});
 
 /** true = auf dem Teil ist eine dieser Farben zu sehen (Foto-Farben oder Titel) */
 export function showsColor(p: Product & { colorIds?: string[] }, colors: string[]): boolean {

@@ -51,6 +51,12 @@ it('normale Wünsche lösen keinen falschen Stil aus', () => {
   ].forEach((t) => expect([t, stylesNamed(t).map((s) => s.name)]).toEqual([t, []]));
 });
 
+it('Namen von Promis sind kein Stil (Regel 9)', () => {
+  ['wie Kylie Jenner', 'Kim Kardashian', 'Kanye West', 'Hailey Bieber', 'Kendall', 'Steve Jobs', 'Haftbefehl'].forEach((t) =>
+    expect([t, stylesNamed(t).map((s) => s.name)]).toEqual([t, []]),
+  );
+});
+
 it('liest den Stil aus der Recherche, auch aus älteren Notizen ohne feste Zeile', () => {
   expect(researchedStyle('**STYLE:** Goth; Western\nPalette: black')).toMatch(/^Goth; Western/);
   expect(researchedStyle('Style name: Gorpcore\nPalette: …')).toBe('Gorpcore');

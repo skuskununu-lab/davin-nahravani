@@ -7,6 +7,7 @@ import { colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import type { GarmentType, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 import { colorsClash, colorsTonal, hexToHsl, isNeutralHex } from '@/utils/colorHarmony';
+import { remember } from '@/utils/remember';
 
 import { CLOTHES_MAX } from './budget';
 import { colorsInText, showsColor } from './userRules';
@@ -40,7 +41,11 @@ export type Planned = Partial<Record<Slot, Wanted>>;
 const clamp = (v: number) => Math.max(1, Math.min(5, v));
 const hits = (re: RegExp, text: string) => Number(re.test(text));
 
-function featuresOf(type: GarmentType, text: string, hex?: string): StyleFeatures {
+const featuresOf = (type: GarmentType, text: string, hex = ''): StyleFeatures => features(`${type}|${hex}|${text}`);
+
+const features = remember((key): StyleFeatures => {
+  const [type, hex] = key.split('|') as [GarmentType, string];
+  const text = key.slice(type.length + hex.length + 2);
   const base = GARMENTS[type];
   let leather: StyleFeatures['leather'] = null;
   const c = hex ? hexToHsl(hex) : null;
@@ -55,7 +60,7 @@ function featuresOf(type: GarmentType, text: string, hex?: string): StyleFeature
     loud: LOUD.test(text),
     leather,
   };
-}
+});
 
 /** Der Shop liefert nur Name, Farbe und Stoff – daraus werden die Merkmale abgelesen. */
 export function styleFeatures(p: Pick<Product, 'type' | 'name' | 'colorHex' | 'fabrics'>): StyleFeatures {

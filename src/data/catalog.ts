@@ -9,7 +9,8 @@
  * Später ersetzen echte Quellen diesen Katalog (siehe services/products).
  */
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
-import { hexToHsl } from '@/utils/colorHarmony';
+import { hexToHsl, type Hsl } from '@/utils/colorHarmony';
+import { remember } from '@/utils/remember';
 
 import { LIVE_PRICES } from './livePrices';
 import { PACKSHOTS } from './packshots';
@@ -527,21 +528,21 @@ const GREYS = ['black', 'white', 'grey', 'charcoal'];
  * Reiner Farbabstand hielt helles Grau und Beige für „Rosé“ (alle 46 „Rosé“-Teile einer echten Stichprobe, 24.12.):
  * ganz ohne Farbton gibt es nur Grautöne, und Rosé muss wirklich rötlich sein.
  */
-function possible(id: string, hex: string): boolean {
-  const c = hexToHsl(hex);
+function possible(id: string, c: Hsl | null): boolean {
   if (!c) return true;
   if (c.s < 0.08) return GREYS.includes(id);
   return id !== 'rose' || (c.s >= 0.15 && (c.h >= 325 || c.h <= 20));
 }
 
 /** Die ähnlichste Farbe aus unserer Palette, z. B. für Fotos aus Shops. */
-export function nearestColorId(hex: string): string {
+export const nearestColorId = remember((hex): string => {
   const target = rgb(hex);
   if (!target) return 'grey';
   let best = 'grey';
   let bestDist = Infinity;
+  const hsl = hexToHsl(hex);
   Object.values(COLORS).forEach((c) => {
-    if (!possible(c.id, hex)) return;
+    if (!possible(c.id, hsl)) return;
     const v = rgb(c.hex)!;
     // gewichtete Distanz – grob an das menschliche Sehen angepasst
     const d = 2 * (v[0] - target[0]) ** 2 + 4 * (v[1] - target[1]) ** 2 + 3 * (v[2] - target[2]) ** 2;
@@ -551,7 +552,7 @@ export function nearestColorId(hex: string): string {
     }
   });
   return best;
-}
+});
 
 export function colorIdFromHex(hex: string): string | undefined {
   if (!hex) return undefined;

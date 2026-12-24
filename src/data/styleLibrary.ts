@@ -17,7 +17,7 @@ interface StyleEntry {
 
 /** Wörter und Chips für die Stile, die schon in STYLE_GUIDE stehen (Schlüssel = Anfang der Zeile dort) */
 const KNOWN: Record<string, [RegExp, StyleId[]]> = {
-  'German rap': [/german rap|deutsch.?rap|haftbefehl|azzlack|straßenrap/, ['streetwear', 'sporty']],
+  'German rap': [/german rap|deutsch.?rap|azzlack|straßenrap/, ['streetwear', 'sporty']],
   'Russian / post-Soviet': [/russian|russisch|post.?soviet|gopnik|slav|eastern.?european|osteurop/, ['streetwear', 'sporty']],
   'Streetwear / hype': [/street.?wear|street.?style|\bhype(beast)?\b|sneakerhead/, ['streetwear']],
   'Old money': [/old.?money|country.?club|ivy/, ['oldmoney']],
@@ -73,13 +73,13 @@ const SPECIAL: StyleEntry[] = [
   ),
   e(
     'Grunge',
-    /grunge|kurt.?cobain|nirvana|seattle/,
+    /grunge|nirvana|seattle/,
     ['avantgarde', 'streetwear'],
     '90s, worn and layered – oversized flannel shirt (Holzfällerhemd), washed band tee, fuzzy cardigan, ripped straight jeans, combat boots or Converse, beanie – Levi’s, Dr. Martens – avoid: new-looking, polished pieces',
   ),
   e(
     'Opium',
-    /opium|playboi.?carti|ken.?carson|destroy.?lonely|rick.?owens|vampire.?rap|dark.?avant/,
+    /opium|rick.?owens|vampire.?rap|dark.?avant/,
     ['avantgarde', 'streetwear'],
     'all-black avant-garde street, stretched silhouette – cropped boxy leather or zip jacket, long slim tee or tank, stacked flared or waxed jeans, leather trousers, huge black boots or high-tops, slim sunglasses, silver chain – Rick Owens, Balenciaga, cheaper: Jaded London – avoid: colours, logos, slim sneakers',
   ),
@@ -187,7 +187,7 @@ const SPECIAL: StyleEntry[] = [
   ),
   e(
     'Whimsigoth',
-    /whimsi|\bwitch|\bhexe|stevie.?nicks|practical.?magic/,
+    /whimsi|\bwitch|\bhexe|practical.?magic/,
     ['boho', 'avantgarde'],
     '90s witchy in plum, forest green, midnight, burgundy – velvet jacket, lace or bell-sleeve top, paisley or burnout maxi skirt, moon and star jewellery, lace-up boots, fringed scarf – avoid: clean minimalism, sneakers',
   ),
@@ -229,7 +229,7 @@ const SPECIAL: StyleEntry[] = [
   ),
   e(
     'Rockabilly / 50s',
-    /rockabilly|50s|50er|1950|greaser|pin.?up|elvis/,
+    /rockabilly|50s|50er|1950|greaser|pin.?up/,
     ['classic', 'avantgarde'],
     'bowling shirt or tight white tee, black leather jacket, dark cuffed jeans, creepers or biker boots; women: polka-dot or cherry-print blouse, swing skirt (Tellerrock), red accents, Mary Janes – avoid: oversized, techwear',
   ),
@@ -247,13 +247,13 @@ const SPECIAL: StyleEntry[] = [
   ),
   e(
     'UK drill / roadman',
-    /drill|roadman|\bgrime|\btrap\b|central.?cee|top.?boy/,
+    /drill|roadman|\bgrime|\btrap\b|top.?boy/,
     ['streetwear', 'sporty'],
     'all-black or grey sport tech – Tech Fleece set, glossy puffer, slim track trousers, Air Max 95 or TN, cap or balaclava-style beanie, cross-body bag – Nike, Trapstar, Corteiz, The North Face – avoid: denim preppy, tailoring',
   ),
   e(
     '90s hip-hop',
-    /hip.?hop|old.?school.?rap|tupac|2pac|biggie|boom.?bap|wu.?tang|new.?york.?rap/,
+    /hip.?hop|old.?school.?rap|boom.?bap|wu.?tang|new.?york.?rap/,
     ['streetwear'],
     'huge and bold – oversized rugby, jersey or logo sweatshirt, big puffer, very baggy jeans or cargos, tan 6-inch boots or basketball sneakers, bucket hat or cap, gold chain – Karl Kani, Timberland, Tommy Jeans, Polo – avoid: slim fits',
   ),
@@ -295,19 +295,19 @@ const SPECIAL: StyleEntry[] = [
   ),
   e(
     'Parisian chic',
-    /\bparis|french|französisch|jane.?birkin/,
+    /\bparis|french|französisch/,
     ['classic', 'minimal'],
     'effortless French – trench or navy blazer, Breton stripe top (Ringelshirt), silk or white shirt, straight jeans, ballet flats or loafers, small scarf – Sézane, A.P.C., Rouje – avoid: loud logos, chunky sneakers',
   ),
   e(
     'Model off duty / clean girl',
-    /model.?off|off.?duty|clean.?girl|it.?girl|kendall|hailey|bella.?hadid/,
+    /model.?off|off.?duty|clean.?girl|it.?girl/,
     ['minimal', 'streetwear'],
     'simple but sharp – fitted tank or white tee, oversized blazer or leather jacket, baggy or straight jeans, slim retro sneakers or pointed boots, narrow sunglasses – avoid: many prints',
   ),
   e(
     'Baddie',
-    /baddie|instagram.?(girl|look)|kardashian|\bkylie/,
+    /baddie|instagram.?(girl|look)/,
     ['streetwear'],
     'body-conscious glam street – fitted or cropped top, cropped jacket, cargo or flared trousers, chunky sneakers or pointed heels, big gold hoops, sunglasses – avoid: loose preppy',
   ),
@@ -337,13 +337,13 @@ const SPECIAL: StyleEntry[] = [
   ),
   e(
     'Normcore / dadcore',
-    /norm.?core|dad.?(core|style|look)|seinfeld|steve.?jobs/,
+    /norm.?core|dad.?(core|style|look)/,
     ['minimal', 'smartcasual'],
     'deliberately ordinary – plain grey sweatshirt or fleece, simple tee or Oxford shirt, straight light-wash jeans, grey running shoes (New Balance), plain cap – avoid: statement pieces',
   ),
   e(
     'Luxury street',
-    /luxury.?street|fear.?of.?god|off.?white|yeezy|kanye|hypebeast.?lux/,
+    /luxury.?street|fear.?of.?god|off.?white|yeezy|hypebeast.?lux/,
     ['streetwear', 'minimal'],
     'tonal oversized in sand, stone, black – heavy hoodie or boxy knit, long wool coat or bomber, relaxed drawstring trousers, minimal chunky sneakers or suede boots – Fear of God, Essentials, Represent – avoid: bright colours, slim fits',
   ),

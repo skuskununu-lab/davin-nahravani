@@ -20,3 +20,20 @@ test('meldet sich keine Fläche, geht es nach der Höchstzeit weiter', async () 
   await inTurn(() => null);
   expect(Date.now() - started).toBeGreaterThanOrEqual(95);
 });
+
+test('hat die App gerade anderes zu tun (Foto-Prüfung für Look 3), kommt das zuerst dran', async () => {
+  const order: string[] = [];
+  const busy = (ms: number) => {
+    for (const end = Date.now() + ms; Date.now() < end; );
+  };
+  const job = inTurn(() => order.push('Bild'));
+  setTimeout(() => {
+    busy(90);
+    setTimeout(() => {
+      busy(90);
+      order.push('Prüfung');
+    }, 0);
+  }, 0);
+  await job;
+  expect(order).toEqual(['Prüfung', 'Bild']);
+});
