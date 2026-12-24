@@ -14,7 +14,9 @@ const images = [{ base64: 'AAAA', mimeType: 'image/png' }];
 
 it('jeder Stil der Sammlung findet sich über seinen eigenen Namen', () => {
   expect(STYLE_LIBRARY.length).toBeGreaterThan(70);
-  STYLE_LIBRARY.forEach((s) => expect([s.name, stylesNamed(s.name).map((f) => f.name)]).toEqual([s.name, expect.arrayContaining([s.name])]));
+  STYLE_LIBRARY.forEach((s) =>
+    expect([s.name, stylesNamed(s.name).map((f) => f.name)]).toEqual([s.name, expect.arrayContaining([s.name])]),
+  );
   STYLE_LIBRARY.forEach((s) => s.chips.forEach((c) => expect(STYLES).toContain(c)));
   expect(new Set(STYLE_LIBRARY.map((s) => s.name)).size).toBe(STYLE_LIBRARY.length);
 });
@@ -39,9 +41,14 @@ it('erkennt ausgefallene Stile auf Deutsch und Englisch', () => {
 });
 
 it('normale Wünsche lösen keinen falschen Stil aus', () => {
-  ['etwas wärmer bitte', 'nur schwarze Sachen', 'Outfit für die Schule', 'eine breite Hose', 'bitte ohne Mütze', 'für ein Date'].forEach((t) =>
-    expect([t, stylesNamed(t).map((s) => s.name)]).toEqual([t, []]),
-  );
+  [
+    'etwas wärmer bitte',
+    'nur schwarze Sachen',
+    'Outfit für die Schule',
+    'eine breite Hose',
+    'bitte ohne Mütze',
+    'für ein Date',
+  ].forEach((t) => expect([t, stylesNamed(t).map((s) => s.name)]).toEqual([t, []]));
 });
 
 it('liest den Stil aus der Recherche, auch aus älteren Notizen ohne feste Zeile', () => {
@@ -61,10 +68,12 @@ it('die Anweisung für Fotos ist kürzer als vorher (nicht teurer) und nennt nur
   expect(now).toMatch(/- Western/);
   expect(now).not.toContain('- Old money');
   // Regeln, die immer gelten, bleiben in beiden gleich
-  ['Always top, bottom and shoes', 'Shoes are chosen for each outfit on their own', 'Women-only garment types'].forEach((rule) => {
-    expect(old).toContain(rule);
-    expect(now).toContain(rule);
-  });
+  ['Always top, bottom and shoes', 'Shoes are chosen for each outfit on their own', 'Women-only garment types'].forEach(
+    (rule) => {
+      expect(old).toContain(rule);
+      expect(now).toContain(rule);
+    },
+  );
   // ein Stil, den die Sammlung nicht kennt: die ganze Liste bleibt da
   expect(styleGuideFor('Astronauten Look', true, true)).toContain('Other styles you know');
 });

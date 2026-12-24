@@ -47,7 +47,12 @@ const HUES: Record<string, { words: RegExp; from: number; to: number; min: numbe
     min: 0.25,
     light: [0.25, 0.92],
   },
-  purple: { words: /\blila|violett|\bpurple\b|flieder|aubergine|pflaume|\bplum\b|lavendel|lavender/i, from: 250, to: 325, min: 0.12 },
+  purple: {
+    words: /\blila|violett|\bpurple\b|flieder|aubergine|pflaume|\bplum\b|lavendel|lavender/i,
+    from: 250,
+    to: 325,
+    min: 0.12,
+  },
   pink: { words: /\bpink|fuchsia|magenta/i, from: 300, to: 352, min: 0.3, light: [0.45, 0.92] },
 };
 const BEIGE = /beige|sandfarb|\bsand\b|taupe|\bnude\b/i;

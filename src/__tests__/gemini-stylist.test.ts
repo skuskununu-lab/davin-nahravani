@@ -145,7 +145,10 @@ it('nur Fotos und Knöpfe: Stil und Outfits, die Wünsche bleiben genau wie im F
 it('fehlt in der Antwort nur der Stil-Name, gibt es keinen zweiten bezahlten Versuch', async () => {
   fetchMock.mockResolvedValueOnce(reply('STYLE: Goth')).mockResolvedValueOnce(reply(JSON.stringify({ outfits: plan.outfits })));
   const images = [{ base64: 'AAAA', mimeType: 'image/png' }];
-  await geminiStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men' }, images }, { ...demoProvider, defer: true });
+  await geminiStylist(
+    { locale: 'de', request: { ...defaultRequest(), gender: 'men' }, images },
+    { ...demoProvider, defer: true },
+  );
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
