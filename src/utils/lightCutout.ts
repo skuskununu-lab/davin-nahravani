@@ -28,8 +28,8 @@ const JAG_MIN = 12;
 /** der neue Schnitt zählt nur, wenn höchstens so viel ohne Kante ist und links und rechts so gut zusammenpassen */
 const GOOD_WEAK = 0.45;
 const GOOD_UNEVEN = 0.06;
-/** wer einen zweiten Versuch braucht, muss besser passen */
-const AGAIN_WEAK = 0.3;
+/** ein zweiter Versuch muss besser passen; ist mehr als das vom Umriss geraten, ist auch der erste nicht sicher */
+const SURE_WEAK = 0.3;
 /** so schmale Streifen (halbe Breite), die der neue Schnitt wegnimmt, sind nur der Schattensaum */
 const SEAM = 3;
 /** so viel heller als der Grund (Summe der Farbkanäle) ist kein Schatten mehr */
@@ -90,7 +90,7 @@ function share(values: number[], part: number): number {
   return Float32Array.from(values).sort()[Math.floor(values.length * part)] ?? 0;
 }
 
-function half(isBg: Uint8Array, fullW: number, { w, h }: Small): Uint8Array {
+function half(isBg: Uint8Array, fullW: number, { w, h }: { w: number; h: number }): Uint8Array {
   const out = new Uint8Array(w * h);
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) out[i] = isBg[(y * fullW + x) * 2];
   return out;
@@ -115,7 +115,7 @@ function judge(isBg: Uint8Array, { w, h, near }: Small) {
 }
 
 /** Anteil des Teils ohne Gegenstück auf der anderen Seite (an der besten senkrechten Mitte gespiegelt) */
-function mirror(isBg: Uint8Array, w: number, h: number): { uneven: number; middle: number } {
+function mirror(isBg: Uint8Array, w: number, h: number) {
   let left = w;
   let right = 0;
   let count = 0;
@@ -139,7 +139,7 @@ function mirror(isBg: Uint8Array, w: number, h: number): { uneven: number; middl
       middle = sum;
     }
   }
-  return { uneven: 1 - best / (count || 1), middle };
+  return { uneven: 1 - best / (count || 1), middle, left, right, count };
 }
 
 /**
@@ -153,13 +153,14 @@ export function redoLight(
   const small = shrink(data, w, h);
   const before = half(isBg, w, small);
   const old = judge(before, small);
-  if (old.weak < BAD_WEAK && old.jag < BAD_JAG) return null;
+  const calm = old.weak < BAD_WEAK && old.jag < BAD_JAG;
+  if (calm && old.uneven < GOOD_UNEVEN) return null;
   const recut = (item?: Uint8Array) => {
     const cut = bestCut(small, plane, w, item);
     const after = Uint8Array.from(cut, (v) => (v > 0.5 ? 1 : 0));
     dropSpecks(after, small.w, small.h);
     const now = judge(after, small);
-    return { cut, after, now, bad: now.weak >= (item ? AGAIN_WEAK : GOOD_WEAK) || now.uneven >= GOOD_UNEVEN };
+    return { cut, after, now, bad: now.weak >= (item ? SURE_WEAK : GOOD_WEAK) || now.uneven >= GOOD_UNEVEN };
   };
   let next = recut();
   // zweiter Versuch: Stoff, der jetzt fehlt, gehört sicher dazu
@@ -171,6 +172,8 @@ export function redoLight(
   // dritter Versuch: alles, was einer der Schnitte hatte (ganzer Ärmel, halbe Vorderseite)
   if (next.bad) next = recut(wholeItem(before, next.after, small));
   const { cut, now, bad } = next;
+  // links und rechts verschieden, aber ruhig: ein Ärmel fehlte, oder das Teil liegt nur schräg
+  if (calm && bad) return null;
   const score = (j: typeof old) => j.weak + j.jag + 3 * j.uneven;
   if (bad && score(old) < score(now)) return { isBg, bad };
   // zurück auf die volle Größe, zwischen den Pixeln gemittelt
@@ -194,7 +197,7 @@ export function redoLight(
   for (let y = 0, i = 0; y < h; y++)
     for (let x = 0; x < w; x++, i++)
       if (!isBg[i] && lost[Math.min(small.h - 1, y >> 1) * small.w + Math.min(small.w - 1, x >> 1)]) full[i] = 0;
-  return { isBg: full, bad };
+  return { isBg: full, bad: bad || now.weak >= SURE_WEAK };
 }
 
 /**
@@ -243,6 +246,49 @@ function wholeItem(before: Uint8Array, after: Uint8Array, { w, h }: Small): Uint
     const other = middle - x;
     return !v ? 1 : other >= 0 && other < w && !isBg[i - x + other] ? 2 : 0;
   });
+}
+
+/** ein Riss oder eine Kerbe ist höchstens doppelt so breit (Anteil der Breite des Teils)… */
+const CRACK_WIDTH = 0.04;
+/** …und auf so viel davon hat die andere Seite Stoff; eine echte Lücke am Ärmel gibt es links und rechts */
+const CRACK_FABRIC = 0.6;
+/** ab dieser Größe (Anteil am Teil) fehlt wohl noch mehr */
+const CRACK_BAD = 0.005;
+
+/**
+ * Schließt Risse und Kerben in der oberen Hälfte eines hellen Teils: Dort hielt der Schnitt eine Falte an Schulter
+ * oder Kragen für den Umriss (Regel 6c). Gibt true zurück, wenn so viel fehlte, dass das Teil nicht sauber ist.
+ */
+export function closeCracks(isBg: Uint8Array, fullW: number, fullH: number): boolean {
+  const w = fullW >> 1;
+  const h = fullH >> 1;
+  const small = half(isBg, fullW, { w, h });
+  const { middle, left, right, count } = mirror(small, w, h);
+  const top = Math.floor(small.indexOf(0) / w);
+  const bottom = Math.floor(small.lastIndexOf(0) / w);
+  const r = Math.round((right - left) * CRACK_WIDTH);
+  const closed = morph(morph(small, w, h, r, true), w, h, r, false);
+  const cracks = small.map((v, i) => (v && !closed[i] ? 1 : 0));
+  let bad = false;
+  fillGaps(cracks, w, h, (list) => {
+    let fabric = 0;
+    let y = 0;
+    for (const i of list) {
+      const other = middle - (i % w);
+      if (other >= 0 && other < w && !small[i - (i % w) + other]) fabric++;
+      y += Math.floor(i / w);
+    }
+    if (y / list.length > (top + bottom) / 2 || fabric < list.length * CRACK_FABRIC) return false;
+    // gezählt wurde nur jedes achte Pixel
+    if (list.length > count * 8 * CRACK_BAD) bad = true;
+    return true;
+  });
+  for (let y = 0, i = 0; y < fullH; y++)
+    for (let x = 0; x < fullW; x++, i++) {
+      const k = Math.min(h - 1, y >> 1) * w + Math.min(w - 1, x >> 1);
+      if (small[k] && !closed[k] && !cracks[k]) isBg[i] = 0;
+    }
+  return bad;
 }
 
 /** so stark zieht die Mitte zum Teil und der Rand zum Grund */

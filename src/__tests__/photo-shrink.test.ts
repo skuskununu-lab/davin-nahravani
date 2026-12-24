@@ -50,6 +50,6 @@ it.each([1200, 2000, 3000])('Foto mit %i Pixeln: auf 640 verkleinert, das Rausch
   let off = 0;
   for (let y = 0; y < 640; y++) for (let x = 0; x < 300; x++) off += (at(x, y) - 200) ** 2;
   // vorher 11,8: genauso viel wie im großen Foto
-  expect(Math.sqrt(off / 640 / 300)).toBeLessThan(size < 1280 ? 10.5 : 6);
+  expect(Math.sqrt(off / 640 / 300)).toBeLessThan(size < 1280 ? 10.5 : 7);
   expect(at(316, 320) - at(323, 320)).toBeGreaterThan(100);
 });

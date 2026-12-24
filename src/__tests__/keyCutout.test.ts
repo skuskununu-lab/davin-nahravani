@@ -2,6 +2,7 @@
  * Freistellen der Live-Shopfotos (grauer Grund weg, auf das Teil zuschneiden).
  */
 import { keyOutBackground } from '@/utils/keyCutout';
+import { closeCracks } from '@/utils/lightCutout';
 import { border } from '@/utils/maskTools';
 
 function image(w: number, h: number, paint: (x: number, y: number) => [number, number, number]) {
@@ -528,7 +529,8 @@ describe('Davin 24.12. abends: weißes T-Shirt auf hellem Grund zerfranst, helle
     });
     const cut = keyOutBackground(img)!;
     const { seen, width, height } = shares(cut);
-    expect(cut.cropped).toBeFalsy();
+    // mehr als ein Drittel vom Umriss ist nicht zu sehen: ganz, aber zur Sicherheit wird das Teil lieber getauscht
+    expect(cut.cropped).toBe(true);
     expect(seen).toBeGreaterThan(0.93);
     expect(seen).toBeLessThan(1.02);
     expect(Math.abs(width - 340)).toBeLessThanOrEqual(10);
@@ -558,6 +560,46 @@ describe('Davin 24.12. abends: weißes T-Shirt auf hellem Grund zerfranst, helle
     expect(cut.cropped).toBeFalsy();
     expect(shares(cut).seen).toBeGreaterThan(0.93);
     expect(shares(cut).seen).toBeLessThan(1.02);
+  });
+
+  it('ein Ärmel so hell wie der Grund: er bleibt dran, obwohl der Umriss ohne ihn sauber aussieht', () => {
+    const img = image(W, H, (x, y) => {
+      const n = noise(x, y);
+      if (!shirt(x, y)) return [240 + n, 239 + n, 238 + n];
+      // die Kante am linken Ärmel ist nur ein Hauch dunkler, die Naht zum Bauch ist kräftig
+      if (x <= 140) return edge(x, y) ? [231 + n, 230 + n, 229 + n] : [243 + n, 242 + n, 238 + n];
+      return [232 + n, 224 + n, 208 + n];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut.cropped).toBeFalsy();
+    expect(shares(cut).seen).toBeGreaterThan(0.95);
+    expect(shares(cut).seen).toBeLessThan(1.03);
+  });
+
+  describe('Risse in hellen Teilen', () => {
+    /** Maske vom T-Shirt (0 = Stoff), dazu ein Riss oder eine Lücke */
+    const mask = (gap: (x: number, y: number) => boolean) =>
+      Uint8Array.from({ length: W * H }, (_, i) => (shirt(i % W, Math.floor(i / W)) && !gap(i % W, Math.floor(i / W)) ? 0 : 1));
+    const fabric = (isBg: Uint8Array) => isBg.reduce((sum, v) => sum + 1 - v, 0);
+    const whole = fabric(mask(() => false));
+
+    it('ein Riss an der Schulter wird geschlossen', () => {
+      const torn = mask((x, y) => y < 130 && Math.abs(x - 320) < 3);
+      expect(fabric(torn)).toBeLessThan(whole - 200);
+      expect(closeCracks(torn, W, H)).toBe(false);
+      expect(fabric(torn)).toBeGreaterThan(whole - 60);
+    });
+
+    it('fehlt mehr, gilt das Teil als nicht sauber', () => {
+      expect(closeCracks(mask((x, y) => y < 220 && Math.abs(x - 330) < 8), W, H)).toBe(true);
+    });
+
+    it('der Halsausschnitt, die Lücken an den Ärmeln und ein Schlitz unten bleiben offen', () => {
+      const open = mask((x, y) => (y < 100 && Math.abs(x - 240) < 10) || (y > 130 && Math.abs(Math.abs(x - 240) - 105) < 5) || (y > 340 && Math.abs(x - 300) < 6));
+      const before = open.slice();
+      expect(closeCracks(open, W, H)).toBe(false);
+      expect(open).toEqual(before);
+    });
   });
 
   it('weiße Streifen links und rechts am Foto: der Schatten auf dem cremefarbenen Grund kommt trotzdem weg', () => {

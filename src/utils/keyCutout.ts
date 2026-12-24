@@ -4,7 +4,7 @@
  * dann wird auf das Teil zugeschnitten – damit es wie die alten Freisteller aussieht.
  * Kein einfarbiger Rand (z. B. Foto mit Model oder Szene) → null, dann zeigt die App das normale Foto.
  */
-import { redoLight } from './lightCutout';
+import { closeCracks, redoLight } from './lightCutout';
 import { blurField, border, countItem, dropSpecks, morph } from './maskTools';
 
 export interface Rgba {
@@ -685,9 +685,12 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
     const peel = (cut: Uint8Array) => {
       if (itemTone(w * h, data, cut, bgPlane) >= TONED_ITEM) peelSeam(cut);
     };
-    const redone = !shoes && itemContrast(w * h, mask, diff) < LIGHT_CONTRAST ? redoLight(data, w, h, bgPlane, mask, peel) : null;
-    const cut = finish(data, w, h, redone?.isBg ?? mask, bgPlane);
-    return cut && (redone?.bad || (shoes && cutByPhoto(data, w, h, isBg, diff))) ? { ...cut, cropped: true } : cut;
+    const light = !shoes && itemContrast(w * h, mask, diff) < LIGHT_CONTRAST;
+    const redone = light ? redoLight(data, w, h, bgPlane, mask, peel) : null;
+    const best = redone?.isBg ?? mask;
+    const torn = light && closeCracks(best, w, h);
+    const cut = finish(data, w, h, best, bgPlane);
+    return cut && (redone?.bad || torn || (shoes && cutByPhoto(data, w, h, isBg, diff))) ? { ...cut, cropped: true } : cut;
   };
   growSpotlight(data, w, h, isBg, bgPlane, diff, blur);
   const clearItem = itemContrast(w * h, isBg, diff) >= CLEAR_CONTRAST;

@@ -79,18 +79,21 @@ async function make(url: string, shoes: boolean): Promise<string | null> {
 }
 
 /**
- * Foto verkleinern und dabei die Pixel mitteln: erst scharf auf ein Vielfaches der Zielgröße, dann immer die Hälfte.
+ * Foto verkleinern und dabei die Pixel mitteln: erst immer die Hälfte, zuletzt scharf auf die Zielgröße.
  * `drawImageRect` nimmt nur jeden x-ten Pixel, das Rauschen des Fotos bliebe drin und damit auch Schatten (Davin 24.12.).
  */
 function shrink(image: SkImage, width: number, height: number): SkImage | null {
   const paint = Skia.Paint();
   let from = image;
-  for (let times = 2 ** Math.floor(Math.log2(image.width() / width)); times >= 1; times /= 2) {
-    const surface = Skia.Surface.Make(width * times, height * times);
+  for (let last = false; !last; ) {
+    last = from.width() < width * 2;
+    const w = last ? width : Math.ceil(from.width() / 2);
+    const h = last ? height : Math.ceil(from.height() / 2);
+    const surface = Skia.Surface.Make(w, h);
     if (!surface) return null;
     const all = Skia.XYWHRect(0, 0, from.width(), from.height());
-    const to = Skia.XYWHRect(0, 0, width * times, height * times);
-    if (from === image) surface.getCanvas().drawImageRectCubic(from, all, to, 0, 0.5, paint);
+    const to = Skia.XYWHRect(0, 0, w, h);
+    if (last) surface.getCanvas().drawImageRectCubic(from, all, to, 0, 0.5, paint);
     else surface.getCanvas().drawImageRectOptions(from, all, to, FilterMode.Linear, MipmapMode.None, paint);
     surface.flush();
     from = surface.makeImageSnapshot();
