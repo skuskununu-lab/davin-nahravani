@@ -14,6 +14,13 @@ function image(w: number, h: number, paint: (x: number, y: number) => [number, n
   return { data, width: w, height: h };
 }
 
+/** Pixel, die mehr als halb zu sehen sind (daneben liegt nur noch der weiche Auslauf der Kante) */
+const opaque = (cut: { data: Uint8Array }) => {
+  let n = 0;
+  for (let i = 3; i < cut.data.length; i += 4) if (cut.data[i] > 127) n++;
+  return n;
+};
+
 describe('keyOutBackground', () => {
   it('entfernt den grauen Grund und schneidet auf das Teil zu', () => {
     // 100×100, grauer Grund, dunkles Teil von 30..69 × 20..79 mit hellem Fleck in der Mitte
@@ -38,12 +45,6 @@ describe('keyOutBackground', () => {
     expect(keyOutBackground(img)).toBeNull();
   });
 
-  /** Pixel, die mehr als halb zu sehen sind (daneben liegt nur noch der weiche Auslauf der Kante) */
-  const opaque = (cut: { data: Uint8Array }) => {
-    let n = 0;
-    for (let i = 3; i < cut.data.length; i += 4) if (cut.data[i] > 127) n++;
-    return n;
-  };
   /** das ganze Teil ist da; nur seine spitzen Ecken sind leicht rund (höchstens 3 px je Ecke) */
   const whole = (cut: { data: Uint8Array }, pixels: number, corners = 4) => {
     expect(opaque(cut)).toBeLessThanOrEqual(pixels);
@@ -542,6 +543,40 @@ describe('Davin 24.12. abends: weißes T-Shirt auf hellem Grund zerfranst, helle
     });
     const cut = keyOutBackground(img);
     expect(!cut || cut.cropped).toBe(true);
+  });
+
+  it('weißes Hemd mit einer Falte: der Stoff neben der Falte bleibt dran (Davin 24.12.: rechte Hälfte fehlte)', () => {
+    // rechts unten liegt der Stoff im Halbschatten und läuft weich in den Grund aus; die Falte ist die stärkere Kante
+    const img = image(W, H, (x, y) => {
+      const n = noise(x, y);
+      if (!shirt(x, y)) return [240 + n, 239 + n, 238 + n];
+      if (edge(x, y) && (x < 240 || y < 230)) return [218 + n, 218 + n, 220 + n];
+      const v = (y > 228 && x > 270 ? 234 + Math.max(0, x - 334) : 243) + n;
+      return [v, v, v + 1];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut.cropped).toBeFalsy();
+    expect(shares(cut).seen).toBeGreaterThan(0.93);
+    expect(shares(cut).seen).toBeLessThan(1.02);
+  });
+
+  it('weiße Streifen links und rechts am Foto: der Schatten auf dem cremefarbenen Grund kommt trotzdem weg', () => {
+    const leg = (x: number, y: number) => y >= 60 && y < 420 && Math.abs(x - 240) < 70 && Math.abs(x - 240) >= (y - 160) * 0.12;
+    const paint = (strip: number) => (x: number, y: number): [number, number, number] => {
+      if (x < strip || x >= W - strip) return [255, 255, 255];
+      if (leg(x, y)) return [38, 40, 56];
+      // Schatten rechts neben der Hose und zwischen den Beinen, weich auslaufend
+      let d = 40;
+      for (let k = 1; k < d; k++) if (leg(x - k, y - (k >> 2))) d = k;
+      const k = 1 - 0.3 * (1 - d / 40);
+      const n = noise(x, y);
+      return [Math.round(226 * k) + n, Math.round(212 * k) + n, Math.round(194 * k) + n];
+    };
+    const plain = keyOutBackground(image(W, H, paint(0)))!;
+    const strips = keyOutBackground(image(W, H, paint(30)))!;
+    expect(plain.width).toBeLessThan(150);
+    expect([strips.width, strips.height]).toEqual([plain.width, plain.height]);
+    expect(Math.abs(opaque(strips) - opaque(plain))).toBeLessThan(100);
   });
 
   it('dunkle Hose: der Schatten zwischen den Beinen kommt ganz weg, weiße Streifen an der Seite bleiben', () => {

@@ -2,7 +2,7 @@
  * iPhone/Android: Live-Shopfoto laden, mit Skia (steckt in Expo Go) verkleinern,
  * Hintergrund entfernen (keyCutout.ts) und als PNG zurückgeben.
  */
-import { AlphaType, ColorType, ImageFormat, Skia, type SkImage } from '@shopify/react-native-skia';
+import { AlphaType, ColorType, FilterMode, ImageFormat, MipmapMode, Skia, type SkImage } from '@shopify/react-native-skia';
 
 import { noteCutout } from '@/services/timing';
 
@@ -78,20 +78,33 @@ async function make(url: string, shoes: boolean): Promise<string | null> {
   return inTurn(() => cutOut(image, url, shoes));
 }
 
+/**
+ * Foto verkleinern und dabei die Pixel mitteln: erst scharf auf ein Vielfaches der Zielgröße, dann immer die Hälfte.
+ * `drawImageRect` nimmt nur jeden x-ten Pixel, das Rauschen des Fotos bliebe drin und damit auch Schatten (Davin 24.12.).
+ */
+function shrink(image: SkImage, width: number, height: number): SkImage | null {
+  const paint = Skia.Paint();
+  let from = image;
+  for (let times = 2 ** Math.floor(Math.log2(image.width() / width)); times >= 1; times /= 2) {
+    const surface = Skia.Surface.Make(width * times, height * times);
+    if (!surface) return null;
+    const all = Skia.XYWHRect(0, 0, from.width(), from.height());
+    const to = Skia.XYWHRect(0, 0, width * times, height * times);
+    if (from === image) surface.getCanvas().drawImageRectCubic(from, all, to, 0, 0.5, paint);
+    else surface.getCanvas().drawImageRectOptions(from, all, to, FilterMode.Linear, MipmapMode.None, paint);
+    surface.flush();
+    from = surface.makeImageSnapshot();
+  }
+  return from;
+}
+
 function cutOut(image: SkImage, url: string, shoes: boolean): string | null {
   const started = Date.now();
   const scale = Math.min(1, KEY_MAX_SIZE / Math.max(image.width(), image.height()));
   const width = Math.max(1, Math.round(image.width() * scale));
   const height = Math.max(1, Math.round(image.height() * scale));
-  const surface = Skia.Surface.Make(width, height);
-  if (!surface) return null;
-  const paint = Skia.Paint();
-  surface
-    .getCanvas()
-    .drawImageRect(image, Skia.XYWHRect(0, 0, image.width(), image.height()), Skia.XYWHRect(0, 0, width, height), paint);
-  surface.flush();
   const info = { width, height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul };
-  const pixels = surface.makeImageSnapshot().readPixels(0, 0, info);
+  const pixels = shrink(image, width, height)?.readPixels(0, 0, info);
   if (!(pixels instanceof Uint8Array)) return null;
   const cut = keyOutBackground({ data: pixels, width, height }, undefined, shoes);
   if (!cut) return null;

@@ -86,7 +86,7 @@ jest.mock('@shopify/react-native-skia', () => {
       },
       Surface: {
         Make: () => ({
-          getCanvas: () => ({ drawImageRect() {} }),
+          getCanvas: () => ({ drawImageRectCubic() {} }),
           flush() {},
           makeImageSnapshot: () => ({ readPixels: () => new Uint8Array(64) }),
         }),
@@ -214,6 +214,7 @@ describe('keyedImageUri mit Ablage', () => {
  * 24.12.: weiße und graue Reste weg, glatte Kanten, Umriss der Jacke wird mit abgelegt → c2.
  * 24.12. abends: abgeschnittene Schuhe werden nur erkannt, die Bilder sind gleich (825 Fotos verglichen) → bleibt c3.
  * 24.12. abends: helle Teile auf hellem Grund werden neu geschnitten, Schatten zwischen Hosenbeinen weg → c4.
+ * 24.12. abends: Foto wird beim Verkleinern gemittelt, Randstreifen weg, Stoff neben Falten bleibt (c4 war nie live).
  */
 it('Freistellung unverändert oder Version hochgezählt', () => {
   const dir = join(__dirname, '..', 'utils');
@@ -225,5 +226,5 @@ it('Freistellung unverändert oder Version hochgezählt', () => {
     version: disk.CUTOUT_CACHE_VERSION,
     cutout: sum(['keyCutout.ts', 'lightCutout.ts', 'maskTools.ts'].map((f) => readFileSync(join(dir, f), 'utf8')).join('')),
     make: sum(make),
-  }).toEqual({ version: 'c4', cutout: 'd70c07630aec1375', make: '00fcd5959402de98' });
+  }).toEqual({ version: 'c4', cutout: '16773d5b45f20dbb', make: '74d869ab3fda9196' });
 });

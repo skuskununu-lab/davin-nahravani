@@ -28,6 +28,12 @@ const JAG_MIN = 12;
 /** der neue Schnitt zählt nur, wenn höchstens so viel ohne Kante ist und links und rechts so gut zusammenpassen */
 const GOOD_WEAK = 0.45;
 const GOOD_UNEVEN = 0.06;
+/** wer einen zweiten Versuch braucht, muss besser passen */
+const AGAIN_WEAK = 0.3;
+/** so schmale Streifen (halbe Breite), die der neue Schnitt wegnimmt, sind nur der Schattensaum */
+const SEAM = 3;
+/** so viel heller als der Grund (Summe der Farbkanäle) ist kein Schatten mehr */
+const LIGHTER = 12;
 
 /** Zellengröße für die grobe Suche */
 const CELL = 2;
@@ -84,6 +90,12 @@ function share(values: number[], part: number): number {
   return Float32Array.from(values).sort()[Math.floor(values.length * part)] ?? 0;
 }
 
+function half(isBg: Uint8Array, fullW: number, { w, h }: Small): Uint8Array {
+  const out = new Uint8Array(w * h);
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) out[i] = isBg[(y * fullW + x) * 2];
+  return out;
+}
+
 /** Wie gut ist ein Freisteller? weak = Umriss ohne echte Kante, jag = zackiger Umriss, uneven = links und rechts verschieden */
 function judge(isBg: Uint8Array, { w, h, near }: Small) {
   let all = 0;
@@ -99,11 +111,11 @@ function judge(isBg: Uint8Array, { w, h, near }: Small) {
       for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) ground += isBg[i + v * w + u];
       if (ground > JAG_MAX || ground < JAG_MIN) jag++;
     }
-  return { weak: weak / (all || 1), jag: jag / (all || 1), uneven: uneven(isBg, w, h) };
+  return { weak: weak / (all || 1), jag: jag / (all || 1), ...mirror(isBg, w, h) };
 }
 
 /** Anteil des Teils ohne Gegenstück auf der anderen Seite (an der besten senkrechten Mitte gespiegelt) */
-function uneven(isBg: Uint8Array, w: number, h: number): number {
+function mirror(isBg: Uint8Array, w: number, h: number): { uneven: number; middle: number } {
   let left = w;
   let right = 0;
   let count = 0;
@@ -115,34 +127,50 @@ function uneven(isBg: Uint8Array, w: number, h: number): number {
       right = Math.max(right, x);
     }
   let best = 0;
+  let middle = left + right;
   const room = Math.round((right - left) * 0.08) * 2;
   for (let sum = left + right - room; sum <= left + right + room; sum += 2) {
     let both = 0;
     for (let y = 0; y < h; y += 4)
       for (let x = Math.max(left, sum - right); x <= Math.min(right, sum - left); x += 2)
         if (!isBg[y * w + x] && !isBg[y * w + sum - x]) both++;
-    best = Math.max(best, both);
+    if (both > best) {
+      best = both;
+      middle = sum;
+    }
   }
-  return 1 - best / (count || 1);
+  return { uneven: 1 - best / (count || 1), middle };
 }
 
 /**
  * Prüft den Freisteller eines hellen Teils. null = gelungen, alles bleibt, wie es ist. Sonst kommt der bessere von
  * altem und neuem Schnitt zurück; bad = auch der ist nicht gut (dann nimmt die App lieber ein anderes geprüftes Teil).
+ * Der neue Schnitt nimmt nie Stoff weg, den der alte noch hatte (Regel 6c). peel trägt den Schattensaum ab.
  */
 export function redoLight(
-  data: Uint8Array, w: number, h: number, plane: Float32Array, isBg: Uint8Array,
+  data: Uint8Array, w: number, h: number, plane: Float32Array, isBg: Uint8Array, peel: (isBg: Uint8Array) => void,
 ): { isBg: Uint8Array; bad: boolean } | null {
   const small = shrink(data, w, h);
-  const before = new Uint8Array(small.w * small.h);
-  for (let y = 0, i = 0; y < small.h; y++) for (let x = 0; x < small.w; x++, i++) before[i] = isBg[(y * w + x) * 2];
+  const before = half(isBg, w, small);
   const old = judge(before, small);
   if (old.weak < BAD_WEAK && old.jag < BAD_JAG) return null;
-  const cut = bestCut(small, plane, w);
-  const after = Uint8Array.from(cut, (v) => (v > 0.5 ? 1 : 0));
-  dropSpecks(after, small.w, small.h);
-  const now = judge(after, small);
-  const bad = now.weak >= GOOD_WEAK || now.uneven >= GOOD_UNEVEN;
+  const recut = (item?: Uint8Array) => {
+    const cut = bestCut(small, plane, w, item);
+    const after = Uint8Array.from(cut, (v) => (v > 0.5 ? 1 : 0));
+    dropSpecks(after, small.w, small.h);
+    const now = judge(after, small);
+    return { cut, after, now, bad: now.weak >= (item ? AGAIN_WEAK : GOOD_WEAK) || now.uneven >= GOOD_UNEVEN };
+  };
+  let next = recut();
+  // zweiter Versuch: Stoff, der jetzt fehlt, gehört sicher dazu
+  if (next.bad) {
+    const item = lostFabric(before, next.after, small, plane, w, old.weak < BAD_WEAK);
+    for (let i = 0; i < item.length; i++) if (!next.after[i]) item[i] = 1;
+    next = recut(item);
+  }
+  // dritter Versuch: alles, was einer der Schnitte hatte (ganzer Ärmel, halbe Vorderseite)
+  if (next.bad) next = recut(wholeItem(before, next.after, small));
+  const { cut, now, bad } = next;
   const score = (j: typeof old) => j.weak + j.jag + 3 * j.uneven;
   if (bad && score(old) < score(now)) return { isBg, bad };
   // zurück auf die volle Größe, zwischen den Pixeln gemittelt
@@ -160,7 +188,61 @@ export function redoLight(
     }
   }
   dropSpecks(full, w, h);
+  peel(full);
+  // nicht sauber: lieber ein heller Rand als ein Loch
+  const lost = lostFabric(before, half(full, w, small), small, plane, w, bad || old.weak < BAD_WEAK);
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0; x < w; x++, i++)
+      if (!isBg[i] && lost[Math.min(small.h - 1, y >> 1) * small.w + Math.min(small.w - 1, x >> 1)]) full[i] = 0;
   return { isBg: full, bad };
+}
+
+/**
+ * 1 = Stoff, den nur der alte Schnitt hatte: dort hat der neue eine Falte oder einen Streifen für den Umriss gehalten.
+ * Lag der alte Umriss überall auf echten Kanten (sure), ist es immer Stoff. Sonst kann es auch Schatten sein: Grund und
+ * Teil wachsen aufeinander zu, was das Teil zuerst erreicht, gehört dazu (eine Falte läuft irgendwo aus, der Schatten
+ * läuft in den Grund aus).
+ */
+function lostFabric(
+  before: Uint8Array, after: Uint8Array, { w, h, step, color }: Small, plane: Float32Array, fullW: number, sure: boolean,
+): Uint8Array {
+  const n = w * h;
+  const isBg = after.slice();
+  const known = new Uint8Array(n).fill(1);
+  const lost = new Uint8Array(n);
+  // schmale Risse im alten Schnitt sind kein sicherer Grund: dort liefe der Grund in den Stoff
+  const ground = morph(morph(before, w, h, SEAM, true), w, h, SEAM + 1, false);
+  for (let y = 1; y < h - 1; y++)
+    // was bis an den Bildrand reicht, gehört zum Grund
+    for (let x = 1, i = y * w + 1; x < w - 1; x++, i++) {
+      if (!after[i] || (before[i] && ground[i])) continue;
+      known[i] = 0;
+      if (before[i]) continue;
+      lost[i] = 1;
+      // heller als der Grund ist kein Schatten
+      const at = (y * fullW + x) * 6;
+      if (sure || color[0][i] + color[1][i] + color[2][i] - plane[at] - plane[at + 1] - plane[at + 2] > LIGHTER) {
+        isBg[i] = 0;
+        known[i] = 1;
+      }
+    }
+  if (!sure) growToEdge(step, isBg, known, w, h);
+  for (let i = 0; i < n; i++) if (!lost[i]) isBg[i] = 1;
+  const wide = morph(morph(isBg, w, h, SEAM, false), w, h, SEAM + 2, true);
+  for (let i = 0; i < n; i++) if (wide[i]) lost[i] = 0;
+  return lost;
+}
+
+/** 1 = gehört in einem der beiden Schnitte zum Teil (ohne schmale Fransen), 2 = nur auf der anderen Seite, also wohl auch hier */
+function wholeItem(before: Uint8Array, after: Uint8Array, { w, h }: Small): Uint8Array {
+  const isBg = morph(morph(before, w, h, SEAM, false), w, h, SEAM, true);
+  for (let i = 0; i < isBg.length; i++) if (!after[i]) isBg[i] = 0;
+  const { middle } = mirror(isBg, w, h);
+  return isBg.map((v, i) => {
+    const x = i % w;
+    const other = middle - x;
+    return !v ? 1 : other >= 0 && other < w && !isBg[i - x + other] ? 2 : 0;
+  });
 }
 
 /** so stark zieht die Mitte zum Teil und der Rand zum Grund */
@@ -171,9 +253,11 @@ const EDGE_CHEAP = 3;
 const GAP_MIN = 125;
 /** halbe Breite (Zellen) des Streifens, in dem die genaue Kante gesucht wird */
 const BAND = 2;
+/** Hinweis für Zellen, die nur auf der anderen Seite zum Teil gehören */
+const MIRROR = 0.02;
 
-/** Neuer Schnitt; zurück kommt je Pixel, wie sicher es Grund ist (0 bis 1) */
-function bestCut({ w, h, color, step, noise, near }: Small, plane: Float32Array, fullW: number): Float32Array {
+/** Neuer Schnitt; zurück kommt je Pixel, wie sicher es Grund ist (0 bis 1). item: 1 = sicher Teil, 2 = wahrscheinlich */
+function bestCut({ w, h, color, step, noise, near }: Small, plane: Float32Array, fullW: number, item?: Uint8Array): Float32Array {
   const cw = Math.floor(w / CELL);
   const ch = Math.floor(h / CELL);
   const n = cw * ch;
@@ -263,6 +347,11 @@ function bestCut({ w, h, color, step, noise, near }: Small, plane: Float32Array,
     }
   inside(0.42, 0.58, 0.28, 0.4, (c) => (hint[c] = 5));
   for (const c of rim) if (far(c) <= 4 * ground) hint[c] = -5;
+  if (item)
+    for (let c = 0; c < n; c++) {
+      const known = item[Math.floor(c / cw) * CELL * w + (c % cw) * CELL];
+      if (known) hint[c] = known === 1 ? 5 : hint[c] + MIRROR;
+    }
 
   const coarse = minCut(cw, ch, hint, (a, b) => {
     const q = Math.max(edge[a], edge[b]) / (EDGE_CHEAP * noise);
@@ -332,7 +421,12 @@ function growToEdge(step: Float32Array, isBg: Uint8Array, known: Uint8Array, w: 
     else next[tail[level]] = i;
     tail[level] = i;
   };
-  for (let i = 0; i < n; i++) if (known[i]) push(i, 0);
+  for (let i = 0; i < n; i++) {
+    const x = i % w;
+    // nur neben offenen Pixeln gibt es etwas zu tun
+    if (known[i] && !((x > 0 ? known[i - 1] : 1) && (x < w - 1 ? known[i + 1] : 1) && (i >= w ? known[i - w] : 1) && (i + w < n ? known[i + w] : 1)))
+      push(i, 0);
+  }
   for (let level = 0; level < LEVELS; ) {
     const i = head[level];
     if (i < 0) {

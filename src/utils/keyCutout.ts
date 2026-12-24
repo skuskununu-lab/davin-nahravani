@@ -528,6 +528,57 @@ const SOLE_SPUR = 6;
 /** …nur im unteren Teil des Schuhs (dort liegt der Schatten) */
 const SOLE_SPUR_ZONE = 0.35;
 
+/** Randstreifen sind höchstens so breit (Anteil am Foto) */
+const STRIP_MAX = 0.25;
+/** …so gleichmäßig (je Farbkanal), der Grund dahinter auch, bis auf das Licht */
+const STRIP_SAME = 4;
+const STRIP_LIGHT = 24;
+/** …und so verschieden sind beide mindestens (sonst ist es nur ein Verlauf) */
+const STRIP_STEP = 12;
+/** so viele Pixel verläuft der Übergang */
+const STRIP_BLUR = 3;
+
+/**
+ * Manche Shops setzen ihr Foto mit einfarbigen Streifen am Rand auf ein Quadrat (Davin 24.12.: Hose auf Creme, links und
+ * rechts weiß). Der Bildrand ist dann nicht der Grund, auf dem das Teil liegt, und der Schatten bliebe stehen → Streifen
+ * weg, aber nur, wenn gleich dahinter überall Grund liegt (berührt das Teil den Streifen, ist das Foto abgeschnitten).
+ */
+function withoutStrips(img: Rgba): Rgba {
+  const { data, width: w, height: h } = img;
+  const differ = (a: number, b: number) =>
+    Math.max(Math.abs(data[a] - data[b]), Math.abs(data[a + 1] - data[b + 1]), Math.abs(data[a + 2] - data[b + 2]));
+  /** Linien vom Rand bis hinter den Streifen; at = Stelle im Bild für die k-te Linie, t-tes Pixel */
+  const strip = (depth: number, length: number, at: (k: number, t: number) => number) => {
+    const middle = length >> 1;
+    const color = at(0, middle);
+    let k = 1;
+    while (k < depth * STRIP_MAX && differ(color, at(k, middle)) <= STRIP_SAME) k++;
+    if (k >= depth * STRIP_MAX) return 0;
+    k += STRIP_BLUR;
+    for (let t = 0; t < length; t++)
+      if (
+        differ(color, at(0, t)) > STRIP_SAME ||
+        differ(color, at(k, t)) < STRIP_STEP ||
+        differ(at(k, middle), at(k, t)) > STRIP_LIGHT
+      )
+        return 0;
+    return k;
+  };
+  const left = strip(w, h, (k, t) => (t * w + k) * 4);
+  const right = strip(w, h, (k, t) => (t * w + w - 1 - k) * 4);
+  const top = strip(h, w, (k, t) => (k * w + t) * 4);
+  const bottom = strip(h, w, (k, t) => ((h - 1 - k) * w + t) * 4);
+  if (!(left || right || top || bottom)) return img;
+  const width = w - left - right;
+  const height = h - top - bottom;
+  const inner = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const from = ((y + top) * w + left) * 4;
+    inner.set(data.subarray(from, from + width * 4), y * width * 4);
+  }
+  return { data: inner, width, height };
+}
+
 /**
  * Schuhe (Davin 17.12.: keine Hintergrundreste, nichts abgeschnitten): Der Schatten direkt unter der Sohle ist oft
  * hart und dunkel (zu dunkel für dropShadows). Spaltenweise von unten: graue Pixel, die nach oben gleichmäßig dunkler
@@ -595,7 +646,7 @@ function peelShoeShadow(w: number, h: number, isBg: Uint8Array, bg: Float32Array
 }
 
 export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgba | null {
-  const { data, width: w, height: h } = img;
+  const { data, width: w, height: h } = shoes ? img : withoutStrips(img);
   if (w < 8 || h < 8 || data.length < w * h * 4) return null;
 
   // Randpixel → Hintergrundfarbe
@@ -631,8 +682,10 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
   };
   const done = (mask: Uint8Array | null) => {
     if (!mask) return null;
-    const redone = !shoes && itemContrast(w * h, mask, diff) < LIGHT_CONTRAST ? redoLight(data, w, h, bgPlane, mask) : null;
-    if (redone && itemTone(w * h, data, redone.isBg, bgPlane) >= TONED_ITEM) peelSeam(redone.isBg);
+    const peel = (cut: Uint8Array) => {
+      if (itemTone(w * h, data, cut, bgPlane) >= TONED_ITEM) peelSeam(cut);
+    };
+    const redone = !shoes && itemContrast(w * h, mask, diff) < LIGHT_CONTRAST ? redoLight(data, w, h, bgPlane, mask, peel) : null;
     const cut = finish(data, w, h, redone?.isBg ?? mask, bgPlane);
     return cut && (redone?.bad || (shoes && cutByPhoto(data, w, h, isBg, diff))) ? { ...cut, cropped: true } : cut;
   };
