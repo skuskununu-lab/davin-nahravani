@@ -461,7 +461,7 @@ function dropHoles(w: number, h: number, isBg: Uint8Array, diff: Float64Array, t
       if (diff[i] > tol) rough++;
     }
     const legs = isGap(region, count, w, h);
-    if (!inside || rough > inside * (legs ? HOLE_CLEAN * 2 : HOLE_CLEAN)) continue;
+    if (!inside || rough > inside * (legs ? HOLE_CLEAN * 3 : HOLE_CLEAN)) continue;
     // Kontrast ein paar Pixel tiefer im Teil messen: direkt am Loch liegen nur weiche Übergangs-Pixel
     let layer = ring;
     for (let step = 0; step < HOLE_DEPTH; step++) {
@@ -521,7 +521,8 @@ function isGap(region: Int32Array, count: number, w: number, h: number): boolean
   const middle = (left + right) / 2 / w;
   const high = bottom - top;
   const wide = right - left;
-  if (middle > 0.4 && middle < 0.6) return high >= h * 0.25 && high >= wide * 4;
+  // unten zwischen den Beinen reicht auch ein kürzerer Spalt (Beine kreuzen sich am Saum)
+  if (middle > 0.4 && middle < 0.6) return high >= h * (top > h * 0.5 ? 0.2 : 0.25) && high >= wide * 4;
   return (middle < 0.3 || middle > 0.7) && high >= h * 0.15 && wide >= w * 0.03 && high >= wide * 1.5;
 }
 

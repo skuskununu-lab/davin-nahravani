@@ -172,6 +172,19 @@ describe('keyOutBackground – Löcher (Davin 16.12. 23:09: weiße Fläche im Ta
     expect(alpha(cut, 100 - 30, 160 - 20)).toBe(255); // Tasche bleibt
   });
 
+  it('macht den kurzen Spalt zwischen zwei Hosenbeinen leer, die sich am Saum kreuzen', () => {
+    // dunkle Hose, 6 px breiter Spalt nur in der unteren Hälfte (22 % der Bildhöhe), unten geschlossen
+    const gap = (y0: number, y1: number) =>
+      image(300, 300, (x, y) => {
+        const trousers = x >= 90 && x < 210 && y >= 15 && y < 285;
+        const open = x >= 147 && x < 153 && y >= y0 && y < y1;
+        return trousers && !open ? [70, 68, 60] : [235, 237, 238];
+      });
+    expect(alpha(keyOutBackground(gap(170, 236))!, 150 - 90, 200 - 15)).toBe(0);
+    // gleich großer heller Streifen oben (Reißverschluss, Kordel) bleibt (Regel 6c)
+    expect(alpha(keyOutBackground(gap(40, 106))!, 150 - 90, 70 - 15)).toBe(255);
+  });
+
   it('lässt eine weiße, schattierte Sohle zwischen dunklen Teilen stehen (Regel 6c)', () => {
     const img = image(200, 200, (x, y) => {
       const shoe = x >= 30 && x < 170 && y >= 40 && y < 160;
