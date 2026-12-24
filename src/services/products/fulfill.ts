@@ -347,7 +347,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const lead = bigPieces.find((p) => p.type === 'watch') ?? bigPieces[0];
   if (lead)
     normalized.forEach((look) => {
-      if (!look.pieces.some(isBig)) look.pieces = [...look.pieces.filter((p) => p.slot !== 'accessory'), lead];
+      if (!look.pieces.some((p) => isBig(p) || p.wished)) look.pieces = [...look.pieces.filter((p) => p.slot !== 'accessory'), lead];
     });
 
   // gleiche Suchen nur einmal ausführen (spart Guthaben, Davin 21.12.: ca. 10 statt 13 Suchen):

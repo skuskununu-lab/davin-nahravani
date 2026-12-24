@@ -29,6 +29,8 @@ export interface PlanPiece {
   aimPrice?: number | null;
   /** ID eines eigenen Teils aus dem Schrank (dann wird nichts gesucht) */
   ownItemId?: string | null;
+  /** hat die Person selbst genannt („mit Schal“): macht nie Platz für die Uhr, die sonst das Budget trägt */
+  wished?: boolean;
 }
 
 export interface OutfitPlan {

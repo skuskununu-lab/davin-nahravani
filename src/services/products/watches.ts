@@ -85,17 +85,45 @@ function bigTypes(req: WatchRequest, message: string): BigType[] {
   return (Object.keys(BIG_KINDS) as BigType[]).filter((type) => allowed[type]);
 }
 
-const NO_ACCESSORY =
-  /\b(?:kein\w*|ohne|no|not|without)\s+(?:\w+\s+)?acc?ess?oi?r|\bacc?ess?oi?r\w*\s+(?:\w+\s+)?(?:nicht|weg)\b/i;
+/** Accessoires in den Worten der Person, auch zusammengesetzt („Kaschmirschal“) */
+const NAMED: Partial<Record<GarmentType, RegExp>> = {
+  watch: /uhr(?:en)?\b/i,
+  jewelry: /schmuck|(?<!eti)kette|armb[aä]nd(?!uhr)|armreif|ohrring|\b(?:ringe?|rings)\b|necklace|bracelet|earring|jewel/i,
+  bag: /tasche|rucks[aä]ck|\bbags?\b|backpack|clutch/i,
+  scarf: /schals?\b|tuch\b|tücher|\bscar(?:f|ves)\b/i,
+  belt: /gürtel|\bbelts?\b/i,
+  sunglasses: /brille|sunglass/i,
+};
+const NEGATED = /\b(?:kein\w*|nie|niemals|nicht|ohne|weder|hasse|no|never|not|without|hate|dislike|don'?t)\b/i;
+/** „ohne irgendwelche teuren Accessoires“, „nur Kleidung, nichts anderes“, „nur Hemd und Hose“ */
+const ABOUT_ACCESSORIES =
+  /acc?ess?oi?r|\b(?:nichts|nothing)\s+(?:anderes|weiter|sonst|dazu|else)|\b(?:nur|bloß|only|just)\b[^.!?\n]*(?:kleid|klamott|cloth|hose|pants|trousers|hemd|shirt|oberteil|schuh|shoe)/i;
+
+/** Accessoires, die die Person klar ablehnt oder nennt, ohne sie klar abzulehnen (also wohl will) */
+function namedAccessories(said: string): { declined: GarmentType[]; wished: GarmentType[] } {
+  const parts = said.replace(CLOCK_TIME, ' ').split(/[.,;:!?\n]|\b(?:und|aber|sondern|and|but)\b/i);
+  const named = (type: string, part: string) =>
+    NAMED[type as GarmentType]!.test(part) || (type === 'watch' && WATCH_WISH.test(part));
+  const types = (negated: boolean) =>
+    Object.keys(NAMED).filter((type) => parts.some((part) => NEGATED.test(part) === negated && named(type, part)));
+  return { declined: types(true) as GarmentType[], wished: types(false) as GarmentType[] };
+}
 
 /**
  * Hat die KI das teure Accessoire in allen Outfits vergessen, plant es die App selbst (sonst käme bei 50.000 € kein
- * einziges Outfit nah genug ans Budget). Nie gegen einen Wunsch: `said` ist alles, was die Person geschrieben hat.
+ * einziges Outfit nah genug ans Budget). Nie gegen einen Wunsch: Schreibt die Person selbst etwas zu Accessoires
+ * (`said`: Nachricht, Verlauf, Notizen), gilt der Plan der KI, und ein gewünschter Schal wird nie zur Uhr.
  */
 export function withBigPiece(plans: OutfitPlan[], req: WatchRequest & Pick<OutfitRequest, 'gender'>, said: string): OutfitPlan[] {
-  const isBig = (type: GarmentType) => !!bigPiece(type, req.maxBudget);
-  const [type] = NO_ACCESSORY.test(said) ? [] : bigTypes(req, said);
-  if (!type || plans.some((plan) => plan.pieces.some((p) => isBig(p.type)))) return plans;
+  if (!bigPiece('watch', req.maxBudget)) return plans;
+  const { declined, wished } = namedAccessories(said);
+  if (plans.some((plan) => plan.pieces.some((p) => bigPiece(p.type, req.maxBudget))))
+    return plans.map((plan) => ({
+      ...plan,
+      pieces: plan.pieces.map((p) => (wished.includes(p.type) ? { ...p, wished: true } : p)),
+    }));
+  const type = bigTypes(req, said).find((t) => !declined.includes(t));
+  if (!type || wished.length || ABOUT_ACCESSORIES.test(said)) return plans;
   const query = `${req.gender === 'men' ? 'Herren' : 'Damen'} ${BIG_KINDS[type].search}`;
   return plans.map((plan) => ({
     ...plan,

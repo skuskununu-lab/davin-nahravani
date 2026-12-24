@@ -250,21 +250,76 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
       expect(of(avoid('watch', 'jewelry'))).toEqual([['bag'], ['bag']]);
       expect(of(avoid('watch', 'jewelry', 'bag'))).toEqual([[], ['scarf']]);
       expect(of({ maxBudget: 50000 }, 'Edel fürs Theater, aber keine Uhr')).toEqual([['jewelry'], ['jewelry']]);
-      for (const said of ['Bitte ohne Accessoires', 'no accessories please', 'Accessoires bitte nicht'])
-        expect(of({ maxBudget: 50000 }, said)).toEqual([[], ['scarf']]);
+      expect(of({ maxBudget: 50000 }, 'keine Uhr, kein Schmuck')).toEqual([['bag'], ['bag']]);
       expect(of({ maxBudget: 50000, slots: ['top', 'bottom', 'shoes'] })).toEqual([[], ['scarf']]);
+    });
+    // Prüfung auf dem Mac, 24.12.: ein gewünschter Schal oder Gürtel wurde zur Uhr
+    test.each([
+      'mit Schal',
+      'Dazu bitte einen Kaschmirschal',
+      'Ich will unbedingt einen Gürtel dazu',
+      'mit Sonnenbrille',
+      'with a silk scarf please',
+      'keine Uhr, lieber einen Schal',
+      'mit Perlenkette',
+      'eine schöne Handtasche dazu',
+    ])('ein gewünschtes Accessoire bleibt: „%s“', (said) => {
+      expect(withBigPiece(bare, req({ maxBudget: 50000 }), said)).toBe(bare);
+    });
+    test.each([
+      'Bitte ohne Accessoires',
+      'no accessories please',
+      'Accessoires bitte nicht',
+      'Accessoires brauche ich nicht',
+      'ohne irgendwelche teuren Accessoires',
+      'Accessoires kannst du weglassen',
+      'nur Kleidung, nichts anderes',
+      'Nur Hemd, Hose und Schuhe',
+      'just clothes, nothing else',
+      'ohne Uhr und Schmuck',
+      'weder Uhr noch Schmuck noch Tasche',
+    ])('eine Absage gilt: „%s“', (said) => {
+      expect(withBigPiece(bare, req({ maxBudget: 50000 }), said)).toBe(bare);
+    });
+    test.each(['Edel fürs Theater um 20 Uhr', 'Mach es etwas eleganter', 'kein Schal bitte', 'nur dunkle Farben'])(
+      'sonst kommt die Uhr: „%s“',
+      (said) => expect(of({ maxBudget: 50000 }, said)).toEqual([['watch'], ['watch']]),
+    );
+    test('plant die KI nur in einem Outfit eine Uhr, behalten die anderen den gewünschten Schal', async () => {
+      const mixed = [plan('coat', 'sweater', 'trousers', 'loafers', 'watch'), plan('sweater', 'trousers', 'boots', 'scarf')];
+      const searched = async (said: string) => {
+        const asked: string[] = [];
+        const search = async (q: ProductQuery) => {
+          asked.push(q.type!);
+          return [];
+        };
+        await fulfillPlans(withBigPiece(mixed, req({ maxBudget: 50000 }), said), {
+          request: req({ maxBudget: 50000 }),
+          provider: { id: 'demo', search } as never,
+          locale: 'de',
+          generatedBy: 'gemini',
+          extraShoes: false,
+        });
+        return [...new Set(asked)].filter((type) => GARMENTS[type as GarmentType].slot === 'accessory');
+      };
+      expect(await searched('mit Schal')).toEqual(['watch', 'scarf']);
+      // ohne Wunsch wie bisher: die Uhr gilt für alle Outfits
+      expect(await searched('')).toEqual(['watch']);
     });
     test('hat die KI eins geplant oder reicht Kleidung für das Budget, bleibt alles wie geplant', () => {
       const planned = [plan('sweater', 'trousers', 'loafers', 'jewelry'), bare[0]];
-      expect(withBigPiece(planned, req({ maxBudget: 50000 }), '')).toBe(planned);
+      expect(withBigPiece(planned, req({ maxBudget: 50000 }), '')).toEqual(planned);
       expect(withBigPiece(bare, req({ maxBudget: 15000 }), '')).toBe(bare);
       expect(withBigPiece(bare, req({}), '')).toBe(bare);
     });
-    test('auch ein „keine Uhr“ von früher im Chat gilt', async () => {
+    test('auch was früher im Chat, in den Notizen oder in den Stil-Worten steht, gilt', async () => {
       const out = { reply: '', suggestions: [], outfits: bare } as never;
       const provider = { id: 'channel3', defer: true } as never;
-      const types = async (history: { role: 'user' | 'assistant'; text: string }[]) => {
-        const request = req({ maxBudget: 50000 });
+      const types = async (
+        history: { role: 'user' | 'assistant'; text: string }[],
+        over: Parameters<typeof normalizeRequest>[0] = {},
+      ) => {
+        const request = req({ maxBudget: 50000, ...over });
         const res = await finishPlan(
           out,
           { locale: 'de', request, message: 'Etwas wärmer', history } as never,
@@ -276,8 +331,15 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
       };
       expect(await types([])).toEqual([['watch'], ['watch']]);
       expect(await types([{ role: 'user', text: 'Bitte keine Uhr.' }])).toEqual([['jewelry'], ['jewelry']]);
+      expect(await types([{ role: 'user', text: 'Mit Schal bitte.' }])).toEqual([[], ['scarf']]);
+      const notes = (text: string) => ({
+        preferences: { notes: text, likeColors: [], avoidColors: [], likeTypes: [], avoidTypes: [], likeBrands: [] },
+      });
+      expect(await types([], notes('Ich trage immer einen Gürtel'))).toEqual([[], ['scarf']]);
+      expect(await types([], notes('Accessoires brauche ich nicht'))).toEqual([[], ['scarf']]);
+      expect(await types([], { styleText: 'Paris im Herbst, mit Seidenschal' })).toEqual([[], ['scarf']]);
       // was die KI selbst geschrieben hat, ist kein Wunsch
-      expect(await types([{ role: 'assistant', text: 'Hier ohne Uhr.' }])).toEqual([['watch'], ['watch']]);
+      expect(await types([{ role: 'assistant', text: 'Hier ohne Uhr, dafür mit Schal.' }])).toEqual([['watch'], ['watch']]);
     });
   });
 
