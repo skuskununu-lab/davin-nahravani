@@ -84,6 +84,8 @@ export interface Product {
   checkedAt?: number;
   /** true = bei der letzten Prüfung nicht mehr kaufbar (dann kein Kaufen-Knopf) */
   soldOut?: boolean;
+  /** Größen laut Shop, umgerechnet in die Größen der App (products/sizes.ts); fehlt = der Shop nennt keine lesbaren */
+  sizes?: AppSizes;
   /** ISO-Währung, z. B. "EUR" */
   currency: string;
   tier: PriceTier;
@@ -106,8 +108,16 @@ export interface Product {
   packshot?: string;
 }
 
+/** Größen der App (Kleidung „M“, Schuhe „42“): kaufbar / geführt, aber gerade ausverkauft */
+export interface AppSizes {
+  in: string[];
+  out: string[];
+}
+
 /** Was die Person auf der Startseite einstellt. */
 export type ClothingSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | '3XL';
+/** Schuhgrößen (EU), die man einstellen kann */
+export const SHOE_SIZES = Array.from({ length: 15 }, (_, i) => 35 + i);
 
 export interface OutfitRequest {
   gender: Audience;
@@ -115,6 +125,8 @@ export interface OutfitRequest {
   age?: number | null;
   /** Konfektionsgröße */
   size?: ClothingSize | null;
+  /** Schuhgröße (EU) */
+  shoeSize?: number | null;
   occasion: OccasionId | null;
   styles: StyleId[];
   /** Preisniveau als Stil-Hinweis (z. B. aus dem Chat: "edler", "günstiger"). Die €-Grenzen gehen immer vor. */
@@ -275,6 +287,7 @@ export const defaultRequest = (): OutfitRequest => ({
   gender: 'women',
   age: null,
   size: null,
+  shoeSize: null,
   occasion: null,
   styles: [],
   budget: null,
@@ -295,6 +308,7 @@ export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): 
   if (typeof merged.maxItemPrice !== 'number' || !(merged.maxItemPrice > 0)) merged.maxItemPrice = null;
   if (typeof merged.age !== 'number' || !(merged.age >= 10 && merged.age <= 100)) merged.age = null;
   if (!['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].includes(merged.size as string)) merged.size = null;
+  if (!SHOE_SIZES.includes(merged.shoeSize as number)) merged.shoeSize = null;
   merged.styles = merged.styles ?? [];
   merged.fabrics = merged.fabrics ?? [];
   merged.styleText = merged.styleText?.trim().slice(0, STYLE_TEXT_MAX) || null;
@@ -309,7 +323,8 @@ export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): 
       p.avoidColors?.length ||
       p.likeTypes?.length ||
       p.avoidTypes?.length ||
-      p.likeBrands?.length)
+      p.likeBrands?.length ||
+      Object.keys(p.brandSizes ?? {}).length)
       ? {
           notes: String(p.notes ?? '').slice(0, 600),
           likeColors: Array.isArray(p.likeColors) ? p.likeColors.slice(0, 12) : [],
@@ -317,6 +332,7 @@ export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): 
           likeTypes: Array.isArray(p.likeTypes) ? p.likeTypes.slice(0, 20) : [],
           avoidTypes: Array.isArray(p.avoidTypes) ? p.avoidTypes.slice(0, 20) : [],
           likeBrands: Array.isArray(p.likeBrands) ? p.likeBrands.map(String).slice(0, 20) : [],
+          ...(p.brandSizes ? { brandSizes: p.brandSizes } : {}),
         }
       : null;
   return merged;

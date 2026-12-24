@@ -25,6 +25,7 @@ import {
   slotFloor,
 } from './budget';
 import { completeLook, REQUIRED, wrongKind } from './pieceKind';
+import { inSize } from './sizes';
 import { bestCombo, byStyle, fitsWith, formalityGap, pieceScore, styleBreaks, type ComboSlot, type Planned } from './styleScore';
 import { watchCap, watchFloor } from './watches';
 import {
@@ -206,7 +207,9 @@ export function shapeFound(
     .filter((p) => fitsAudience(p, request.gender) && (!maxPrice || p.price <= maxPrice))
     .filter((p) => !wrongKind(p))
     // Vorgaben der Person sind hart (Davin 21.12.): nie eine No-Go-Farbe, Kleidung nur aus den gewählten Stoffen
-    .filter((p) => !hitsNoGoColor(p, request.preferences?.avoidColors) && !breaksFabric(p, request.fabrics));
+    .filter((p) => !hitsNoGoColor(p, request.preferences?.avoidColors) && !breaksFabric(p, request.fabrics))
+    // Größe: was es darin gar nicht gibt, kommt nicht in die Auswahl (ob sie gerade lieferbar ist, zeigt das Lager)
+    .filter((p) => inSize(p, request) !== false);
   return byFabric(shaped, request.fabrics);
 }
 
@@ -373,7 +376,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const gone = new Set<string>();
   const inStock = async (list: Product[]): Promise<Product[]> => {
     if (!provider.stock || !list.length) return list;
-    const now = await provider.stock(list);
+    const now = await provider.stock(list, request);
     now.forEach((p, id) => p || gone.add(id));
     const update = (p: Product) => {
       const n = now.get(p.id);
@@ -387,11 +390,13 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     if (ctx.diag) ctx.diag.searches++;
     try {
       const found = await provider.search(queryFor(piece, text, request));
+      // geordnet wird immer nach dem Plan, auch wenn mit einfacherem Text gesucht wurde
+      const wanted = piece.query || text;
       // gewünschter Stoff zuerst, darin die geplante Farbe und der geplante Stil
       const list = byFabric(
         byStyle(
-          byPlannedColor(shapeFound(found, piece.slot, piece.type, request, piece.maxPrice), text),
-          { type: piece.type, query: text, aimPrice: piece.aimPrice },
+          byPlannedColor(shapeFound(found, piece.slot, piece.type, request, piece.maxPrice), wanted),
+          { type: piece.type, query: wanted, aimPrice: piece.aimPrice },
           request,
           ctx.taste,
         ),
@@ -606,7 +611,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const isOpen = (p: Product) => !verdict.has(p.id) && !inFlight.has(p.id);
     /** schon einmal nach diesen Teilen im Lager sehen, falls eins davon gleich gebraucht wird (kostenlos) */
     const lookAhead = (list: Product[]) => {
-      if (list.length) void provider.stock?.(list, true).catch(() => {});
+      if (list.length) void provider.stock?.(list, request, true).catch(() => {});
     };
     /** lieferbare Teile; für jedes ausverkaufte rückt das nächste aus derselben Suche nach */
     const available = async (todo: Product[], taken: Set<string>): Promise<Product[]> => {

@@ -10,12 +10,13 @@ import { colorsClash, colorsTonal, hexToHsl, isNeutralHex } from '@/utils/colorH
 import { remember } from '@/utils/remember';
 
 import { CLOTHES_MAX } from './budget';
+import { inSize, type SizeWish } from './sizes';
 import { colorsInText, showsColor } from './userRules';
 
 const DRESSY =
   /anzug|\bsuit|tailor|smoking|tuxedo|business|bügelfrei|non.?iron|bundfalte|plissiert|pleated|seide|\bsilk|satin|kaschmir|cashmere|merino|lackleder|patent|doppelreih|double.?breasted|chesterfield/i;
 const CASUAL =
-  /jogg|sweat(?!er)|cargo|destroyed|distressed|ripped|zerrissen|graphic|slogan|logo|hoodie|kapuze|fleece|utility|baggy|parachute|running|\blauf|trail|track|training|\bgym|sport|\bcamo|nylon|trucker|chunky|platform|plateau|tactical|\btrek|wander|hiking|outdoor/i;
+  /jogg|sweat(?!er)|cargo|destroyed|distressed|ripped|zerrissen|graphic|slogan|logo|hoodie|kapuze|fleece|utility|baggy|parachute|running|\blauf|trail|track|training|\bgym|sport|\bcamo|nylon|trucker|chunky|platform|plateau|tactical|\btrek|wander|hiking|outdoor|regenjacke|\brain ?jacket|wasserdicht|waterproof|softshell|hardshell|funktions(?:jacke|hose)|kordelzug|tunnelzug|drawstring|gummibund|elasticated|schlupfhose/i;
 const PATTERN =
   /karo|kariert|\bcheck|plaid|tartan|gestreift|streifen|strip(?:e|ed)|geblümt|blumen|floral|muster|pattern|print\b|bedruckt|leopard|zebra|animal|paisley|fair.?isle|argyle|hahnentritt|houndstooth|\bcamo|batik|tie.?dye|gepunktet|polka/i;
 const LOUD = /graphic|slogan|logo|statement|all.?over|neon|metallic|pailletten|sequin|glitzer|glitter/i;
@@ -110,9 +111,9 @@ function pairPoints(a: Product, b: Product, fa: PairFeatures, fb: PairFeatures):
   }
   if (fa.pattern && fb.pattern) s -= 2;
   if (fa.loud && fb.loud) s -= 1.5;
-  if (fa.leather && fb.leather && fa.leather !== fb.leather && !planned) s -= 1.5;
+  if (fa.leather && fb.leather && fa.leather !== fb.leather && !planned) s -= 2.5;
   const gap = formalityBreak(fa, fb);
-  if (gap >= 3) s -= 1.5;
+  if (gap >= 3) s -= 3;
   else if (gap === 2) s -= 0.3;
   // dicker Mantel zur kurzen Hose
   const shorts = a.type === 'shorts' || b.type === 'shorts';
@@ -127,6 +128,9 @@ export interface Wanted {
   /** Wunschpreis aus dem Budget (s. slotAim) */
   aimPrice?: number | null;
 }
+
+/** Wünsche der Person, die bei der Auswahl der Teile zählen */
+type ScoreRequest = Pick<OutfitRequest, 'temperature'> & SizeWish;
 
 /** Wie weit ist das Teil von „so schick wie geplant“ weg? 0 = genau wie geplant */
 export function formalityGap(p: Product, wanted: Wanted): number {
@@ -146,17 +150,28 @@ const wordsOf = (query: string) =>
 const inTitle = (title: string, w: string) =>
   SHORT_WORD.test(w) ? wordList(title).some((t) => t.startsWith(w)) : title.includes(w.slice(0, 7));
 
-function likes(p: Product, taste: TasteProfile | null | undefined): number {
-  if (!taste || taste.events < 3) return 0;
+/**
+ * Geschmack: was in den Einstellungen als Lieblings-Farbe oder -Marke steht, zählt voll (kam bis 24.12. nur bei der KI an,
+ * nicht bei der Auswahl der Teile), Gelerntes je nachdem, wie oft es vorkam.
+ */
+function likes(p: Product, prefs: OutfitRequest['preferences'], taste: TasteProfile | null | undefined): number {
+  const color = colorIdFromHex(p.colorHex) ?? '';
+  const brand = p.brand.trim().toLowerCase();
+  const learned = taste && taste.events >= 3 ? taste : null;
   const cap = (v: number) => Math.max(-1, Math.min(1, v));
-  return 0.4 * cap(taste.colors[colorIdFromHex(p.colorHex) ?? ''] ?? 0) + 0.3 * cap(taste.brands[p.brand] ?? 0);
+  const likesColor = prefs?.likeColors?.includes(color) ? 1 : cap(learned?.colors[color] ?? 0);
+  const likesBrand = prefs?.likeBrands?.some((b) => b.trim().toLowerCase() === brand) ? 2 : cap(learned?.brands[p.brand] ?? 0);
+  return 0.4 * likesColor + 0.3 * likesBrand;
 }
+
+/** so viel zählt eine sicher vorhandene Größe: etwas weniger als „eine Stufe zu lässig“ oder die falsche Farbe */
+const SIZE_SURE = 0.8;
 
 /** Wie gut passt ein Treffer zu dem Teil, das die KI geplant hat, und zum Wetter? */
 export function pieceScore(
   p: Product,
   wanted: Wanted,
-  request: Pick<OutfitRequest, 'temperature'>,
+  request: ScoreRequest,
   taste?: TasteProfile | null,
 ): number {
   const f = styleFeatures(p);
@@ -186,7 +201,9 @@ export function pieceScore(
     if (t >= 22 && f.warmth > plan.warmth) s -= 0.7;
     if (t < 12 && f.warmth < plan.warmth) s -= 0.7;
   }
-  return s + likes(p, taste);
+  // sicher in der eigenen Größe da: vor Teilen, zu denen der Shop keine Größen nennt
+  if (inSize(p, request)) s += SIZE_SURE;
+  return s + likes(p, request.preferences, taste);
 }
 
 /**
@@ -196,7 +213,7 @@ export function pieceScore(
 export function byStyle(
   list: Product[],
   wanted: Wanted,
-  request: Pick<OutfitRequest, 'temperature'>,
+  request: ScoreRequest,
   taste?: TasteProfile | null,
 ): Product[] {
   return list

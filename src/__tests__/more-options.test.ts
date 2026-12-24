@@ -12,6 +12,8 @@ const mockPick = jest.fn();
 jest.mock('@/services/products/remote', () => ({ remoteProvider: () => ({ stock: mockStock, pickPhotos: mockPick }) }));
 
 type Slot = Product['slot'];
+/** keine Größe eingestellt */
+const NO_SIZE = {};
 let run = 0;
 /** n ungeprüfte Teile; Nummern beginnen bei 0 */
 const pieces = (n: number, slot: Slot = 'shoes') =>
@@ -39,23 +41,23 @@ beforeEach(() => {
 it.each<Slot>(['shoes', 'bottom', 'top', 'outer', 'head', 'accessory'])('25 übrig → mindestens 3 neue Teile mit einem Tipp (%s)', async (slot) => {
   ai((n) => n % 5 === 4); // nur jedes fünfte Foto passt: ein Paket mit 4 Teilen brächte keins
   const shown: string[] = [];
-  const r = await findMoreOptions(pieces(25, slot), (ids) => shown.push(...ids));
+  const r = await findMoreOptions(pieces(25, slot), NO_SIZE, (ids) => shown.push(...ids));
   expect(r.found).toBeGreaterThanOrEqual(3);
   expect(shown).toHaveLength(r.found);
 });
 
 it('hört auf, sobald genug da sind (kostet nicht mehr als nötig)', async () => {
   ai(() => true);
-  await findMoreOptions(pieces(100), () => {});
+  await findMoreOptions(pieces(100), NO_SIZE, () => {});
   expect(checked().length).toBeLessThanOrEqual(12); // höchstens 3 Pakete gleichzeitig
   mockPick.mockClear();
-  await findMoreOptions(pieces(100, 'bottom'), () => {});
+  await findMoreOptions(pieces(100, 'bottom'), NO_SIZE, () => {});
   expect(checked().length).toBeLessThanOrEqual(8);
 });
 
 it('prüft pro Tipp höchstens 24 Fotos, auch wenn keins passt', async () => {
   ai(() => false);
-  const r = await findMoreOptions(pieces(150), () => {});
+  const r = await findMoreOptions(pieces(150), NO_SIZE, () => {});
   expect(checked()).toHaveLength(MAX_PER_TAP);
   expect(r).toMatchObject({ found: 0, refused: MAX_PER_TAP });
 });
@@ -64,7 +66,7 @@ it('Ausverkauftes kostet keine KI, wird nicht angeboten und zählt nicht als neu
   mockStock.mockImplementation(async (list: Product[]) => new Map(list.filter((p) => nr(p) < 8).map((p) => [p.id, null])));
   ai(() => true);
   const list = pieces(20);
-  const r = await findMoreOptions(list, () => {});
+  const r = await findMoreOptions(list, NO_SIZE, () => {});
   expect(Math.min(...checked())).toBe(8);
   expect(r.found).toBeGreaterThanOrEqual(3);
   expect(r.gone).toEqual(expect.arrayContaining(list.slice(0, 8).map((p) => p.id)));
@@ -73,16 +75,16 @@ it('Ausverkauftes kostet keine KI, wird nicht angeboten und zählt nicht als neu
 it('Teile ohne Antwort blockieren die Liste nicht: im selben Tipp geht es weiter, beim nächsten kommen sie zuletzt', async () => {
   ai((n) => n >= 8, (n) => n < 8);
   const list = pieces(20);
-  expect((await findMoreOptions(list, () => {})).found).toBeGreaterThanOrEqual(3);
+  expect((await findMoreOptions(list, NO_SIZE, () => {})).found).toBeGreaterThanOrEqual(3);
   mockPick.mockClear();
-  await findMoreOptions([...list.slice(0, 8), ...list.slice(16)], () => {});
+  await findMoreOptions([...list.slice(0, 8), ...list.slice(16)], NO_SIZE, () => {});
   expect(checked().slice(0, 4).sort()).toEqual([16, 17, 18, 19]);
 });
 
 it('gar keine Antwort → die App sagt: gerade nicht erreichbar, auch wenn ein Teil ausverkauft ist', async () => {
   mockPick.mockResolvedValue(null);
   mockStock.mockImplementation(async (list: Product[]) => new Map(list.filter((p) => nr(p) === 0).map((p) => [p.id, null])));
-  expect(await findMoreOptions(pieces(10), () => {})).toMatchObject({ found: 0, down: true });
+  expect(await findMoreOptions(pieces(10), NO_SIZE, () => {})).toMatchObject({ found: 0, down: true });
 });
 
 it('wartet nicht auf den Rest, wenn 3 neue schon da sind', async () => {
@@ -90,7 +92,7 @@ it('wartet nicht auf den Rest, wenn 3 neue schon da sind', async () => {
     onPart(new Map(batch.slice(0, 3).map((p) => [p.id, 'https://img.example/a'])));
     return new Promise(() => {}); // langsames zweites Paket
   });
-  expect((await findMoreOptions(pieces(25), () => {})).found).toBeGreaterThanOrEqual(3);
+  expect((await findMoreOptions(pieces(25), NO_SIZE, () => {})).found).toBeGreaterThanOrEqual(3);
 });
 
 it('was danach noch fertig wird, verschiebt die Liste nicht und ist beim nächsten Tipp sofort da, ohne KI', async () => {
@@ -102,12 +104,12 @@ it('was danach noch fertig wird, verschiebt die Liste nicht und ist beim nächst
   });
   const list = pieces(20, 'top');
   const shown: string[] = [];
-  expect((await findMoreOptions(list, (ids) => shown.push(...ids))).found).toBe(4);
+  expect((await findMoreOptions(list, NO_SIZE, (ids) => shown.push(...ids))).found).toBe(4);
   finishSecond();
   await new Promise((r) => setTimeout(r, 20));
   expect(shown).toHaveLength(4);
   mockPick.mockClear();
-  expect((await findMoreOptions(list.slice(4), () => {})).found).toBe(4);
+  expect((await findMoreOptions(list.slice(4), NO_SIZE, () => {})).found).toBe(4);
   expect(mockPick).not.toHaveBeenCalled();
 });
 
@@ -116,7 +118,7 @@ it('Foto lädt auf dem Handy nicht → Teil verschwindet aus der Liste, statt je
   mockStock.mockImplementation(async (ps: Product[]) => new Map(ps.map((p) => [p.id, p])));
   mockPick.mockImplementation(async (ps: Product[]) => (await loadPhotoData(ps)) ?? null);
   const fetch = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('403'));
-  const r = await findMoreOptions(list, () => {});
+  const r = await findMoreOptions(list, NO_SIZE, () => {});
   expect(r.gone.sort()).toEqual(list.map((p) => p.id));
   expect(r.down).toBe(false);
   fetch.mockRestore();
@@ -124,6 +126,6 @@ it('Foto lädt auf dem Handy nicht → Teil verschwindet aus der Liste, statt je
 
 it('ohne Tippen (Auswahl wird geöffnet) bleibt es bei einem Prüf-Paket', async () => {
   ai(() => false);
-  await findMoreOptions(pieces(25), () => {}, 4);
+  await findMoreOptions(pieces(25), NO_SIZE, () => {}, 4);
   expect(checked()).toEqual([0, 1, 2, 3]);
 });

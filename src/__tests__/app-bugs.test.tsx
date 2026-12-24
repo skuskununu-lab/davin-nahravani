@@ -110,7 +110,7 @@ test('„Schuhe dazu“ doppelt angetippt: es bleibt bei einem Paar Schuhe', asy
   await AsyncStorage.setItem('ob.looks.demo', JSON.stringify([look('a', [TOP, PANTS], { slots: ['top', 'bottom'] })]));
   await start();
   const add = { ...BOOTS, id: ADD_ITEM_ID };
-  await act(async () => void (await Promise.all([app.swapItem('a', add, BOOTS), app.swapItem('a', add, LOAFERS)])));
+  await act(async () => void (await Promise.all([app.swapItem({ id: 'a', request: defaultRequest() }, add, BOOTS), app.swapItem({ id: 'a', request: defaultRequest() }, add, LOAFERS)])));
   expect(app.outfits[0].items.map((p) => p.slot)).toEqual(['top', 'bottom', 'shoes']);
 });
 

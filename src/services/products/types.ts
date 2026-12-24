@@ -1,5 +1,7 @@
 import type { Audience, GarmentType, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
+import type { SizeWish } from './sizes';
+
 export interface ProductQuery {
   /** Damen- oder Herren-Outfit – wird streng eingehalten */
   gender: Audience;
@@ -43,9 +45,10 @@ export interface ProductProvider {
   /**
    * Kostenlos nachsehen, ob Teile gerade kaufbar sind: neuer Stand (Preis, Link) je Produkt-ID, null = ausverkauft
    * oder laut Shop etwas anderes. Was nicht nachgesehen werden konnte, fehlt im Ergebnis.
+   * wish: gibt es das Teil in der gewünschten Größe gerade nicht, zählt es auch als ausverkauft (null)
    * reserve: nur vorsorglich, alle anderen Teile kommen vorher dran
    */
-  stock?(products: Product[], reserve?: boolean): Promise<Map<string, Product | null>>;
+  stock?(products: Product[], wish: SizeWish, reserve?: boolean): Promise<Map<string, Product | null>>;
   /** true = nur planen, die Teile sucht danach die App (siehe StylistRequestBody.deferProducts) */
   defer?: boolean;
 }

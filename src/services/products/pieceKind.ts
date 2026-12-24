@@ -18,6 +18,13 @@ const NOT_SHOES =
 const SKIRT = `${SKIRT_WORD.source}|skirt`;
 /** Jeans als Hose – Jeansjacke und Jeanshemd sind keine (Fund vom 24.12.: sie flogen alle raus) */
 const JEANS = /(?<!(?:hemd|shirt|bluse|jacke|jacket)[ -])jeans(?![ -]?(?:hemd|shirt|bluse|top\b|jacke|jacket|blouson|blazer|mantel|weste|hoodie))/;
+/**
+ * Schlafanzug, Hausanzug, Bademantel, Unterwäsche: zieht man nicht zum Ausgehen an (Davin 24.12.: karierte
+ * Schlafanzug-Hose im Smart-Casual-Outfit). Aus der Shop-Kategorie bleiben nur Jogginghose, Sweatshirt und Strick.
+ */
+const NIGHT =
+  /pyjama|pajama|schlaf(?:anzug|hose|shirt|overall)|nachthemd|nachtwäsche|\bsleep(?:wear|shirt|[ -]?(?:pants|bottoms|shorts|set))|\bnight(?:wear|gown|shirt)|lounge[ -]?(?:wear|pants|hose|shorts|set)\b|hausanzug|bademantel|morgenmantel|bathrobe|dressing gown|unterhose|unterwäsche|\bunderwear\b|long johns/i;
+const NOT_NIGHT = /jogg|sweat|hoodie|strick|\bknit|cardigan/i;
 /** ganze Kleider und Einteiler sind weder Oberteil noch Jacke noch Hose („Dress Shirt“ ist ein Hemd) */
 const ONE_PIECE = /kleid\b|\bdress\b(?![ -]?(shirt|coat|pants|trousers|chino|slacks|shorts|sweater|vest))|jumpsuit/i;
 // Suchen liefern manchmal Teile einer anderen Art (z. B. eine Hose bei der Jacken-Suche) – die gehören nicht in diesen Bereich
@@ -57,6 +64,8 @@ const AREAS: [string, Area][] = [
   ['dresses', 'none'],
   ['one-pieces', 'none'],
   ['underwear-socks', 'none'],
+  ['sleepwear-loungewear', 'none'],
+  ['baby-toddler-clothing', 'none'],
   ['handbags-wallets-cases', 'bags'],
   ['luggage-bags', 'bags'],
   ['jewelry', 'jewelry'],
@@ -67,6 +76,7 @@ const OUTER_NAME = /jacke\b|jacket|overshirt|blazer|mantel\b|\bcoat\b|cardigan|p
 const TOP_NAME = /overshirt|hemd\b|strick|\bknit|cardigan|pullover|sweat|hoodie|polo/i;
 
 function wrongCategory(path: string[], name: string, slot: Slot, type?: GarmentType): boolean {
+  if (path.includes('sleepwear-loungewear') && NOT_NIGHT.test(name)) return false;
   const area = AREAS.find(([slug]) => path.includes(slug))?.[1];
   // unbekannte Kategorie: nur der Name entscheidet
   if (!area) return false;
@@ -85,7 +95,7 @@ const withoutDetails = (name: string) => name.replace(/(?<=\S)\s+(mit|with|w\/)\
 export function wrongKind(p: Pick<Product, 'name' | 'slot'> & { type?: GarmentType }, category?: string[]): boolean {
   const name = `${withoutDetails(p.name.de)} ${withoutDetails(p.name.en)}`;
   if (p.slot !== 'shoes' && SHOES.test(name)) return true;
-  if (['top', 'bottom', 'outer'].includes(p.slot) && ONE_PIECE.test(name)) return true;
+  if (['top', 'bottom', 'outer'].includes(p.slot) && (ONE_PIECE.test(name) || NIGHT.test(name))) return true;
   if (((p.type && WRONG_TYPE[p.type]) ?? WRONG_KIND[p.slot])?.test(name)) return true;
   return !!category && wrongCategory(category, name, p.slot, p.type);
 }

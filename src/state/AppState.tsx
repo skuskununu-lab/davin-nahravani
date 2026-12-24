@@ -192,7 +192,7 @@ interface AppState {
   outfitsWithPiece(product: Product): Promise<boolean>;
   /** tauscht ein Teil; gibt bei Erfolg null zurück, sonst den Grund (z. B. kein Paar-Foto) */
   /** learn: false = automatischer Tausch (z. B. Foto ließ sich nicht freistellen), nicht als Geschmack merken */
-  swapItem(outfitId: string, oldItem: Product, newItem: Product, opts?: { learn?: boolean }): Promise<string | null>;
+  swapItem(outfit: Pick<Outfit, 'id' | 'request'>, oldItem: Product, newItem: Product, opts?: { learn?: boolean }): Promise<string | null>;
   /** Daumen hoch (1) / runter (-1); dieselbe Bewertung noch mal = zurücknehmen. Die KI lernt daraus den Geschmack. */
   rateOutfit(outfit: Outfit, rating: 1 | -1): void;
   /** nachgeladene Tausch-Auswahl an ein Outfit hängen (z. B. Outfit des Tages ohne Tausch-Listen) */
@@ -1103,7 +1103,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToday((o) => o && update(o));
   }, []);
 
-  const swapItem = useCallback(async (outfitId: string, oldItem: Product, picked: Product, opts?: { learn?: boolean }) => {
+  const swapItem = useCallback(async (outfit: Pick<Outfit, 'id' | 'request'>, oldItem: Product, picked: Product, opts?: { learn?: boolean }) => {
+    const outfitId = outfit.id;
     // Ungeprüftes Live-Teil: erst das passende Foto suchen lassen (nur das Teil, ausgelegt, Schuhe als Paar)
     let newItem = picked;
     /** nicht mehr zu haben oder nicht zu zeigen: aus der Tausch-Liste nehmen */
@@ -1114,7 +1115,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
     if (picked.source === 'channel3') {
       // Erst nachsehen, ob es das Teil noch gibt (kostenlos, Davin 23.12.: nur direkt Kaufbares), dann erst das Foto prüfen
-      const now = (await remoteProvider().stock!([picked])).get(picked.id);
+      const now = (await remoteProvider().stock!([picked], outfit.request)).get(picked.id);
       if (now === null) {
         drop();
         return i18n.t('results.swapSoldOut');

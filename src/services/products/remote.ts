@@ -12,6 +12,7 @@ import { applyFresh, fetchFresh, RANK } from './fresh';
 import { loadPhotoData, preloadPhotos } from './photoData';
 import { deviceVerdicts, rememberVerdicts } from './photoVerdicts';
 import { wrongKind } from './pieceKind';
+import { inSize, kidsSizes } from './sizes';
 import {
   currentPhoto,
   photoVerdictKey,
@@ -83,7 +84,7 @@ export function remoteProvider(trace?: Trace): ProductProvider {
       const known = await deviceVerdicts();
       return data.products.filter((p) => known.get(photoVerdictKey({ ...p, forGender: query.gender })) !== null);
     },
-    async stock(products, reserve) {
+    async stock(products, wish, reserve) {
       const now = new Map<string, Product | null>();
       const shoes = products.some((p) => p.slot === 'shoes');
       const rank = reserve ? RANK.reserve : shoes ? RANK.shoes : RANK.normal;
@@ -97,8 +98,10 @@ export function remoteProvider(trace?: Trace): ProductProvider {
       const fresh = await (reserve ? look() : measure(trace, 'stock', look));
       products.forEach((p) => {
         const f = fresh.get(p.id);
-        if (f?.status === 'soldout' || (f?.status === 'ok' && wrongKind(p, f.category))) now.set(p.id, null);
-        else if (f?.status === 'ok') now.set(p.id, applyFresh(p, f));
+        if (!f || f.status === 'unknown') return;
+        const next = applyFresh(p, f);
+        const wrong = f.status === 'soldout' || wrongKind(p, f.category) || kidsSizes(f.sizes);
+        now.set(p.id, wrong || inSize(next, wish) === false ? null : next);
       });
       return now;
     },

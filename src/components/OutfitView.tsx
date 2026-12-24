@@ -16,6 +16,7 @@ import { outfitTotal } from '@/services/products/budget';
 import { findMoreOptions } from '@/services/products/moreOptions';
 import { checkedVersion, deviceVerdicts, knownVerdict } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
+import { inSize } from '@/services/products/sizes';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { canShareImage } from '@/utils/shareImage';
 import type { Locale, Outfit, Product } from '@/services/types';
@@ -139,6 +140,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
     // jedes Ergebnis wird gespeichert und kostet nie wieder; neue Teile stehen sofort oben
     const { found, refused, gone, down } = await findMoreOptions(
       open,
+      outfit.request,
       (ids) => {
         setFreshIds((before) => [...ids, ...before]);
         setVerdictTick((n) => n + 1);
@@ -165,6 +167,18 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const replaceUncuttable = async (p: Product) => {
     if (!(await substitute(outfit, p))) setNotShown((ids) => [...ids, p.id]);
   };
+  // Inzwischen ausverkauft oder nicht mehr in der eigenen Größe da (Davin 24.12.): genauso kostenlos ersetzen.
+  // Gemerkte Outfits bleiben, wie sie sind; dort steht es beim Teil.
+  const kept = !!favouriteOf(outfit);
+  const tried = useRef(new Set<string>());
+  useEffect(() => {
+    if (kept) return;
+    for (const p of outfit.items) {
+      if (p.source === 'own' || !(p.soldOut || inSize(p, outfit.request) === false) || tried.current.has(p.id)) continue;
+      tried.current.add(p.id);
+      void substitute(outfit, p);
+    }
+  }, [kept, outfit, substitute]);
   const missingInPicture = outfit.items.filter((p) => notShown.includes(p.id)).map((p) => p.name[locale]);
   // Spar-Tipp bei Live-Teilen nur mit geprüftem Foto (Schuhe: Paar von vorne) – nie ein Teil ohne richtiges Bild vorschlagen
   const twinFor = (p: Product) =>
@@ -178,7 +192,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
     const target = swapTarget;
     setSwapNote(null);
     setCheckingId(p.id);
-    const problem = await swapItem(outfit.id, target, p);
+    const problem = await swapItem(outfit, target, p);
     setCheckingId(null);
     if (!problem) {
       // inzwischen für ein anderes Teil geöffnet: dann offen lassen
@@ -341,13 +355,13 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
 
       <PieceList
         items={outfit.items}
-        size={outfit.request?.size}
+        wish={outfit.request}
         onSwap={openSwap}
         saving={twinFor}
         onSave={async (from, to) => {
           if (saving.current) return; // doppelt getippt
           saving.current = true;
-          const text = await swapItem(outfit.id, from, to);
+          const text = await swapItem(outfit, from, to);
           saving.current = false;
           setPieceNote({ outfitId: outfit.id, text });
         }}

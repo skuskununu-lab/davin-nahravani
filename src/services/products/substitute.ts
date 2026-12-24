@@ -12,6 +12,7 @@ import { needsRefresh } from './fresh';
 import { checkedVersion, deviceVerdicts } from './photoVerdicts';
 import { completeLook } from './pieceKind';
 import { remoteProvider } from './remote';
+import { inSize, type SizeWish } from './sizes';
 
 /** so viele Teile der Tausch-Liste höchstens ansehen */
 const TRIES = 6;
@@ -41,7 +42,7 @@ export async function substituteFor(p: Product, outfit: Outfit, taste?: TastePro
     .filter((q): q is Product => !!q?.photoOk && q.slot === p.slot)
     .slice(0, TRIES);
   if (!list.length) return null;
-  const stock = await remoteProvider().stock!(needsRefresh(list));
+  const stock = await remoteProvider().stock!(needsRefresh(list), outfit.request);
   for (const q of list) {
     if (stock.get(q.id) !== null && (await showable(q))) return stock.get(q.id) ?? q;
   }
@@ -51,13 +52,20 @@ export async function substituteFor(p: Product, outfit: Outfit, taste?: TastePro
 /**
  * Das Outfit mit aktuellen Preisen, jedes Teil kaufbar und im Bild zu sehen; was nicht passt, ist ersetzt.
  * null = nicht vollständig, und es gibt keinen Ersatz. Shop oder Foto gerade nicht erreichbar → bisheriger Stand.
+ * wish: die Größen von jetzt (das Outfit kann älter sein als die Einstellung).
  * strict: auch ein Foto, das gerade nicht lädt, zählt als fehlend (wenn es genug andere Outfits gibt).
  */
-export async function wholeOutfit(o: Outfit, taste?: TasteProfile | null, strict = false): Promise<Outfit | null> {
+export async function wholeOutfit(
+  o: Outfit,
+  wish: SizeWish,
+  taste?: TasteProfile | null,
+  strict = false,
+): Promise<Outfit | null> {
   if (!completeLook(o.items)) return null;
-  const [stock, seen] = await Promise.all([remoteProvider().stock!(needsRefresh(o.items)), Promise.all(o.items.map(showable))]);
-  let look: Outfit = { ...o, items: o.items.map((p) => stock.get(p.id) ?? p) };
-  const bad = look.items.filter((p, i) => stock.get(p.id) === null || p.soldOut || (strict ? !seen[i] : seen[i] === false));
+  const [stock, seen] = await Promise.all([remoteProvider().stock!(needsRefresh(o.items), wish), Promise.all(o.items.map(showable))]);
+  const { size, shoeSize } = wish;
+  let look: Outfit = { ...o, request: { ...o.request, size, shoeSize }, items: o.items.map((p) => stock.get(p.id) ?? p) };
+  const bad = look.items.filter((p, i) => stock.get(p.id) === null || p.soldOut || inSize(p, wish) === false || (strict ? !seen[i] : seen[i] === false));
   for (const p of bad) {
     const other = await substituteFor(p, look, taste);
     if (!other) return null;

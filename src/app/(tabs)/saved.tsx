@@ -17,7 +17,8 @@ import { LinkHelp } from '@/components/LinkHelp';
 import { useShopLink } from '@/components/useShopLink';
 import { Button, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
-import { sizeForBrand, type Locale, type Outfit, type Slot } from '@/services/types';
+import { inSize, wishedSize } from '@/services/products/sizes';
+import type { Locale, Outfit, Slot } from '@/services/types';
 import { fitsBudget } from '@/services/wishlist';
 import { useApp, type WishItem } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -230,7 +231,9 @@ function WishRow({ item }: { item: WishItem }) {
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const { toggleWish, outfitsWithPiece, busy, request, preferences } = useApp();
-  const buySize = sizeForBrand(item.brand, preferences, request.size);
+  const wish = { ...request, preferences };
+  const buySize = wishedSize(item, wish);
+  const sizeGone = inSize(item, wish) === false;
   const link = useShopLink(item);
   // bei der letzten Prüfung nicht mehr kaufbar → nicht ins Leere schicken
   const soldOut = link.soldOut;
@@ -295,6 +298,7 @@ function WishRow({ item }: { item: WishItem }) {
             {[item.shop, t('wishlist.since', { date })].filter(Boolean).join(' · ')}
           </T>
         </View>
+        {sizeGone && !soldOut && <T variant="small">{t('results.sizeGone', { size: buySize })}</T>}
         <View style={styles.wishActions}>
           <Button
             title={t('wishlist.build')}
@@ -305,7 +309,7 @@ function WishRow({ item }: { item: WishItem }) {
             onPress={build}
           />
           <Button
-            title={soldOut ? t('results.soldOut') : buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}
+            title={soldOut ? t('results.soldOut') : buySize && !sizeGone ? t('results.pickSize', { size: buySize }) : t('results.buy')}
             variant="secondary"
             small
             disabled={soldOut}

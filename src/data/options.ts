@@ -1,5 +1,5 @@
 /** Auswahl-Listen, die Startseite, Stil-Quiz und Einstellungen gemeinsam nutzen. */
-import type { StyleId } from '@/services/types';
+import { SHOE_SIZES, type StyleId } from '@/services/types';
 
 export const STYLES: StyleId[] = ['oldmoney', 'minimal', 'streetwear', 'smartcasual', 'classic', 'sporty', 'boho', 'avantgarde'];
 /** die 5 Richtungen auf der Startseite (Davin 22.12.), alles andere beschreibt man selbst */
@@ -41,6 +41,7 @@ function range(from: number, to: number, step: number): number[] {
 
 /** Größen-Regler: Index in CLOTHING_SIZES, null = egal */
 export const SIZE_STOPS = [null, 0, 1, 2, 3, 4, 5, 6];
+export const SHOE_STOPS: (number | null)[] = [null, ...SHOE_SIZES];
 
 /** Farben, die man in Quiz und Einstellungen als Lieblingsfarben wählen kann */
 export const PREF_COLORS = [

@@ -25,7 +25,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { MiniLook } from '@/components/MiniLook';
 import { RefPhotos } from '@/components/RefPhotos';
-import { AGE_STOPS, BUDGET_STOPS, budgetFineStep, HOME_STYLES, SIZE_STOPS } from '@/data/options';
+import { AGE_STOPS, BUDGET_STOPS, budgetFineStep, HOME_STYLES, SHOE_STOPS, SIZE_STOPS } from '@/data/options';
 import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, Field, T, formatPrice, tap } from '@/components/ui';
@@ -129,6 +129,7 @@ export default function HomeScreen() {
     saved,
     taste,
     outfits,
+    preferences,
   } = useApp();
   const [failed, setFailed] = useState(false);
   const outfitsQuota = useQuota().quota?.outfits;
@@ -223,6 +224,7 @@ export default function HomeScreen() {
   const moreSummary = [
     request.age ? t('home.years', { n: request.age }) : null,
     request.size ?? null,
+    request.shoeSize ? t('home.shoes', { n: request.shoeSize }) : null,
     (request.slots ?? []).length ? t('home.morePieces', { count: (request.slots ?? []).length }) : null,
     ...request.fabrics.map((f) => FABRICS[f]?.name[locale]),
     ownIds.length ? t('home.moreOwn', { count: ownIds.length }) : null,
@@ -232,6 +234,10 @@ export default function HomeScreen() {
 
   // Während ein Regler geschoben wird, darf die Seite nicht scrollen.
   const [sliding, setSliding] = useState(false);
+  // Outfit des Tages erst nach dem Loslassen an eine neue Größe anpassen, nicht bei jeder Größe dazwischen
+  const sizes = `${request.size}|${request.shoeSize}`;
+  const [dailySizes, setDailySizes] = useState(sizes);
+  if (!sliding && dailySizes !== sizes) setDailySizes(sizes);
 
   // Outfit des Tages: jeden Tag ein anderer Look aus echten Teilen (Live-Suche, Schuhe nur als geprüftes Paar).
   // Ohne Live-Suche oder ohne Paar-Foto gibt es heute keins (keine alten Beispiel-Fotos mit einzelnem Schuh).
@@ -293,6 +299,8 @@ export default function HomeScreen() {
       {
         // Davin 20.12.: passend zum Stil des Nutzers und zum Wetter
         ...withStyleWords(request, (s) => t(`styles.${s}`)),
+        // No-Go-Farben und Größen je Marke aus den Einstellungen (fehlten hier bis 24.12.)
+        preferences,
         occasion: null,
         temperature: dailyTemperature,
         rain: dailyRain,
@@ -311,9 +319,9 @@ export default function HomeScreen() {
     return () => {
       alive = false;
     };
-    // nur Geschlecht, Alter, Tag und Wetter-Stufe zählen – sonst ändert sich der Look bei jedem Tippen
+    // nur Geschlecht, Alter, Größen, Tag und Wetter-Stufe zählen – sonst ändert sich der Look bei jedem Tippen
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [today, request.gender, request.age, locale, productMode, weatherReady, dailyWeatherKey]);
+  }, [today, request.gender, request.age, dailySizes, locale, productMode, weatherReady, dailyWeatherKey]);
 
   const weatherLine = weather
     ? [
@@ -659,6 +667,19 @@ export default function HomeScreen() {
                       }
                       format={(v) => (v === null ? t('home.any') : CLOTHING_SIZES[v])}
                       accessibilityLabel={t('home.sizeLabel')}
+                    />
+                  </View>
+                  <View style={styles.budgetItem}>
+                    <T variant="small" style={styles.budgetLabel}>
+                      {t('home.shoeSize')}
+                    </T>
+                    <StepSlider
+                      onSlidingChange={setSliding}
+                      stops={SHOE_STOPS}
+                      value={request.shoeSize ?? null}
+                      onChange={(v) => updateRequest({ shoeSize: v })}
+                      format={(v) => (v === null ? t('home.any') : String(v))}
+                      accessibilityLabel={t('home.shoeSizeLabel')}
                     />
                   </View>
                 </Section>

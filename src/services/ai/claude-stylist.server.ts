@@ -308,7 +308,7 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
         : `Age hint (${request.age} years): ${age.hint}`
       : '',
     request.preferences
-      ? `Personal preferences from the user's settings (always respect them unless the newest message says otherwise): ${JSON.stringify(request.preferences)}`
+      ? `Personal preferences from the user's settings (always respect them unless the newest message says otherwise): ${JSON.stringify({ ...request.preferences, brandSizes: undefined })}`
       : '',
     request.preferences?.avoidColors?.length
       ? `NO-GO colours (hard rule, beats learned taste and photos): ${request.preferences.avoidColors

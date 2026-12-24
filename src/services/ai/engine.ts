@@ -14,6 +14,7 @@ import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
 import { formalityOf } from '@/services/products/styleScore';
 import { wrongKind } from '@/services/products/pieceKind';
+import { inSize } from '@/services/products/sizes';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, keepWithinBudget, outfitTotal, slotCap } from '@/services/products/budget';
 import { normalizeRequest } from '@/services/types';
@@ -435,7 +436,7 @@ export function alternativesFor(
   return pool
     .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= maxPrice)
     // nichts Ausverkauftes und kein Schuh in der Pullover-Liste (ältere Outfits haben solche Teile noch gespeichert)
-    .filter((p) => !p.soldOut && (p.source === 'own' || !wrongKind(p)))
+    .filter((p) => !p.soldOut && inSize(p, req) !== false && (p.source === 'own' || !wrongKind(p)))
     // No-Go-Farben gelten auch beim Tauschen (Davin 21.12.)
     .filter((p) => !hitsNoGoColor(p, req.preferences?.avoidColors))
     .map((p, rank) => ({

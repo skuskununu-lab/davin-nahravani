@@ -67,7 +67,7 @@ export function ClosetBuys({ outfit }: { outfit: Outfit }) {
                   {idea.why[locale]}
                 </T>
               )}
-              <PieceList items={[product]} size={req.size} />
+              <PieceList items={[product]} wish={req} />
             </View>
           ))}
           {!picks.length && result && (

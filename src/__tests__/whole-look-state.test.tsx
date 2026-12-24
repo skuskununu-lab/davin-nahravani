@@ -126,7 +126,7 @@ test('beim Laden: das Outfit mit zwei Paar Schuhen ist aus den letzten Outfits w
 test('Tauschen: ein inzwischen ausverkauftes Teil kommt nicht ins Outfit und verschwindet aus der Liste', async () => {
   let message: string | null = null;
   await act(async () => {
-    message = await app.swapItem('gut', TOP, GONE);
+    message = await app.swapItem({ id: 'gut', request: defaultRequest() }, TOP, GONE);
   });
   expect(message).toMatch(/ausverkauft|sold out/);
   const good = app.saved.find((o) => o.id === 'gut')!;
@@ -139,7 +139,7 @@ test('Tauschen: ein Teil, das im Bild fehlen würde, kommt nicht ins Outfit und 
   const pale = piece('c3-blass', 'top', 'Weißer Pullover');
   await act(async () => app.addSwapOptions('gut', 'top', [pale]));
   let message: string | null = null;
-  await act(async () => void (message = await app.swapItem('gut', TOP, pale)));
+  await act(async () => void (message = await app.swapItem({ id: 'gut', request: defaultRequest() }, TOP, pale)));
   expect(message).toMatch(/freistellen|cut out/);
   const good = app.saved.find((o) => o.id === 'gut')!;
   expect(good.items[0].id).toBe(TOP.id);
@@ -149,7 +149,7 @@ test('Tauschen: ein Teil, das im Bild fehlen würde, kommt nicht ins Outfit und 
 test('Tauschen: ein lieferbares Teil kommt mit aktuellem Preis und Link ins Outfit', async () => {
   let message: string | null = 'x';
   await act(async () => {
-    message = await app.swapItem('gut', TOP, THERE);
+    message = await app.swapItem({ id: 'gut', request: defaultRequest() }, TOP, THERE);
   });
   expect(message).toBeNull();
   const top = app.saved.find((o) => o.id === 'gut')!.items.find((p) => p.slot === 'top')!;

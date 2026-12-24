@@ -14,7 +14,7 @@ export function useSubstitute(): (outfit: Outfit, p: Product) => Promise<boolean
     const same = running.get(key);
     if (same) return same;
     const job = substituteFor(p, outfit, taste)
-      .then(async (other) => !!other && !(await swapItem(outfit.id, p, other, { learn: false })))
+      .then(async (other) => !!other && !(await swapItem(outfit, p, other, { learn: false })))
       .finally(() => running.delete(key));
     running.set(key, job);
     return job;

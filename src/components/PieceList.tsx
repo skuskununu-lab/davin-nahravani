@@ -8,7 +8,8 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { FABRICS } from '@/data/fabrics';
-import { sizeForBrand, type ClothingSize, type Locale, type Product } from '@/services/types';
+import { inSize, wishedSize, type SizeWish } from '@/services/products/sizes';
+import type { Locale, Product } from '@/services/types';
 import { track } from '@/services/stats';
 import { useApp } from '@/state/AppState';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
@@ -24,14 +25,15 @@ import { Badge, T, tap } from './ui';
 
 interface Props {
   items: Product[];
-  size?: ClothingSize | null;
+  /** Größen, für die das Outfit gemacht ist */
+  wish: SizeWish;
   onSwap?: (p: Product) => void;
   /** Spar-Tipp je Teil (gleiche Art, deutlich günstiger) und was beim Antippen passiert */
   saving?: (p: Product) => Product | null;
   onSave?: (from: Product, to: Product) => void;
 }
 
-export function PieceList({ items, size, onSwap, saving, onSave }: Props) {
+export function PieceList({ items, wish, onSwap, saving, onSave }: Props) {
   const styles = useStyles();
   return (
     <View style={styles.list}>
@@ -41,7 +43,7 @@ export function PieceList({ items, size, onSwap, saving, onSave }: Props) {
           <PieceRow
             key={p.id}
             product={p}
-            size={size}
+            wish={wish}
             onSwap={onSwap ? () => onSwap(p) : undefined}
             twin={twin}
             onTwin={twin && onSave ? () => onSave(p, twin) : undefined}
@@ -54,13 +56,13 @@ export function PieceList({ items, size, onSwap, saving, onSave }: Props) {
 
 function PieceRow({
   product,
-  size,
+  wish,
   onSwap,
   twin,
   onTwin,
 }: {
   product: Product;
-  size?: ClothingSize | null;
+  wish: SizeWish;
   onSwap?: () => void;
   twin?: Product | null;
   onTwin?: () => void;
@@ -70,11 +72,13 @@ function PieceRow({
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
   const { toggleWish, isWished, preferences } = useApp();
-  const buySize = sizeForBrand(product.brand, preferences, size);
+  const mine = { ...wish, preferences };
+  const buySize = wishedSize(product, mine);
   const own = product.source === 'own';
   const link = useShopLink(product);
   // bei der letzten Prüfung (Channel3) nicht mehr kaufbar: kein Kaufen-Knopf, kein Shop-Link (Davin 21.12.)
   const soldOut = !own && link.soldOut;
+  const sizeGone = !own && !soldOut && inSize(product, mine) === false;
   const wished = !own && isWished(product.id);
   const live = product.source === 'channel3' || product.source === 'affiliate';
   const fabric = product.fabrics
@@ -142,6 +146,7 @@ function PieceRow({
           </View>
         )}
         {!own && <CheapestNote product={product} />}
+        {sizeGone && <T variant="small">{t('results.sizeGone', { size: buySize })}</T>}
         {!own && (
           <View style={styles.actions}>
             {soldOut ? (
@@ -150,7 +155,7 @@ function PieceRow({
               </View>
             ) : (
               <View style={styles.shopBtn}>
-                <T style={styles.shopText}>{buySize ? t('results.pickSize', { size: buySize }) : t('results.buy')}</T>
+                <T style={styles.shopText}>{buySize && !sizeGone ? t('results.pickSize', { size: buySize }) : t('results.buy')}</T>
                 {link.busy && <ActivityIndicator size="small" color={colors.onAccent} style={styles.busy} />}
               </View>
             )}

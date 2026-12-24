@@ -266,7 +266,7 @@ async function dailyFor(
   // No-Go-Farbe im Outfit von vorhin (z. B. gerade in den Einstellungen gewählt) oder unvollständig (ältere Fassung)
   const wrong = !!before && (noGo(before) || !completeLook(before.items));
   // Ausverkauftes wird kostenlos ersetzt (Tausch-Liste); geht das nicht, ein anderes Outfit wählen
-  const still = before && !wrong ? await wholeOutfit(before, taste) : null;
+  const still = before && !wrong ? await wholeOutfit(before, request, taste) : null;
   const cached = stored && still && !noGo(still) ? { ...stored, outfit: still } : null;
   const built = Number(stored?.built ?? 0);
   // gleiches Wetter, oder es hat sich geändert und das Outfit passt immer noch → bleibt (kein unnötiges Springen)
@@ -298,7 +298,7 @@ async function dailyFor(
     for (let i = 0; i < STOCK_TRIES; i++) {
       const best = pickEarlier(list.filter((o) => !rejected.has(o.id)), shown, day, points);
       if (!best) return null;
-      const now = await wholeOutfit(best, taste, true);
+      const now = await wholeOutfit(best, request, taste, true);
       if (now) return now;
       rejected.add(best.id);
     }
@@ -342,7 +342,7 @@ async function dailyFor(
       extraShoes: false,
       diag,
     });
-    const outfit = fresh && (await wholeOutfit(fresh, taste));
+    const outfit = fresh && (await wholeOutfit(fresh, request, taste));
     // nur vollständig und mit echtem Paar-Foto bei den Schuhen (Regeln 6e, 6i)
     if (!outfit || noGo(outfit) || !outfit.items.some((p) => p.slot === 'shoes' && p.photoOk)) {
       // Auch ein vergeblicher Versuch kostet Suchen: mitzählen, sonst sucht jeder Start der App neu.

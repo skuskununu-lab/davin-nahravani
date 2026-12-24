@@ -18,6 +18,7 @@ import { fabricsInText } from '@/data/fabrics';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
 import { wrongKind } from './pieceKind';
+import { appSizes, kidsSizes, shopSizes, type ShopSize } from './sizes';
 import { photoPrint, priceFloorStep, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 import { VISIBLE_SHARE } from './userRules';
 
@@ -48,7 +49,8 @@ interface C3Offer {
   url: string;
   domain: string;
   price: { price: number; compare_at_price?: number | null; currency: string };
-  availability: 'InStock' | 'OutOfStock' | string;
+  /** nur diese beiden sind sofort kaufbar; dazu gibt es u. a. SoldOut, Discontinued, PreOrder (channel3.ai/docs/variants) */
+  availability: 'InStock' | 'LimitedAvailability' | string;
   condition?: string | null;
 }
 export interface C3Product {
@@ -63,6 +65,8 @@ export interface C3Product {
   offers?: C3Offer[] | null;
   /** Kategorie mit Pfad von oben, z. B. apparel-accessories > shoes > slippers */
   category?: { path?: { slug?: string }[] | null } | null;
+  /** Größen und Farben; welche Größe lieferbar ist, steht nur in der Produkt-Abfrage (nicht in der Suche) */
+  variants?: Parameters<typeof shopSizes>[0];
 }
 
 const categoryPath = (p: C3Product): string[] => (p.category?.path ?? []).flatMap((c) => c?.slug ?? []);
@@ -256,6 +260,7 @@ function cheapestFirst(p: Pick<C3Product, 'brands'>) {
   return (a: C3Offer, b: C3Offer) => a.price.price - b.price.price || own(a) - own(b);
 }
 
+const BUYABLE = ['InStock', 'LimitedAvailability'];
 /** günstigstes kaufbares Neu-Angebot in der Währung (gleich für Suche und Aktualisierung), sonst null */
 function cheapestOffer(p: Pick<C3Product, 'offers' | 'brands'>, currency: string): { offer: C3Offer; sameCurrency: C3Offer[] } | null {
   const offers = (p.offers ?? []).filter(
@@ -266,7 +271,7 @@ function cheapestOffer(p: Pick<C3Product, 'offers' | 'brands'>, currency: string
       typeof o.price.price === 'number' &&
       // nur kaufbar und mit echtem Preis (0 € o. Ä. ist ein Fehler im Shop-Eintrag)
       o.price.price >= 1 &&
-      o.availability !== 'OutOfStock' &&
+      BUYABLE.includes(o.availability) &&
       o.condition !== 'used',
   );
   if (!offers.length) return null;
@@ -282,6 +287,9 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
   const best = cheapestOffer(p, currency);
   if (!best) return null;
   const { offer, sameCurrency } = best;
+  const listed = shopSizes(p.variants);
+  // nur in Kindergrößen (98, 104, 110 …), obwohl Titel und Beschreibung nichts davon sagen
+  if (kidsSizes(listed)) return null;
 
   const shoes = query.slot === 'shoes';
   const main = bestImage(p.images, shoes);
@@ -298,16 +306,19 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
     ),
   ];
 
+  const gender = genderFrom(p.gender);
+  const sizes = appSizes({ slot: query.slot, gender }, listed);
   return {
     id: `c3-${p.id}`,
     name: { de: p.title, en: p.title },
     brand: p.brands?.find((b) => b?.name)?.name ?? hostName(offer.domain, offer.url),
     slot: query.slot,
     type: query.type ?? 'tshirt',
-    gender: genderFrom(p.gender),
+    gender,
     colorName: color.name,
     colorHex: mainColor ?? color.hex,
     ...(colorIds.length ? { colorIds } : {}),
+    ...(sizes ? { sizes } : {}),
     fabrics: fabricsFrom(p),
     warmth: 3,
     formality: 3,
@@ -475,6 +486,8 @@ export type FreshState =
       offers: ShopOffer[];
       /** Kategorie-Pfad, damit ein Schuh nie als Oberteil gezeigt wird */
       category: string[];
+      /** Größen des Shops und ob sie gerade kaufbar sind */
+      sizes?: ShopSize[];
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }
@@ -542,7 +555,9 @@ export async function refreshProducts(
       return { id, status: 'unknown' };
     }
     const best = cheapestOffer(data, currency);
-    if (!best) return remember({ id, status: 'soldout', checkedAt: Date.now() });
+    const sizes = shopSizes(data.variants);
+    // auch ausverkauft: das Angebot gilt noch als lieferbar, aber keine einzige Größe ist mehr da
+    if (!best || (sizes && !sizes.some(([, ok]) => ok))) return remember({ id, status: 'soldout', checkedAt: Date.now() });
     const { offer, sameCurrency } = best;
     return remember({
       id,
@@ -557,6 +572,7 @@ export async function refreshProducts(
       shopCount: new Set(sameCurrency.map((o) => hostName(o.domain, o.url))).size,
       offers: offersByShop(sameCurrency),
       category: categoryPath(data),
+      ...(sizes ? { sizes } : {}),
       checkedAt: Date.now(),
     });
   };

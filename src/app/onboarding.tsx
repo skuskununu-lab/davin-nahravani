@@ -16,7 +16,7 @@ import { StepSlider } from '@/components/StepSlider';
 import { Button, Chip, ChipRow, T, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
 import { COLORS } from '@/data/catalog';
-import { AGE_STOPS, PREF_COLORS, SIZE_STOPS, STYLES } from '@/data/options';
+import { AGE_STOPS, PREF_COLORS, SHOE_STOPS, SIZE_STOPS, STYLES } from '@/data/options';
 import { MOOD_PHOTOS } from '@/data/photos';
 import type { Audience, ClothingSize, StyleId } from '@/services/types';
 import { useApp } from '@/state/AppState';
@@ -34,13 +34,14 @@ export default function OnboardingScreen() {
   const [gender, setGender] = useState<Audience>(request.gender);
   const [age, setAge] = useState<number | null>(request.age ?? null);
   const [size, setSize] = useState<ClothingSize | null>(request.size ?? null);
+  const [shoeSize, setShoeSize] = useState<number | null>(request.shoeSize ?? null);
   const [styleIds, setStyleIds] = useState<StyleId[]>(request.styles);
   const [likeColors, setLikeColors] = useState<string[]>([]);
   const [sliding, setSliding] = useState(false);
 
   const finish = () => {
     tap();
-    completeOnboarding({ gender, age, size, styles: styleIds }, { likeColors }, []);
+    completeOnboarding({ gender, age, size, shoeSize, styles: styleIds }, { likeColors }, []);
   };
   const next = () => (step < STEPS - 1 ? setStep(step + 1) : finish());
 
@@ -119,6 +120,17 @@ export default function OnboardingScreen() {
                 onChange={(v) => setSize(v === null ? null : CLOTHING_SIZES[v])}
                 format={(v) => (v === null ? t('home.any') : CLOTHING_SIZES[v])}
                 accessibilityLabel={t('home.sizeLabel')}
+              />
+              <T variant="small" style={styles.sliderLabel}>
+                {t('home.shoeSize')}
+              </T>
+              <StepSlider
+                onSlidingChange={setSliding}
+                stops={SHOE_STOPS}
+                value={shoeSize}
+                onChange={setShoeSize}
+                format={(v) => (v === null ? t('home.any') : String(v))}
+                accessibilityLabel={t('home.shoeSizeLabel')}
               />
               <T variant="small" style={styles.later}>
                 {t('onboarding.laterHint')}

@@ -9,6 +9,7 @@ import { fitsAudience } from '@/services/ai/intent';
 import { needsRefresh } from '@/services/products/fresh';
 import { wrongKind } from '@/services/products/pieceKind';
 import { remoteProvider } from '@/services/products/remote';
+import { inSize } from '@/services/products/sizes';
 import { ProductSourceError, isAngledFallback, turnOf, withoutMark, type ProductProvider } from '@/services/products/types';
 import { normalizeRequest, type BuyIdea, type Outfit, type Product } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
@@ -66,9 +67,9 @@ export async function findBuys(outfit: Outfit, provider: ProductProvider = remot
     return false;
   });
   // gemerkte Teile: kostenlos nachsehen, ob es sie noch gibt; ausverkauft → der nächste Treffer von damals
-  const stock = await provider.stock?.(needsRefresh([...hits.values()].flat()));
+  const stock = await provider.stock?.(needsRefresh([...hits.values()].flat()), req);
   hits.forEach((list, idea) => {
-    const p = list.find((q) => stock?.get(q.id) !== null);
+    const p = list.find((q) => stock?.get(q.id) !== null && inSize(q, req) !== false);
     chosen.set(idea, p ? (stock?.get(p.id) ?? p) : null);
   });
 
@@ -98,7 +99,7 @@ export async function findBuys(outfit: Outfit, provider: ProductProvider = remot
             .slice(0, idea.slot === 'shoes' ? SHOE_CANDIDATES : CANDIDATES)
             .map((x) => x.p);
           // nur direkt Kaufbares (Davin 23.12.): im Shop schon Ausverkauftes braucht auch keine Foto-Prüfung
-          const now = await provider.stock?.(best);
+          const now = await provider.stock?.(best, req);
           return best.filter((p) => now?.get(p.id) !== null).map((p) => now?.get(p.id) ?? p);
         } catch (e) {
           error = e instanceof ProductSourceError && e.reason === 'credits' ? 'credits' : (error ?? 'down');

@@ -7,6 +7,7 @@ import { postApi } from '@/services/api';
 import type { Outfit, Product } from '@/services/types';
 
 import { linkIsBad } from './badLinks';
+import { appSizes, type ShopSize } from './sizes';
 
 /** so lange gilt eine Prüfung als frisch (dann nicht schon wieder fragen) */
 export const FRESH_FOR_MS = 30 * 60 * 1000;
@@ -27,6 +28,8 @@ export type Fresh =
       offers?: { url: string; shop: string; price: number; originalPrice?: number }[];
       /** Kategorie-Pfad des Shops, z. B. shoes > slippers */
       category?: string[];
+      /** Größen des Shops und ob sie gerade kaufbar sind */
+      sizes?: ShopSize[];
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }
@@ -51,6 +54,7 @@ export function applyFresh(p: Product, f: Fresh | undefined): Product {
     url: best.url,
     shop: best.shop,
     shopCount: f.shopCount,
+    sizes: appSizes(p, f.sizes) ?? p.sizes,
     soldOut: false,
     checkedAt: f.checkedAt,
   };

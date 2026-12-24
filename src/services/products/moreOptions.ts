@@ -8,6 +8,7 @@ import { needsRefresh } from './fresh';
 import { photoMissing } from './photoData';
 import { knownVerdict } from './photoVerdicts';
 import { remoteProvider } from './remote';
+import type { SizeWish } from './sizes';
 
 const NEW_PER_TAP = 3;
 /** Teile pro Prüf-Paket */
@@ -28,14 +29,19 @@ export interface MoreOptions {
   found: number;
   /** angesehen und nicht passend (Foto passt nicht oder ausverkauft) */
   refused: number;
-  /** ausverkauft oder das Foto lädt nicht: gar nicht mehr anbieten */
+  /** ausverkauft (auch: in der gewünschten Größe) oder das Foto lädt nicht: gar nicht mehr anbieten */
   gone: string[];
   /** die KI hat zu keinem Teil geantwortet (Prüfung gerade nicht erreichbar) */
   down: boolean;
 }
 
 /** open = noch ungeprüfte Teile einer Art, beste zuerst. onFound meldet jedes neue Teil sofort. */
-export async function findMoreOptions(open: Product[], onFound: (ids: string[]) => void, max = MAX_PER_TAP): Promise<MoreOptions> {
+export async function findMoreOptions(
+  open: Product[],
+  wish: SizeWish,
+  onFound: (ids: string[]) => void,
+  max = MAX_PER_TAP,
+): Promise<MoreOptions> {
   const provider = remoteProvider();
   const line = open
     .filter((p) => knownVerdict(p) === undefined)
@@ -63,7 +69,7 @@ export async function findMoreOptions(open: Product[], onFound: (ids: string[]) 
     // erst nachsehen, was es noch gibt (kostenlos), dann erst die KI fragen
     while (pack.length < PACK && line.length) {
       const part = line.splice(0, PACK - pack.length);
-      const stock = await provider.stock!(needsRefresh(part));
+      const stock = await provider.stock!(needsRefresh(part), wish);
       part.forEach((p) => (stock.get(p.id) === null ? gone.push(p.id) : pack.push(p)));
       stock.forEach((p, id) => p && known.add(id));
     }
