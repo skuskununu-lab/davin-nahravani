@@ -22,8 +22,8 @@ const TRIES = 6;
 /** länger wartet niemand auf ein Foto */
 const CUT_WAIT_MS = 10_000;
 
-/** Schuh schon auf dem Shop-Foto abgeschnitten (bekannt, sobald er freigestellt ist)? */
-const cropped = (p: Product) => p.slot === 'shoes' && needsKeying(p.source) && isCropped(cutoutUri(p) ?? '');
+/** Schuh schon auf dem Shop-Foto abgeschnitten oder helles Teil kaputt ausgeschnitten (bekannt, sobald es freigestellt ist)? */
+const cropped = (p: Product) => needsKeying(p.source) && isCropped(cutoutUri(p) ?? '', p.slot === 'shoes');
 
 /** Lässt sich das Teil in „Ausgelegt“ ganz zeigen? false = nein, undefined = Foto lädt gerade nicht */
 export async function showable(p: Product): Promise<boolean | undefined> {
@@ -113,7 +113,7 @@ export async function wholeOutfit(
   const bad = look.items.filter((p, i) => gone(p) || (strict ? !seen[i] : seen[i] === false));
   for (const p of bad) {
     const other = await substituteFor(p, look, taste);
-    // angeschnittene Schuhe ohne Ersatz sind besser als gar kein Outfit
+    // ein nicht ganz sauberes Bild ohne Ersatz ist besser als gar kein Outfit
     if (!other && !strict && !gone(p) && cropped(p)) continue;
     if (!other) return null;
     look = { ...look, items: look.items.map((q) => (q.id === p.id ? other : q)) };

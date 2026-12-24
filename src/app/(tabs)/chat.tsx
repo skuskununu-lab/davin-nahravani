@@ -37,7 +37,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ChatBackdrop } from '@/components/ChatBackdrop';
 import { MiniLook } from '@/components/MiniLook';
-import { useCroppedShoes, useSubstitute } from '@/components/useSubstitute';
+import { useCropped, useSubstitute } from '@/components/useSubstitute';
 import { Chip, Row, T } from '@/components/mono';
 import { formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
@@ -57,7 +57,7 @@ function OutfitPreview({ message }: { message: ChatMessage }) {
   const locale = i18n.language === 'en' ? 'en' : 'de';
   const { findOutfit, showLastLooks } = useApp();
   const substitute = useSubstitute();
-  const replaceCropped = useCroppedShoes();
+  const replaceCropped = useCropped();
   const outfits = (message.outfitIds ?? []).map(findOutfit).filter((o) => !!o);
   if (!outfits.length) return null;
   return (

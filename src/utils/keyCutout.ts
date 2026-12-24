@@ -4,11 +4,14 @@
  * dann wird auf das Teil zugeschnitten – damit es wie die alten Freisteller aussieht.
  * Kein einfarbiger Rand (z. B. Foto mit Model oder Szene) → null, dann zeigt die App das normale Foto.
  */
+import { redoLight } from './lightCutout';
+import { blurField, border, countItem, dropSpecks, morph } from './maskTools';
+
 export interface Rgba {
   data: Uint8Array;
   width: number;
   height: number;
-  /** Schuhe: schon auf dem Shop-Foto links oder rechts abgeschnitten */
+  /** nicht sauber zu zeigen: Schuh schon auf dem Shop-Foto abgeschnitten, helles Teil nicht vom Grund zu trennen */
   cropped?: boolean;
 }
 
@@ -16,8 +19,6 @@ const TOLERANCE = 14;
 /** Hintergrund ganz gleichmäßig (z. B. Channel3-Grau)? Dann sehr knapp freistellen – helle Teile bleiben ganz. */
 const TIGHT = 4;
 const MEDIUM = 8;
-/** kleine Reste neben dem Teil (unter 8 % des größten Stücks) fliegen raus */
-const MIN_PIECE = 0.08;
 /** so viele Pixel vom Rand des Teils weg (heller Saum) und so weich ist die neue Kante */
 const EDGE_PEEL = 2;
 /** halbe Breite des Kreises pro Zeile (Radius 3); ab diesem Anteil beginnt die weiche Kante; so deckend bleibt ein dünner Riemen */
@@ -51,31 +52,14 @@ const WEAK_DIRS: [number, number][] = [
 ];
 /** so verschieden vom Grund ist ein klar andersfarbiges Teil (Median) */
 const CLEAR_CONTRAST = 45;
+/** bis zu diesem Unterschied wird der fertige Freisteller geprüft und notfalls neu gemacht (lightCutout.ts) */
+const LIGHT_CONTRAST = 62;
 
 /*
  * Tempo (Davin 24.12.): Auf dem iPhone läuft das ohne schnellen Übersetzer, und solange hier gerechnet wird, steht die
  * App still. Darum in den inneren Schleifen: keine kleinen Listen und Funktionen pro Pixel, feste Zahlenfelder als
  * Stapel, und weichgezeichnet wird nur, wo es gebraucht wird. Das Ergebnis ist Byte für Byte dasselbe wie vorher.
  */
-
-/** Pixel mit mark = value, die an ein Pixel mit anderem Wert grenzen (nur dort kann das Füllen weitergehen) */
-function border(mark: Uint8Array, value: number, w: number, h: number, into: Int32Array): number {
-  let size = 0;
-  for (let y = 0, i = 0; y < h; y++) {
-    const up = y > 0 ? w : 0;
-    const down = y < h - 1 ? w : 0;
-    let left = value;
-    let here = mark[i];
-    for (let x = 1; x <= w; x++, i++) {
-      const right = x < w ? mark[i + 1] : value;
-      if (here === value && (left !== value || right !== value || mark[i - up] !== value || mark[i + down] !== value))
-        into[size++] = i;
-      left = here;
-      here = right;
-    }
-  }
-  return size;
-}
 
 /** Vom Rand aus alles füllen, was die Hintergrundfarbe hat (bis tol) */
 function floodBackground(w: number, h: number, edge: number[], diff: ArrayLike<number>, tol: number): Uint8Array {
@@ -111,12 +95,6 @@ function floodBackground(w: number, h: number, edge: number[], diff: ArrayLike<n
   return isBg;
 }
 
-function countItem(isBg: Uint8Array): number {
-  let count = 0;
-  for (let i = 0; i < isBg.length; i++) if (!isBg[i]) count++;
-  return count;
-}
-
 /** mittlerer Wert der ersten `size` Werte (auf 1/16 genau; gezählt statt sortiert, das ist schneller) */
 function middle(values: Float64Array, size: number): number {
   if (!size) return 0;
@@ -127,48 +105,6 @@ function middle(values: Float64Array, size: number): number {
   return at / 16 - 256;
 }
 
-/** Kleine abgetrennte Reste (Schatten, Ränder) zum Hintergrund zählen – zwei Schuhe bleiben beide */
-function dropSpecks(isBg: Uint8Array, w: number, h: number): void {
-  const n = w * h;
-  /** Nummer des Stücks + 1, 0 = noch keins */
-  const label = new Int32Array(n);
-  const stack = new Int32Array(n);
-  const sizes: number[] = [];
-  let biggest = 0;
-  for (let start = 0; start < n; start++) {
-    if (isBg[start] || label[start]) continue;
-    const id = sizes.length + 1;
-    let count = 0;
-    let size = 1;
-    stack[0] = start;
-    label[start] = id;
-    while (size) {
-      const i = stack[--size];
-      count++;
-      const x = i % w;
-      if (x > 0 && !isBg[i - 1] && !label[i - 1]) {
-        label[i - 1] = id;
-        stack[size++] = i - 1;
-      }
-      if (x < w - 1 && !isBg[i + 1] && !label[i + 1]) {
-        label[i + 1] = id;
-        stack[size++] = i + 1;
-      }
-      if (i >= w && !isBg[i - w] && !label[i - w]) {
-        label[i - w] = id;
-        stack[size++] = i - w;
-      }
-      if (i + w < n && !isBg[i + w] && !label[i + w]) {
-        label[i + w] = id;
-        stack[size++] = i + w;
-      }
-    }
-    sizes.push(count);
-    if (count > biggest) biggest = count;
-  }
-  if (sizes.length < 2) return;
-  for (let i = 0; i < n; i++) if (label[i] && sizes[label[i] - 1] < biggest * MIN_PIECE) isBg[i] = 1;
-}
 
 /** Lineares Gleichungssystem lösen (Gauß, klein: 6×6) */
 function solve(A: number[][], b: number[]): number[] | null {
@@ -688,6 +624,18 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
         : Math.min(tol, Math.max(MEDIUM, Math.ceil(noise * 2.5)));
   const isBg = floodBackground(w, h, edge, diff, used);
   const blur = lazyBlur(data, w, h);
+  const peelSeam = (mask: Uint8Array) => {
+    const peeled = new Uint8Array(mask);
+    peelToItem(data, w, h, peeled, bgPlane, blur);
+    if (countItem(peeled) >= countItem(mask) * (1 - PEEL_MAX_LOSS)) mask.set(peeled);
+  };
+  const done = (mask: Uint8Array | null) => {
+    if (!mask) return null;
+    const redone = !shoes && itemContrast(w * h, mask, diff) < LIGHT_CONTRAST ? redoLight(data, w, h, bgPlane, mask) : null;
+    if (redone && itemTone(w * h, data, redone.isBg, bgPlane) >= TONED_ITEM) peelSeam(redone.isBg);
+    const cut = finish(data, w, h, redone?.isBg ?? mask, bgPlane);
+    return cut && (redone?.bad || (shoes && cutByPhoto(data, w, h, isBg, diff))) ? { ...cut, cropped: true } : cut;
+  };
   growSpotlight(data, w, h, isBg, bgPlane, diff, blur);
   const clearItem = itemContrast(w * h, isBg, diff) >= CLEAR_CONTRAST;
   // Schuhe ohne den schwachen Rest-Schatten: weiße Sohlen im Halbschatten sehen genauso aus (die Schuh-Regel unten
@@ -705,7 +653,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
     // Deutlich andersfarbiges Teil (z. B. brauner Mantel auf hellem Verlauf)? Dann geht nichts vom Teil verloren.
     const contrast = itemContrast(w * h, careful, diff);
     const lost = countItem(careful) - countItem(isBg);
-    if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return softKey(data, w, h, edge, bgPlane, blur);
+    if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return done(softKey(data, w, h, edge, bgPlane, blur));
   }
   // Schuhe: nur Schlaufen (ringsum schmal), kein weißes Etikett auf der Zunge
   dropHoles(w, h, isBg, diff, used, shoes ? HOLE_THIN_SHOES : HOLE_THIN);
@@ -714,20 +662,20 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
     // Farbiges, aber helles Teil auf ähnlich hellem Grund (hellblaues Hemd auf Creme): der weiche Schatten-Saum
     // daneben ist farblos und bleibt sonst als Creme-Rand stehen (Live-Test 19.12.) → wie beim zweiten Freisteller
     // von außen abtragen, was farblos und nicht heller als der Grund ist. Frisst das zu viel, bleibt es wie vorher.
-    const peeled = new Uint8Array(isBg);
-    peelToItem(data, w, h, peeled, bgPlane, blur);
-    if (countItem(peeled) >= countItem(isBg) * (1 - PEEL_MAX_LOSS)) isBg.set(peeled);
+    peelSeam(isBg);
   }
   if (shoes) peelShoeShadow(w, h, isBg, bgPlane, blur);
-  else if (clearItem) dropDarkShadow(data, w, h, isBg, bgPlane, blur);
+  else if (clearItem) {
+    dropDarkShadow(data, w, h, isBg, bgPlane, blur);
+    dropShadowRest(data, w, h, isBg, bgPlane, blur);
+  }
   dropSpecks(isBg, w, h);
   // Helles Teil auf hellem Grund, und an der neuen Kante ist meist gar keine echte Kante (nur Grund-Verlauf oder
   // mitten im Stoff abgeschnitten)? Dann lieber das normale Foto als ein angefressenes Teil oder ein Schattenrand (Regel 6c).
   const weak =
     weakEdgeShare(data, w, h, isBg, used <= TIGHT ? WEAK_STEP_TIGHT : WEAK_STEP) > WEAK_EDGE_MAX &&
     itemContrast(w * h, isBg, diff) < CLEAR_CONTRAST;
-  const cut = weak ? softKey(data, w, h, edge, bgPlane, blur) : finish(data, w, h, isBg, bgPlane);
-  return cut && shoes && cutByPhoto(data, w, h, isBg, diff) ? { ...cut, cropped: true } : cut;
+  return done(weak ? softKey(data, w, h, edge, bgPlane, blur) : isBg);
 }
 
 /** ab diesem Abstand zum Grund ist es sicher Schuh und kein Schatten */
@@ -1081,6 +1029,117 @@ function dropDarkShadow(data: Uint8Array, w: number, h: number, isBg: Uint8Array
   for (let i = 0; i < w * h; i++) if (found[i]) isBg[i] = 1;
 }
 
+/** weicher Schattenrand: so wenig ändert sich das Bild quer über die Kante des Freistellers (an einem Teil viel mehr) */
+const FADE_STEP = 14;
+/** so weit außen und innen neben der Kante wird verglichen */
+const FADE_OUT = 4;
+const FADE_IN = 3;
+/** heller als das ist es eher eine weiße Borte auf weißem Grund */
+const FADE_MAX = 0.94;
+/** dunkler wird auch der Schatten im Schritt einer schwarzen Hose nicht */
+const FADE_DARKEST = 0.15;
+/** so wenig vom Inneren des Teils darf selbst grau wie ein Schatten sein: gestreifte und bunte Teile bleiben, wie sie sind */
+const FADE_LOOKALIKE = 0.02;
+/** so viele Randpixel und so große Flecken müssen es mindestens sein, so groß (Anteil vom Teil) höchstens */
+const FADE_SEEDS = 10;
+const FADE_PIECE = 20;
+const FADE_AREA = 0.08;
+/** ab diesem Unterschied beginnt hinter dem Schatten das Teil; das muss an der Hälfte seines Randes so sein */
+const FADE_HARD = 30;
+const FADE_HARD_SHARE = 0.5;
+/** so viel vom Rand zum Grund hin muss weich sein: weiße Streifen am Ärmel und die feine Kante des Teils selbst sind es nicht */
+const FADE_SOFT = 21;
+const FADE_SOFT_SHARE = 0.15;
+
+/**
+ * Letzte Reste vom Schatten, vor allem der helle Keil zwischen dunklen Hosenbeinen (Davin 24.12.): Hier endet der
+ * Freisteller mitten im weichen Schatten, also an keiner echten Kante, und erst dahinter kommt hart das Teil.
+ */
+function dropShadowRest(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array, { px, need }: Blur): void {
+  const n = w * h;
+  const dirs = [1, -1, w, -w];
+  const lum = (i: number) => px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2];
+  /** wie hell im Verhältnis zum Grund; 0 = eine andere Farbe, also kein Schatten */
+  const tint = (i: number) => {
+    need(i);
+    const k = lum(i) / (plane[i * 3] + plane[i * 3 + 1] + plane[i * 3 + 2]);
+    for (let c = 0; c < 3; c++) if (!within(px[i * 4 + c] - k * plane[i * 3 + c], DARK_TINT)) return 0;
+    return k;
+  };
+  let darkest = DARK_MIN;
+  const shade = (i: number) => {
+    // auch ungeglättet: der Rand eines weißen Streifens auf schwarzem Stoff wird erst durch das Glätten grau
+    const raw = data[i * 4 + 1] / plane[i * 3 + 1];
+    if (raw < darkest || raw > FADE_MAX) return false;
+    const k = tint(i);
+    return k >= darkest && k <= FADE_MAX;
+  };
+  const apart = (a: number, b: number) => {
+    need(a);
+    need(b);
+    return Math.max(Math.abs(px[a * 4] - px[b * 4]), Math.abs(px[a * 4 + 1] - px[b * 4 + 1]), Math.abs(px[a * 4 + 2] - px[b * 4 + 2]));
+  };
+  // Anfang: hier läuft die Kante des Freistellers durch weichen Schatten
+  const mark = new Uint8Array(n);
+  const queue: number[] = [];
+  for (let y = FADE_OUT; y < h - FADE_OUT; y++)
+    for (let x = FADE_OUT; x < w - FADE_OUT; x++) {
+      const i = y * w + x;
+      if (isBg[i]) continue;
+      const soft = (s: number) => isBg[i - s] && isBg[i - s * FADE_OUT] && !isBg[i + s * FADE_IN] && apart(i - s * FADE_OUT, i + s * FADE_IN) < FADE_STEP;
+      if (!dirs.some(soft) || !shade(i)) continue;
+      mark[i] = 1;
+      queue.push(i);
+    }
+  if (queue.length < FADE_SEEDS) return;
+  let grey = 0;
+  const deep = deepInside(isBg, w, h, FADE_STEP, (i) => {
+    if (shade(i)) grey++;
+  });
+  if (grey > deep * FADE_LOOKALIKE) return;
+  // schwarze Hose: der Schatten im Schritt ist fast schwarz, aber immer noch heller als alles im Teil
+  darkest = Math.min(DARK_MIN, Math.max(FADE_DARKEST, shadowFloor(isBg, w, h, FADE_STEP, tint)));
+  // von dort weiter, solange es gleichmäßig grau bleibt
+  const inside = (i: number) => i >= 0 && i < n;
+  for (let f = 0; f < queue.length; f++) {
+    const i = queue[f];
+    for (const s of dirs) {
+      const j = i + s;
+      if (!inside(j) || isBg[j] || mark[j] || !shade(j) || Math.abs(lum(i) - lum(j)) > FADE_STEP) continue;
+      mark[j] = 1;
+      queue.push(j);
+    }
+  }
+  const most = countItem(isBg) * FADE_AREA;
+  const seen = new Uint8Array(n);
+  for (const start of queue) {
+    if (seen[start]) continue;
+    seen[start] = 1;
+    const piece = [start];
+    let hard = 0;
+    let rim = 0;
+    let soft = 0;
+    let outer = 0;
+    for (let f = 0; f < piece.length; f++)
+      for (const s of dirs) {
+        const j = piece[f] + s;
+        if (!inside(j)) continue;
+        if (mark[j]) {
+          if (!seen[j]) piece.push(j);
+          seen[j] = 1;
+        } else if (isBg[j] && inside(piece[f] + s * FADE_OUT)) {
+          outer++;
+          if (apart(piece[f], piece[f] + s * FADE_OUT) < FADE_SOFT) soft++;
+        } else if (!isBg[j] && inside(piece[f] + s * 5)) {
+          rim++;
+          if (apart(piece[f], piece[f] + s * 5) >= FADE_HARD) hard++;
+        }
+      }
+    if (piece.length < FADE_PIECE || piece.length > most) continue;
+    if (hard >= rim * FADE_HARD_SHARE && soft >= outer * FADE_SOFT_SHARE) for (const i of piece) isBg[i] = 1;
+  }
+}
+
 /** Spot-Licht auf dem Grund: so viel ändert sich der (leicht geglättete) Grund höchstens von Pixel zu Pixel */
 const SPOT_STEP = 1;
 /** …so farblos ist er (wie PEEL_TONE gemessen), und so viel heller / dunkler als der vom Rand geschätzte Grund */
@@ -1403,73 +1462,6 @@ const SOFT_MIN_AREA = 0.04;
 const SOFT_MAX_AREA = 0.92;
 const SOFT_MAX_BORDER = 0.3;
 
-/** Mittelwert über ein (2r+1)×(2r+1)-Fenster (zwei Durchgänge = weiches Fenster) */
-function blurField(v: Float32Array, w: number, h: number, r: number): Float32Array {
-  let cur = v;
-  for (let pass = 0; pass < 2; pass++) {
-    const tmp = new Float32Array(w * h);
-    for (let y = 0; y < h; y++) {
-      let sum = 0;
-      let n = 0;
-      for (let x = -r; x < w; x++) {
-        if (x + r < w) {
-          sum += cur[y * w + x + r];
-          n++;
-        }
-        if (x - r - 1 >= 0) {
-          sum -= cur[y * w + x - r - 1];
-          n--;
-        }
-        if (x >= 0) tmp[y * w + x] = sum / n;
-      }
-    }
-    const out = new Float32Array(w * h);
-    for (let x = 0; x < w; x++) {
-      let sum = 0;
-      let n = 0;
-      for (let y = -r; y < h; y++) {
-        if (y + r < h) {
-          sum += tmp[(y + r) * w + x];
-          n++;
-        }
-        if (y - r - 1 >= 0) {
-          sum -= tmp[(y - r - 1) * w + x];
-          n--;
-        }
-        if (y >= 0) out[y * w + x] = sum / n;
-      }
-    }
-    cur = out;
-  }
-  return cur;
-}
-
-/** Teil-Maske um r Pixel wachsen (grow) oder schrumpfen lassen */
-function morph(isBg: Uint8Array, w: number, h: number, r: number, grow: boolean): Uint8Array {
-  const n = w * h;
-  const out = new Uint8Array(isBg);
-  const to = grow ? 0 : 1;
-  // Ring für Ring: nur die Pixel am Rand ändern sich, danach ihre Nachbarn
-  const list = new Int32Array(n);
-  let from = 0;
-  let end = border(out, 1 - to, w, h, list);
-  for (let k = 0; k < end; k++) out[list[k]] = to;
-  for (let round = 1; round < r; round++) {
-    const last = end;
-    for (; from < last; from++) {
-      const i = list[from];
-      const x = i % w;
-      for (let side = 0; side < 4; side++) {
-        const next = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
-        if (next < 0 || next >= n || out[next] === to) continue;
-        out[next] = to;
-        list[end++] = next;
-      }
-    }
-  }
-  return out;
-}
-
 /** so viele Ringe darf das Abtragen höchstens wegnehmen */
 const PEEL_MAX = 10;
 /** so viel heller als der Grund ist sicher Stoff (leicht geglättet, Stein-Struktur mittelt sich weg) */
@@ -1578,7 +1570,7 @@ function outsideDistance(w: number, h: number, isBg: Uint8Array, reach: number):
  * der echte Unterschied Teil ↔ Grund (Farbton, Helligkeit) bleibt. Dann wie oben vom Rand aus füllen.
  * Unplausibles Ergebnis (fast nichts / fast alles / klebt am Bildrand) → null (dann normales Foto).
  */
-function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: Float32Array, blur: Blur): Rgba | null {
+function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: Float32Array, blur: Blur): Uint8Array | null {
   const n = w * h;
   // signed: wie viel heller als der Grund (Mittel der Kanäle)
   const signed = new Float32Array(n);
@@ -1626,7 +1618,7 @@ function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: 
   const area = countItem(isBg) / n;
   const onEdge = edge.filter((i) => !isBg[i]).length / edge.length;
   if (area < SOFT_MIN_AREA || area > SOFT_MAX_AREA || onEdge > SOFT_MAX_BORDER) return null;
-  return finish(data, w, h, isBg, plane);
+  return isBg;
 }
 
 /** Bilder, die so freigestellt werden (Live-Shopfotos). */

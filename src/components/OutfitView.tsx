@@ -31,7 +31,7 @@ import { ShareSheet } from './ShareSheet';
 import { SwapSheet } from './SwapSheet';
 import { TryOnView } from './TryOnView';
 import { Badge, Button, T, formatPrice, tap } from './ui';
-import { useCroppedShoes, useSubstitute } from './useSubstitute';
+import { useCropped, useSubstitute } from './useSubstitute';
 
 interface Props {
   outfit: Outfit;
@@ -173,7 +173,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   // derselben Art nehmen, dessen Foto sich freistellen lässt. Kostet nichts (nur schon geprüfte Teile).
   // Gibt es keins, steht unter dem Bild, welches Teil fehlt (sonst sieht das Outfit unvollständig aus, Davin 23.12.).
   const substitute = useSubstitute();
-  const replaceCropped = useCroppedShoes();
+  const replaceCropped = useCropped();
   const [notShown, setNotShown] = useState<string[]>([]);
   const replaceUncuttable = async (p: Product) => {
     if (!(await substitute(outfit, p))) setNotShown((ids) => [...ids, p.id]);

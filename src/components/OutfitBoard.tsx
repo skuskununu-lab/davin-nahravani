@@ -62,7 +62,7 @@ export function OutfitBoard({
   compact?: boolean;
   /** Shopfoto lässt sich nicht freistellen → Teil ersetzen */
   onUncuttable?(product: Product): void;
-  /** Schuh schon auf dem Shop-Foto abgeschnitten → ersetzen; false = kein Ersatz, dann bleibt er zu sehen */
+  /** Schuh schon auf dem Shop-Foto abgeschnitten oder helles Teil kaputt → ersetzen; false = kein Ersatz, dann bleibt es zu sehen */
   onCropped?(product: Product): Promise<boolean>;
 }) {
   const styles = useStyles();
@@ -254,7 +254,7 @@ function Piece({
   useEffect(() => {
     if (keyFailed) onFail();
   }, [keyFailed, onFail]);
-  const cropped = live && !!keyed?.uri && product.slot === 'shoes' && isCropped(uri);
+  const cropped = live && !!keyed?.uri && isCropped(uri, product.slot === 'shoes');
   useEffect(() => {
     if (cropped) onCropped();
   }, [cropped, onCropped]);

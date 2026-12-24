@@ -468,6 +468,16 @@ describe('Schuhe, die schon auf dem Shop-Foto abgeschnitten sind (Davin 24.12.: 
     expect(calls.search).toBe(0);
     expect(photoChecked).toEqual([]);
   });
+  it('gilt auch für alle anderen Teile, die sich nicht sauber freistellen lassen (weißes T-Shirt auf Weiß)', async () => {
+    const o = stored('zerfranst', GOOD);
+    const [auch, sauber] = stored('neu', [
+      ['top', 'top', 'Strickpullover'],
+      ['top', 'top', 'Strickpullover Rippe'],
+    ]).items;
+    mockCropped.add(o.items[0].id).add(auch.id);
+    expect((await substituteFor(o.items[0], { ...o, options: { top: [auch, sauber] } }))!.id).toBe(sauber.id);
+    expect(photoChecked).toEqual([]);
+  });
   it('gibt es keinen Ersatz, bleibt das Outfit des Tages stehen; aus dem Vorrat kommt lieber ein anderes', async () => {
     const o = stored('halb', GOOD);
     mockCropped.add(shoesOf(o).id);

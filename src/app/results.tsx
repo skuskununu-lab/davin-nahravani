@@ -13,7 +13,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Button, T, formatPrice, tap } from '@/components/ui';
 import { budgetMiss } from '@/services/products/budget';
-import { useCroppedShoes, useSubstitute } from '@/components/useSubstitute';
+import { useCropped, useSubstitute } from '@/components/useSubstitute';
 import { useApp } from '@/state/AppState';
 import { useProgress } from '@/state/progress';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -40,7 +40,7 @@ export default function ResultsScreen() {
   const budgetAsk = daily ? null : openAsk;
   const progress = useProgress();
   const substitute = useSubstitute();
-  const replaceCropped = useCroppedShoes();
+  const replaceCropped = useCropped();
   const locale = i18n.language === 'en' ? 'en' : 'de';
   // gewählt wird der Look selbst, nicht seine Nummer: kommen neue Looks, steht wieder der erste da
   // und eine Wahl währenddessen bleibt

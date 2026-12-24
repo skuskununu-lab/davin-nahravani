@@ -2,6 +2,7 @@
  * Freistellen der Live-Shopfotos (grauer Grund weg, auf das Teil zuschneiden).
  */
 import { keyOutBackground } from '@/utils/keyCutout';
+import { border } from '@/utils/maskTools';
 
 function image(w: number, h: number, paint: (x: number, y: number) => [number, number, number]) {
   const data = new Uint8Array(w * h * 4);
@@ -127,11 +128,12 @@ describe('keyOutBackground', () => {
   });
 
   it('lässt eine weiße Hose auf hellgrauem Grund ganz (kein „Schatten“)', () => {
-    const img = image(100, 100, (x, y) => (x >= 35 && x < 65 && y >= 10 && y < 90 ? [250, 250, 250] : [236, 236, 236]));
+    const img = image(400, 400, (x, y) => (x >= 140 && x < 260 && y >= 40 && y < 360 ? [250, 250, 250] : [236, 236, 236]));
     const cut = keyOutBackground(img)!;
-    expect(cut.width).toBe(32);
-    expect(cut.height).toBe(82);
-    whole(cut, 26 * 76);
+    expect(cut.width).toBe(122);
+    expect(cut.height).toBe(322);
+    whole(cut, 116 * 316);
+    expect(cut.cropped).toBeFalsy();
   });
 });
 
@@ -314,14 +316,15 @@ describe('Nacht-Session 16./17.12.: Schatten und Kanten', () => {
     expect(brightVisible).toBe(0);
   });
 
-  it('helles Teil, das beim Freistellen angefressen würde (heller Grund mit Verlauf): lieber das normale Foto', () => {
+  it('helles Teil, das beim Freistellen angefressen würde (heller Grund mit Verlauf): gilt als nicht sauber, die App tauscht es', () => {
     const img = image(120, 120, (x, y) => {
       const g = 246 - Math.round(y * 0.08) + (((x * 7 + y * 3) % 5) - 2);
       // weiße Shorts, kaum heller als der Grund, mit weicher Kante
       if (x >= 30 && x < 90 && y >= 20 && y < 90) return [Math.min(255, g + 6), Math.min(255, g + 6), Math.min(255, g + 4)];
       return [g, g, g];
     });
-    expect(keyOutBackground(img)).toBeNull();
+    const cut = keyOutBackground(img);
+    expect(!cut || cut.cropped).toBe(true);
   });
 });
 
@@ -491,5 +494,89 @@ describe('Davin 24.12.: weiße Reste, Taschen-Henkel, ausgefranste Kanten', () =
     const steps = new Set<number>();
     for (let x = 0; x < 10; x++) steps.add(alphaIn(cut, x, y));
     expect(steps.size).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('Davin 24.12. abends: weißes T-Shirt auf hellem Grund zerfranst, heller Keil zwischen den Hosenbeinen', () => {
+  const [W, H] = [480, 480];
+  /** Rauschen wie bei JPEG, bei jedem Lauf gleich */
+  const noise = (x: number, y: number) => ((x * 7919 + y * 104729 + ((x * y) % 13) * 31) % 5) - 2;
+  /** Umriss eines T-Shirts: Bauch und zwei schräge Ärmel */
+  const shirt = (x: number, y: number) => {
+    const dx = Math.abs(x - 240);
+    return y >= 80 && y < 420 && (dx < 100 || (dx < 170 && y >= 80 + (dx - 100) * 0.4 && y < 220 - (dx - 100) * 0.4));
+  };
+  const edge = (x: number, y: number) => shirt(x, y) && ![-3, 3].every((d) => shirt(x + d, y) && shirt(x, y + d));
+  /** Anteil vom T-Shirt, der sichtbar ist, und wie viel daneben noch sichtbar ist (im Verhältnis zum T-Shirt) */
+  const shares = (cut: { data: Uint8Array; width: number; height: number }) => {
+    let item = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (shirt(x, y)) item++;
+    let seen = 0;
+    for (let i = 3; i < cut.data.length; i += 4) if (cut.data[i] >= 128) seen++;
+    return { seen: seen / item, width: cut.width, height: cut.height };
+  };
+
+  it('weißer Stoff fast wie der Grund: das T-Shirt bleibt ganz', () => {
+    // der Stoff ist so hell wie der Grund, die dunklere Naht am Rand hat Lücken: dort lief der Grund ins T-Shirt
+    const img = image(W, H, (x, y) => {
+      const n = noise(x, y);
+      if (!shirt(x, y)) return [240 + n, 239 + n, 238 + n];
+      if (edge(x, y) && y % 170 >= 80) return [222 + n, 222 + n, 224 + n];
+      const v = 242 + Math.round(4 * Math.sin(x / 23 + y / 41)) + n;
+      return [v, v, v + 1];
+    });
+    const cut = keyOutBackground(img)!;
+    const { seen, width, height } = shares(cut);
+    expect(cut.cropped).toBeFalsy();
+    expect(seen).toBeGreaterThan(0.93);
+    expect(seen).toBeLessThan(1.02);
+    expect(Math.abs(width - 340)).toBeLessThanOrEqual(10);
+    expect(Math.abs(height - 340)).toBeLessThanOrEqual(10);
+  });
+
+  it('Nahaufnahme ohne erkennbaren Rand: gilt als nicht sauber freigestellt, damit das Teil getauscht wird', () => {
+    const img = image(W, H, (x, y) => {
+      const n = noise(x, y);
+      const v = shirt(x, y) ? 244 + Math.round(9 * Math.sin(x / 17 + y / 29)) : 240;
+      return [v + n, v + n, v + n];
+    });
+    const cut = keyOutBackground(img);
+    expect(!cut || cut.cropped).toBe(true);
+  });
+
+  it('dunkle Hose: der Schatten zwischen den Beinen kommt ganz weg, weiße Streifen an der Seite bleiben', () => {
+    // wie bei H&M: vom Grund aus erst weich dunkler, dann ein gleichmäßig grauer Streifen direkt neben dem rechten Bein
+    const ramp = [138, 156, 170, 182, 191, 198, 204, 210, 215, 219, 223, 227, 230, 233, 236, 238, 240, 242, 243, 244, 245];
+    const paint = (stripe: boolean) => (x: number, y: number): [number, number, number] => {
+      const gap = (y - 160) * 0.15;
+      const off = Math.abs(x - 240);
+      if (y < 60 || y >= 420 || off >= 90) return [246, 246, 246];
+      if (off > gap) return stripe && off >= 70 && off < 78 ? [236, 236, 236] : [40, 38, 40];
+      const d = Math.ceil(240 + gap - x) - 1;
+      const core = Math.max(0, y < 300 ? 12 : 12 - (y - 300) / 4);
+      const v = Math.min(246, (d < core ? 118 : ramp[Math.min(20, Math.floor(d - core))]) + Math.max(0, y - 330));
+      return [v, v - 1, v - 2];
+    };
+    const light = (cut: { data: Uint8Array }) => {
+      let n = 0;
+      for (let i = 0; i < cut.data.length; i += 4) if (cut.data[i + 3] > 60 && cut.data[i] > 80) n++;
+      return n;
+    };
+    expect(light(keyOutBackground(image(W, H, paint(false)))!)).toBeLessThan(20);
+    expect(light(keyOutBackground(image(W, H, paint(true)))!)).toBeGreaterThan(2 * 6 * 340);
+  });
+
+  it('border findet genau die Pixel, die an ein anderes Pixel grenzen', () => {
+    for (let t = 0; t < 300; t++) {
+      const [w, h] = [1 + (t % 9), 1 + ((t * 5) % 8)];
+      const mask = Uint8Array.from({ length: w * h }, (_, i) => (((i + 3) * (t + 7) * 2654435761) >>> 0) % 7 < 1 + (t % 6) ? 1 : 0);
+      for (const value of [0, 1]) {
+        const next = (i: number) => [i % w ? i - 1 : i, i % w < w - 1 ? i + 1 : i, i >= w ? i - w : i, i + w < w * h ? i + w : i];
+        const expected = [...mask.keys()].filter((i) => mask[i] === value && next(i).some((j) => mask[j] !== value));
+        const into = new Int32Array(w * h);
+        const size = border(mask, value, w, h, into);
+        expect([...into.subarray(0, size)]).toEqual(expected);
+      }
+    }
   });
 });

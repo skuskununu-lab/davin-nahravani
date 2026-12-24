@@ -208,11 +208,12 @@ describe('keyedImageUri mit Ablage', () => {
 });
 
 /**
- * Wer die Freistellung ändert (keyCutout.ts oder make() in keyedImage.native.ts), muss CUTOUT_CACHE_VERSION
+ * Wer die Freistellung ändert (keyCutout.ts, lightCutout.ts, maskTools.ts oder make() in keyedImage.native.ts), muss CUTOUT_CACHE_VERSION
  * in cutoutDisk.native.ts hochzählen – sonst zeigen gespeicherte Outfits noch die alten Bilder.
  * Danach hier die neuen Prüfsummen eintragen.
  * 24.12.: weiße und graue Reste weg, glatte Kanten, Umriss der Jacke wird mit abgelegt → c2.
  * 24.12. abends: abgeschnittene Schuhe werden nur erkannt, die Bilder sind gleich (825 Fotos verglichen) → bleibt c3.
+ * 24.12. abends: helle Teile auf hellem Grund werden neu geschnitten, Schatten zwischen Hosenbeinen weg → c4.
  */
 it('Freistellung unverändert oder Version hochgezählt', () => {
   const dir = join(__dirname, '..', 'utils');
@@ -222,7 +223,7 @@ it('Freistellung unverändert oder Version hochgezählt', () => {
   const { disk } = fresh();
   expect({
     version: disk.CUTOUT_CACHE_VERSION,
-    keyCutout: sum(readFileSync(join(dir, 'keyCutout.ts'), 'utf8')),
+    cutout: sum(['keyCutout.ts', 'lightCutout.ts', 'maskTools.ts'].map((f) => readFileSync(join(dir, f), 'utf8')).join('')),
     make: sum(make),
-  }).toEqual({ version: 'c3', keyCutout: '9d312bf6b85fa18c', make: '00fcd5959402de98' });
+  }).toEqual({ version: 'c4', cutout: 'd70c07630aec1375', make: '00fcd5959402de98' });
 });

@@ -15,7 +15,7 @@ import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 const cache = new Map<string, Promise<string | null>>();
 /** Foto war da, ließ sich aber nicht freistellen */
 const uncuttable = new Set<string>();
-/** Schuh schon auf dem Shop-Foto abgeschnitten (keyCutout.ts) */
+/** nicht sauber zu zeigen: Schuh schon auf dem Shop-Foto abgeschnitten, helles Teil nicht vom Grund zu trennen (keyCutout.ts) */
 const cropped = new Set<string>();
 
 /**
@@ -128,7 +128,7 @@ export function keyedImageUri(url: string, shoes = false): Promise<string | null
         })
         .then((uri) => {
           noteCutout(Date.now() - started, !!uri); // Zeitmessung (timing.ts), ändert das Bild nicht
-          // angeschnittene Schuhe nicht ablegen: nach einem Neustart soll die App sie wieder erkennen
+          // was nicht sauber ist, nicht ablegen: nach einem Neustart soll die App es wieder erkennen
           if (uri && isPinned(key) && !cropped.has(key)) void writeCutout(key, uri);
           return uri;
         });
@@ -143,7 +143,7 @@ export function isUncuttable(url: string, shoes = false): boolean {
   return uncuttable.has(cutoutKey(url, shoes));
 }
 
-/** true = der Schuh ist auf dem Shop-Foto nicht ganz zu sehen (bekannt, sobald keyedImageUri fertig ist) */
-export function isCropped(url: string): boolean {
-  return cropped.has(cutoutKey(url, true));
+/** true = freigestellt, aber nicht sauber: Schuh nicht ganz im Bild oder helles Teil kaputt (bekannt, sobald keyedImageUri fertig ist) */
+export function isCropped(url: string, shoes = false): boolean {
+  return cropped.has(cutoutKey(url, shoes));
 }
