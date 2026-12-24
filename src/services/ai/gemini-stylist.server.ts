@@ -20,7 +20,11 @@ import {
   buildUserText,
   finishPlan,
   formOnly,
+  guideFor,
   OutfitsPlan,
+  PhotoChatPlan,
+  PhotoPlan,
+  photosOnly,
   RESEARCH_PROMPT,
   researchWords,
   StylistPlan,
@@ -167,7 +171,7 @@ export async function generate(
   return answerText(data).trim();
 }
 
-type PlanShape = typeof StylistPlan | typeof OutfitsPlan;
+type PlanShape = typeof StylistPlan | typeof OutfitsPlan | typeof PhotoPlan | typeof PhotoChatPlan;
 
 /** JSON-Schema der Antwort für Gemini (ohne Felder, die Gemini nicht kennt). */
 function planSchema(shape: PlanShape): unknown {
@@ -190,7 +194,8 @@ function planSchema(shape: PlanShape): unknown {
 export function parsePlan(text: string, shape: PlanShape = StylistPlan): AnyPlan | null {
   const raw = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try {
-    const parsed = shape.safeParse(JSON.parse(raw));
+    // fehlt nur der Stil-Name (Fotos), sind die Outfits trotzdem brauchbar: kein zweiter Aufruf
+    const parsed = shape.safeParse({ style: '', ...JSON.parse(raw) });
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
@@ -220,10 +225,14 @@ export function finishedOutfits(text: string): string[] {
   return out;
 }
 
-type PlannedOutfit = AnyPlan['outfits'][number];
+/** der schon geschriebene Stil aus einer noch unfertigen Antwort (steht vor den Outfits) */
+function writtenStyle(text: string): string | undefined {
+  const found = /"style"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text);
+  return found ? (JSON.parse(found[1]) as string) : undefined;
+}
 
 /** onOutfit: jedes fertig geschriebene Outfit sofort melden (nur beim ersten Versuch, sonst kämen sie doppelt) */
-async function plan(system: string, parts: Part[], shape: PlanShape, onOutfit?: (o: PlannedOutfit) => void): Promise<AnyPlan> {
+async function plan(system: string, parts: Part[], shape: PlanShape, onOutfit?: (out: AnyPlan) => void): Promise<AnyPlan> {
   const base = {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts }],
@@ -235,7 +244,7 @@ async function plan(system: string, parts: Part[], shape: PlanShape, onOutfit?: 
     for (const o of finishedOutfits(text).slice(told)) {
       told++;
       const parsed = OutfitsPlan.shape.outfits.element.safeParse(JSON.parse(o));
-      if (parsed.success) onOutfit?.(parsed.data);
+      if (parsed.success) onOutfit?.({ style: writtenStyle(text), outfits: [parsed.data] });
     }
   };
   const withSchema = (model: string, onText?: (soFar: string) => void) =>
@@ -323,7 +332,7 @@ async function researchStyle(images: Part[], gender: string, message: string): P
   }
 }
 
-/** onLook: nur bei Anfragen ohne Worte und Fotos (formOnly) – jedes fertig geplante Outfit sofort melden */
+/** onLook: nur bei Anfragen ohne Worte (formOnly, photosOnly) – jedes fertig geplante Outfit sofort melden */
 export async function geminiStylist(
   body: StylistRequestBody,
   provider: ProductProvider,
@@ -362,14 +371,25 @@ export async function geminiStylist(
   parts.push({ text: buildUserText(body, baseRequest) });
 
   // Schritt 2: planen
-  const shape = formOnly(body) ? OutfitsPlan : StylistPlan;
+  const shape = formOnly(body)
+    ? OutfitsPlan
+    : photosOnly(body)
+      ? PhotoPlan
+      : refs.length && !body.askFirst
+        ? PhotoChatPlan
+        : StylistPlan;
   // jedes Outfit läuft durch denselben Schluss wie die ganze Antwort, damit die App nach genau denselben Teilen sucht
-  const early = (o: PlannedOutfit) =>
-    void finishPlan({ outfits: [o] }, body, baseRequest, provider, 'gemini').then((r) => {
+  const early = (o: AnyPlan) =>
+    void finishPlan(o, body, baseRequest, provider, 'gemini').then((r) => {
       if (r.deferred) onLook?.({ look: r.deferred.plans[0], request: r.request });
     });
   const out = await timed('plan', () =>
-    plan(buildSystemPrompt(locale, provider.id), parts, shape, onLook && provider.defer ? early : undefined),
+    plan(
+      buildSystemPrompt(locale, provider.id, guideFor(body, baseRequest, research?.text)),
+      parts,
+      shape,
+      onLook && provider.defer ? early : undefined,
+    ),
   );
   const result = await finishPlan(out, body, baseRequest, provider, 'gemini');
   return research ? { ...result, research } : result;

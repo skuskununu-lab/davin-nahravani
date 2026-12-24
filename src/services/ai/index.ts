@@ -190,6 +190,7 @@ async function completeDeferred(
         }
       : undefined,
     onProgress,
+    ownStyle: !!(body.images?.length || body.message?.trim() || request.styleText?.trim()),
     taste: body.taste,
     diag,
     trace,

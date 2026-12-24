@@ -90,7 +90,19 @@ export type ProductMode = 'channel3' | 'demo';
 const MAX_REFS = 3;
 
 /** offene Budget-Frage mit allem, was man nach dem „Ja“ zum Suchen braucht */
-type OpenAsk = BudgetAsk & { request: OutfitRequest; images: ReferenceImage[]; wishItems: Product[] };
+type OpenAsk = BudgetAsk & Required<Pick<Round, 'request' | 'images' | 'history' | 'wishItems'>>;
+
+/** Was der Stylist für eine Runde bekommt; „Neu mischen“ fragt mit genau demselben noch einmal */
+interface Round {
+  request: OutfitRequest;
+  message?: string;
+  images?: ReferenceImage[];
+  /** nur im Chat: was davor gesagt wurde */
+  history?: { role: 'user' | 'assistant'; text: string }[];
+  ownIds?: string[];
+  /** Teil von der Merkliste, um das die Outfits gebaut werden */
+  wishItems?: Product[];
+}
 
 /** Meldungen des Ablaufs → Schritt im Fortschritts-Balken */
 const PROGRESS_STEP: Record<'search' | 'photos' | 'looks', ProgressStep> = {
@@ -318,11 +330,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   // Immer die aktuellen Werte in async-Funktionen benutzen
-  const lastRequest = useRef<OutfitRequest | null>(null);
+  /** Runde der gezeigten Outfits (nach einem Neustart nur die Wünsche) */
+  const lastRound = useRef<Round | null>(null);
   /** Formular bei der letzten Chat-Nachricht */
   const formAtChat = useRef<OutfitRequest | null>(null);
-  // Teil von der Merkliste der letzten Anfrage: bleibt beim „Neu mischen“ drin
-  const lastWish = useRef<Product[]>([]);
   const latest = useRef({
     request,
     chatRequest,
@@ -430,7 +441,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSaved(data.saved);
       setOutfits(data.looks);
       setToday(null);
-      lastRequest.current = data.looks[0]?.request ?? null;
+      const shown = data.looks[0]?.request;
+      lastRound.current = shown ? { request: shown, images: data.formRefs } : null;
       setWishlist(data.wishlist);
       setRatings(data.ratings);
       setTaste(data.taste);
@@ -522,8 +534,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToday(null);
     askRef.current = null;
     setBudgetAsk(null);
-    lastRequest.current = null;
-    lastWish.current = [];
+    lastRound.current = null;
     setRequest(defaultRequest());
     setPreferencesState(emptyPreferences());
     setFormRefs([]);
@@ -548,24 +559,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   /** gemeinsamer Weg für Formular und Chat */
   const runStylist = useCallback(
-    async (opts: {
-      request: OutfitRequest;
-      message?: string;
-      images?: ReferenceImage[];
-      ownIds?: string[];
-      askFirst?: boolean;
-      /** Teil von der Merkliste, um das die Outfits gebaut werden */
-      wishItems?: Product[];
-      /** Budget schon nach „Ja“ um bis zu 10 % erhöht → nicht noch einmal fragen */
-      budgetRaised?: boolean;
-      /** Outfit 1 zuerst zeigen (Formular, Neu mischen); wird aufgerufen, sobald es mit allen Bildern da ist */
-      onFirst?: () => void;
-    }): Promise<StylistResponseBody | null> => {
+    async (
+      opts: Round & {
+        askFirst?: boolean;
+        /** Budget schon nach „Ja“ um bis zu 10 % erhöht → nicht noch einmal fragen */
+        budgetRaised?: boolean;
+        /** Outfit 1 zuerst zeigen (Formular, Neu mischen); wird aufgerufen, sobald es mit allen Bildern da ist */
+        onFirst?: () => void;
+      },
+    ): Promise<StylistResponseBody | null> => {
       // null = Anfrage zählt nicht mehr (z. B. inzwischen abgemeldet)
       const run = runs.current();
       const progress = startProgress();
-      const { messages: msgs, taste: tst, locale: loc, wardrobe: wr, preferences: prefs } = latest.current;
-      const history = msgs.filter((m) => m.id !== 'welcome').map((m) => ({ role: m.role, text: m.text }));
+      const { taste: tst, locale: loc, wardrobe: wr, preferences: prefs } = latest.current;
       const images = (opts.images ?? [])
         .filter((i) => i.base64)
         .map((i) => ({
@@ -623,7 +629,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             preferences: prefs,
           },
           message: opts.message,
-          history,
+          history: opts.history,
           images,
           ownItems: [...ownItems.map(toPayload), ...wishItems.map(wishPayload)],
           askFirst: opts.askFirst,
@@ -675,14 +681,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             outfits: restore(result.budgetAsk.outfits),
             request: asked,
             images: opts.images ?? [],
+            history: opts.history ?? [],
             wishItems,
           }
         : null;
       askRef.current = nextAsk;
       setBudgetAsk(nextAsk);
       if (withOwnPhotos.length) {
-        lastRequest.current = asked;
-        lastWish.current = wishItems;
+        const { request: wished, message, images: photos, history, ownIds: mine } = opts;
+        lastRound.current = { request: wished, message, images: photos, history, ownIds: mine, wishItems };
         // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden
         if (result.products === 'channel3') rememberForDaily(withOwnPhotos, localDay()).catch(() => {});
       }
@@ -716,12 +723,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const run = runs.begin();
       if (!run) return false;
       try {
-        const req = normalizeRequest(like?.request ?? lastRequest.current ?? latest.current.request);
-        // Neu mischen mit denselben Style-Fotos, sonst kommt ein ganz anderer Style
+        const { request: form, formRefs: photos } = latest.current;
+        // Neu mischen mit denselben Fotos und Worten wie eben (auch nach dem Chat), sonst kommt ein ganz anderer Style
+        const round = like ? { request: like.request, images: photos } : (lastRound.current ?? { request: form, images: photos });
         const result = await runStylist({
-          request: req,
-          images: latest.current.formRefs,
-          wishItems: like ? [] : lastWish.current,
+          ...round,
+          request: normalizeRequest(round.request),
           onFirst: onFirst ?? (() => {}),
         });
         return !!result && (result.outfits.length > 0 || !!result.budgetAsk);
@@ -742,8 +749,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     askRef.current = null;
     setBudgetAsk(null);
     setLastNotice(null);
-    lastRequest.current = { ...ask.request, maxBudget: ask.raised };
-    lastWish.current = ask.wishItems;
+    const { images, history, wishItems } = ask;
+    lastRound.current = { request: { ...ask.request, maxBudget: ask.raised }, images, history, wishItems };
     return list;
   }, []);
 
@@ -768,7 +775,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!run) return false;
       try {
         const raised = { ...ask.request, maxBudget: ask.raised };
-        const result = await runStylist({ request: raised, images: ask.images, wishItems: ask.wishItems, budgetRaised: true });
+        const { images, history, wishItems } = ask;
+        const result = await runStylist({ request: raised, images, history, wishItems, budgetRaised: true });
         if (!result) return false;
         if (!result.outfits.length && !result.limitReached)
           setLastNotice(i18n.t('results.budgetRaisedNone', { raised: euro(ask.raised), max: euro(ask.max) }));
@@ -831,7 +839,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Nischen-Stile aus der Nachricht lernen („was im Gorpcore-Stil“), kostet nichts
       setTaste((t) => learnFromText(t, opts.text));
       try {
-        const { request: form, chatRequest: chatReq } = latest.current;
+        const { request: form, chatRequest: chatReq, messages: before } = latest.current;
+        // was im Chat steht, gilt nur im Chat: im Formular zählen Fotos und Knöpfe (alte Chat-Wünsche verwässerten den Stil)
+        const history = before.filter((m) => m.id !== 'welcome').map((m) => ({ role: m.role, text: m.text }));
         // Es gilt das zuletzt Gesagte: was seit der letzten Chat-Nachricht im Formular geändert wurde
         // (z. B. Damen → Herren), kommt zu den Wünschen aus dem Chat dazu
         const base = opts.request ?? (chatReq ? { ...chatReq, ...changedSince(formAtChat.current, form) } : form);
@@ -873,6 +883,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           message: opts.text,
           // Fotos, die eigene Teile sind, sind keine Stil-Vorlagen
           images: added.length ? [] : opts.images,
+          history,
           ownIds: ownIds.length ? ownIds : base.ownItemIds,
           askFirst: opts.askFirst,
           ...(raise ? { request: { ...ask!.request, maxBudget: ask!.raised }, budgetRaised: true, message: undefined } : {}),
@@ -983,8 +994,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setLastNotice(null);
           askRef.current = null;
           setBudgetAsk(null);
-          lastRequest.current = res.outfits[0].request ?? null;
-          lastWish.current = [];
+          const { request: from } = res.outfits[0];
+          lastRound.current = from ? { request: from, images: latest.current.formRefs } : null;
           track('closet_outfits');
         } else if (previous) setLastNotice(i18n.t('closet.failed'));
         return { ok: res.outfits.length > 0, missing: res.missing };

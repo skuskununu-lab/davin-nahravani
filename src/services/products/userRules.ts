@@ -8,6 +8,7 @@
 import { nearestColorId } from '@/data/catalog';
 import { fabricMatch, fabricsForSlot, type FabricId } from '@/data/fabrics';
 import type { Product } from '@/services/types';
+import { hexToHsl } from '@/utils/colorHarmony';
 
 /** Farbwörter in Titeln (DE/EN) je Farbe aus data/catalog.ts COLORS – auch gebeugt („schwarze“, „dunkelblauer“) */
 const COLOR_WORDS: Record<string, RegExp> = {
@@ -27,6 +28,38 @@ const COLOR_WORDS: Record<string, RegExp> = {
   coral: /koralle|\bcoral\b/i,
   rose: /\bros[eé]\b|\brosa\b|altrosa/i,
   khaki: /\bkhaki\b/i,
+};
+
+/**
+ * Farben, die es im Formular nicht gibt, die KI aber plant („rote Lederjacke“, „lila Cordhose“). Vorher kannte die App
+ * sie nicht und nahm irgendeine Farbe. Am Teil erkannt am Farbton des Fotos: von/bis auf dem Farbkreis, Mindest-Sättigung.
+ */
+const HUES: Record<string, { words: RegExp; from: number; to: number; min: number; light?: [number, number] }> = {
+  red: { words: /(?<!wein|rosa|rost)rot(?:e[nmrs]?)?\b|\bred\b|scarlet/i, from: 344, to: 12, min: 0.45, light: [0.3, 0.65] },
+  orange: { words: /\borange|\brost|terr?akotta|terracotta|\brust\b/i, from: 10, to: 40, min: 0.55 },
+  yellow: { words: /gelb|\byellow\b|\bsenf|mustard/i, from: 40, to: 68, min: 0.45 },
+  green: { words: /(?<!mint|oliv)grün|\bgreen\b|smaragd|emerald/i, from: 70, to: 172, min: 0.15 },
+  teal: { words: /petrol|türkis|\bteal\b|turquoise/i, from: 165, to: 205, min: 0.2 },
+  blue: {
+    words: /(?<!dunkel|hell|baby|marine|jeans|denim)blau|(?<!light |baby |denim )\bblue\b|kobalt|cobalt/i,
+    from: 198,
+    to: 256,
+    min: 0.25,
+    light: [0.25, 0.92],
+  },
+  purple: { words: /\blila|violett|\bpurple\b|flieder|aubergine|pflaume|\bplum\b|lavendel|lavender/i, from: 250, to: 325, min: 0.12 },
+  pink: { words: /\bpink|fuchsia|magenta/i, from: 300, to: 352, min: 0.3, light: [0.45, 0.92] },
+};
+const BEIGE = /beige|sandfarb|\bsand\b|taupe|\bnude\b/i;
+/** Farben ohne eigenen Eintrag in COLORS, die dort nahe Verwandte haben */
+const NEAR: Record<string, string[]> = { beige: ['cream', 'khaki', 'camel'], blue: ['navy'] };
+
+const showsHue = (hex: string, id: string): boolean => {
+  const c = hexToHsl(hex);
+  const h = HUES[id];
+  const [dark, bright] = h?.light ?? [0.1, 0.92];
+  if (!c || !h || c.s < h.min || c.l < dark || c.l > bright) return false;
+  return h.from > h.to ? c.h >= h.from || c.h <= h.to : c.h >= h.from && c.h <= h.to;
 };
 
 /** ab diesem Anteil am Foto (Channel3-Farbanalyse) gilt eine Farbe als „deutlich zu sehen“, darunter z. B. ein kleines Logo */
@@ -52,14 +85,19 @@ export function hitsNoGoColor(p: Product & { colorIds?: string[] }, avoid?: stri
 /** Farben (ids), die ein Text nennt – z. B. der Suchtext oder die Beschreibung der KI („dunkelblaues Overshirt“) */
 export function colorsInText(text: string): string[] {
   const clean = text.replace(LOGO_WORD, ' ');
-  return Object.keys(COLOR_WORDS).filter((c) => COLOR_WORDS[c].test(clean));
+  return [
+    ...Object.keys(COLOR_WORDS).filter((c) => COLOR_WORDS[c].test(clean)),
+    ...Object.keys(HUES).filter((c) => HUES[c].words.test(clean)),
+    ...(BEIGE.test(clean) ? ['beige'] : []),
+  ];
 }
 
 /** true = auf dem Teil ist eine dieser Farben zu sehen (Foto-Farben oder Titel) */
 export function showsColor(p: Product & { colorIds?: string[] }, colors: string[]): boolean {
-  if (colorIdsOf(p).some((c) => colors.includes(c))) return true;
+  const near = colors.flatMap((c) => [c, ...(NEAR[c] ?? [])]);
+  if (colorIdsOf(p).some((c) => near.includes(c)) || colors.some((c) => showsHue(p.colorHex, c))) return true;
   const title = `${p.name.de} ${p.name.en}`.replace(LOGO_WORD, ' ');
-  return colors.some((c) => COLOR_WORDS[c]?.test(title));
+  return colors.some((c) => (COLOR_WORDS[c] ?? HUES[c]?.words ?? BEIGE).test(title));
 }
 
 /**

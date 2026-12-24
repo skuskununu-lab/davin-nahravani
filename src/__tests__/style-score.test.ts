@@ -81,6 +81,35 @@ describe('Stil-Regeln für echte Teile', () => {
     expect(bestCombo([...base, slot('accessory', [bad])], []).items).toHaveLength(3);
   });
 
+  it('Stil aus Fotos oder Worten: geplanter Muster-Mix und Farbblock sind kein Stilbruch (Davin 24.12.)', () => {
+    const jacket = item('outer', 'jacket', 'Jacke Leopard Print', '#C1121F');
+    const zebra = item('top', 'shirt', 'Hemd Zebra Muster', '#FF3EA5');
+    const plain = item('top', 'shirt', 'Hemd', WHITE);
+    const slots = [slot('outer', [jacket]), slot('top', [zebra, plain])];
+    const planned = {
+      outer: { type: 'jacket' as const, query: 'Damen Jacke Leopard rot' },
+      top: { type: 'shirt' as const, query: 'Damen Hemd Zebra pink' },
+    };
+    // nur Knöpfe getippt: wie bisher das ruhige Teil
+    expect(bestCombo(slots, []).items).toContain(plain);
+    expect(styleBreaks([jacket, zebra])).toEqual(expect.arrayContaining(['muster']));
+    // so geplant: das Muster gehört dazu, die Punkte zum Plan entscheiden
+    expect(styleBreaks([jacket, zebra], planned)).toEqual([]);
+    const byPlan = slots.map((s) => ({ ...s, list: s.list.map(({ p }) => ({ p, points: pieceScore(p, planned[p.slot as 'top'], { temperature: 15 }) })) }));
+    expect(bestCombo(byPlan, [], {}, planned).items).toContain(zebra);
+    // ein ungeplantes zweites Muster stört weiter
+    expect(styleBreaks([jacket, zebra], { ...planned, outer: { type: 'jacket', query: 'Damen Jacke rot' }, top: { type: 'shirt', query: 'Damen Hemd pink' } })).toContain('muster');
+  });
+
+  it('kurze Stoffnamen zählen, „Lack“ steckt aber nicht in „Black“', () => {
+    const wanted = { type: 'trousers' as const, query: 'Damen Hose Lack schwarz' };
+    const shiny = item('bottom', 'trousers', 'Lackhose', BLACK);
+    const other = item('bottom', 'trousers', 'Pants Black', BLACK);
+    expect(pieceScore(shiny, wanted, { temperature: 15 })).toBeGreaterThan(pieceScore(other, wanted, { temperature: 15 }));
+    const plain = item('bottom', 'trousers', 'Pants', BLACK);
+    expect(pieceScore(other, wanted, { temperature: 15 })).toBe(pieceScore(plain, wanted, { temperature: 15 }));
+  });
+
   it('nimmt nie zweimal dasselbe Teil und rechnet auch bei vielen Treffern schnell', () => {
     const many = (s: Slot, t: GarmentType) => Array.from({ length: 12 }, () => item(s, t, 'Teil', NAVY));
     const start = Date.now();

@@ -12,7 +12,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 
-import { claudeStylist, formOnly, hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
+import { claudeStylist, formOnly, hasClaudeCredentials, photosOnly } from '@/services/ai/claude-stylist.server';
 import { guard } from '@/services/guard.server';
 import { quotaReached, takeQuota } from '@/services/quota.server';
 import { scope, scoped, streamed, usageReport } from '@/services/requestScope.server';
@@ -149,7 +149,7 @@ async function handlePost(request: Request): Promise<Response> {
       };
     }
   };
-  // ohne Worte und Fotos: jedes fertig geplante Outfit sofort schicken, die App sucht seine Teile dann schon
-  if (body.stream && stylist === geminiStylist && live?.defer && formOnly(body)) return streamed(answer);
+  // ohne Worte: jedes fertig geplante Outfit sofort schicken, die App sucht seine Teile dann schon
+  if (body.stream && stylist === geminiStylist && live?.defer && (formOnly(body) || photosOnly(body))) return streamed(answer);
   return Response.json(await answer());
 }

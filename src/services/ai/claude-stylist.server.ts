@@ -20,6 +20,7 @@ import { COLORS } from '@/data/catalog';
 import { FABRICS, fabricsForSlot, fabricsInText, type FabricId } from '@/data/fabrics';
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { STYLE_GUIDE } from '@/data/styleGuide';
+import { chipsNamed, researchedStyle, styleGuideFor, STYLE_NAMES } from '@/data/styleLibrary';
 import { budgetFloor, budgetSplit, CLOTHES_MAX } from '@/services/products/budget';
 import { watchAllowed, watchHint } from '@/services/products/watches';
 import { fulfillPlans } from '@/services/products/fulfill';
@@ -91,11 +92,36 @@ export type StylistPlanOutput = z.infer<typeof StylistPlan>;
  * genau im Formular und eine Chat-Antwort zeigt niemand an → die KI schreibt nur die Outfits (Davin 22.12., Tempo).
  */
 export const OutfitsPlan = StylistPlan.pick({ outfits: true });
-export type AnyPlan = z.infer<typeof OutfitsPlan> & Partial<StylistPlanOutput>;
+/**
+ * Mit Referenzfotos schreibt die KI zuerst auf, was sie sieht, und plant erst danach (Davin 24.12.: „die ist irgendwie
+ * nicht schlau“). Nur Fotos aus dem Formular: die Wünsche stehen dort genau, also auch hier nur die Outfits.
+ */
+const seen = z
+  .string()
+  .describe(
+    'Look at the reference photos first. Per photo: exact style name, then the signature pieces with colour, cut and material. English keywords, max 45 words in total',
+  );
+export const PhotoPlan = z.object({ style: seen, outfits: StylistPlan.shape.outfits });
+export const PhotoChatPlan = z.object({ style: seen, ...StylistPlan.shape });
+export type AnyPlan = z.infer<typeof OutfitsPlan> & Partial<StylistPlanOutput> & { style?: string };
 export function formOnly(body: StylistRequestBody): boolean {
   return (
     !body.askFirst && !body.message?.trim() && !body.images?.length && !body.history?.length && !body.request.styleText?.trim()
   );
+}
+
+/** nur Fotos und Knöpfe im Formular, keine Worte */
+export function photosOnly(body: StylistRequestBody): boolean {
+  return !!body.images?.length && formOnly({ ...body, images: [] });
+}
+
+/** Stil-Wissen für Fotos und genannte Stile (nur die passenden Stile, s. styleLibrary.ts); null = allgemeines Wissen */
+export function guideFor(body: StylistRequestBody, request: OutfitRequest, research?: string): string | null {
+  if (formOnly(body) || body.askFirst) return null;
+  const photos = !!body.images?.length;
+  // die Recherche hat Fotos und Worte schon zu einem Stil-Namen gemacht; ohne sie zählen die Worte
+  const words = researchedStyle(research) || request.styleText || (photos ? '' : styleMessage(body));
+  return styleGuideFor(words ?? '', photos, !!research);
 }
 
 export function hasClaudeCredentials(): boolean {
@@ -106,7 +132,12 @@ const GARMENT_LIST = GARMENT_TYPES.map(
   (t) => `${t} (${GARMENTS[t].slot}${GARMENTS[t].audiences.length === 1 ? ', women only' : ''})`,
 ).join(', ');
 
-export function buildSystemPrompt(locale: Locale, providerId: ProductProvider['id']): string {
+const STYLE_RULE = `5. Reference photos ("looks I like") are the strongest style signal – stronger than the style chips in the form. Read the clothing style from them: the scene or subculture (e.g. German rap streetwear, Russian/Eastern-European street style, old money, gorpcore), typical pieces, silhouette and fit, colours, materials, brands or logos you can see. Judge only the clothes, never who the person is. All 3 outfits must clearly be in that style (variations of it, not something else), and the search texts must name the typical pieces of that style (e.g. "Herren Trainingsjacke Vintage schwarz", "Herren Baggy Jeans", "Herren Rahmen-Sonnenbrille"). Say in one short sentence which style you see and what you take from it. If the user names a style, artist or scene in words, use that too.`;
+/** dieselbe Regel, wenn der Stil bekannt ist: näher am Foto, auch ausgefallen */
+const PHOTO_RULE = `5. The style of the reference photos ("looks I like") or of the user's own words is the most important thing – stronger than the form, the learned taste and the user's age. Read it from the clothes only, never judge who the person is. The search texts name the typical pieces of that style with colour, cut and material, e.g. "Herren Nietenjacke Leder schwarz", "Damen Schlaghose Cord orange", "Herren Trainingsjacke Vintage schwarz". Someone who knows the scene must recognise it in every outfit at first glance. If you write a reply, say in one short sentence which style you see.`;
+
+/** guide = Stil-Wissen aus guideFor() */
+export function buildSystemPrompt(locale: Locale, providerId: ProductProvider['id'], guide: string | null = null): string {
   const lang = locale === 'de' ? 'German (simple, warm, casual "du")' : 'English';
   const queryLang = providerId === 'channel3' ? 'German, like a search in a German online shop' : 'German';
   return `You are the personal stylist inside the app "Outfitbuilder".
@@ -116,7 +147,9 @@ How you plan an outfit:
 - One piece per body area. Always top, bottom and shoes. Add outerwear when it is cool (below ~17 °C), raining, or the occasion is formal. Add headwear or one accessory (see ACCESSORY) only when it adds something.
 - For each piece give its garment type (one of: ${GARMENT_LIST}), a precise search text and a max price.
 - The search text is in ${queryLang}: start with "Damen" or "Herren", then colour, material and cut, e.g. "Herren Rollkragenpullover Merinowolle dunkelgrün" or "Damen Wollmantel camel lang". Be specific so the photos of the 3 outfits look coherent.
-- Match the weather, keep formality consistent, build on neutrals with at most one accent colour.
+- Match the weather, keep formality consistent, ${
+    guide ? 'and let the style decide the colours, prints and volume' : 'build on neutrals with at most one accent colour'
+  }.
 - Garment type "watch" only if the request contains a line starting with "Watch:"; otherwise never plan one.
 - The 3 outfits must be clearly different (different main pieces or colour story).
 - Shoes are chosen for each outfit on their own: they must fit that outfit's style, occasion and weather (and the user's liked/never-wear shoes). Each of the 3 outfits gets different shoes (another shoe model, colour or material – not 3 times the same search). Name the exact shoe in the search text, e.g. "Herren Chelsea Boots Wildleder braun", "Herren Retro Sneaker Wildleder grau grün", "Damen Loafer Leder schwarz Plateau" – never just "Herren Sneaker schwarz".
@@ -130,7 +163,7 @@ Strict rules – never break them:
    Use the budget (the user's wish): with a maxBudget the outfit total should land just below it (you get the target range), not far cheaper. The higher the budget, the better the pieces: finer fabrics (cashmere, merino, silk, fine leather, suede) and brands of that price level that fit the style. From about 1,500 € per outfit choose premium and niche luxury brands that fit the style (e.g. Moorer, Loro Piana, Brunello Cucinelli, Zegna, Herno, Kiton, Our Legacy, The Row, Khaite, Totême, Max Mara, Bottega Veneta) and write the brand into the search text. Without a budget (maxBudget null) price does not matter.
 3. Women-only garment types (heels, skirt) never appear in a men's outfit.
 4. If the user has own pieces, they are part of every outfit – do not plan another piece for their body area; plan the rest around them (colour, fit, occasion).
-5. Reference photos ("looks I like") are the strongest style signal – stronger than the style chips in the form. Read the clothing style from them: the scene or subculture (e.g. German rap streetwear, Russian/Eastern-European street style, old money, gorpcore), typical pieces, silhouette and fit, colours, materials, brands or logos you can see. Judge only the clothes, never who the person is. All 3 outfits must clearly be in that style (variations of it, not something else), and the search texts must name the typical pieces of that style (e.g. "Herren Trainingsjacke Vintage schwarz", "Herren Baggy Jeans", "Herren Rahmen-Sonnenbrille"). Say in one short sentence which style you see and what you take from it. If the user names a style, artist or scene in words, use that too.
+${guide ? PHOTO_RULE : STYLE_RULE}
 6. If the form lists onlyThesePieces (body areas: head, outer, top, bottom, shoes, accessory), plan exactly those areas and nothing else – the user does not need the others.
 
 If you get a "Style research" note, it describes the style of the photos and what is popular in it right now – follow it closely (palette, cuts, fit, materials, how the pieces are combined).
@@ -144,7 +177,7 @@ Write "reply", "suggestions", "title" and "description" in ${lang}.${
       : ''
   }
 
-${STYLE_GUIDE}`;
+${guide ?? STYLE_GUIDE}`;
 }
 
 /** Gewählte Stoffe als feste Vorgabe; manche gibt es nur für bestimmte Teile (Spitze als Oberteil, Tweed als Jacke) */
@@ -260,7 +293,7 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
   return [
     `Current wishes from the form and earlier chat (defaults – the newest message wins): ${JSON.stringify(form)}`,
     photoStyle
-      ? 'STYLE = the reference photos. Every outfit must clearly be in the same style as the photos (same scene, cuts, colours, vibe). Do not mix in other styles.'
+      ? `STYLE = the reference photos. Outfit 1 stays closest to them: the same kinds of pieces, colours, cuts and shoe type. Outfits 2 and 3 vary the pieces and stay in exactly the same style. If the photos show clearly different styles, give each photo its own outfit instead of a compromise. Each title names the style. Do not mix in other styles.`
       : '',
     request.styleText
       ? `STYLE in the user's own words: ${JSON.stringify(request.styleText)}. ${
@@ -269,7 +302,11 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
             : 'Every outfit must clearly be in this style, also when it is unusual or niche.'
         } Name its typical pieces, cuts, materials and colours in the search texts. Only the newest message can change this style.`
       : '',
-    age ? `Age hint (${request.age} years): ${age.hint}` : '',
+    age
+      ? ownStyle
+        ? `Age: ${request.age} years – use it only for a flattering fit, the style stays that of the ${ownStyle}.`
+        : `Age hint (${request.age} years): ${age.hint}`
+      : '',
     request.preferences
       ? `Personal preferences from the user's settings (always respect them unless the newest message says otherwise): ${JSON.stringify(request.preferences)}`
       : '',
@@ -303,11 +340,11 @@ type ImageType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 const IMAGE_TYPES: ImageType[] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 export const RESEARCH_PROMPT = `You are a fashion researcher for a styling app. Look at the reference photos (clothes only – never identify people) and the user's words.
-1. Name the style precisely (scene/subculture/era, e.g. "German rap streetwear", "Russian/Eastern-European street style", "old money", "gorpcore").
+1. The first line is always "STYLE: " and the most precise style name (or two for a mix). Known names: ${STYLE_NAMES}. Fits none of them? Use your own precise name (scene, subculture, era, country). Judge by the special pieces, materials, shoes and jewellery; never call it streetwear, casual or minimal when the clothes show more than that. If the photos show clearly different styles, name each one ("STYLE: Goth; Western"). No photos and no style in the words: "STYLE: open".
 2. Use web search (1-2 searches) to check what is popular in exactly this style right now: key pieces, cuts, colours, materials, typical brands – and what is out.
 3. Read the photos like a stylist: colour palette (name the exact colours and whether tonal, neutral or with one accent), fit and proportions (where the volume sits, cropped/long, tucked or not), cuts, materials and textures, how the pieces are combined, the exact shoe type, layering and small details (cuffed hems, socks, jewellery, bag) that make the look.
 4. Brands: name every brand you can recognise on the photos (logo, label, signature design) – only if you are fairly sure – plus 2-3 similar brands that are usually cheaper.
-5. If several photos differ, keep what they have in common.
+5. If several photos show one style, keep what they have in common; if they show different styles, describe each one.
 6. Answer in English, max 180 words, as a compact brief: style name; palette; silhouette and fit; must-have pieces (with cut/colour/material); shoes; brands seen; similar cheaper brands; avoid. No links, no intro.`;
 
 /** Style aus Fotos und Nachricht erkennen und im Netz nachsehen, was darin gerade angesagt ist. */
@@ -399,7 +436,7 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
     max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    system: buildSystemPrompt(locale, provider.id),
+    system: buildSystemPrompt(locale, provider.id, guideFor(body, baseRequest, research?.text)),
     output_config: {
       effort: 'medium',
       format: betaZodOutputFormat(StylistPlan),
@@ -427,8 +464,11 @@ export async function finishPlan(
 ): Promise<StylistResponseBody> {
   const locale = body.locale ?? 'de';
   const u = out.updatedRequest;
+  // nur Fotos: die Style-Chips aus dem erkannten Stil ablesen (für alles, was ohne KI rechnet)
+  const chips = u || !out.style ? [] : chipsNamed(out.style);
   const request: OutfitRequest = normalizeRequest({
     ...baseRequest,
+    ...(chips.length && { styles: chips }),
     ...(u && {
       gender: u.gender,
       age: u.age ?? baseRequest.age,

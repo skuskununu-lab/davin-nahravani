@@ -2,6 +2,7 @@
  * Gemini-Anbindung (kostenlose KI) – ohne echte Anfrage, fetch wird simuliert.
  * @jest-environment node
  */
+import { chipsNamed } from '@/data/styleLibrary';
 import { resetSubrequests } from '@/services/subrequests.server';
 import { geminiStylist, parsePlan } from '@/services/ai/gemini-stylist.server';
 import { demoProvider } from '@/services/products';
@@ -102,7 +103,7 @@ it('mit Fotos, eigenen Style-Worten, Chat oder Rückfrage bleibt die ganze Antwo
   const request = { ...defaultRequest(), gender: 'men' as const };
   const cases = [
     { request, message: 'etwas wärmer' },
-    { request, images: [{ base64: 'AAAA', mimeType: 'image/png' }] },
+    { request, message: 'so in der Art', images: [{ base64: 'AAAA', mimeType: 'image/png' }] },
     { request, askFirst: true },
     { request, history: [{ role: 'user' as const, text: 'bis 200 €' }] },
     { request: { ...request, styleText: 'Dark Academia' } },
@@ -111,8 +112,41 @@ it('mit Fotos, eigenen Style-Worten, Chat oder Rückfrage bleibt die ganze Antwo
     resetSubrequests();
     await geminiStylist({ locale: 'de', ...body }, { ...demoProvider, defer: true });
     const schema = JSON.parse(fetchMock.mock.calls.at(-1)![1].body).generationConfig.responseJsonSchema;
-    expect(Object.keys(schema.properties)).toEqual(['reply', 'suggestions', 'updatedRequest', 'outfits']);
+    // Fotos: erst aufschreiben, welcher Stil zu sehen ist, dann planen (Davin 24.12.)
+    const seen = 'images' in body ? ['style'] : [];
+    expect(Object.keys(schema.properties)).toEqual([...seen, 'reply', 'suggestions', 'updatedRequest', 'outfits']);
   }
+});
+
+it('nur Fotos und Knöpfe: Stil und Outfits, die Wünsche bleiben genau wie im Formular (Davin 24.12.)', async () => {
+  const note = 'STYLE: Goth\nPalette: black. Shoes: platform boots.';
+  fetchMock.mockImplementation(async (url: string) =>
+    String(url).includes('3.5-flash-lite')
+      ? reply(note)
+      : reply(JSON.stringify({ style: 'Goth: black lace, platform boots', outfits: plan.outfits })),
+  );
+  const request = { ...defaultRequest(), gender: 'men' as const, maxBudget: 900, styles: ['minimal' as const] };
+  const images = [{ base64: 'AAAA', mimeType: 'image/png' }];
+  const res = await geminiStylist({ locale: 'de', request, images }, { ...demoProvider, defer: true });
+  // genauso viele KI-Aufrufe wie vorher: Recherche und Plan
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  const sent = JSON.parse(fetchMock.mock.calls[1][1].body);
+  expect(Object.keys(sent.generationConfig.responseJsonSchema.properties)).toEqual(['style', 'outfits']);
+  const system = sent.systemInstruction.parts[0].text;
+  expect(system).toContain('THE STYLE OF THIS REQUEST');
+  expect(system).toContain('- Goth');
+  expect(system).not.toContain('Old money');
+  expect(res.request).toMatchObject({ gender: 'men', maxBudget: 900 });
+  // die Knöpfe folgen dem erkannten Stil
+  expect(res.request.styles).toEqual(chipsNamed('Goth'));
+  expect(res.deferred?.plans).toHaveLength(1);
+});
+
+it('fehlt in der Antwort nur der Stil-Name, gibt es keinen zweiten bezahlten Versuch', async () => {
+  fetchMock.mockResolvedValueOnce(reply('STYLE: Goth')).mockResolvedValueOnce(reply(JSON.stringify({ outfits: plan.outfits })));
+  const images = [{ base64: 'AAAA', mimeType: 'image/png' }];
+  await geminiStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men' }, images }, { ...demoProvider, defer: true });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 it('versucht es ohne Schema-Zwang noch einmal, wenn das Modell das Schema ablehnt', async () => {

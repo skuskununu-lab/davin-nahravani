@@ -25,7 +25,7 @@ import {
   slotFloor,
 } from './budget';
 import { completeLook, REQUIRED, wrongKind } from './pieceKind';
-import { bestCombo, byStyle, fitsWith, formalityGap, pieceScore, styleBreaks, type ComboSlot } from './styleScore';
+import { bestCombo, byStyle, fitsWith, formalityGap, pieceScore, styleBreaks, type ComboSlot, type Planned } from './styleScore';
 import { watchCap, watchFloor } from './watches';
 import {
   isAngledFallback,
@@ -170,6 +170,8 @@ export interface FulfillContext {
   onOutfit?: (ready: Outfit[]) => void;
   /** echter Fortschritt (Davin 22.12.): fertige Suchen, geprüfte Teile, fertige Outfits */
   onProgress?: (event: FulfillProgress) => void;
+  /** Stil kommt aus Fotos oder eigenen Worten: was die KI dafür mutig geplant hat, gilt nicht als Stilbruch */
+  ownStyle?: boolean;
   /** gelernter Geschmack: entscheidet mit, welches von mehreren passenden Teilen genommen wird */
   taste?: TasteProfile | null;
   /** wird gefüllt: woran es lag, wenn kein Outfit herauskommt (für eine ehrliche Meldung) */
@@ -563,7 +565,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         if (!outfit || (outfit.budget && !outfit.budget.ok)) return;
         // Farben beißen sich und es werden noch Teile geprüft: lieber kurz auf ein besseres Teil warten
         // (genauso, wenn es noch weit unter dem Budget liegt)
-        const better = styleBreaks(outfit.items).includes('farbe') || outfit.budget?.low;
+        const better = styleBreaks(outfit.items, plannedOf(look.pieces)).includes('farbe') || outfit.budget?.low;
         if (tooCheap(outfit)) return;
         if (better && !lookKeys[index].every((k) => settled.has(k))) return;
         ids.forEach((id) => usedIds.add(id));
@@ -854,6 +856,11 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     return !own.length && !request.slots?.length;
   }
 
+  function plannedOf(pieces: PlanPiece[]): Planned | undefined {
+    if (!ctx.ownStyle) return undefined;
+    return Object.fromEntries(pieces.filter((p) => !p.ownItemId).map((p) => [p.slot, p]));
+  }
+
   /** Outfits aus den Plänen zusammenstellen (gleiche Regeln für „sofort zeigen“ und den Rest) */
   function assemble(list: typeof normalized, env: PhotoEnv, usedIds: Set<string>, usedTitles: Set<string>): Outfit[] {
     const { okIds, angledOnly, turn, results, extraShoes, checked } = env;
@@ -910,7 +917,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       if (missingRequired) continue;
       // Beste Kombination statt Teil für Teil (Davin 22.12., Phase 7): Farben, Muster, Leder, Schick, Wetter, Budget
       const max = request.maxBudget;
-      const items = [...own, ...bestCombo(slotsToFill, own, { max, floor: budgetFloor(max) }).items];
+      const planned = plannedOf(pieces);
+      const items = [...own, ...bestCombo(slotsToFill, own, { max, floor: budgetFloor(max) }, planned).items];
 
       const allOptions = { ...options };
       const pools: Partial<Record<Slot, Product[]>> = {};
@@ -922,7 +930,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         // Stilbrüche nur, wenn das Outfit sonst über dem Budget liegt
         const swaps = (options[slot] ?? [])
           .filter((p) => p.id !== chosen?.id && ((!checked && !(strict && slot === 'shoes')) || okIds.has(p.id)))
-          .map((p) => ({ p, fit: fitsWith(p, rest) }))
+          .map((p) => ({ p, fit: fitsWith(p, rest, planned) }))
           .filter(({ fit }) => overMax || fit > -3)
           .sort((a, b) => Number(angledOnly.has(a.p.id)) - Number(angledOnly.has(b.p.id)) || b.fit - a.fit)
           .map(({ p }) => p);

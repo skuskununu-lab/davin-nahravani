@@ -181,3 +181,38 @@ test('„Danke“ im Chat: keine neue Runde, die Outfits bleiben; „Ok“ auf e
   await act(async () => app.sendChat('ok'));
   expect(asked).toHaveLength(3);
 });
+
+test('Formular nach einem Chat: nur Fotos und Knöpfe zählen, alte Chat-Wünsche nicht (Davin 24.12.)', async () => {
+  await start();
+  answer({ outfits: [look('a', [TOP, PANTS, BOOTS])] });
+  await act(async () => app.sendChat('Old Money fürs Büro'));
+  await act(async () => app.addFormRefs([{ uri: 'x', base64: 'GOTH', mimeType: 'image/jpeg' }]));
+  answer({ outfits: [look('b', [TOP, PANTS, BOOTS])] });
+  await act(async () => void (await app.createOutfits()));
+  expect(asked[1].history ?? []).toEqual([]);
+  expect(asked[1].images).toEqual([{ base64: 'GOTH', mimeType: 'image/jpeg' }]);
+  // im Chat selbst bleibt das Gesagte dabei
+  answer({ outfits: [look('c', [TOP, PANTS, BOOTS])] });
+  await act(async () => app.sendChat('etwas wärmer'));
+  expect(asked[2].history?.[0]).toEqual({ role: 'user', text: 'Old Money fürs Büro' });
+});
+
+test('„Neu mischen“ nimmt die Fotos und Worte der gezeigten Outfits, nicht die der Startseite', async () => {
+  await start();
+  await act(async () => app.addFormRefs([{ uri: 'x', base64: 'HOME', mimeType: 'image/jpeg' }]));
+  answer({ outfits: [look('a', [TOP, PANTS, BOOTS])] });
+  await act(async () => app.sendChat('so in der Art', [{ uri: 'y', base64: 'CHAT', mimeType: 'image/jpeg' }]));
+  answer({ outfits: [look('b', [TOP, PANTS, LOAFERS])] });
+  await act(async () => void (await app.shuffleOutfits()));
+  const { message, images, history, request } = asked[0];
+  expect(images).toEqual([{ base64: 'CHAT', mimeType: 'image/jpeg' }]);
+  // genau dieselbe Frage: die Stil-Recherche von eben passt noch, es kommt keine neue dazu
+  expect(asked[1]).toMatchObject({ message, images, history, request });
+  // danach wieder das Formular: Neu mischen folgt dem Formular
+  answer({ outfits: [look('c', [TOP, PANTS, BOOTS])] });
+  await act(async () => void (await app.createOutfits()));
+  answer({ outfits: [look('d', [TOP, PANTS, BOOTS])] });
+  await act(async () => void (await app.shuffleOutfits()));
+  expect(asked[3].images).toEqual([{ base64: 'HOME', mimeType: 'image/jpeg' }]);
+  expect(asked[3].message).toBeUndefined();
+});

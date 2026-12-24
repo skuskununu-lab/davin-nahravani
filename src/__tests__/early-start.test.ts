@@ -201,6 +201,35 @@ describe('/api/stylist stückweise', () => {
     expect(log.mock.calls.map(([l]) => l).join()).toMatch(/\[timing\].*"route":"\/api\/stylist"/);
   });
 
+  it('auch mit Fotos (ohne Worte) kommt jedes Outfit sofort; der erkannte Stil gilt vom ersten an (Davin 24.12.)', async () => {
+    const gemini = geminiStream([`{"style":"Goth: \\"black\\" lace","outfits":[${outfit(0)}`, ...PARTS.slice(1)]);
+    const asked: string[] = [];
+    global.fetch = (async (url: string) => {
+      asked.push(String(url));
+      return String(url).includes('streamGenerateContent')
+        ? gemini.response()
+        : Response.json({ candidates: [{ content: { parts: [{ text: 'STYLE: Goth\nPalette: black' }] } }] });
+    }) as unknown as typeof fetch;
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    const res = await stylist({ stream: true, images: [{ base64: 'AAAA', mimeType: 'image/png' }] });
+    const reader = res.body!.getReader();
+    const line = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value));
+    gemini.next();
+    const first = await line();
+    expect(first.look.title).toBe('Look 0');
+    gemini.next();
+    gemini.next();
+    await line();
+    await line();
+    const last = await line();
+    expect(last.deferred.plans).toHaveLength(3);
+    // die App sucht mit genau denselben Wünschen weiter
+    expect(last.request).toEqual(first.request);
+    expect(last.research.text).toContain('STYLE: Goth');
+    // Recherche und Plan, wie vorher
+    expect(asked).toHaveLength(2);
+  });
+
   it('ältere App, Chat-Nachricht oder Rückfrage: eine Antwort in einem Stück wie bisher', async () => {
     const asked: string[] = [];
     const text = `{"reply":"Hi","suggestions":[],"updatedRequest":${JSON.stringify(WISHES)},"outfits":[${[0, 1, 2].map(outfit)}]}`;
