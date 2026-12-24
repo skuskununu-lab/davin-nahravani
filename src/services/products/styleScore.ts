@@ -9,7 +9,7 @@ import type { GarmentType, OutfitRequest, Product, Slot, TasteProfile } from '@/
 import { colorsClash, colorsTonal, hexToHsl, isNeutralHex } from '@/utils/colorHarmony';
 import { remember } from '@/utils/remember';
 
-import { CLOTHES_MAX } from './budget';
+import { CLOTHES_MAX, SLOT_SHARE } from './budget';
 import { inSize, type SizeWish } from './sizes';
 import { colorsInText, showsColor } from './userRules';
 
@@ -236,6 +236,15 @@ const MAX_COMBOS = 3000;
 const DROP_POINTS = -1.2;
 
 /**
+ * Preisklasse (Davin 24.12.: „nicht irgendwelche Billigsachen in ultra teuren Outfits“): wievielmal so teuer das teuerste
+ * gekaufte Teil im Vergleich zum günstigsten ist, gemessen am üblichen Anteil seines Bereichs. Accessoires zählen nicht.
+ */
+export function priceSpread(items: Product[]): number {
+  const levels = items.filter((p) => p.source !== 'own' && p.slot !== 'accessory').map((p) => p.price / SLOT_SHARE[p.slot]);
+  return levels.length ? Math.max(...levels) / Math.min(...levels) : 1;
+}
+
+/**
  * Die beste Kombination aus geprüften Teilen. `fixed` = eigene Teile, die immer dabei sind.
  * Budget: Kombinationen im Budget gehen vor; darunter zählt, wie nah sie dran sind (floor).
  */
@@ -267,6 +276,8 @@ export function bestCombo(
       let total = points;
       if (money.max && price > money.max) total -= 6 + 6 * (price / money.max - 1);
       else if (money.floor && price < money.floor) total -= 5 * (1 - price / money.floor);
+      // bis zum Vierfachen ist es dieselbe Preisklasse, jede weitere Verdopplung zählt so viel wie ein kleiner Stilfehler
+      total -= 3 * Math.max(0, Math.log2(priceSpread(items)) - 2);
       if (total > best.points) best = { items: items.slice(fixed.length), points: total };
       return;
     }

@@ -16,7 +16,7 @@ import { outfitTotal } from '@/services/products/budget';
 import { findMoreOptions } from '@/services/products/moreOptions';
 import { checkedVersion, deviceVerdicts, knownVerdict, turnedPhoto } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
-import { otherShoes, pairsOf } from '@/services/products/sameShoe';
+import { boughtIn, otherPieces } from '@/services/products/samePiece';
 import { inSize } from '@/services/products/sizes';
 import { ADD_ITEM_ID, withoutMark } from '@/services/products/types';
 import { canShareImage } from '@/utils/shareImage';
@@ -194,8 +194,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   // Spar-Tipp bei Live-Teilen nur mit geprüftem Foto (Schuhe: Paar von vorne) – nie ein Teil ohne richtiges Bild vorschlagen
   const twinFor = (p: Product) =>
     similarCheaper(p, outfit, taste, (q) => {
-      // nie der Schuh aus einem der anderen Outfits
-      if (q.slot === 'shoes' && !otherShoes([q], pairsOf(looksBeside(outfit.id))).length) return null;
+      // nie ein Teil aus einem der anderen Outfits
+      if (!otherPieces([q], boughtIn(looksBeside(outfit.id))).length) return null;
       if (p.source !== 'channel3') return q;
       const c = offered(q);
       return c?.photoOk ? c : null;

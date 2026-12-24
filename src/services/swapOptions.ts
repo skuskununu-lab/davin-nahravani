@@ -5,6 +5,7 @@
  * Fotos prüft danach wie immer „Weitere Teile prüfen“ – ins Outfit kommen nur Teile mit geprüftem Foto.
  */
 import { GARMENTS } from '@/data/garments';
+import { classFloor } from '@/services/products/budget';
 import { shapeFound } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
 import type { Outfit, Product } from '@/services/types';
@@ -26,6 +27,7 @@ export async function searchSwapOptions(outfit: Outfit, product: Product, provid
       slot: product.slot,
       type: product.type,
       text: `${gender === 'men' ? 'Herren' : 'Damen'} ${name}`,
+      minPrice: classFloor(product.slot, outfit.request),
       tier: outfit.request.budget,
       styles: outfit.request.styles,
       limit: 30,
@@ -35,7 +37,7 @@ export async function searchSwapOptions(outfit: Outfit, product: Product, provid
   }
   const inOutfit = new Set(outfit.items.map((p) => p.id));
   const seen = new Set<string>();
-  // gleiche Regeln wie bei neuen Outfits: Damen/Herren, richtige Art, No-Go-Farben, Stoffe
+  // gleiche Regeln wie bei neuen Outfits: Damen/Herren, richtige Art, Preisklasse, No-Go-Farben, Stoffe
   return shapeFound(found, product.slot, product.type, outfit.request, null).filter((p) => {
       if (inOutfit.has(p.id) || seen.has(p.id)) return false;
     seen.add(p.id);

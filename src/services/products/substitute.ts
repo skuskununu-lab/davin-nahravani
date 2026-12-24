@@ -14,7 +14,7 @@ import { needsRefresh } from './fresh';
 import { checkedVersion, deviceVerdicts } from './photoVerdicts';
 import { completeLook } from './pieceKind';
 import { remoteProvider } from './remote';
-import { otherShoes, pairsOf } from './sameShoe';
+import { boughtIn, samePiece } from './samePiece';
 import { inSize, type SizeWish } from './sizes';
 
 /** so viele Teile der Tausch-Liste höchstens ansehen */
@@ -46,22 +46,22 @@ const spares = (p: Product, outfit: Outfit, taste?: TasteProfile | null): Produc
     .map(checkedVersion)
     .filter((q): q is Product => !!q?.photoOk && q.slot === p.slot);
 
-/** kein Schuh, der schon in einem anderen Outfit der Auswahl steckt (Davin 24.12.) */
-const isFree = (q: Product, pairs: Product[]) => q.slot !== 'shoes' || otherShoes([q], pairs).length > 0;
+/** kein Teil, das schon in einem anderen Outfit der Auswahl steckt (Davin 24.12.) */
+const isFree = (q: Product, taken: Product[]) => !taken.some((p) => samePiece(p, q));
 
 /**
  * bestes anderes Teil derselben Art, das zum Outfit und ins Budget passt; null = keins da
- * pairsBeside: die Schuhe der anderen Outfits dieser Auswahl
+ * beside: die Teile der anderen Outfits dieser Auswahl
  */
 export async function substituteFor(
   p: Product,
   outfit: Outfit,
   taste?: TasteProfile | null,
-  pairsBeside: () => Product[] = () => [],
+  beside: () => Product[] = () => [],
 ): Promise<Product | null> {
   await deviceVerdicts();
   const list = spares(p, outfit, taste)
-    .filter((q) => isFree(q, pairsBeside()))
+    .filter((q) => isFree(q, beside()))
     .slice(0, TRIES);
   if (!list.length) return null;
   const stock = await remoteProvider().stock!(needsRefresh(list), outfit.request);
@@ -71,24 +71,27 @@ export async function substituteFor(
     const now = stock.get(q.id) === null ? null : (stock.get(q.id) ?? q);
     // inzwischen teurer geworden: nie von selbst über das Budget
     if (!now || (max && now.price > p.price && others + now.price > max)) continue;
-    if ((await showable(now)) && isFree(now, pairsBeside())) return now;
+    if ((await showable(now)) && isFree(now, beside())) return now;
   }
   return null;
 }
 
 /**
- * Kommt ein Outfit später dazu und sein Schuh steckt inzwischen in einem schon gezeigten (dort kam er als Ersatz oder
- * durch Tauschen hinein): anderes geprüftes Paar aus seiner Tausch-Liste. Gibt es keins, kommt das Outfit nicht dazu.
+ * Kommt ein Outfit später dazu und eins seiner Teile steckt inzwischen in einem schon gezeigten (dort kam es als Ersatz
+ * oder durch Tauschen hinein): anderes geprüftes Teil aus seiner Tausch-Liste. Gibt es keins, kommt das Outfit nicht dazu.
  */
-export function pairsApart(list: Outfit[], shownIds: string[], taste?: TasteProfile | null): Outfit[] {
-  const pairs = pairsOf(list.filter((o) => shownIds.includes(o.id)));
+export function piecesApart(list: Outfit[], shownIds: string[], taste?: TasteProfile | null): Outfit[] {
+  const taken = boughtIn(list.filter((o) => shownIds.includes(o.id)));
   return list.flatMap((o) => {
     if (shownIds.includes(o.id)) return [o];
-    const double = pairsOf([o]).find((p) => !isFree(p, pairs));
-    const other = double && spares(double, o, taste).find((q) => isFree(q, pairs) && !cropped(q) && !isUncuttable(cutoutUri(q) ?? '', true));
-    if (double && !other) return [];
-    const look = other ? withBudget({ ...o, items: o.items.map((p) => (p === double ? other : p)) }) : o;
-    pairs.push(...pairsOf([look]));
+    let look = o;
+    for (const double of boughtIn([o]).filter((p) => !isFree(p, taken))) {
+      const uncuttable = (q: Product) => isUncuttable(cutoutUri(q) ?? '', q.slot === 'shoes');
+      const other = spares(double, look, taste).find((q) => isFree(q, taken) && !cropped(q) && !uncuttable(q));
+      if (!other) return [];
+      look = withBudget({ ...look, items: look.items.map((p) => (p === double ? other : p)) });
+    }
+    taken.push(...boughtIn([look]));
     return [look];
   });
 }

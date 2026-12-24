@@ -255,8 +255,8 @@ async function completeDeferred(
       total: euroText(diag.tooCheap ?? 0, locale),
       piece: i18n.t(`slots.${diag.missing ?? 'shoes'}`, { lng: locale }),
     });
-  // weniger als drei Outfits, weil derselbe Schuh nie zweimal kommt (Davin 24.12.): das steht ehrlich dabei
-  if (outfits.length && diag.fewPairs) notice ??= i18n.t('results.fewPairs', { lng: locale, count: outfits.length });
+  // weniger als drei Outfits, weil nichts doppelt kommt (Davin 24.12.): das steht ehrlich dabei
+  if (outfits.length && diag.fewPieces) notice ??= i18n.t('results.fewPieces', { lng: locale, count: outfits.length });
   const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
   return { ...data, reply, outfits, notice, products, deferred: undefined };
 }

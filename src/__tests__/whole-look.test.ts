@@ -49,7 +49,8 @@ const raw = (kind: Kind, title: string, id = `${kind}${nextId++}`, withCategory 
   return {
     id,
     title,
-    brands: [{ id: 'b', name: 'B' }],
+    // jedes Test-Teil hat eine eigene Marke, sonst gilt es als dasselbe Teil (samePiece.ts)
+    brands: [{ id: 'b', name: `Mx${id.replace(/\d/g, (d) => 'abcdefghij'[+d])}x` }],
     images: [{ url: `https://cdn.trychannel3.com/${id}`, is_main_image: true, shot_type: 'hero' }],
     offers: [
       { url: `https://shop.example/${id}`, domain: 'shop', price: { price: 40, currency: 'EUR' }, availability: 'InStock' },

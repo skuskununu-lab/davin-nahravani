@@ -1,26 +1,36 @@
 /**
- * Ist das derselbe Schuh? (Davin 24.12.: in den Outfits zur Auswahl „darf auf gar keinen Fall der selbe Schuh sein“)
+ * Ist das dasselbe Teil? (Davin 24.12.: in den Outfits zur Auswahl „darf auf gar keinen Fall der selbe Schuh sein“, abends
+ * für alles: „nichts soll doppelt kommen … Auch mit anderen Uhren“)
  * Dasselbe Modell steht oft mehrmals in der Suche: anderer Shop, andere Produktnummer, andere Farbe.
- * Im Zweifel gilt es als derselbe Schuh, dann kommt ein anderes Paar ins Outfit.
+ * Im Zweifel gilt es als dasselbe, dann kommt ein anderes Teil ins Outfit.
  */
 import type { Outfit, Product } from '@/services/types';
+import { remember } from '@/utils/remember';
 
 import { photoId } from './types';
 
-/** Wörter, die nichts über das Modell sagen: Art, für wen, Material, Farbe, Verkaufstext */
-const COMMON =
-  /^(\w*(schuhe?|shoes?|sneakers?|boots?|stiefel(ette)?n?|loafers?|slippers?|sohlen?)|trainers?|baskets|mokassins?|moccasins?|pumps|heels?|absatz|chelsea|penny|derby|damen|herren|wom[ae]ns?|mens?|unisex|homme|femme|fuer|mit|aus|und|the|and|with|for|pour|\w*leder|leather|suede|nubuk|nubuck|canvas|rubber|gore|tex|gtx|fabric|\w*schwarz|black|\w*weiss|white|\w*braun|brown|dark|light|beige|creme?|cream|grau|gr[ae]y|\w*gruen|green|\w*blau|blue|navy|marine|rot|red|bordeaux|burgundy|core|off|originals?|classic|klassisch\w*|retro|vintage|casual|freizeit|sports?|running|low|high|mid|top|laced?|schnuer\w*|slip|zip|chunky|plateau|platform|design|edition|collection|style|fit|slim|wide|flat|round|toe|comb\w*|detail|new|neue?r?|premium)$/;
+/** für wen, Füllwörter und Farben: sagen bei keinem Teil etwas über das Modell */
+const PLAIN =
+  'damen|herren|wom[ae]ns?|mens?|unisex|homme|femme|fuer|mit|aus|und|the|and|with|for|pour|\\w*schwarz|black|\\w*weiss|white|\\w*braun|brown|dark|light|beige|creme?|cream|grau|gr[ae]y|\\w*gruen|green|\\w*blau|blue|navy|marine|rot|red|bordeaux|burgundy|new|neue?r?';
+const NO_NAME = new RegExp(
+  `^(${PLAIN}|von|der|die|das|in|im|of|by|size|groesse|xs|xl|xxl|rosa|pink|gelb|yellow|orange|lila|purple|oliv\\w*|khaki|camel|sand|taupe|anthrazit|charcoal|ecru|silver|silber|gold|uhr|armbanduhr|\\w*uhr|watch|wrist\\w*|automati[ck]\\w*|\\d+mm|mm)$`,
+);
+/** bei Schuhen dazu: Art, Material, Verkaufstext */
+const NO_SHOE_NAME = new RegExp(
+  `^(${PLAIN}|\\w*(schuhe?|shoes?|sneakers?|boots?|stiefel(ette)?n?|loafers?|slippers?|sohlen?)|trainers?|baskets|mokassins?|moccasins?|pumps|heels?|absatz|chelsea|penny|derby|\\w*leder|leather|suede|nubuk|nubuck|canvas|rubber|gore|tex|gtx|fabric|core|off|originals?|classic|klassisch\\w*|retro|vintage|casual|freizeit|sports?|running|low|high|mid|top|laced?|schnuer\\w*|slip|zip|chunky|plateau|platform|design|edition|collection|style|fit|slim|wide|flat|round|toe|comb\\w*|detail|premium)$`,
+);
 
-const words = (text: string): string[] =>
+const words = remember((text): string[] =>
   text
     .toLowerCase()
     .replace(/[äöüß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c]!)
-    .split(/[^a-z0-9]+/);
+    .split(/[^a-z0-9]+/),
+);
 
 /** „Clarks“ und „Clark“, „adidas“ und „adidas Originals“ sind eine Marke */
 const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 3 && (a.startsWith(b) || b.startsWith(a)));
 
-const brandWords = (p: Product) => words(p.brand).filter((w) => w.length > 3 && !COMMON.test(w));
+const brandWords = (p: Product) => words(p.brand).filter((w) => w.length > 3 && !NO_SHOE_NAME.test(w));
 const sameBrand = (a: Product, b: Product): boolean => {
   const named = (p: Product, other: Product) =>
     brandWords(p).some((w) => [...words(other.brand), ...words(other.name.de)].some((v) => alike(v, w)));
@@ -34,26 +44,36 @@ const colorGap = (a: Product, b: Product) => Math.hypot(...rgb(a.colorHex).map((
 
 const photosOf = (p: Product) => [p.imageUrl, ...(p.gallery ?? [])].filter((u): u is string => !!u).map(photoId);
 
-export function sameShoe(a: Product, b: Product): boolean {
+export function samePiece(a: Product, b: Product): boolean {
   if (a.id === b.id) return true;
+  if (a.slot !== b.slot) return false;
   const photos = photosOf(b);
   if (photosOf(a).some((u) => photos.includes(u))) return true;
   if (!sameBrand(a, b)) return false;
+  const shoes = a.slot === 'shoes';
   const brands = [...brandWords(a), ...brandWords(b)];
-  const model = (p: Product) =>
-    words(p.name.de).filter((w) => w.length > 2 && !COMMON.test(w) && !brands.some((v) => alike(v, w)));
+  const model = (p: Product) => [
+    ...new Set(
+      words(p.name.de).filter(
+        (w) => w.length > (shoes ? 2 : 1) && !(shoes ? NO_SHOE_NAME : NO_NAME).test(w) && !brands.some((v) => alike(v, w)),
+      ),
+    ),
+  ];
   const [one, two] = [model(a), model(b)];
+  const sameColor = colorGap(a, b) < SAME_COLOR;
   // ohne Modellnamen („Leather Loafers“): gleiche Marke, Art und Farbe
-  if (!one.length || !two.length) return a.type === b.type && colorGap(a, b) < SAME_COLOR;
-  return one.some((w) => two.includes(w));
+  if (!one.length || !two.length) return a.type === b.type && sameColor;
+  const shared = one.filter((w) => two.includes(w)).length;
+  // Schuhe heißen nach ihrem Modell („Samba“), Uhren auch („Tank“, „Calatrava“); dort zählt aber auch die Ausführung
+  if (shoes || (a.type === 'watch' && sameColor)) return shared > 0;
+  // Kleidung heißt nach Schnitt und Stoff („Oversized Cotton T-Shirt“): erst viele gleiche Wörter sind dasselbe Teil
+  return shared / (one.length + two.length - shared) >= (sameColor ? 0.5 : 0.7);
 }
 
-/** nur ein Paar je Modell (das erste der Liste), nichts davon wie in `taken` */
-export const otherShoes = (list: Product[], taken: Product[] = []): Product[] =>
-  list.reduce<Product[]>((out, p) => ([...taken, ...out].some((q) => sameShoe(p, q)) ? out : [...out, p]), []);
+/** jedes Modell nur einmal (das erste der Liste), nichts davon wie in `taken` */
+export const otherPieces = (list: Product[], taken: Product[] = []): Product[] =>
+  list.reduce<Product[]>((out, p) => ([...taken, ...out].some((q) => samePiece(p, q)) ? out : [...out, p]), []);
 
-/** die gekauften Schuhe dieser Outfits. Eigene und selbst gewählte (Merkliste) dürfen in allen vorkommen. */
-export const pairsOf = (outfits: Outfit[]): Product[] =>
-  outfits.flatMap((o) =>
-    o.items.filter((p) => p.slot === 'shoes' && p.source !== 'own' && !o.request.ownItemIds?.includes(p.id)),
-  );
+/** die gekauften Teile dieser Outfits. Eigene und selbst gewählte (Merkliste) dürfen in allen vorkommen. */
+export const boughtIn = (outfits: Outfit[]): Product[] =>
+  outfits.flatMap((o) => o.items.filter((p) => p.source !== 'own' && !o.request.ownItemIds?.includes(p.id)));

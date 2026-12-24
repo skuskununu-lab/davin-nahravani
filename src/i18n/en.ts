@@ -363,10 +363,10 @@ const en: Translation = {
     atShop: 'at {{shop}}',
     noFlatPhoto: 'This piece has no photo of it laid out on its own – please pick another one.',
     photoCheckDown: 'The photo check is not reachable right now – please try again in a moment.',
-    fewPairs_one:
-      'Only {{count}} outfit this time. I did not find enough different shoes with a good photo, and the same shoe never appears twice.',
-    fewPairs_other:
-      'Only {{count}} outfits this time. I did not find enough different shoes with a good photo, and the same shoe never appears twice.',
+    fewPieces_one:
+      'Only {{count}} outfit this time. I did not find enough different matching pieces with a good photo, and nothing appears twice.',
+    fewPieces_other:
+      'Only {{count}} outfits this time. I did not find enough different matching pieces with a good photo, and nothing appears twice.',
     none: {
       search: 'The product search is not reachable right now. Your last outfits stay. Please try again in a moment.',
       nothing: 'I found no pieces that fit your wishes right now. Try changing the budget, fabrics or colours.',

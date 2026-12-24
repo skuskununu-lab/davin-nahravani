@@ -39,7 +39,7 @@ import { applyFresh, fetchFresh, freshOutfit, needsRefresh, type Fresh } from '@
 import { forgetVerdicts } from '@/services/products/photoVerdicts';
 import { completeLook } from '@/services/products/pieceKind';
 import { remoteProvider } from '@/services/products/remote';
-import { pairsApart, showable } from '@/services/products/substitute';
+import { piecesApart, showable } from '@/services/products/substitute';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { clearAdminCode } from '@/services/admin';
 import { addFavourite, favouritesToStore, findFavourite } from '@/services/favourites';
@@ -601,7 +601,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const list = ready;
         early = list;
         const shownIds = before.map((o) => o.id);
-        setOutfits((shown) => pairsApart(keepEdits(shown, before, list), shownIds, tst));
+        setOutfits((shown) => piecesApart(keepEdits(shown, before, list), shownIds, tst));
         setPendingLooks(coming);
       };
       const show = (list: Outfit[], pending: number): Promise<void> => {

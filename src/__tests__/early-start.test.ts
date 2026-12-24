@@ -55,7 +55,7 @@ const until = async (ok: () => boolean) => {
 const item = (id: string, type: GarmentType, slot: Slot): Product => ({
   ...CATALOG[0],
   id,
-  // jedes Test-Paar hat eine eigene Marke, sonst gilt es als derselbe Schuh (sameShoe.ts)
+  // jedes Test-Paar hat eine eigene Marke, sonst gilt es als dasselbe Teil (samePiece.ts)
   brand: `Mx${id.replace(/\d/g, (d) => 'abcdefghij'[+d]).replace(/[^a-z]/gi, '')}x`,
   type,
   slot,

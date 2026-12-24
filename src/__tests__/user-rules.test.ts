@@ -3,21 +3,21 @@
  * Budget nie überschreiten (Frage „+10 %?“). Alles mit Ersatz-Daten, ohne echte Suche und ohne KI-Kosten.
  */
 import { fulfillPlans, shoeKinds } from '@/services/products/fulfill';
-import { budgetFloor, fitToBudget, raisedBudget, slotFloor, withinRaised } from '@/services/products/budget';
+import { budgetFloor, classFloor, fitToBudget, raisedBudget, slotFloor, withinRaised } from '@/services/products/budget';
 import { channel3Provider, fabricsFrom, toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import { ProductSourceError, type ProductProvider, type ProductQuery } from '@/services/products/types';
 import { breaksFabric, byFabric, byPlannedColor, colorsInText, hitsNoGoColor } from '@/services/products/userRules';
 import { defaultRequest, emptyPreferences, type Outfit, type Product } from '@/services/types';
 
-/** jedes Test-Paar hat eine eigene Marke, sonst gilt es als derselbe Schuh (sameShoe.ts) */
+/** jedes Test-Teil hat eine eigene Marke, sonst gilt es als dasselbe Teil (samePiece.ts) */
 const ownBrand = (id: string) => `Mx${id.replace(/\d/g, (d) => 'abcdefghij'[+d]).replace(/[^a-z]/gi, '')}x`;
 
 function c3(id: string, patch: Partial<C3Product> = {}, price = 50): C3Product {
   return {
     id,
     title: `Herren Teil ${id}`,
-    brands: [{ name: id.startsWith('shoes') ? ownBrand(id) : 'Marke' }],
+    brands: [{ name: ownBrand(id) }],
     images: [{ url: `https://img.example/${id}.jpg`, is_main_image: true, shot_type: 'hero' }],
     gender: 'male',
     materials: [],
@@ -229,7 +229,7 @@ describe('Weniger Suchen (ca. 10 statt 13)', () => {
       id: 'channel3',
       async search(query) {
         texts.push(`${query.text}|${query.maxPrice}`);
-        return [40, 70].map((price, i) => toProduct(c3(`${query.slot}-${i}`, {}, price), query)!);
+        return [40, 70, 55].map((price, i) => toProduct(c3(`${query.slot}-${i}`, {}, price), query)!);
       },
       async pickPhotos(products) {
         return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));
@@ -578,13 +578,13 @@ describe('Budget nutzen (Davin 21.12.: „orientiere dich wirklich am Budget“)
     expect(bodies[0].filters.price).toEqual({ min_price: 600, max_price: 4000 });
   });
 
-  it('die Suche des Plans bekommt den Mindestpreis; findet sie nichts, wird einmal ohne gesucht', async () => {
+  it('die Suche des Plans bekommt den Mindestpreis; findet sie nichts, wird einmal mit dem der Preisklasse gesucht', async () => {
     const queries: ProductQuery[] = [];
     const provider: ProductProvider = {
       id: 'channel3',
       async search(query) {
         queries.push(query);
-        if (query.slot === 'top' && query.minPrice) return [];
+        if (query.slot === 'top' && query.minPrice! > 300) return [];
         return [0, 1].map((i) => toProduct(c3(`${query.slot}-${i}-${query.minPrice ?? 0}`, {}, 900), query)!);
       },
       async pickPhotos(products) {
@@ -604,7 +604,7 @@ describe('Budget nutzen (Davin 21.12.: „orientiere dich wirklich am Budget“)
     const outfits = await fulfillPlans([plan], { request, provider, locale: 'de', generatedBy: 'demo', extraShoes: false });
     const bottomQuery = queries.find((q) => q.slot === 'bottom');
     expect(bottomQuery?.minPrice).toBeGreaterThan(300);
-    expect(queries.filter((q) => q.slot === 'top').map((q) => q.minPrice ?? null)).toEqual([expect.any(Number), null]);
+    expect(queries.filter((q) => q.slot === 'top').map((q) => q.minPrice ?? null)).toEqual([expect.any(Number), classFloor('top', request)]);
     expect(outfits).toHaveLength(1);
   });
 });

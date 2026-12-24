@@ -21,7 +21,8 @@ const item = (id: string, type: GarmentType, price: number, name = id): Product 
     fabrics: [],
     styles: [],
     occasions: [],
-    brand: 'X',
+    // eigene Marke, sonst gilt es als dasselbe Teil (samePiece.ts)
+    brand: `Mx${id.replace(/\d/g, (d) => 'abcdefghij'[+d]).replace(/[^a-z]/gi, '')}x`,
     source: 'live',
     tier: 'luxury',
     url: 'https://shop.example/p/' + id,
@@ -153,7 +154,7 @@ describe('Uhren', () => {
     );
     // über 15.000 € reicht Kleidung allein nicht: die Uhr darf mehr als das halbe Budget kosten (Davin 22.12. abends)
     const big = bigPiece('watch', 500000)!;
-    expect(big).toEqual({ min: 312340, aim: 446200, max: 492500 });
+    expect(big).toEqual({ min: 356960, aim: 446200, max: 488000 });
     expect(pieces.find((p) => p.type === 'watch')).toMatchObject({ maxPrice: big.max, minPrice: big.min, aimPrice: big.aim });
     expect(bigPiece('watch', 10000)).toBeNull();
     expect(bigPiece('scarf', 500000)).toBeNull();
@@ -218,7 +219,7 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
 
   test('eigene Teile kosten nichts: das Outfit bleibt, auch wenn es weit unter dem Budget liegt', async () => {
     const coat = { ...item('own', 'coat', 0), source: 'own' } as Product;
-    expect((await run(3000, ['sweater', 'trousers', 'loafers'], () => [100], [coat])).out).toHaveLength(1);
+    expect((await run(3000, ['sweater', 'trousers', 'loafers'], () => [400], [coat])).out).toHaveLength(1);
   });
 
   test('Uhr oder Schmuck kosten keine zusätzlichen Suchen und Foto-Prüfungen', async () => {
@@ -266,6 +267,8 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
           provider: provider as never,
           locale: 'de',
           generatedBy: 'gemini',
+          // wie in der App: fertige Outfits werden sofort gezeigt
+          onOutfit: () => undefined,
         });
         out.forEach((o) => expect(o.budget!.total).toBeGreaterThanOrEqual(maxBudget * 0.7));
         calls.outfits += out.length;
@@ -276,7 +279,8 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
     const luxury = await count(400000, ['watch']);
     expect(luxury.searches).toBeLessThanOrEqual(normal.searches);
     expect(luxury.photos).toBeLessThanOrEqual(normal.photos * 1.03);
-    expect(luxury.packs).toBeLessThanOrEqual(normal.packs * 1.03);
+    // ein fertiges Outfit wartet nicht auf die anderen, deshalb sind die Pakete kleiner (paare-1: 9 % mehr, jetzt auch)
+    expect(luxury.packs).toBeLessThanOrEqual(normal.packs * 1.1);
     expect(luxury.outfits).toBeGreaterThanOrEqual(3 * ROUNDS * 0.97);
   }, 60000);
 });

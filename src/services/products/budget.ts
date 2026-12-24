@@ -32,6 +32,8 @@ const BUDGET_LOWEST = 0.7;
  */
 export const CLOTHES_MAX = 15_000;
 const BIG_TYPES: GarmentType[] = ['watch', 'jewelry', 'bag'];
+/** auch knapp darüber keine billige Uhr: so viel wie bei 15.000 € (s. watchFloor) */
+const BIG_FROM = 1500;
 
 /** Preisrahmen des Accessoires, das bei sehr hohen Budgets den Rest trägt (null = normales Budget oder normales Teil) */
 export function bigPiece(
@@ -39,8 +41,8 @@ export function bigPiece(
   max: number | null | undefined,
 ): { min: number; aim: number; max: number } | null {
   if (!max || max <= CLOTHES_MAX || !BIG_TYPES.includes(type)) return null;
-  const aim = Math.round((max - CLOTHES_MAX) * BUDGET_AIM);
-  return { min: Math.round(aim * 0.7), aim, max: Math.floor(Math.max(max * 0.5, max - CLOTHES_MAX / 2)) };
+  const aim = Math.max(BIG_FROM, Math.round((max - CLOTHES_MAX) * BUDGET_AIM));
+  return { min: Math.max(BIG_FROM, Math.round(aim * 0.8)), aim, max: Math.floor(Math.max(max * 0.5, max - CLOTHES_MAX * 0.8)) };
 }
 
 export function outfitTotal(items: Product[]): number {
@@ -80,11 +82,33 @@ function slotPart(slot: Slot, slots: Slot[], amount: number): number {
   return Math.min(amount, CLOTHES_MAX) * (SLOT_SHARE[slot] / (shares || 1));
 }
 
-/** Mindestpreis für ein Teil: sein Anteil an der Untergrenze, mit viel Spielraum (die Summe prüft fitToBudget) */
-export function slotFloor(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'maxBudget'>): number | null {
-  if (!req.maxBudget || req.maxBudget <= 0) return null;
-  const min = Math.floor(slotPart(slot, slots, req.maxBudget) * BUDGET_GOOD * 0.5);
+/** dieser Teil vom Anteil an der Untergrenze, aber nie ein Mindestpreis unter 30 € */
+function partFloor(slot: Slot, slots: Slot[], max: number | null | undefined, part: number): number | null {
+  const min = max && max > 0 ? Math.floor(slotPart(slot, slots, max) * BUDGET_GOOD * part) : 0;
   return min >= 30 ? min : null;
+}
+
+/**
+ * Mindestpreis, mit dem zuerst gesucht wird (die Summe prüft fitToBudget). Bis 24.12. war es nur der halbe Anteil: oft lag
+ * das Outfit dann unter 70 % vom Budget und wurde nicht gezeigt. Trägt die Uhr das Budget, reicht der halbe Anteil.
+ */
+export function slotFloor(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'maxBudget'>): number | null {
+  return partFloor(slot, slots, req.maxBudget, (req.maxBudget ?? 0) > CLOTHES_MAX ? 0.5 : 0.8);
+}
+
+const ALL_SLOTS = Object.keys(SLOT_SHARE) as Slot[];
+/** ab hier ist ein Teil Luxus: einen höheren Mindestpreis braucht auch das größte Budget nicht */
+const LUXURY_FROM: Record<Slot, number> = { outer: 1000, top: 400, bottom: 400, shoes: 600, head: 150, accessory: 300 };
+
+/**
+ * Preisklasse (Davin 24.12.: „alles soll im gleichen Budget sein und in der gleichen Qualitätsklasse“): so viel kostet ein
+ * gekauftes Teil mindestens, auch als Ersatz und in der Tausch-Liste. Lieber ein Outfit weniger als 50-€-Schuhe zum
+ * 3.000-€-Mantel. Wer selbst eine kleinere Grenze pro Teil gewählt hat, bekommt keinen Mindestpreis.
+ */
+export function classFloor(slot: Slot, req: Pick<OutfitRequest, 'maxBudget' | 'maxItemPrice'>): number | null {
+  const share = partFloor(slot, ALL_SLOTS, req.maxBudget, 0.5);
+  const floor = share && Math.min(share, LUXURY_FROM[slot]);
+  return floor && (!req.maxItemPrice || req.maxItemPrice > floor) ? floor : null;
 }
 
 /** Wunschpreis für ein Teil: kosten alle Teile ungefähr so viel, liegt das Outfit knapp unter dem Budget */
