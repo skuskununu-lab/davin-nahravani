@@ -14,7 +14,18 @@ export function inTurn<T>(job: () => T): Promise<T> {
   return mine;
 }
 
-/** so lange kein weiteres Bild rechnen: gerade geht eine Seite auf */
+let release = () => {};
+
+/** Kein weiteres Bild rechnen, bis die neue Seite ihre Bilder zeigt (releaseTurns), höchstens so lange */
 export function holdTurns(ms: number): void {
-  last = last.then(() => pause(ms));
+  const shown = new Promise<void>((go) => {
+    release = go;
+    setTimeout(go, ms);
+  });
+  last = last.then(() => shown);
+}
+
+/** eine Ausgelegt-Fläche ist komplett zu sehen: weiterrechnen */
+export function releaseTurns(): void {
+  release();
 }

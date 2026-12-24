@@ -7,10 +7,16 @@ import { keyedImageUri } from '@/utils/keyedImage';
 
 import type { ProgressReport } from './progress';
 
-/** länger hält ein Foto, das nicht laden will, das Outfit nicht auf (die Ansicht versucht es dann weiter) */
+/**
+ * Geht so lange kein Foto fertig, will wohl eins nicht laden: das Outfit wird trotzdem gezeigt (die Ansicht versucht
+ * es weiter). Gezählt wird ab dem letzten fertigen Foto: auf langsamen Handys ging die Seite sonst mitten im Rechnen
+ * auf, und Look 2 und 3 rechneten vor Look 1.
+ */
 const WAIT_MS = 6_000;
-/** danach geht die Ergebnis-Seite auf: Look 2 und 3 rechnen erst weiter, wenn Look 1 zu sehen ist */
-const OPEN_MS = 1_200;
+/** danach geht die Ergebnis-Seite auf: Look 2 und 3 rechnen erst weiter, wenn Look 1 zu sehen ist, spätestens nach … */
+const OPEN_MS = 5_000;
+/** … oder früher, wenn bei Look 1 noch ein Foto fehlt (es soll nicht selbst warten müssen) */
+const OPEN_LATE_MS = 1_200;
 
 const live = (o: Outfit) => o.items.filter((p) => needsKeying(p.source) && cutoutUri(p));
 const cut = (p: Product) => keyedImageUri(cutoutUri(p)!, p.slot === 'shoes');
@@ -24,18 +30,23 @@ export async function prepareFirst(outfit: Outfit, progress: ProgressReport): Pr
   const pieces = live(outfit);
   let done = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    Promise.all(
+  await new Promise<void>((go) => {
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(go, WAIT_MS);
+    };
+    wait();
+    void Promise.all(
       pieces.map(async (p) => {
         await cut(p);
         // der letzte Rest kommt erst, wenn das Outfit wirklich zu sehen ist
         progress.step('images', ++done, pieces.length + 1);
+        wait();
       }),
-    ),
-    new Promise((go) => (timer = setTimeout(go, WAIT_MS))),
-  ]);
+    ).then(() => go());
+  });
   clearTimeout(timer);
-  holdTurns(OPEN_MS);
+  holdTurns(done < pieces.length ? OPEN_LATE_MS : OPEN_MS);
   noteShown();
 }
 

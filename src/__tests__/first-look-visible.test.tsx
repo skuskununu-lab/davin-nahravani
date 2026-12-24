@@ -197,3 +197,15 @@ test('ein Foto, das nicht laden will, hält das Outfit höchstens 6 Sekunden auf
   expect(round.seen).toHaveLength(1);
   expect(app.outfits).toHaveLength(1);
 }, 10_000);
+
+test('auf langsamen Handys zählen die 6 Sekunden ab dem letzten fertigen Bild', async () => {
+  const round = await create();
+  await act(async () => first([look(1)], 2));
+  await act(async () => void (await new Promise((r) => setTimeout(r, 4_000))));
+  await cut('c3-top-1');
+  await act(async () => void (await new Promise((r) => setTimeout(r, 4_000))));
+  // vorher ging hier nach 6 Sekunden eine leere Fläche auf
+  expect(round.seen).toEqual([]);
+  await cut('c3-hose-1', 'c3-schuh-1');
+  expect(round.seen).toHaveLength(1);
+}, 12_000);

@@ -21,6 +21,7 @@ import { makeStyles, radius, useColors } from '@/theme';
 import { packshotOf } from '@/data/photos';
 import { cutoutUri } from '@/utils/api';
 import { needsKeying } from '@/utils/keyCutout';
+import { releaseTurns } from '@/utils/inTurn';
 import { keyedImageUri } from '@/utils/keyedImage';
 
 import { bodyLayout } from './bodyLayout';
@@ -78,6 +79,10 @@ export function OutfitBoard({
   const photos = new Set(sorted.filter((p) => !cutSource(p) || (failed[p.id] && !hidden(p))).map((p) => p.id));
   const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, known, photos);
   const waiting = sorted.some((p) => cutSource(p) === 'server' && !failed[p.id] && !aspects[p.id]);
+  // alles zu sehen: jetzt dürfen die Bilder der anderen Looks weiterrechnen (inTurn.ts), am Bild ändert das nichts
+  useEffect(() => {
+    if (!waiting) releaseTurns();
+  }, [waiting]);
   // Nummern-Plätze: liegt eine Nummer auf einer anderen, rutscht sie nach unten (Regel 6g)
   const badges: { id: string; left: number; top: number }[] = [];
   sorted.forEach((p) => {
