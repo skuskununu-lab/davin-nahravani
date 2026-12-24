@@ -4,6 +4,7 @@
  * Bereich und Art kommen aus dem Suchauftrag – deshalb wird hier geprüft, was das Teil wirklich ist:
  * am Produktnamen und, wenn der Shop sie nennt, an der Kategorie.
  */
+import { SKIRT_WORD } from '@/services/ai/intent';
 import type { GarmentType, Product, Slot } from '@/services/types';
 
 import { NOT_A_WATCH } from './watches';
@@ -14,8 +15,7 @@ const SHOES =
 // Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe („Blazer“ heißt ein Nike-Schuh)
 const NOT_SHOES =
   /handschuh|glove|socke|\bsocks?\b|schnürsenkel|shoelace|einlegesohle|insole|schuhcreme|schuhpflege|shoe ?care|schuhspanner|shoe ?tree|schuhanzieher|shoe ?horn|t-?shirt|\bshirt|hemd|\bhose\b|trousers|\bjacke|jacket|mütze|tasche|\bbag\b|pullover|sweater|hoodie|cardigan|mantel\b|bluse\b|kleid\b/i;
-/** Rock als Kleidungsstück, nicht die Musik („Rock Band T-Shirt“, „Rock Rebel“) */
-const SKIRT = /rock\b(?![ -]?(?:band|rebel|star|tee\b|t-?shirt|shirt|hoodie|print|and\b|&|['’´`]?n\b))|skirt/;
+const SKIRT = `${SKIRT_WORD.source}|skirt`;
 /** Jeans als Hose – Jeansjacke und Jeanshemd sind keine (Fund vom 24.12.: sie flogen alle raus) */
 const JEANS = /(?<!(?:hemd|shirt|bluse|jacke|jacket)[ -])jeans(?![ -]?(?:hemd|shirt|bluse|top\b|jacke|jacket|blouson|blazer|mantel|weste|hoodie))/;
 /** ganze Kleider und Einteiler sind weder Oberteil noch Jacke noch Hose („Dress Shirt“ ist ein Hemd) */
@@ -25,11 +25,11 @@ const WRONG_KIND: Partial<Record<Slot, RegExp>> = {
   shoes: NOT_SHOES,
   // deutsche Wörter auch am Wortende (z. B. „Chinohose“, „Strickjacke“, „Minirock“)
   outer: new RegExp(
-    `hosen?\\b|trousers|\\bpants\\b|${JEANS.source}|shorts|${SKIRT.source}|t-?shirt|(?<!über)hemd\\b|pullover|socke|\\bsocks?\\b|mütze|tasche(?!n?[ -]?(?:weste|jacke))|\\bbag\\b|gürtel|\\bbelt\\b`,
+    `hosen?\\b|trousers|\\bpants\\b|${JEANS.source}|shorts|${SKIRT}|t-?shirt|(?<!über)hemd\\b|pullover|socke|\\bsocks?\\b|mütze|tasche(?!n?[ -]?(?:weste|jacke))|\\bbag\\b|gürtel|\\bbelt\\b`,
     'i',
   ),
   top: new RegExp(
-    `hosen?\\b|trousers|\\bpants\\b|${JEANS.source}|shorts|${SKIRT.source}|mantel\\b|\\bcoat\\b|blazer|parka|trench|(leder|daunen|stepp|bomber|regen|winter|jeans[ -]?)jacke\\b|socke|\\bsocks?\\b|tasche|\\bbag\\b|gürtel|\\bbelt\\b`,
+    `hosen?\\b|trousers|\\bpants\\b|${JEANS.source}|shorts|${SKIRT}|mantel\\b|\\bcoat\\b|blazer|parka|trench|(leder|daunen|stepp|bomber|regen|winter|jeans[ -]?)jacke\\b|socke|\\bsocks?\\b|tasche|\\bbag\\b|gürtel|\\bbelt\\b`,
     'i',
   ),
   bottom:

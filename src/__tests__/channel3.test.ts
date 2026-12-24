@@ -4,6 +4,7 @@
  */
 import { fabricMatch } from '@/data/fabrics';
 import { resetSubrequests, takeSubrequest } from '@/services/subrequests.server';
+import { fitsAudience } from '@/services/ai/intent';
 import { demoPlan } from '@/services/ai/plan';
 import { outfitTotal } from '@/services/products/budget';
 import { channel3Provider, isKidsItem, toProduct, type C3Product } from '@/services/products/channel3.server';
@@ -202,6 +203,18 @@ describe('Lauf r: Kinderartikel und Schuh-Fotos', () => {
     expect(isKidsItem(c3('k2', { title: 'Gemusterte Fleecejacke', brands: [{ name: 'Mini Boden' }] }))).toBe(true);
     expect(isKidsItem(c3('k3', { title: 'Herren Jeans', description: 'Für einen jungen, lässigen Look' }))).toBe(false);
     expect(isKidsItem(c3('k4', { title: 'Boyfriend Jeans' }))).toBe(false);
+    const fits = (title: string, who: 'men' | 'women') =>
+      fitsAudience({ gender: 'unisex', type: 'tshirt', source: 'channel3', name: { de: title, en: title } }, who);
+    // „Baby Tee“ (Y2K) und „Baby Cashmere“ (Loro Piana) sind für Erwachsene, ein Baby-Pullover nicht (24.12.)
+    ['Baby Tee Damen gestreift', 'Baby Cashmere Pullover', 'Baby Blue Hoodie'].forEach((title) => {
+      expect([title, isKidsItem(c3('k5', { title }))]).toEqual([title, false]);
+      expect([title, fits(title, 'women')]).toEqual([title, true]);
+    });
+    ['Baby Pullover', 'Baby T-Shirt', 'Strampler für Babys', 'Kids Baby Tee'].forEach((title) =>
+      expect([title, isKidsItem(c3('k6', { title }))]).toEqual([title, true]),
+    );
+    // Band-Shirt ist kein Rock
+    expect([fits('Rock Band T-Shirt', 'men'), fits('Rock schwarz', 'men')]).toEqual([true, false]);
   });
 
   it('Schuhe: bis zu 4 Fotos zur Prüfung, das Paar-Foto von vorne zuerst', () => {

@@ -11,6 +11,7 @@
  */
 import { loadCached, saveCached } from '@/services/photoStore.server';
 import { takeSubrequest } from '@/services/subrequests.server';
+import { BABY_WORD } from '@/services/ai/intent';
 import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS, nearestColorId } from '@/data/catalog';
 import { fabricsInText } from '@/data/fabrics';
@@ -186,8 +187,10 @@ const SHOE_GALLERY_MAX = 4;
  * Kinderartikel (Regel 6h): der Titel sagt es oft nicht („Cargobukser I Felt – Varsity“), die Beschreibung schon.
  * Bewusst eng (nicht „jungen“ allein: „für einen jungen Look“).
  */
-const KIDS_TEXT =
-  /\b(kinder\w*|kids?|für\s+(?:jungen|mädchen)|boys'?|girls'?|baby|babys|kleinkind\w*|toddler|teens?|mini\s+boden|name\s+it)\b/i;
+const KIDS_TEXT = new RegExp(
+  `\\b(kinder\\w*|kids?|für\\s+(?:jungen|mädchen)|boys'?|girls'?|${BABY_WORD.source}|kleinkind\\w*|toddler|teens?|mini\\s+boden|name\\s+it)\\b`,
+  'i',
+);
 
 export function isKidsItem(p: Pick<C3Product, 'title' | 'description' | 'brands'>): boolean {
   return KIDS_TEXT.test(`${p.title} ${p.description ?? ''} ${(p.brands ?? []).map((b) => b?.name ?? '').join(' ')}`);

@@ -74,11 +74,20 @@ export function detectAudience(text: string): Audience | null {
 
 /** Teile, die in einem Herren-Outfit nie vorkommen dürfen. */
 const WOMEN_ONLY_TYPES: GarmentType[] = ['heels', 'skirt'];
-const WOMEN_WORDS =
-  /\b(damen|women'?s?|woman|ladies|high\s*heels?|heels|pumps|stiletto\w*|slingback\w*|rock|röcke|skirt|kleid|dress(?!\s*(?:shirt|shoes?|pants|trousers|boots?|hemd))|bluse|blouse|bh|bra|bikini|mädchen|girls?|handtaschen?|handbags?|hobo(?:-?bags?)?|clutch(?:es)?|purses?)\b/i;
+/** Rock als Kleidungsstück, nicht die Musik („Rock Band T-Shirt“, „Rock Rebel“) */
+export const SKIRT_WORD = /rock\b(?![ -]?(?:band|rebel|star|tee\b|t-?shirt|shirt|hoodie|print|and\b|&|['’´`]?n\b))/;
+/** „Baby“ als Kinderartikel; „Baby Tee“, „Baby Cashmere“ und „Baby Blue“ sind für Erwachsene */
+export const BABY_WORD = /babys?\b(?![ -](?:tees?\b|alpa[ck]a|cashmere|kaschmir|blue|blau|pink|rosa|doll))/;
+const WOMEN_WORDS = new RegExp(
+  `\\b(damen|women'?s?|woman|ladies|high\\s*heels?|heels|pumps|stiletto\\w*|slingback\\w*|${SKIRT_WORD.source}|röcke|skirt|kleid|dress(?!\\s*(?:shirt|shoes?|pants|trousers|boots?|hemd))|bluse|blouse|bh|bra|bikini|mädchen|girls?|handtaschen?|handbags?|hobo(?:-?bags?)?|clutch(?:es)?|purses?)\\b`,
+  'i',
+);
 const MEN_WORDS = /\b(herren|men'?s|männer|for\s+men|jungen|boys?)\b/i;
 /** Kinderartikel passen nie (Regel 6h) */
-const KIDS_WORDS = /\b(kinder|kids?|jungen|mädchen|boys?|girls?|baby|babys|kleinkind|toddler|junior|teens?)\b/i;
+const KIDS_WORDS = new RegExp(
+  `\\b(kinder|kids?|jungen|mädchen|boys?|girls?|${BABY_WORD.source}|kleinkind|toddler|junior|teens?)\\b`,
+  'i',
+);
 
 /** Passt ein Teil zu einem Damen- bzw. Herren-Outfit? Eigene Teile passen immer. */
 export function fitsAudience(
