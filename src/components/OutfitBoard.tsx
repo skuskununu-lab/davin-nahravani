@@ -20,11 +20,13 @@ import type { Product } from '@/services/types';
 import { makeStyles, radius, useColors } from '@/theme';
 import { packshotOf } from '@/data/photos';
 import { cutoutUri } from '@/utils/api';
+import { cutoutKey } from '@/utils/cutoutPins';
+import { cutoutShape, type CutoutShape } from '@/utils/cutoutShape';
 import { needsKeying } from '@/utils/keyCutout';
 import { releaseTurns } from '@/utils/inTurn';
 import { keyedImageUri } from '@/utils/keyedImage';
 
-import { bodyLayout } from './bodyLayout';
+import { bodyLayout, type PlacedPiece } from './bodyLayout';
 import { sortHeadToToe } from './pieces';
 import { ProductImage } from './ProductImage';
 import { T } from './ui';
@@ -77,7 +79,13 @@ export function OutfitBoard({
   // Live-Shopfotos, die sich nicht freistellen lassen, werden ausgeblendet statt gerahmt (Regel 6p)
   const hidden = (p: Product) => !!failed[p.id] && needsKeying(p.source);
   const photos = new Set(sorted.filter((p) => !cutSource(p) || (failed[p.id] && !hidden(p))).map((p) => p.id));
-  const placed = bodyLayout(sorted, { width, height, padding: compact ? Math.round(width * 0.06) : undefined }, known, photos);
+  const shapes: Record<string, CutoutShape | undefined> = {};
+  sorted.forEach((p) => {
+    const uri = p.slot === 'outer' && needsKeying(p.source) && cutoutUri(p);
+    if (uri) shapes[p.id] = cutoutShape(cutoutKey(uri, false));
+  });
+  const padding = compact ? Math.round(width * 0.06) : undefined;
+  const placed = bodyLayout(sorted, { width, height, padding }, known, photos, shapes);
   const waiting = sorted.some((p) => cutSource(p) === 'server' && !failed[p.id] && !aspects[p.id]);
   // alles zu sehen: jetzt dürfen die Bilder der anderen Looks weiterrechnen (inTurn.ts), am Bild ändert das nichts
   useEffect(() => {
@@ -112,42 +120,35 @@ export function OutfitBoard({
         style={StyleSheet.absoluteFill}
       />
       {placed.map((pp, i) => {
-        // Oberteil unter offener Jacke: nur so breit wie die Jacke zeigen (der Rest liegt darunter)
-        const inset = pp.clip > 0 && pp.clip < pp.w ? (pp.w - pp.clip) / 2 : 0;
-        const piece = (
-          <Piece
-            product={pp.product}
-            w={pp.w}
-            h={pp.h}
-            open={photos.has(pp.product.id) ? 0 : pp.open}
-            asPhoto={photos.has(pp.product.id)}
-            onSize={(aspect) => setAspects((a) => (a[pp.product.id] === aspect ? a : { ...a, [pp.product.id]: aspect }))}
-            onFail={() => {
-              if (failed[pp.product.id]) return;
-              setFailed((f) => ({ ...f, [pp.product.id]: true }));
-              if (needsKeying(pp.product.source)) onUncuttable?.(pp.product);
-            }}
-          />
-        );
         if (hidden(pp.product)) return null;
+        // im Spalt der offenen Jacke geht hinter dem Oberteil ihr Kragen oder ihre Kapuze weiter
+        const jacket = pp.product.slot === 'top' ? placed.find((x) => x.open > 0 && x.neckH > 0) : undefined;
         return (
-          // Außen: Einblenden und weiches Verschieben, sobald die echte Bildgröße bekannt ist.
-          <Animated.View
-            key={pp.product.id}
-            entering={compact ? undefined : ZoomIn.delay(80 + i * 70).duration(320)}
-            layout={compact ? undefined : LinearTransition.duration(250)}
-            style={[
-              styles.piece,
-              { left: pp.x + inset, top: pp.y, width: pp.w - inset * 2, height: pp.h },
-              inset > 0 && styles.clipped,
-            ]}
-          >
-            {inset > 0 ? (
-              <View style={{ position: 'absolute', left: -inset, top: 0, width: pp.w, height: pp.h }}>{piece}</View>
-            ) : (
-              piece
-            )}
-          </Animated.View>
+          <React.Fragment key={pp.product.id}>
+            {jacket && !hidden(jacket.product) && <NeckBack jacket={jacket} still={compact} />}
+            {/* Außen: Einblenden und weiches Verschieben, sobald die echte Bildgröße bekannt ist. */}
+            <Animated.View
+              entering={compact ? undefined : ZoomIn.delay(80 + i * 70).duration(320)}
+              layout={compact ? undefined : LinearTransition.duration(250)}
+              style={[styles.piece, { left: pp.x, top: pp.y, width: pp.w, height: pp.h }]}
+            >
+              <Piece
+                product={pp.product}
+                w={pp.w}
+                h={pp.h}
+                open={photos.has(pp.product.id) ? 0 : pp.open}
+                cut={pp.cut}
+                clip={pp.clip}
+                asPhoto={photos.has(pp.product.id)}
+                onSize={(aspect) => setAspects((a) => (a[pp.product.id] === aspect ? a : { ...a, [pp.product.id]: aspect }))}
+                onFail={() => {
+                  if (failed[pp.product.id]) return;
+                  setFailed((f) => ({ ...f, [pp.product.id]: true }));
+                  if (needsKeying(pp.product.source)) onUncuttable?.(pp.product);
+                }}
+              />
+            </Animated.View>
+          </React.Fragment>
         );
       })}
       {/* Nummern liegen über allen Teilen, damit keine verdeckt wird. */}
@@ -176,11 +177,38 @@ export function OutfitBoard({
   );
 }
 
+/**
+ * Rückseite von Kragen oder Kapuze im Spalt der offenen Jacke (Davin 24.12.: Kapuze war senkrecht durchgeschnitten):
+ * der mittlere Streifen des Jackenbilds, auf die Breite des Spalts gezogen. Davor liegt das Oberteil.
+ */
+function NeckBack({ jacket, still }: { jacket: PlacedPiece; still?: boolean }) {
+  const styles = useStyles();
+  const keyed = useKeyed(cutoutUri(jacket.product), false);
+  if (!keyed?.uri) return null;
+  const { cut, open, neckHalf, neckH } = jacket;
+  const half = neckHalf + open;
+  const stretch = half / neckHalf;
+  return (
+    <Animated.View
+      entering={still ? undefined : FadeIn.delay(300)}
+      style={[styles.piece, styles.clipped, { left: jacket.x + cut - half, top: jacket.y, width: 2 * half, height: neckH }]}
+    >
+      <Image
+        source={{ uri: keyed.uri }}
+        style={{ position: 'absolute', left: half - cut * stretch, top: 0, width: jacket.w * stretch, height: jacket.h }}
+        contentFit="fill"
+      />
+    </Animated.View>
+  );
+}
+
 function Piece({
   product,
   w,
   h,
   open,
+  cut,
+  clip,
   asPhoto,
   onSize,
   onFail,
@@ -190,6 +218,10 @@ function Piece({
   h: number;
   /** offene Jacke: so weit gehen die Hälften auseinander (px) */
   open: number;
+  /** …und hier (px von links) ist sie geteilt */
+  cut: number;
+  /** Oberteil unter offener Jacke: nur so breit zeigen (px, mittig), der Rest liegt darunter; 0 = ganz */
+  clip: number;
   asPhoto: boolean;
   onSize(aspect: number): void;
   onFail(): void;
@@ -244,20 +276,22 @@ function Piece({
     />
   );
 
+  /** Ausschnitt des Bildes; der Schatten liegt außen und folgt dem Ausschnitt (sonst sieht man seinen Kasten-Rand) */
+  const part = (from: number, width: number, shift = 0) => (
+    <View style={[styles.half, dropShadow, { left: from + shift, width, height: h }]}>
+      <View style={styles.clip}>{image({ position: 'absolute', left: -from, top: 0, width: w, height: h })}</View>
+    </View>
+  );
   if (open > 0) {
     // Offene Jacke: linke und rechte Hälfte etwas auseinander, das Oberteil schaut in der Mitte raus.
-    const half = w / 2;
     return (
       <>
-        <View style={[styles.half, dropShadow, { left: -open, width: half, height: h }]}>
-          <View style={styles.clip}>{image({ position: 'absolute', left: 0, top: 0, width: w, height: h })}</View>
-        </View>
-        <View style={[styles.half, dropShadow, { left: half + open, width: half, height: h }]}>
-          <View style={styles.clip}>{image({ position: 'absolute', left: -half, top: 0, width: w, height: h })}</View>
-        </View>
+        {part(0, cut, -open)}
+        {part(cut, w - cut, open)}
       </>
     );
   }
+  if (clip > 0 && clip < w) return part((w - clip) / 2, clip);
 
   return <View style={[StyleSheet.absoluteFill, dropShadow]}>{image(StyleSheet.absoluteFill as ImageStyle)}</View>;
 }

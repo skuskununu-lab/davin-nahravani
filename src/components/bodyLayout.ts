@@ -8,6 +8,7 @@
  * und kein Pullover winzig, und nichts liegt wild übereinander.
  */
 import type { GarmentType, Product, Slot } from '@/services/types';
+import type { CutoutShape } from '@/utils/cutoutShape';
 
 /**
  * Größte Höhe × Breite in cm, in die das Teil passt (flach ausgelegt).
@@ -49,6 +50,12 @@ const HEM_CM = 2;
 const MATCH_MAX = 1.5;
 /** Oberteil unter offener Jacke: sichtbar ist der offene Spalt plus so viel (Anteil der Jackenbreite) unter den Hälften */
 const TOP_WINDOW = 0.5;
+/** ab dieser Höhe (Anteil der Jacke) ist es Kapuze oder Stehkragen: das Oberteil beginnt dann erst am Hals, nicht oben daneben */
+const HOOD = 0.1;
+/** …so viel überlappt der Halsansatz */
+const NECK_LAP = 0.04;
+/** knapp neben der Mitte geteilt: Knopfleiste und Reißverschluss bleiben ganz auf einer Hälfte */
+const PLACKET = 0.02;
 
 export interface PlacedPiece {
   product: Product;
@@ -61,6 +68,11 @@ export interface PlacedPiece {
   open: number;
   /** Oberteil unter offener Jacke: nur so breit (px, mittig) zeigen, der Rest liegt unter der Jacke; 0 = ganz */
   clip: number;
+  /** offene Jacke: hier (px vom linken Bildrand) wird sie geteilt */
+  cut: number;
+  /** offene Jacke: Rückseite von Kragen oder Kapuze, die im Spalt hinter dem Oberteil weitergeht (px); 0 = keine */
+  neckHalf: number;
+  neckH: number;
   /** Zeichen-Reihenfolge: kleiner = weiter unten */
   z: number;
 }
@@ -69,12 +81,14 @@ const Z: Record<Slot, number> = { bottom: 0, shoes: 1, top: 2, outer: 3, accesso
 
 /**
  * @param aspects Seitenverhältnis (Höhe / Breite) der freigestellten Bilder, sobald bekannt
+ * @param shapes Umriss der freigestellten Jacke, sobald bekannt (cutoutShape.ts)
  */
 export function bodyLayout(
   items: Product[],
   board: { width: number; height: number; padding?: number },
   aspects: Record<string, number> = {},
   photos: Set<string> = new Set(),
+  shapes: Record<string, CutoutShape | undefined> = {},
 ): PlacedPiece[] {
   // 1) echte Größe in cm (Bild passt in den Kasten des Teils)
   const size = (p: Product) => {
@@ -98,7 +112,7 @@ export function bodyLayout(
   const extras = items.filter((p) => p.slot === 'accessory');
 
   // 2) Plätze am Körper (cm, x = Mitte des Teils, y = Oberkante)
-  type Spot = { p: Product; cx: number; y: number; w: number; h: number; open: number; clip?: number };
+  type Spot = { p: Product; cx: number; y: number; w: number; h: number; open: number; clip?: number; shape?: CutoutShape; cut?: number };
   const spots: Spot[] = [];
   let y = 0;
   if (head) {
@@ -123,43 +137,53 @@ export function bodyLayout(
     // Längen passend (Davin 22:52): das Oberteil endet knapp über dem Saum der Jacke – bei jedem Outfit.
     // Das kürzere Teil wird gleichmäßig größer (nicht verzerrt), höchstens um MATCH_MAX; reicht das nicht,
     // wird das längere Teil etwas kleiner (ebenfalls höchstens um MATCH_MAX).
-    const need = (s.h - HEM_CM) / t.h;
+    const shape = shapes[outer.id];
+    // Kapuze oder Stehkragen: das Oberteil liegt darunter (Davin 24.12.: Pulli stand eckig hinter der Kapuze heraus)
+    const drop = shape && shape.neck > HOOD ? shape.neck - NECK_LAP : 0;
+    const body = (shape ? shape.hem : 1) - drop;
+    const need = (s.h * body - HEM_CM) / t.h;
     if (need > 1) {
       const grow = Math.min(MATCH_MAX, need);
       t.w *= grow;
       t.h *= grow;
-      const shrink = Math.min(MATCH_MAX, (s.h - HEM_CM) / t.h);
+      const shrink = Math.min(MATCH_MAX, (s.h * body - HEM_CM) / t.h);
       if (shrink > 1) {
         s.w /= shrink;
         s.h /= shrink;
       }
       // sehr kurzes, weites Shirt unter langem Mantel: trotzdem bis zum Saum (seitlich liegt es ja unter der Jacke)
-      const rest = (s.h - HEM_CM) / t.h;
+      const rest = (s.h * body - HEM_CM) / t.h;
       if (rest > 1) {
         t.w *= rest;
         t.h *= rest;
       }
     } else if (need < 1) {
-      const grow = Math.min(MATCH_MAX, (t.h + HEM_CM) / s.h);
+      const grow = Math.min(MATCH_MAX, (t.h + HEM_CM) / (s.h * body));
       s.w *= grow;
       s.h *= grow;
-      const shrink = Math.min(MATCH_MAX, (t.h + HEM_CM) / s.h);
+      const shrink = Math.min(MATCH_MAX, (t.h + HEM_CM) / (s.h * body));
       if (shrink > 1) {
         t.w /= shrink;
         t.h /= shrink;
       }
     }
-    torsoEnd = shoulder + t.h;
+    t.y = shoulder + s.h * drop;
+    torsoEnd = t.y + t.h;
     // Sichtbar ist nur der Streifen zwischen den Jackenhälften (plus etwas darunter). Was seitlich weiter geht
     // (Ärmel eines weiten Shirts), liegt unter der Jacke und wird nicht gezeigt – sonst schaut es neben dem
     // schmaleren Jacken-Saum heraus (Davin 17.12.). Das Oberteil bleibt dabei ganz lang.
     const open = Math.min(s.w * 0.16, Math.max(6, Math.min(t.w, s.w) * 0.18));
-    const window = 2 * open + s.w * TOP_WINDOW;
+    // Nie weiter, als die Jacke an ihrer schmalsten Stelle reicht (Kragen, Kapuze, Lücke unter dem Arm)
+    const under = Math.min(TOP_WINDOW, shape ? shape.side * 1.9 : TOP_WINDOW);
+    const window = 2 * open + s.w * under;
     if (t.w > window) t.clip = window;
     const visibleW = t.clip || t.w;
-    spots.push({ p: outer, cx: 0, y: shoulder - 1, ...s, open });
+    const cut = shape ? Math.min(0.6, Math.max(0.4, shape.mid)) - PLACKET : 0.5;
+    // der Spalt liegt genau in der Mitte des Oberteils
+    const cx = (0.5 - cut) * s.w;
+    spots.push({ p: outer, cx, y: shoulder - 1, ...s, open, shape, cut });
     torsoEnd = Math.max(torsoEnd, shoulder - 1 + s.h);
-    torsoHalf = Math.max(visibleW / 2, s.w / 2 + open);
+    torsoHalf = Math.max(visibleW / 2, s.w / 2 + open + Math.abs(cx));
   } else if (outer && top) {
     // Jacke nur als normales Foto (nicht freigestellt): lässt sich nicht teilen → ganz darüber, nach links versetzt,
     // rechts schaut das Oberteil hervor
@@ -224,6 +248,9 @@ export function bodyLayout(
       h: s.h * scale,
       open: s.open * scale,
       clip: (s.clip ?? 0) * scale,
+      cut: (s.cut ?? 0.5) * s.w * scale,
+      neckHalf: (s.shape ? s.shape.collar * 0.8 : 0) * s.w * scale,
+      neckH: (s.shape ? s.shape.neck + 0.1 : 0) * s.h * scale,
       z: Z[s.p.slot],
     }))
     .sort((a, b) => a.z - b.z);

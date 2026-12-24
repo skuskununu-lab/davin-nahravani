@@ -2,6 +2,7 @@ import { bodyLayout } from '@/components/bodyLayout';
 import { CATALOG } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import type { GarmentType, Product, Slot } from '@/services/types';
+import { shapeOf, type CutoutShape } from '@/utils/cutoutShape';
 
 const pick = (slot: Slot, type?: string): Product => CATALOG.find((p) => p.slot === slot && (!type || p.type === type))!;
 const board = { width: 360, height: 468 };
@@ -158,7 +159,13 @@ describe('nichts überlappt (Davin 23:45: alle Teile ganz zu sehen)', () => {
         aspects[p.id] = 0.4 + rnd() * 2;
         if (rnd() < 0.2) photos.add(p.id);
       });
-      const placed = bodyLayout(items, board, aspects, photos);
+      // Umriss der Jacke bei der Hälfte schon bekannt (mal Kapuze, mal Ärmel länger als der Saum)
+      const shapes: Record<string, CutoutShape> = {};
+      items.forEach((p) => {
+        if (p.slot === 'outer' && k % 2)
+          shapes[p.id] = { mid: 0.35 + rnd() * 0.3, neck: rnd() * 0.35, collar: 0.05 + rnd() * 0.2, side: rnd() * 0.4, hem: 0.7 + rnd() * 0.3 };
+      });
+      const placed = bodyLayout(items, board, aspects, photos, shapes);
       placed.map(visible).forEach((a, i, all) =>
         all.slice(i + 1).forEach((b) => {
           const pair = [a.product.slot, b.product.slot].sort().join('+');
@@ -170,5 +177,61 @@ describe('nichts überlappt (Davin 23:45: alle Teile ganz zu sehen)', () => {
       );
     }
     expect(problems).toEqual([]);
+  });
+});
+
+describe('Umriss der Jacke (Davin 24.12.: Kapuze durchgeschnitten, Pulli steht eckig dahinter heraus)', () => {
+  const outer = pick('outer', 'jacket');
+  const top = pick('top', 'tshirt');
+  const place = (shape: CutoutShape) => {
+    const placed = bodyLayout([outer, top, pick('bottom', 'jeans')], board, { [outer.id]: 1.2, [top.id]: 1 }, new Set(), { [outer.id]: shape });
+    return { o: placed.find((p) => p.product.slot === 'outer')!, t: visible(placed.find((p) => p.product.slot === 'top')!) };
+  };
+  const plain: CutoutShape = { mid: 0.5, neck: 0.05, collar: 0.12, side: 0.3, hem: 1 };
+
+  it('Kapuze: das Oberteil beginnt erst am Hals und endet trotzdem am Saum', () => {
+    const { o, t } = place({ ...plain, neck: 0.25 });
+    expect(t.y).toBeGreaterThan(o.y + o.h * 0.18);
+    expect(t.y).toBeLessThan(o.y + o.h * 0.25);
+    expect(Math.abs(o.y + o.h - (t.y + t.h))).toBeLessThan(o.h * 0.1);
+    // ohne Kapuze liegt es wie bisher auf Höhe der Schultern
+    expect(place(plain).t.y).toBeLessThan(o.y + o.h * 0.05);
+  });
+
+  it('Ärmel hängen tiefer als der Saum: das Oberteil schaut unten nicht heraus', () => {
+    const { o, t } = place({ ...plain, hem: 0.8 });
+    expect(t.y + t.h).toBeLessThanOrEqual(o.y + o.h * 0.8 + 0.5);
+  });
+
+  it('schmaler Kragen: das Oberteil ist nie breiter zu sehen, als die Jacke es verdeckt', () => {
+    const { o, t } = place({ ...plain, side: 0.1 });
+    expect(t.w).toBeLessThanOrEqual(2 * (o.open + 0.1 * o.w));
+  });
+
+  it('schief fotografierte Jacke: geteilt wird neben ihrer Mitte, der Spalt liegt mitten auf dem Oberteil', () => {
+    const { o, t } = place({ ...plain, mid: 0.46 });
+    expect(o.cut).toBeCloseTo(0.44 * o.w);
+    expect(o.x + o.cut).toBeCloseTo(t.x + t.w / 2);
+  });
+
+  it('misst Kragen, Mitte und Saum am freigestellten Bild', () => {
+    const width = 100;
+    const height = 100;
+    const data = new Uint8Array(width * height * 4);
+    const fill = (x0: number, x1: number, y0: number, y1: number) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data[(y * width + x) * 4 + 3] = 255;
+    };
+    fill(38, 58, 0, 20); // Kapuze, etwas links der Mitte
+    fill(15, 85, 20, 80); // Körper
+    fill(0, 15, 20, 100); // Ärmel hängen tiefer
+    fill(85, 100, 20, 100);
+    const shape = shapeOf({ data, width, height })!;
+    expect(shape.mid).toBeCloseTo(0.48, 1);
+    expect(shape.neck).toBeCloseTo(0.2, 1);
+    expect(shape.collar).toBeCloseTo(0.1, 1);
+    expect(shape.side).toBeCloseTo(0.1, 1);
+    expect(shape.hem).toBeCloseTo(0.8);
+    // Teil ohne erkennbaren Kragen (gleichmäßig breit): lieber gar kein Umriss
+    expect(shapeOf({ data: new Uint8Array(width * height * 4).fill(255), width, height })).toBeNull();
   });
 });

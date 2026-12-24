@@ -109,13 +109,15 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 type Disk = typeof import('@/utils/cutoutDisk.native');
 type Keyed = typeof import('@/utils/keyedImage.native');
 type Pins = typeof import('@/utils/cutoutPins');
-function fresh(): { disk: Disk; keyed: Keyed; pins: Pins; skia: { Skia: { Data: { fromURI: jest.Mock } } } } {
+type Shapes = typeof import('@/utils/cutoutShape');
+function fresh(): { disk: Disk; keyed: Keyed; pins: Pins; shapes: Shapes; skia: { Skia: { Data: { fromURI: jest.Mock } } } } {
   let out!: ReturnType<typeof fresh>;
   jest.isolateModules(() => {
     out = {
       disk: require('@/utils/cutoutDisk.native'),
       keyed: require('@/utils/keyedImage.native'),
       pins: require('@/utils/cutoutPins'),
+      shapes: require('@/utils/cutoutShape'),
       skia: require('@shopify/react-native-skia'),
     };
   });
@@ -138,12 +140,23 @@ describe('Ablage', () => {
     expect(await disk.readCutout('https://cdn.test/a.jpg')).toBeNull();
   });
 
+  it('merkt sich den Umriss der Jacke mit: nach dem Neustart liegt sie gleich richtig', async () => {
+    const shape = { mid: 0.5, neck: 0.2, collar: 0.1, side: 0.3, hem: 0.9 };
+    const a = fresh();
+    a.shapes.noteShape('https://cdn.test/jacket.jpg', shape);
+    await a.disk.writeCutout('https://cdn.test/jacket.jpg', URI);
+    const b = fresh();
+    expect(b.shapes.cutoutShape('https://cdn.test/jacket.jpg')).toBeUndefined();
+    expect(await b.disk.readCutout('https://cdn.test/jacket.jpg')).toBe(URI);
+    expect(b.shapes.cutoutShape('https://cdn.test/jacket.jpg')).toEqual(shape);
+  });
+
   it('kaputte oder fremde Datei → null (dann wird neu freigestellt)', async () => {
     const { disk } = fresh();
     const dir = `doc/cutouts-${disk.CUTOUT_CACHE_VERSION}`;
     mockFs.set(dir, 'dir');
-    mockFs.set(`${dir}/${disk.fileName('k1')}`, { content: 'k2\n' + URI, mtime: 1 });
-    mockFs.set(`${dir}/${disk.fileName('k3')}`, { content: 'k3\nnot-an-image', mtime: 1 });
+    mockFs.set(`${dir}/${disk.fileName('k1')}`, { content: 'k2\nnull\n' + URI, mtime: 1 });
+    mockFs.set(`${dir}/${disk.fileName('k3')}`, { content: 'k3\nnull\nnot-an-image', mtime: 1 });
     expect(await disk.readCutout('k1')).toBeNull();
     expect(await disk.readCutout('k3')).toBeNull();
     // nur PNG-data-URIs werden abgelegt
@@ -198,7 +211,7 @@ describe('keyedImageUri mit Ablage', () => {
  * Wer die Freistellung ändert (keyCutout.ts oder make() in keyedImage.native.ts), muss CUTOUT_CACHE_VERSION
  * in cutoutDisk.native.ts hochzählen – sonst zeigen gespeicherte Outfits noch die alten Bilder.
  * Danach hier die neuen Prüfsummen eintragen.
- * 24.12.: nur schneller gerechnet, 70 echte Fotos in 8 Varianten Byte für Byte gleich → Version bleibt.
+ * 24.12.: weiße und graue Reste weg, glatte Kanten, Umriss der Jacke wird mit abgelegt → c2.
  */
 it('Freistellung unverändert oder Version hochgezählt', () => {
   const dir = join(__dirname, '..', 'utils');
@@ -210,5 +223,5 @@ it('Freistellung unverändert oder Version hochgezählt', () => {
     version: disk.CUTOUT_CACHE_VERSION,
     keyCutout: sum(readFileSync(join(dir, 'keyCutout.ts'), 'utf8')),
     make: sum(make),
-  }).toEqual({ version: 'c1', keyCutout: '338170aab2c3e9a7', make: 'ae10cf54fe878840' });
+  }).toEqual({ version: 'c2', keyCutout: 'bed044e33ab2c0d9', make: '6c7144ff0beb3e9e' });
 });

@@ -18,7 +18,10 @@ const MEDIUM = 8;
 const MIN_PIECE = 0.08;
 /** so viele Pixel vom Rand des Teils weg (heller Saum) und so weich ist die neue Kante */
 const EDGE_PEEL = 2;
-const EDGE_ALPHA = 170;
+/** halbe Breite des Kreises pro Zeile (Radius 3); ab diesem Anteil beginnt die weiche Kante; so deckend bleibt ein dünner Riemen */
+const EDGE_WIDTHS = [3, 3, 2, 1];
+const EDGE_FROM = 0.3;
+const EDGE_THIN = 0.7;
 /** Schatten: höchstens so viel dunkler als der Grund, gleiche Farbe, ganz weicher Übergang */
 const SHADOW_MIN = 0.6;
 const SHADOW_MAX = 0.97;
@@ -112,8 +115,15 @@ function countItem(isBg: Uint8Array): number {
   return count;
 }
 
-/** mittlerer Wert (die ersten `size` Werte; sortiert sie dabei) */
-const middle = (values: Float64Array, size: number): number => (size ? values.subarray(0, size).sort()[Math.floor(size / 2)] : 0);
+/** mittlerer Wert der ersten `size` Werte (auf 1/16 genau; gezählt statt sortiert, das ist schneller) */
+function middle(values: Float64Array, size: number): number {
+  if (!size) return 0;
+  const bins = new Int32Array(512 * 16);
+  for (let i = 0; i < size; i++) bins[Math.floor((values[i] + 256) * 16)]++;
+  let at = 0;
+  for (let sum = bins[0]; sum <= size / 2; sum += bins[at]) at++;
+  return at / 16 - 256;
+}
 
 /** Kleine abgetrennte Reste (Schatten, Ränder) zum Hintergrund zählen – zwei Schuhe bleiben beide */
 function dropSpecks(isBg: Uint8Array, w: number, h: number): void {
@@ -228,28 +238,26 @@ function fitBackground(data: Uint8Array, w: number, h: number, edge: number[]) {
     const limit = Math.max(3, (kept[Math.floor(kept.length * 0.8)] ?? 0) * 2.5);
     for (let j = 0; j < m; j++) keep[j] = residuals[j] <= limit ? 1 : 0;
   }
-  /** erwarteter Hintergrund für jedes Pixel (r, g, b hintereinander) */
+  /** erwarteter Hintergrund für jedes Pixel (r, g, b hintereinander) und der größte Abstand der drei Farben dazu */
   const plane = new Float32Array(w * h * 3);
+  const diff = new Float64Array(w * h);
   for (let c = 0; c < 3; c++) {
     const k = coef[c];
-    // was nur von der Spalte abhängt, einmal vorab
-    const a = new Float64Array(w);
-    const xx = new Float64Array(w);
-    const xy = new Float64Array(w);
-    for (let x = 0; x < w; x++) {
-      const fx = x / w;
-      a[x] = k[0] + k[1] * fx;
-      xx[x] = k[3] * fx * fx;
-      xy[x] = k[5] * fx;
-    }
-    for (let y = 0, i = c; y < h; y++) {
+    for (let y = 0, i = 0, p = c, d = c; y < h; y++) {
       const fy = y / h;
-      const by = k[2] * fy;
-      const yy = k[4] * fy * fy;
-      for (let x = 0; x < w; x++, i += 3) plane[i] = a[x] + by + xx[x] + yy + xy[x] * fy;
+      // Zeile für Zeile: a + b·x + c·x²
+      const a = k[0] + k[2] * fy + k[4] * fy * fy;
+      const b = (k[1] + k[5] * fy) / w;
+      const q = k[3] / w / w;
+      for (let x = 0; x < w; x++, i++, p += 3, d += 4) {
+        const v = a + (b + q * x) * x;
+        plane[p] = v;
+        const off = data[d] > v ? data[d] - v : v - data[d];
+        if (off > diff[i]) diff[i] = off;
+      }
     }
   }
-  return { residuals, plane };
+  return { residuals, plane, diff };
 }
 
 /**
@@ -257,7 +265,7 @@ function fitBackground(data: Uint8Array, w: number, h: number, edge: number[]) {
  * Kanten eines Kleidungsstücks sind nie so sanft – dort hört das Füllen auf.
  * Würde dabei viel vom Teil verschwinden (z. B. weiße Hose auf Hellgrau), bleibt alles wie vorher (Regel 6c).
  */
-function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array, nearOk: boolean): void {
+function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array, nearOk: boolean, blur: Blur): void {
   const shadowish = (i: number) => {
     const r = data[i * 4];
     const g = data[i * 4 + 1];
@@ -326,7 +334,6 @@ function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, b
   // Gründlicher (Schritt auf leicht geglättetem Bild – sonst stoppt JPEG-Rauschen den Schatten gleich am Anfang):
   // nur, wenn das Teil selbst kaum „schattenartige“ Stellen hat (dunkle oder farbige Teile). Bei weißen/grauen
   // Teilen sehen beschattete Stellen IM Teil (Ferse eines weißen Schuhs) wie Schatten aus → dort vorsichtig bleiben.
-  const blur = lazyBlur(data, w, h);
   const thorough = new Uint8Array(isBg);
   const more = fill(blur.px, blur.need, thorough, SHADOW_STEP_SOFT);
   if (more && more <= item * SHADOW_MAX_SHARE) {
@@ -369,14 +376,16 @@ function lazyBlur(data: Uint8Array, w: number, h: number, source?: (i: number) =
         if (left) source(i + r - 1);
         if (right) source(i + r + 1);
       }
-    for (let c = 0; c < 3; c++) {
-      const at = i * 4 + c;
-      const row = (p: number) => Math.fround((data[p] + (left ? data[p - 4] : 0) + (right ? data[p + 4] : 0)) / nx);
-      px[at] = (row(at) + (up ? row(at - up * 4) : 0) + (down ? row(at + down * 4) : 0)) / ny;
+    for (let at = i * 4; at < i * 4 + 3; at++) {
+      let sum = 0;
+      for (let p = at - up * 4; p <= at + down * 4; p += w * 4)
+        sum += data[p] + (left ? data[p - 4] : 0) + (right ? data[p + 4] : 0);
+      px[at] = sum / (nx * ny);
     }
   };
   return { px, need };
 }
+type Blur = ReturnType<typeof lazyBlur>;
 
 /** Löcher: Grund, der ganz vom Teil umschlossen ist (im Taschen-Henkel, zwischen den Hosenbeinen) */
 const HOLE_MIN = 0.0015;
@@ -387,6 +396,7 @@ const HOLE_RIM = 0.08;
 const HOLE_NOISE = 12;
 const HOLE_DEPTH = 3;
 const HOLE_THIN = 0.25;
+const HOLE_THIN_SHOES = 0.6;
 /** echter Grund im Loch ist glatt; weiße Sohlen, Schnürsenkel und Stoff haben Struktur und Schattierung (Regel 6c) */
 const HOLE_CLEAN = 0.05;
 
@@ -395,7 +405,7 @@ const HOLE_CLEAN = 0.05;
  * die blieben weiß stehen (Davin 16.12. 23:09). Solche Flächen werden auch entfernt – aber nur, wenn sie genau
  * Hintergrundfarbe haben und rundherum ein klar andersfarbiges Teil ist (weißes Shirt mit Naht bleibt ganz, Regel 6c).
  */
-function dropHoles(w: number, h: number, isBg: Uint8Array, diff: Float64Array, tol: number): void {
+function dropHoles(w: number, h: number, isBg: Uint8Array, diff: Float64Array, tol: number, thinShare = HOLE_THIN): void {
   const size = w * h;
   // JPEG-Rauschen mitten im Loch darf das Loch nicht in Stücke teilen (sonst zählen die Rausch-Punkte als „Rand“)
   const grow = Math.max(tol * 2, HOLE_NOISE);
@@ -408,6 +418,10 @@ function dropHoles(w: number, h: number, isBg: Uint8Array, diff: Float64Array, t
   };
   // wie weit ist jedes Pixel vom äußeren Grund entfernt (nur bis zur Rand-Breite; erst, wenn es ein Loch geben könnte)
   let dist: Int32Array | null = null;
+  const reach = Math.max(3, Math.round(HOLE_RIM * Math.max(w, h)));
+  /** innen am zweiten Henkel: noch nirgends schmal, vielleicht aber, sobald das Loch daneben leer ist */
+  let waiting: { ring: number[]; region: Int32Array }[] = [];
+  let found = false;
   const region = new Int32Array(size);
   for (let start = 0; start < size; start++) {
     if (isBg[start] || owner[start] >= 0 || diff[start] > tol) continue;
@@ -434,8 +448,20 @@ function dropHoles(w: number, h: number, isBg: Uint8Array, diff: Float64Array, t
     }
     if (count < size * HOLE_MIN || !ring.length) continue;
     let rough = 0;
-    for (let k = 0; k < count; k++) if (diff[region[k]] > tol) rough++;
-    if (rough > count * HOLE_CLEAN) continue;
+    let inside = 0;
+    for (let k = 0; k < count; k++) {
+      const i = region[k];
+      // direkt am Teil mischt sich dessen Farbe hinein: nur innen messen (enge Lücke zwischen Hosenbeinen, Taschen-Henkel)
+      if (
+        owner[i - 1] !== start || owner[i + 1] !== start || owner[i - 2] !== start || owner[i + 2] !== start ||
+        owner[i - w] !== start || owner[i + w] !== start || owner[i - 2 * w] !== start || owner[i + 2 * w] !== start
+      )
+        continue;
+      inside++;
+      if (diff[i] > tol) rough++;
+    }
+    const legs = isGap(region, count, w, h);
+    if (!inside || rough > inside * (legs ? HOLE_CLEAN * 2 : HOLE_CLEAN)) continue;
     // Kontrast ein paar Pixel tiefer im Teil messen: direkt am Loch liegen nur weiche Übergangs-Pixel
     let layer = ring;
     for (let step = 0; step < HOLE_DEPTH; step++) {
@@ -457,12 +483,46 @@ function dropHoles(w: number, h: number, isBg: Uint8Array, diff: Float64Array, t
     )
       continue;
     // schmaler Riemen auf wenigstens einem Teil des Randes (Henkel); ein Druck mitten im Pullover hat keinen
-    dist ??= outsideDistance(w, h, isBg, Math.max(3, Math.round(HOLE_RIM * Math.max(w, h))));
-    const from = dist;
-    const thin = ring.filter((i) => from[i] >= 0).length;
-    if (thin < ring.length * HOLE_THIN) continue;
-    for (let k = 0; k < count; k++) isBg[region[k]] = 1;
+    dist ??= outsideDistance(w, h, isBg, reach);
+    if (legs || isThin(ring, dist, thinShare)) {
+      for (let k = 0; k < count; k++) isBg[region[k]] = 1;
+      found = true;
+    } else waiting.push({ ring, region: region.slice(0, count) });
   }
+  // hinter einem Henkel liegt oft noch ein zweiter: jetzt zählt das erste Loch schon als Grund
+  while (found && waiting.length) {
+    found = false;
+    const now = outsideDistance(w, h, isBg, reach);
+    waiting = waiting.filter((hole) => {
+      if (!isThin(hole.ring, now, thinShare)) return true;
+      for (const i of hole.region) isBg[i] = 1;
+      found = true;
+      return false;
+    });
+  }
+}
+
+const isThin = (ring: number[], dist: Int32Array, share: number) => ring.filter((i) => dist[i] >= 0).length >= ring.length * share;
+
+/** Spalt zwischen zwei Hosenbeinen, die sich unten berühren (hoch, schmal, in der Mitte), oder zwischen Ärmel und Körper */
+function isGap(region: Int32Array, count: number, w: number, h: number): boolean {
+  let left = w;
+  let right = 0;
+  let top = h;
+  let bottom = 0;
+  for (let k = 0; k < count; k++) {
+    const x = region[k] % w;
+    const y = (region[k] - x) / w;
+    if (x < left) left = x;
+    if (x > right) right = x;
+    if (y < top) top = y;
+    if (y > bottom) bottom = y;
+  }
+  const middle = (left + right) / 2 / w;
+  const high = bottom - top;
+  const wide = right - left;
+  if (middle > 0.4 && middle < 0.6) return high >= h * 0.25 && high >= wide * 4;
+  return (middle < 0.3 || middle > 0.7) && high >= h * 0.15 && wide >= w * 0.03 && high >= wide * 1.5;
 }
 
 /** heller Rand (harter Schatten, Spiegelung, Rest vom Grund) neben einem klar andersfarbigen Teil: höchstens so breit */
@@ -492,18 +552,14 @@ function dropHalo(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: 
     );
   };
   const maxDepth = Math.max(2, Math.round(HALO_MAX * Math.max(w, h)));
-  // Abstand jedes Teil-Pixels vom Grund (bis maxDepth)
   const n = w * h;
-  const dist = outsideDistance(w, h, isBg, maxDepth);
-  let deep = 0;
   let deepLight = 0;
-  for (let i = 0; i < n; i += 3) {
-    if (dist[i] >= 0) continue;
-    deep++;
+  const deep = deepInside(isBg, w, h, maxDepth, (i) => {
     if (light(i)) deepLight++;
-  }
+  });
   if (!deep || deepLight > deep * HALO_LOOKALIKE) return;
   // vom Grund aus nur durch helle graue Pixel, höchstens maxDepth tief
+  const dist = outsideDistance(w, h, isBg, maxDepth);
   const stack = new Int32Array(n);
   let size = border(isBg, 1, w, h, stack);
   while (size) {
@@ -540,7 +596,7 @@ const SOLE_SPUR_ZONE = 0.35;
  * Reicht der „Schatten“ höher als ein Schatten sein kann, ist es der Schuh selbst → die Spalte bleibt.
  * Stößt er oben wieder an den Grund (schmaler Streifen), zählt er nur, wenn er klar dunkler ist (weiße Sohlen-Spitze bleibt).
  */
-function peelShoeShadow(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bg: Float32Array): void {
+function peelShoeShadow(w: number, h: number, isBg: Uint8Array, bg: Float32Array, { px, need }: Blur): void {
   let top = h;
   let bottom = -1;
   for (let i = 0; i < w * h; i++)
@@ -552,7 +608,6 @@ function peelShoeShadow(data: Uint8Array, w: number, h: number, isBg: Uint8Array
       i = (y + 1) * w - 1;
     }
   if (bottom < 0) return;
-  const { px, need } = lazyBlur(data, w, h);
   const kOf = (i: number) => (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2] + 1) / (bg[i * 3] + bg[i * 3 + 1] + bg[i * 3 + 2] + 1);
   const grey = (i: number) => {
     need(i);
@@ -613,16 +668,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
   if (!fit) return null;
   const bgPlane = fit.plane;
   // Abstand jedes Pixels zum erwarteten Grund (größter der drei Farbkanäle)
-  const diff = new Float64Array(w * h);
-  for (let i = 0, d = 0, p = 0; i < diff.length; i++, d += 4, p += 3) {
-    let r = data[d] - bgPlane[p];
-    let g = data[d + 1] - bgPlane[p + 1];
-    let b = data[d + 2] - bgPlane[p + 2];
-    if (r < 0) r = -r;
-    if (g < 0) g = -g;
-    if (b < 0) b = -b;
-    diff[i] = r > g ? (r > b ? r : b) : g > b ? g : b;
-  }
+  const diff = fit.diff;
   const plainEdge = fit.residuals.filter((r) => r <= tol).length / edge.length;
   if (plainEdge < 0.6) return null;
 
@@ -638,33 +684,38 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
         ? MEDIUM
         : Math.min(tol, Math.max(MEDIUM, Math.ceil(noise * 2.5)));
   const isBg = floodBackground(w, h, edge, diff, used);
-  growSpotlight(data, w, h, isBg, bgPlane, diff);
+  const blur = lazyBlur(data, w, h);
+  growSpotlight(data, w, h, isBg, bgPlane, diff, blur);
   const clearItem = itemContrast(w * h, isBg, diff) >= CLEAR_CONTRAST;
   // Schuhe ohne den schwachen Rest-Schatten: weiße Sohlen im Halbschatten sehen genauso aus (die Schuh-Regel unten
   // nimmt den Schatten unter der Sohle stattdessen spaltenweise weg)
-  dropShadows(data, w, h, isBg, bgPlane, clearItem && !shoes);
+  dropShadows(data, w, h, isBg, bgPlane, clearItem && !shoes, blur);
+  // nicht bei weißen und cremefarbenen Teilen: glatter Stoff sieht dort genauso aus wie Grund (Regel 6c)
+  const toned = !shoes && itemTone(w * h, data, isBg, bgPlane) >= TONED_ITEM;
+  if (shoes || clearItem || toned) dropRemnants(data, w, h, isBg, bgPlane, !shoes && clearItem, toned, blur);
   if (used > MEDIUM) {
     // Unruhiger Hintergrund: frisst das normale Freistellen sichtbar vom Teil weg (helles Teil auf hellem Grund)?
     // Dann lieber kein Freisteller (die App zeigt das normale Foto) als ein zerschnittenes Teil.
     // (Schatten zählen bei beiden Varianten nicht zum Teil)
     const careful = floodBackground(w, h, edge, diff, 6);
-    dropShadows(data, w, h, careful, bgPlane, clearItem);
+    dropShadows(data, w, h, careful, bgPlane, clearItem, blur);
     // Deutlich andersfarbiges Teil (z. B. brauner Mantel auf hellem Verlauf)? Dann geht nichts vom Teil verloren.
     const contrast = itemContrast(w * h, careful, diff);
     const lost = countItem(careful) - countItem(isBg);
-    if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return softKey(data, w, h, edge, bgPlane);
+    if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return softKey(data, w, h, edge, bgPlane, blur);
   }
-  dropHoles(w, h, isBg, diff, used);
+  // Schuhe: nur Schlaufen (ringsum schmal), kein weißes Etikett auf der Zunge
+  dropHoles(w, h, isBg, diff, used, shoes ? HOLE_THIN_SHOES : HOLE_THIN);
   if (clearItem) dropHalo(data, w, h, isBg, bgPlane);
   else if (!shoes && itemTone(w * h, data, isBg, bgPlane) >= TONED_ITEM) {
     // Farbiges, aber helles Teil auf ähnlich hellem Grund (hellblaues Hemd auf Creme): der weiche Schatten-Saum
     // daneben ist farblos und bleibt sonst als Creme-Rand stehen (Live-Test 19.12.) → wie beim zweiten Freisteller
     // von außen abtragen, was farblos und nicht heller als der Grund ist. Frisst das zu viel, bleibt es wie vorher.
     const peeled = new Uint8Array(isBg);
-    peelToItem(data, w, h, peeled, bgPlane);
+    peelToItem(data, w, h, peeled, bgPlane, blur);
     if (countItem(peeled) >= countItem(isBg) * (1 - PEEL_MAX_LOSS)) isBg.set(peeled);
   }
-  if (shoes) peelShoeShadow(data, w, h, isBg, bgPlane);
+  if (shoes) peelShoeShadow(w, h, isBg, bgPlane, blur);
   dropSpecks(isBg, w, h);
   // Helles Teil auf hellem Grund, und an der neuen Kante ist meist gar keine echte Kante (nur Grund-Verlauf oder
   // mitten im Stoff abgeschnitten)? Dann lieber das normale Foto als ein angefressenes Teil oder ein Schattenrand (Regel 6c).
@@ -672,8 +723,181 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
     weakEdgeShare(data, w, h, isBg, used <= TIGHT ? WEAK_STEP_TIGHT : WEAK_STEP) > WEAK_EDGE_MAX &&
     itemContrast(w * h, isBg, diff) < CLEAR_CONTRAST
   )
-    return softKey(data, w, h, edge, bgPlane);
+    return softKey(data, w, h, edge, bgPlane, blur);
   return finish(data, w, h, isBg, bgPlane);
+}
+
+/** Reste vom Grund: höchstens so viel dunkler / heller als der erwartete Grund */
+const REST_MIN = 0.55;
+const REST_MAX = 1.05;
+const REST_SKIP = 0.35;
+/** …und so glatt (Unterschied über 4 Pixel auf dem geglätteten Bild) */
+const REST_SMOOTH = 12;
+/** so breit muss der Weg sein, auf dem weitergefüllt wird: durch eine Lücke in der Kante einer hellen Sohle passt das nicht */
+const REST_REACH = 3;
+/** so breit (px) ist der Saum zwischen Rest und Teil höchstens */
+const REST_SEAM = 8;
+/** hat das Teil selbst so gut wie nichts Helles, Graues, wird auch in engen Winkeln geräumt, bis zu diesem Anteil der Bildgröße tief */
+const REST_FLOOR_MAX = 0.75;
+const REST_CLEAR = 0.05;
+const REST_STRIPES = 0.88;
+/** cremefarbene Streifen und Einsätze zählen beim Teil selbst als „sieht aus wie Grund“ */
+const REST_LOOSE = 18;
+const REST_CORNER = 0.06;
+/** so viel vom übrigen Teil darf selbst wie Grund aussehen */
+const REST_LOOKALIKE = 0.3;
+
+/** dunkler als das ist kein Schatten mehr; so viel vom Teil darf höchstens über der Grenze liegen */
+const REST_DARKEST = 0.47;
+const REST_FLOOR_SHARE = 0.02;
+/** graue und schwarze Teile: harter, dunkler Schatten nur neben wirklich schwarzem, mattem Stoff */
+const REST_BLACK = 0.36;
+
+/** Stichprobe (jedes 4. Pixel in beide Richtungen) tiefer als `depth` im Teil; zurück kommt, wie viele es sind */
+function deepInside(isBg: Uint8Array, w: number, h: number, depth: number, visit: (i: number) => void): number {
+  const cols = Math.floor(w / 4);
+  const rows = Math.floor(h / 4);
+  const small = new Uint8Array(cols * rows);
+  for (let y = 0, at = 0; y < rows; y++) for (let x = 0; x < cols; x++) small[at++] = isBg[(y * w + x) * 4];
+  const dist = outsideDistance(cols, rows, small, Math.round(depth / 4));
+  let count = 0;
+  for (let y = 0, at = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++, at++) {
+      if (dist[at] >= 0) continue;
+      count++;
+      visit((y * w + x) * 4);
+    }
+  return count;
+}
+
+/** dunkelste Helligkeit (Anteil vom Grund), ab der tief im Teil höchstens 2 % genauso grau sind */
+function shadowFloor(isBg: Uint8Array, w: number, h: number, depth: number, tint: (i: number) => number): number {
+  const bins = new Int32Array(100);
+  const count = deepInside(isBg, w, h, depth, (i) => bins[Math.min(99, Math.floor(tint(i) * 80))]++);
+  if (!count) return 1;
+  let above = 0;
+  let b = 99;
+  while (b > 0 && above + bins[b] <= count * REST_FLOOR_SHARE) above += bins[b--];
+  return (b + 1) / 80 + 0.04;
+}
+
+function dropRemnants(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array, seams: boolean, coloured: boolean, { px, need }: Blur): void {
+  const n = w * h;
+  /** wie hell im Verhältnis zum Grund (1 = gleich hell); 0 = andere Farbe, also kein Grund und kein Schatten */
+  const tint = (i: number, loose = false) => {
+    need(i);
+    const r = px[i * 4];
+    const g = px[i * 4 + 1];
+    const b = px[i * 4 + 2];
+    const k = (r + g + b + 1) / (plane[i * 3] + plane[i * 3 + 1] + plane[i * 3 + 2] + 1);
+    // fast so hell wie der Grund: dann auch fast genau seine Farbe (gelbliche Sohle, cremefarbene Streifen sind Teil)
+    const tone = loose ? REST_LOOSE : Math.min(SHADOW_CHROMA, 3 + Math.abs(1 - k) * 40);
+    return within(r / k - plane[i * 3], tone) && within(g / k - plane[i * 3 + 1], tone) && within(b / k - plane[i * 3 + 2], tone) ? k : 0;
+  };
+  const ground = (i: number) => {
+    const k = tint(i);
+    return k >= REST_MIN && k <= REST_MAX;
+  };
+  const flat = (i: number) => {
+    const k = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2] + 1) / (plane[i * 3] + plane[i * 3 + 1] + plane[i * 3 + 2] + 1);
+    const step = Math.min(REST_SMOOTH, 6 + Math.abs(1 - k) * 25);
+    const x = i % w;
+    const l = x > 1 ? i - 2 : i;
+    const r = x < w - 2 ? i + 2 : i;
+    const u = i >= 2 * w ? i - 2 * w : i;
+    const d = i + 2 * w < n ? i + 2 * w : i;
+    need(l); need(r); need(u); need(d);
+    for (let c = 0; c < 3; c++)
+      if (!within(px[l * 4 + c] - px[r * 4 + c], step) || !within(px[u * 4 + c] - px[d * 4 + c], step)) return false;
+    return true;
+  };
+  // 1 = begehbar (Grund oder glatter Rest)
+  const way = new Uint8Array(isBg);
+  const like = new Uint8Array(n);
+  let more = false;
+  for (let i = 0; i < n; i++) {
+    // viel zu dunkel für einen Schatten (schwarze Hose): gar nicht erst glätten
+    if (isBg[i] || data[i * 4 + 1] < plane[i * 3 + 1] * REST_SKIP || !ground(i)) continue;
+    like[i] = 1;
+    if (!flat(i)) continue;
+    way[i] = 1;
+    more = true;
+  }
+  // nur breite Wege: Weg schrumpfen, füllen, wieder wachsen
+  const stack = new Int32Array(n);
+  let size = 0;
+  let grown = isBg;
+  if (more) {
+    const wide = morph(way, w, h, REST_REACH, true); // Teil wächst = Weg schrumpft
+    const reach = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (isBg[i] && wide[i]) reach[i] = 1;
+    size = border(reach, 1, w, h, stack);
+    while (size) {
+      const i = stack[--size];
+      const x = i % w;
+      for (let side = 0; side < 4; side++) {
+        const to = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+        if (to < 0 || to >= n || reach[to] || !wide[to]) continue;
+        reach[to] = 1;
+        stack[size++] = to;
+      }
+    }
+    grown = morph(reach, w, h, REST_REACH, false);
+  }
+  let rest = 0;
+  let look = 0;
+  let gone = 0;
+  const left = new Uint8Array(isBg);
+  for (let i = 0; i < n; i++) {
+    if (isBg[i]) continue;
+    if (grown[i] && way[i]) {
+      left[i] = 1;
+      gone++;
+      continue;
+    }
+    rest++;
+    if (like[i]) look++;
+  }
+  // weißes oder hellgraues Teil: dort sieht der Stoff selbst aus wie Grund
+  if (look > rest * REST_LOOKALIKE) return;
+  // Hat das Teil innen selbst so gut wie nichts Graues in Schatten-Helligkeit, wird auch in engen Winkeln geräumt
+  // (Schritt einer Hose, unter dem Arm) und harter Schatten neben dem Teil geht mit weg
+  const corner = Math.round(REST_CORNER * Math.max(w, h));
+  const deep = seams ? shadowFloor(left, w, h, corner, (i) => tint(i, true)) : 1;
+  const everywhere = seams && (deep < REST_FLOOR_MAX || (look <= rest * REST_CLEAR && deep < REST_STRIPES));
+  // graue und schwarze Teile haben am Rand oft hellere Falten: dort nur, was sicher heller ist als das Teil
+  const darkest = deep < REST_FLOOR_MAX ? Math.max(deep, coloured || deep <= REST_BLACK ? REST_DARKEST : REST_MIN) : REST_MIN;
+  if (!gone && !everywhere) return;
+  // Saum zwischen Rest und Teil: der Schatten wird zum Teil hin dunkler; wird es wieder heller, beginnt eine helle Sohle
+  const depth = new Uint8Array(n);
+  size = 0;
+  for (let i = 0; i < n; i++) if (grown[i] && way[i] && !isBg[i]) { isBg[i] = 1; stack[size++] = i; }
+  // Teil ohne eigene helle, graue Stellen: auch enge Winkel (Schritt einer Hose, unter dem Arm) leer räumen
+  if (everywhere) {
+    const list = new Int32Array(n);
+    const end = border(isBg, 1, w, h, list);
+    for (let k = 0; k < end; k++) { need(list[k]); stack[size++] = list[k]; }
+  }
+  const reachSeam = everywhere ? corner : REST_SEAM;
+  const lum = (i: number) => px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2];
+  const dark = (i: number) => {
+    // auch ungeglättet hell genug: sonst ginge vom dunklen Teil rundherum 1 px mit weg (dünne Riemen)
+    if (data[i * 4 + 1] < plane[i * 3 + 1] * (darkest - 0.05)) return false;
+    const k = tint(i);
+    return k >= darkest && k <= REST_MAX;
+  };
+  for (let from = 0; from < size; from++) {
+    const i = stack[from];
+    if (depth[i] >= reachSeam) continue;
+    const x = i % w;
+    for (let side = 0; side < 4; side++) {
+      const to = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+      if (to < 0 || to >= n || isBg[to] || !(everywhere ? dark(to) : like[to] && lum(to) <= lum(i) + 6)) continue;
+      isBg[to] = 1;
+      depth[to] = depth[i] + 1;
+      stack[size++] = to;
+    }
+  }
 }
 
 /** Spot-Licht auf dem Grund: so viel ändert sich der (leicht geglättete) Grund höchstens von Pixel zu Pixel */
@@ -691,10 +915,9 @@ const SPOT_DARKER = 4;
  * farblos und nah am Grund bleibt. Nur wenn danach ein klar andersfarbiges Teil übrig bleibt: bei einem weißen Teil
  * auf hellem Grund bleibt alles wie vorher (Regel 6c).
  */
-function growSpotlight(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array, diff: Float64Array): void {
+function growSpotlight(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array, diff: Float64Array, once: Blur): void {
   const n = w * h;
   // zweimal glätten (5×5): JPEG-Rauschen im Grund verschwindet, ein echter Sprung bleibt
-  const once = lazyBlur(data, w, h);
   const rounded = new Uint8Array(n * 4);
   const { px: soft, need } = lazyBlur(rounded, w, h, (i) => {
     once.need(i);
@@ -746,44 +969,20 @@ function growSpotlight(data: Uint8Array, w: number, h: number, isBg: Uint8Array,
 /** Kante weich machen, Saum entfernen und auf das Teil zuschneiden (gemeinsam für beide Freisteller) */
 function finish(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bgPlane: Float32Array): Rgba | null {
   // Kante 2 Pixel nach innen: dort mischt sich die Teil-Farbe mit dem hellen Grund → sonst heller Saum (Regel 6c)
-  const n = w * h;
-  const edgePx = new Int32Array(n);
-  for (let round = 0; round < EDGE_PEEL; round++) {
-    const size = border(isBg, 0, w, h, edgePx);
-    for (let k = 0; k < size; k++) isBg[edgePx[k]] = 1;
-  }
+  const mask = morph(isBg, w, h, EDGE_PEEL, false);
 
-  // Alpha setzen, Kante weich, Rahmen des Teils merken
+  // Alpha setzen, Kante glatt ziehen, Rahmen des Teils merken
   const out = new Uint8Array(data);
-  let minX = w;
-  let minY = h;
-  let maxX = -1;
-  let maxY = -1;
-  let bgCount = 0;
-  for (let y = 0, i = 0; y < h; y++)
-    for (let x = 0; x < w; x++, i++) {
-      if (isBg[i]) {
-        out[i * 4 + 3] = 0;
-        bgCount++;
-        continue;
-      }
-      out[i * 4 + 3] = 255;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-  const edges = border(isBg, 0, w, h, edgePx);
-  for (let k = 0; k < edges; k++) out[edgePx[k] * 4 + 3] = EDGE_ALPHA;
-  defringe(data, out, w, h, isBg, bgPlane);
-  if (maxX < 0 || bgCount < w * h * 0.05) return null;
-  if ((maxX - minX + 1) * (maxY - minY + 1) < w * h * 0.02) return null;
+  const { minX: left, maxX: right, minY: top, maxY: bottom, count } = smoothEdge(out, w, h, mask);
+  defringe(data, out, w, h, mask, bgPlane);
+  if (!count || w * h - count < w * h * 0.05) return null;
+  if ((right - left + 1) * (bottom - top + 1) < w * h * 0.02) return null;
 
   // auf das Teil zuschneiden (2 px Rand)
-  minX = Math.max(0, minX - 2);
-  minY = Math.max(0, minY - 2);
-  maxX = Math.min(w - 1, maxX + 2);
-  maxY = Math.min(h - 1, maxY + 2);
+  const minX = Math.max(0, left - 2);
+  const minY = Math.max(0, top - 2);
+  const maxX = Math.min(w - 1, right + 2);
+  const maxY = Math.min(h - 1, bottom + 2);
   const cw = maxX - minX + 1;
   const ch = maxY - minY + 1;
   const cropped = new Uint8Array(cw * ch * 4);
@@ -792,6 +991,90 @@ function finish(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bgPlan
     cropped.set(out.subarray(from, from + cw * 4), y * cw * 4);
   }
   return { data: cropped, width: cw, height: ch };
+}
+
+/**
+ * Davin 24.12.: ausgefranste Kanten an Jacke und Hose. Die Maske kennt nur „Teil“ oder „Grund“, das gibt Zacken.
+ * Darum zählt am Rand, wie viel vom kleinen Kreis um das Pixel zum Teil gehört: Zacken verschwinden, die Kante läuft weich aus.
+ */
+function smoothEdge(out: Uint8Array, w: number, h: number, isBg: Uint8Array) {
+  const n = w * h;
+  const box = { minX: w, maxX: -1, minY: h, maxY: -1, count: 0 };
+  const reach = (x: number, y: number) => {
+    if (x < box.minX) box.minX = x;
+    if (x > box.maxX) box.maxX = x;
+    if (y < box.minY) box.minY = y;
+    if (y > box.maxY) box.maxY = y;
+  };
+  for (let y = 0, i = 0; y < h; y++) {
+    let first = -1;
+    let last = -1;
+    for (let x = 0; x < w; x++, i++) {
+      if (isBg[i]) {
+        out[i * 4 + 3] = 0;
+        continue;
+      }
+      out[i * 4 + 3] = 255;
+      if (first < 0) first = x;
+      last = x;
+      box.count++;
+    }
+    if (first < 0) continue;
+    reach(first, y);
+    reach(last, y);
+  }
+  // nur die Pixel höchstens 2 neben der Kante
+  const list = new Int32Array(n);
+  const near = new Uint8Array(n);
+  let end = border(isBg, 0, w, h, list);
+  for (let k = 0; k < end; k++) near[list[k]] = 1;
+  for (let round = 0, from = 0; round < 2; round++) {
+    const last = end;
+    for (; from < last; from++) {
+      const i = list[from];
+      const x = i % w;
+      for (let side = 0; side < 4; side++) {
+        const to = side === 0 ? (x > 0 ? i - 1 : -1) : side === 1 ? (x < w - 1 ? i + 1 : -1) : side === 2 ? i - w : i + w;
+        if (to < 0 || to >= n || near[to]) continue;
+        near[to] = 1;
+        list[end++] = to;
+      }
+    }
+  }
+  const R = EDGE_WIDTHS.length - 1;
+  for (let k = 0; k < end; k++) {
+    const i = list[k];
+    const x = i % w;
+    const y = (i - x) / w;
+    let all = 0;
+    let part = 0;
+    for (let dy = -R; dy <= R; dy++) {
+      if (y + dy < 0 || y + dy >= h) continue;
+      const wide = EDGE_WIDTHS[dy < 0 ? -dy : dy];
+      const last = i + dy * w + (x + wide < w ? wide : w - 1 - x);
+      for (let j = i + dy * w - (x < wide ? x : wide); j <= last; j++) {
+        all++;
+        if (!isBg[j]) part++;
+      }
+    }
+    let alpha = (part / all - EDGE_FROM) / (1 - 2 * EDGE_FROM);
+    // dünner Riemen, Schnürsenkel: geht auf zwei gegenüberliegenden Seiten weiter → bleibt stehen
+    if (!isBg[i] && alpha < EDGE_THIN && x >= R && x < w - R && y >= R && y < h - R) {
+      const goes = (d: number) => !isBg[i - d] && !isBg[i + d];
+      if (goes(R) || goes(R * w) || goes(2 * w + 2) || goes(2 * w - 2)) alpha = EDGE_THIN;
+    }
+    out[i * 4 + 3] = alpha <= 0 ? 0 : alpha >= 1 ? 255 : Math.round(alpha * 255);
+  }
+  // der weiche Auslauf gehört jetzt zum Teil
+  for (let k = 0; k < end; k++) {
+    const i = list[k];
+    const gone = out[i * 4 + 3] ? 0 : 1;
+    if (gone === isBg[i]) continue;
+    isBg[i] = gone;
+    box.count += gone ? -1 : 1;
+    if (!gone) reach(i % w, Math.floor(i / w));
+  }
+  return box;
 }
 
 /**
@@ -1018,9 +1301,8 @@ const PEEL_MAX_LOSS = 0.12;
 const POCKET_MIN = 0.001;
 const POCKET_REACH = 6;
 
-function peelToItem(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array): void {
+function peelToItem(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array, { px: soft, need }: Blur): void {
   const n = w * h;
-  const { px: soft, need } = lazyBlur(data, w, h);
   /** 0 = noch nicht angesehen, 1 = sicher Stoff, 2 = sieht aus wie Grund */
   const known = new Uint8Array(n);
   const keep = (i: number) => {
@@ -1115,7 +1397,7 @@ function outsideDistance(w: number, h: number, isBg: Uint8Array, reach: number):
  * der echte Unterschied Teil ↔ Grund (Farbton, Helligkeit) bleibt. Dann wie oben vom Rand aus füllen.
  * Unplausibles Ergebnis (fast nichts / fast alles / klebt am Bildrand) → null (dann normales Foto).
  */
-function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: Float32Array): Rgba | null {
+function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: Float32Array, blur: Blur): Rgba | null {
   const n = w * h;
   // signed: wie viel heller als der Grund (Mittel der Kanäle)
   const signed = new Float32Array(n);
@@ -1156,7 +1438,7 @@ function softKey(data: Uint8Array, w: number, h: number, edge: number[], plane: 
   if (lighter) {
     const before = countItem(isBg);
     const peeled = new Uint8Array(isBg);
-    peelToItem(data, w, h, peeled, plane);
+    peelToItem(data, w, h, peeled, plane, blur);
     // frisst das Abtragen ein Stück vom Teil (weißer Stoff so hell wie der Grund)? Dann ohne Abtragen
     if (countItem(peeled) >= before * (1 - PEEL_MAX_LOSS)) isBg = peeled;
   }

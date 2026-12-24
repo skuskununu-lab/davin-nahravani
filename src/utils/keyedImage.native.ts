@@ -8,6 +8,7 @@ import { noteCutout } from '@/services/timing';
 
 import { cleanCutouts, readCutout, writeCutout } from './cutoutDisk';
 import { cutoutKey, isPinned, onPinned, pinnedKeys, pinsReady } from './cutoutPins';
+import { noteShape, shapeOf } from './cutoutShape';
 import { inTurn } from './inTurn';
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
@@ -72,10 +73,10 @@ class LoadFailed extends Error {}
 async function make(url: string, shoes: boolean): Promise<string | null> {
   const image = await load(url);
   if (!image) throw new LoadFailed();
-  return inTurn(() => cutOut(image, shoes));
+  return inTurn(() => cutOut(image, url, shoes));
 }
 
-function cutOut(image: SkImage, shoes: boolean): string | null {
+function cutOut(image: SkImage, url: string, shoes: boolean): string | null {
   const started = Date.now();
   const scale = Math.min(1, KEY_MAX_SIZE / Math.max(image.width(), image.height()));
   const width = Math.max(1, Math.round(image.width() * scale));
@@ -92,6 +93,7 @@ function cutOut(image: SkImage, shoes: boolean): string | null {
   if (!(pixels instanceof Uint8Array)) return null;
   const cut = keyOutBackground({ data: pixels, width, height }, undefined, shoes);
   if (!cut) return null;
+  if (!shoes) noteShape(cutoutKey(url, shoes), shapeOf(cut));
   const out = Skia.Image.MakeImage(
     { width: cut.width, height: cut.height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul },
     Skia.Data.fromBytes(cut.data),

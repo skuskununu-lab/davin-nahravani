@@ -23,9 +23,9 @@ describe('keyOutBackground', () => {
       return [20, 25, 40];
     });
     const cut = keyOutBackground(img)!;
-    // Teil 40×60, Kante 2 px nach innen (gegen hellen Saum), plus 2 px Rand
-    expect(cut.width).toBe(40);
-    expect(cut.height).toBe(60);
+    // Teil 40×60, Kante 2 px nach innen (gegen hellen Saum), 1 px weicher Auslauf, plus 2 px Rand
+    expect(cut.width).toBe(42);
+    expect(cut.height).toBe(62);
     const alphaAt = (x: number, y: number) => cut.data[(y * cut.width + x) * 4 + 3];
     expect(alphaAt(0, 0)).toBe(0);
     expect(alphaAt(10, 10)).toBe(255);
@@ -37,10 +37,16 @@ describe('keyOutBackground', () => {
     expect(keyOutBackground(img)).toBeNull();
   });
 
+  /** Pixel, die mehr als halb zu sehen sind (daneben liegt nur noch der weiche Auslauf der Kante) */
   const opaque = (cut: { data: Uint8Array }) => {
     let n = 0;
-    for (let i = 3; i < cut.data.length; i += 4) if (cut.data[i] > 0) n++;
+    for (let i = 3; i < cut.data.length; i += 4) if (cut.data[i] > 127) n++;
     return n;
+  };
+  /** das ganze Teil ist da; nur seine spitzen Ecken sind leicht rund (höchstens 3 px je Ecke) */
+  const whole = (cut: { data: Uint8Array }, pixels: number, corners = 4) => {
+    expect(opaque(cut)).toBeLessThanOrEqual(pixels);
+    expect(opaque(cut)).toBeGreaterThanOrEqual(pixels - corners * 3);
   };
 
   it('entfernt den hellen Spot-Licht-Fleck hinter einer grauen Hose (Davin 21.12.: weißes Oval)', () => {
@@ -54,8 +60,8 @@ describe('keyOutBackground', () => {
     const cut = keyOutBackground(img)!;
     expect(cut).not.toBeNull();
     // nur die Hose bleibt (36×76 nach der 2-px-Kante), kein heller Rest daneben
-    expect(cut.width).toBe(40);
-    expect(opaque(cut)).toBe(36 * 76);
+    expect(cut.width).toBeLessThanOrEqual(42);
+    whole(cut, 36 * 76);
   });
 
   it('schneidet eine fast weiße Hose auf gleichmäßigem Hellgrau nicht an (Regel 6c)', () => {
@@ -63,7 +69,7 @@ describe('keyOutBackground', () => {
     const img = image(100, 100, (x, y) => (x >= 30 && x < 70 && y >= 10 && y < 90 ? [221, 215, 211] : [219, 217, 216]));
     const cut = keyOutBackground(img)!;
     expect(cut).not.toBeNull();
-    expect(opaque(cut)).toBe(36 * 76); // ganz, nur die 2-px-Kante (Saum) ist weg
+    whole(cut, 36 * 76); // ganz, nur die 2-px-Kante (Saum) ist weg
   });
 
   it('stellt ein helles Teil auf unruhigem Grund trotzdem frei, ohne es zu zerschneiden (Davin 17.12.: immer freistellen)', () => {
@@ -87,7 +93,7 @@ describe('keyOutBackground', () => {
       return [240, 240, 240];
     });
     const cut = keyOutBackground(img)!;
-    expect(opaque(cut)).toBe(2 * 31 * 16); // beide Schuhe (ohne 2-px-Saum), Fleck weg
+    whole(cut, 2 * 31 * 16, 8); // beide Schuhe (ohne 2-px-Saum), Fleck weg
   });
   it('stellt auch auf einem Farbverlauf frei (oben hell, unten dunkler), ohne vom Teil etwas abzuschneiden', () => {
     const img = image(100, 100, (x, y) => {
@@ -97,9 +103,9 @@ describe('keyOutBackground', () => {
     });
     const cut = keyOutBackground(img)!;
     expect(cut).not.toBeNull();
-    expect(cut.width).toBe(40);
-    expect(cut.height).toBe(60);
-    expect(opaque(cut)).toBe(36 * 56);
+    expect(cut.width).toBe(42);
+    expect(cut.height).toBe(62);
+    whole(cut, 36 * 56);
   });
 
   it('entfernt einen weichen Schatten neben dem Teil', () => {
@@ -116,16 +122,16 @@ describe('keyOutBackground', () => {
       return [g, g, g];
     });
     const cut = keyOutBackground(img)!;
-    expect(cut.width).toBe(40);
-    expect(cut.height).toBe(60);
+    expect(cut.width).toBe(42);
+    expect(cut.height).toBe(62);
   });
 
   it('lässt eine weiße Hose auf hellgrauem Grund ganz (kein „Schatten“)', () => {
     const img = image(100, 100, (x, y) => (x >= 35 && x < 65 && y >= 10 && y < 90 ? [250, 250, 250] : [236, 236, 236]));
     const cut = keyOutBackground(img)!;
-    expect(cut.width).toBe(30);
-    expect(cut.height).toBe(80);
-    expect(opaque(cut)).toBe(26 * 76);
+    expect(cut.width).toBe(32);
+    expect(cut.height).toBe(82);
+    whole(cut, 26 * 76);
   });
 });
 
@@ -291,8 +297,8 @@ describe('Live-Test 19.12.: farbiges helles Teil auf Creme', () => {
     });
     const cut = keyOutBackground(img)!;
     expect(cut).not.toBeNull();
-    // ohne den Saum: Teil 40 breit (Kante 2 px nach innen, 2 px Rand) – mit Saum wären es 45
-    expect(cut.width).toBeLessThanOrEqual(41);
+    // ohne den Saum: Teil 42 breit (Kante 2 px nach innen, 1 px weich, 2 px Rand) – mit Saum wären es 47
+    expect(cut.width).toBeLessThanOrEqual(43);
     // das Hemd selbst bleibt ganz
     const alphaAt = (x: number, y: number) => cut.data[(y * cut.width + x) * 4 + 3];
     expect(alphaAt(Math.floor(cut.width / 2), Math.floor(cut.height / 2))).toBe(255);
@@ -319,10 +325,11 @@ describe('Schuhe (Davin 17.12.: saubere Konturen, keine Hintergrundreste, nichts
     });
     const normal = keyOutBackground(img)!;
     const shoe = keyOutBackground(img, undefined, true)!;
-    // ohne Schuh-Regel bleibt der Schatten, mit Schuh-Regel endet das Bild an der Sohle (80 px, minus Kante, plus Rand)
-    expect(rows(normal)).toBeGreaterThan(rows(shoe));
-    expect(shoe.height).toBeLessThanOrEqual(82);
-    expect(shoe.width).toBeLessThanOrEqual(60);
+    // das Bild endet an der Sohle (80 px, minus Kante, plus Rand), seit dem 24.12. auch ohne Schuh-Regel
+    expect(rows(normal)).toBeLessThanOrEqual(82);
+    expect(rows(shoe)).toBeLessThanOrEqual(82);
+    expect(shoe.height).toBeLessThanOrEqual(83);
+    expect(shoe.width).toBeLessThanOrEqual(62);
   });
 
   it('lässt eine weiße Sohle im Halbschatten ganz (kaum dunkler als der Grund)', () => {
@@ -342,5 +349,76 @@ describe('Schuhe (Davin 17.12.: saubere Konturen, keine Hintergrundreste, nichts
   it('ändert an anderen Teilen nichts (nur Schuhe bekommen die Schatten-Regel)', () => {
     const img = image(80, 80, (x, y) => (x >= 20 && x < 60 && y >= 15 && y < 65 ? [40, 50, 90] : [230, 230, 230]));
     expect(keyOutBackground(img)).toEqual(keyOutBackground(img, undefined, false));
+  });
+});
+
+describe('Davin 24.12.: weiße Reste, Taschen-Henkel, ausgefranste Kanten', () => {
+  const alphaIn = (cut: { data: Uint8Array; width: number }, x: number, y: number) => cut.data[(y * cut.width + x) * 4 + 3];
+  /** wie viele fast weiße Pixel sind im Bild noch zu sehen? */
+  const white = (cut: { data: Uint8Array }) => {
+    let n = 0;
+    for (let i = 0; i < cut.data.length; i += 4) if (cut.data[i + 3] > 60 && Math.min(cut.data[i], cut.data[i + 1], cut.data[i + 2]) > 190) n++;
+    return n;
+  };
+
+  it('lässt keinen Grund stehen, den ein heller Schatten-Ring vom Rand trennt (weiße Streifen neben Loafern)', () => {
+    // schwarzer Schuh 70..129 × 60..139; ringsum ein weicher Ring (k ≈ 0.97) und dahinter wieder heller Grund
+    const img = image(200, 200, (x, y) => {
+      if (x >= 70 && x < 130 && y >= 60 && y < 140) return [25, 25, 28];
+      const d = Math.hypot(x - 100, y - 100);
+      const v = Math.round(240 - Math.max(0, 7 - Math.abs(d - 78)));
+      return [v, v, v];
+    });
+    const cut = keyOutBackground(img, undefined, true)!;
+    expect(white(cut)).toBe(0);
+    expect(cut.width).toBeLessThanOrEqual(62);
+    expect(cut.height).toBeLessThanOrEqual(82);
+  });
+
+  it('lässt eine breite weiße Sohle ganz, auch wenn sie glatt und fast so hell wie der Grund ist', () => {
+    const img = image(200, 160, (x, y) => {
+      if (x >= 40 && x < 160 && y >= 40 && y < 100) return [40, 60, 120];
+      if (x >= 40 && x < 160 && y >= 100 && y < 118) return [226, 223, 214]; // weiße Sohle, leicht warm
+      if (x >= 40 && x < 160 && y >= 118 && y < 121) return [70, 60, 50];
+      return [240, 240, 240];
+    });
+    const cut = keyOutBackground(img, undefined, true)!;
+    expect(white(cut)).toBeGreaterThan(110 * 15);
+  });
+
+  it('macht auch zwei Henkel hintereinander leer', () => {
+    // Tasche unten, zwei Bögen (Henkel) darüber: zwei umschlossene Flächen, die zweite erst hinter der ersten
+    const img = image(200, 200, (x, y) => {
+      if (x >= 40 && x < 160 && y >= 110 && y < 180) return [90, 50, 30];
+      const frame = (l: number, r: number, t: number) => x >= l && x < r && y >= t && y < 110 && (x < l + 8 || x >= r - 8 || y < t + 8);
+      if (frame(60, 140, 30) || frame(75, 125, 55)) return [90, 50, 30];
+      return [240, 240, 240];
+    });
+    expect(white(keyOutBackground(img)!)).toBe(0);
+  });
+
+  it('lässt weiße Streifen am Rand eines Pullovers ganz', () => {
+    const img = image(160, 160, (x, y) => {
+      if (x < 40 || x >= 120 || y < 30 || y >= 130) return [240, 240, 240];
+      return Math.floor((y - 30) / 20) % 2 ? [236, 230, 214] : [30, 40, 70];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(white(cut)).toBeGreaterThan(76 * 20 * 2 * 0.9);
+  });
+
+  it('zieht Zacken glatt: die Kante läuft weich aus', () => {
+    // schräge Kante mit Zacken (jede zweite Zeile 2 px weiter)
+    const img = image(120, 120, (x, y) => (x >= 30 + (y % 2) * 2 && x < 90 && y >= 20 && y < 100 ? [60, 70, 50] : [240, 240, 240]));
+    const cut = keyOutBackground(img)!;
+    const y = Math.floor(cut.height / 2);
+    const first = (row: number) => {
+      let x = 0;
+      while (alphaIn(cut, x, row) < 128) x++;
+      return x;
+    };
+    expect(Math.abs(first(y) - first(y + 1))).toBeLessThanOrEqual(1);
+    const steps = new Set<number>();
+    for (let x = 0; x < 10; x++) steps.add(alphaIn(cut, x, y));
+    expect(steps.size).toBeGreaterThanOrEqual(3);
   });
 });

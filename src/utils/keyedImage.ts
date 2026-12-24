@@ -5,6 +5,7 @@
 import { noteCutout } from '@/services/timing';
 
 import { cutoutKey } from './cutoutPins';
+import { noteShape, shapeOf } from './cutoutShape';
 import { inTurn } from './inTurn';
 import { KEY_MAX_SIZE, keyOutBackground } from './keyCutout';
 
@@ -45,6 +46,7 @@ function cutOut(img: HTMLImageElement, url: string, shoes: boolean): string | nu
       uncuttable.add(cutoutKey(url, shoes));
       return null;
     }
+    if (!shoes) noteShape(cutoutKey(url, shoes), shapeOf(cut));
     canvas.width = cut.width;
     canvas.height = cut.height;
     ctx.putImageData(new ImageData(new Uint8ClampedArray(cut.data), cut.width, cut.height), 0, 0);

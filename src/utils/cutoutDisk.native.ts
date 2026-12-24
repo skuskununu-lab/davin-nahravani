@@ -5,11 +5,13 @@
  */
 import { Directory, File, Paths } from 'expo-file-system';
 
+import { cutoutShape, noteShape } from './cutoutShape';
+
 /**
  * Zählt hoch, sobald sich die Freistellung ändert (keyCutout.ts / keyedImage.native.ts) – dann werden alte
  * Bilder nicht mehr benutzt. Ein Test (cutoutDisk.test.ts) passt auf, dass das nicht vergessen wird.
  */
-export const CUTOUT_CACHE_VERSION = 'c1';
+export const CUTOUT_CACHE_VERSION = 'c2';
 const DIR_PREFIX = 'cutouts-';
 const MAX_BYTES = 40 * 1024 * 1024;
 const MAX_FILES = 300;
@@ -35,11 +37,11 @@ export async function readCutout(key: string): Promise<string | null> {
   try {
     const file = new File(dir(), fileName(key));
     if (!file.exists) return null;
-    const text = await file.text();
-    const cut = text.indexOf('\n');
-    if (cut < 0 || text.slice(0, cut) !== key) return null;
-    const uri = text.slice(cut + 1);
-    return uri.startsWith(PREFIX) && uri.length > PREFIX.length ? uri : null;
+    // drei Zeilen: Schlüssel, Umriss, Bild
+    const [stored, shape, uri] = (await file.text()).split('\n');
+    if (stored !== key || !uri?.startsWith(PREFIX) || uri.length <= PREFIX.length) return null;
+    noteShape(key, JSON.parse(shape));
+    return uri;
   } catch {
     return null;
   }
@@ -52,7 +54,7 @@ export async function writeCutout(key: string, uri: string): Promise<void> {
     if (!d.exists) d.create({ intermediates: true, idempotent: true });
     const file = new File(d, fileName(key));
     if (file.exists) return;
-    await file.write(`${key}\n${uri}`);
+    await file.write(`${key}\n${JSON.stringify(cutoutShape(key) ?? null)}\n${uri}`);
   } catch {
     // voll oder gesperrt: dann eben ohne Ablage (nur langsamer, nie anders)
   }
