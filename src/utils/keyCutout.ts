@@ -688,8 +688,8 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
     const light = !shoes && itemContrast(w * h, mask, diff) < LIGHT_CONTRAST;
     const redone = light ? redoLight(data, w, h, bgPlane, mask, peel) : null;
     const best = redone?.isBg ?? mask;
-    const torn = light && closeCracks(best, w, h);
-    const cut = finish(data, w, h, best, bgPlane);
+    const torn = light && closeCracks(best, diff, w, h);
+    const cut = finish(data, w, h, best, bgPlane, light);
     return cut && (redone?.bad || torn || (shoes && cutByPhoto(data, w, h, isBg, diff))) ? { ...cut, cropped: true } : cut;
   };
   growSpotlight(data, w, h, isBg, bgPlane, diff, blur);
@@ -1263,9 +1263,11 @@ function growSpotlight(data: Uint8Array, w: number, h: number, isBg: Uint8Array,
 }
 
 /** Kante weich machen, Saum entfernen und auf das Teil zuschneiden (gemeinsam für beide Freisteller) */
-function finish(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bgPlane: Float32Array): Rgba | null {
+function finish(data: Uint8Array, w: number, h: number, isBg: Uint8Array, bgPlane: Float32Array, light: boolean): Rgba | null {
   // Kante 2 Pixel nach innen: dort mischt sich die Teil-Farbe mit dem hellen Grund → sonst heller Saum (Regel 6c)
   const mask = morph(isBg, w, h, EDGE_PEEL, false);
+  // helles Teil: was jetzt lose daneben liegt, war nur ein Rest vom Grund (Davin 24.12.)
+  if (light) dropSpecks(mask, w, h);
 
   // Alpha setzen, Kante glatt ziehen, Rahmen des Teils merken
   const out = new Uint8Array(data);

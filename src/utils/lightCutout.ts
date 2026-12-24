@@ -90,7 +90,7 @@ function share(values: number[], part: number): number {
   return Float32Array.from(values).sort()[Math.floor(values.length * part)] ?? 0;
 }
 
-function half(isBg: Uint8Array, fullW: number, { w, h }: { w: number; h: number }): Uint8Array {
+function half(isBg: Uint8Array, fullW: number, { w, h }: Small): Uint8Array {
   const out = new Uint8Array(w * h);
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) out[i] = isBg[(y * fullW + x) * 2];
   return out;
@@ -252,6 +252,11 @@ function wholeItem(before: Uint8Array, after: Uint8Array, { w, h }: Small): Uint
 const CRACK_WIDTH = 0.04;
 /** …und auf so viel davon hat die andere Seite Stoff; eine echte Lücke am Ärmel gibt es links und rechts */
 const CRACK_FABRIC = 0.6;
+/** kleiner ist es nur eine Ecke im Umriss */
+const CRACK_MIN = 10;
+/** ein Riss entsteht nur, wo der Stoff daneben fast wie der Grund aussieht; so weit (Zellen) neben dem Riss wird nachgesehen */
+const CRACK_LIKE = 26;
+const CRACK_BESIDE = 5;
 /** ab dieser Größe (Anteil am Teil) fehlt wohl noch mehr */
 const CRACK_BAD = 0.005;
 
@@ -259,10 +264,14 @@ const CRACK_BAD = 0.005;
  * Schließt Risse und Kerben in der oberen Hälfte eines hellen Teils: Dort hielt der Schnitt eine Falte an Schulter
  * oder Kragen für den Umriss (Regel 6c). Gibt true zurück, wenn so viel fehlte, dass das Teil nicht sauber ist.
  */
-export function closeCracks(isBg: Uint8Array, fullW: number, fullH: number): boolean {
+export function closeCracks(isBg: Uint8Array, diff: Float64Array, fullW: number, fullH: number): boolean {
   const w = fullW >> 1;
   const h = fullH >> 1;
-  const small = half(isBg, fullW, { w, h });
+  // Grund, sobald eines der vier Pixel Grund ist: sonst bliebe vom Riss eine Reihe Pixel stehen
+  const small = new Uint8Array(w * h);
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0, at = y * 2 * fullW; x < w; x++, i++, at += 2)
+      small[i] = isBg[at] | isBg[at + 1] | isBg[at + fullW] | isBg[at + fullW + 1];
   const { middle, left, right, count } = mirror(small, w, h);
   const top = Math.floor(small.indexOf(0) / w);
   const bottom = Math.floor(small.lastIndexOf(0) / w);
@@ -271,14 +280,22 @@ export function closeCracks(isBg: Uint8Array, fullW: number, fullH: number): boo
   const cracks = small.map((v, i) => (v && !closed[i] ? 1 : 0));
   let bad = false;
   fillGaps(cracks, w, h, (list) => {
+    if (list.length < CRACK_MIN) return false;
     let fabric = 0;
     let y = 0;
+    let beside = 0;
+    let like = 0;
     for (const i of list) {
       const other = middle - (i % w);
       if (other >= 0 && other < w && !small[i - (i % w) + other]) fabric++;
       y += Math.floor(i / w);
+      for (const k of [i - CRACK_BESIDE, i + CRACK_BESIDE, i - CRACK_BESIDE * w, i + CRACK_BESIDE * w]) {
+        if (small[k] !== 0) continue;
+        beside++;
+        if (diff[(Math.floor(k / w) * fullW + (k % w)) * 2] < CRACK_LIKE) like++;
+      }
     }
-    if (y / list.length > (top + bottom) / 2 || fabric < list.length * CRACK_FABRIC) return false;
+    if (y / list.length > (top + bottom) / 2 || fabric < list.length * CRACK_FABRIC || like < beside / 2) return false;
     // gezählt wurde nur jedes achte Pixel
     if (list.length > count * 8 * CRACK_BAD) bad = true;
     return true;

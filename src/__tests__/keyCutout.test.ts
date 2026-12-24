@@ -582,24 +582,45 @@ describe('Davin 24.12. abends: weißes T-Shirt auf hellem Grund zerfranst, helle
       Uint8Array.from({ length: W * H }, (_, i) => (shirt(i % W, Math.floor(i / W)) && !gap(i % W, Math.floor(i / W)) ? 0 : 1));
     const fabric = (isBg: Uint8Array) => isBg.reduce((sum, v) => sum + 1 - v, 0);
     const whole = fabric(mask(() => false));
+    /** Abstand der Farbe zum Grund: weißer Stoff, kaum anders als der Grund */
+    const white = new Float64Array(W * H).fill(6);
 
-    it('ein Riss an der Schulter wird geschlossen', () => {
-      const torn = mask((x, y) => y < 130 && Math.abs(x - 320) < 3);
+    it.each([320, 321])('ein Riss an der Schulter wird ganz geschlossen (bei x = %i)', (at) => {
+      const torn = mask((x, y) => y < 130 && Math.abs(x - at) < 3);
       expect(fabric(torn)).toBeLessThan(whole - 200);
-      expect(closeCracks(torn, W, H)).toBe(false);
-      expect(fabric(torn)).toBeGreaterThan(whole - 60);
+      expect(closeCracks(torn, white, W, H)).toBe(false);
+      expect(fabric(torn)).toBeGreaterThan(whole - 20);
     });
 
     it('fehlt mehr, gilt das Teil als nicht sauber', () => {
-      expect(closeCracks(mask((x, y) => y < 220 && Math.abs(x - 330) < 8), W, H)).toBe(true);
+      expect(closeCracks(mask((x, y) => y < 220 && Math.abs(x - 330) < 8), white, W, H)).toBe(true);
     });
 
     it('der Halsausschnitt, die Lücken an den Ärmeln und ein Schlitz unten bleiben offen', () => {
       const open = mask((x, y) => (y < 100 && Math.abs(x - 240) < 10) || (y > 130 && Math.abs(Math.abs(x - 240) - 105) < 5) || (y > 340 && Math.abs(x - 300) < 6));
       const before = open.slice();
-      expect(closeCracks(open, W, H)).toBe(false);
+      expect(closeCracks(open, white, W, H)).toBe(false);
       expect(open).toEqual(before);
     });
+
+    it('hebt sich der Stoff vom Grund ab, ist es eine echte Lücke, wie im Schritt einer Hose', () => {
+      const open = mask((x, y) => y < 130 && Math.abs(x - 320) < 3);
+      const before = open.slice();
+      expect(closeCracks(open, new Float64Array(W * H).fill(90), W, H)).toBe(false);
+      expect(open).toEqual(before);
+    });
+  });
+
+  it('helles Teil: ein Rest vom Grund, der nur noch an einem dünnen Faden hängt, kommt weg', () => {
+    const rest = (x: number, y: number) => (x >= 428 && x < 446 && y >= 330 && y < 348) || (y >= 337 && y < 340 && x >= 340 && x < 428);
+    const cut = keyOutBackground(
+      image(W, H, (x, y) => {
+        const n = noise(x, y);
+        return shirt(x, y) || rest(x, y) ? [214 + n, 206 + n, 190 + n] : [244 + n, 243 + n, 242 + n];
+      }),
+    )!;
+    // das T-Shirt selbst ist 340 breit
+    expect(cut.width).toBeLessThan(345);
   });
 
   it('weiße Streifen links und rechts am Foto: der Schatten auf dem cremefarbenen Grund kommt trotzdem weg', () => {
