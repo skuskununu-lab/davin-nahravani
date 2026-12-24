@@ -81,7 +81,7 @@ export function OutfitBoard({
   const photos = new Set(sorted.filter((p) => !cutSource(p) || (failed[p.id] && !hidden(p))).map((p) => p.id));
   const shapes: Record<string, CutoutShape | undefined> = {};
   sorted.forEach((p) => {
-    const uri = p.slot === 'outer' && needsKeying(p.source) && cutoutUri(p);
+    const uri = (p.slot === 'outer' || p.slot === 'top') && needsKeying(p.source) && cutoutUri(p);
     if (uri) shapes[p.id] = cutoutShape(cutoutKey(uri, false));
   });
   const padding = compact ? Math.round(width * 0.06) : undefined;
@@ -139,6 +139,7 @@ export function OutfitBoard({
                 open={photos.has(pp.product.id) ? 0 : pp.open}
                 cut={pp.cut}
                 clip={pp.clip}
+                low={pp.low}
                 asPhoto={photos.has(pp.product.id)}
                 onSize={(aspect) => setAspects((a) => (a[pp.product.id] === aspect ? a : { ...a, [pp.product.id]: aspect }))}
                 onFail={() => {
@@ -209,6 +210,7 @@ function Piece({
   open,
   cut,
   clip,
+  low,
   asPhoto,
   onSize,
   onFail,
@@ -222,6 +224,7 @@ function Piece({
   cut: number;
   /** Oberteil unter offener Jacke: nur so breit zeigen (px, mittig), der Rest liegt darunter; 0 = ganz */
   clip: number;
+  low: number;
   asPhoto: boolean;
   onSize(aspect: number): void;
   onFail(): void;
@@ -277,8 +280,8 @@ function Piece({
   );
 
   /** Ausschnitt des Bildes; der Schatten liegt außen und folgt dem Ausschnitt (sonst sieht man seinen Kasten-Rand) */
-  const part = (from: number, width: number, shift = 0) => (
-    <View style={[styles.half, dropShadow, { left: from + shift, width, height: h }]}>
+  const part = (from: number, width: number, shift = 0, height = h) => (
+    <View style={[styles.half, dropShadow, { left: from + shift, width, height }]}>
       <View style={styles.clip}>{image({ position: 'absolute', left: -from, top: 0, width: w, height: h })}</View>
     </View>
   );
@@ -291,7 +294,7 @@ function Piece({
       </>
     );
   }
-  if (clip > 0 && clip < w) return part((w - clip) / 2, clip);
+  if ((clip > 0 && clip < w) || low > 0) return part(clip > 0 ? (w - clip) / 2 : 0, clip || w, 0, low || h);
 
   return <View style={[StyleSheet.absoluteFill, dropShadow]}>{image(StyleSheet.absoluteFill as ImageStyle)}</View>;
 }

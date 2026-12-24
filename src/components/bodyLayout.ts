@@ -68,6 +68,8 @@ export interface PlacedPiece {
   open: number;
   /** Oberteil unter offener Jacke: nur so breit (px, mittig) zeigen, der Rest liegt unter der Jacke; 0 = ganz */
   clip: number;
+  /** Oberteil unter offener Jacke: nur bis hier (px ab Oberkante) zeigen, längere Ärmel enden am Jackensaum; 0 = ganz */
+  low: number;
   /** offene Jacke: hier (px vom linken Bildrand) wird sie geteilt */
   cut: number;
   /** offene Jacke: Rückseite von Kragen oder Kapuze, die im Spalt hinter dem Oberteil weitergeht (px); 0 = keine */
@@ -81,7 +83,7 @@ const Z: Record<Slot, number> = { bottom: 0, shoes: 1, top: 2, outer: 3, accesso
 
 /**
  * @param aspects Seitenverhältnis (Höhe / Breite) der freigestellten Bilder, sobald bekannt
- * @param shapes Umriss der freigestellten Jacke, sobald bekannt (cutoutShape.ts)
+ * @param shapes Umriss von freigestellter Jacke und Oberteil, sobald bekannt (cutoutShape.ts)
  */
 export function bodyLayout(
   items: Product[],
@@ -112,7 +114,7 @@ export function bodyLayout(
   const extras = items.filter((p) => p.slot === 'accessory');
 
   // 2) Plätze am Körper (cm, x = Mitte des Teils, y = Oberkante)
-  type Spot = { p: Product; cx: number; y: number; w: number; h: number; open: number; clip?: number; shape?: CutoutShape; cut?: number };
+  type Spot = { p: Product; cx: number; y: number; w: number; h: number; open: number; clip?: number; low?: number; shape?: CutoutShape; cut?: number };
   const spots: Spot[] = [];
   let y = 0;
   if (head) {
@@ -141,34 +143,39 @@ export function bodyLayout(
     // Kapuze oder Stehkragen: das Oberteil liegt darunter (Davin 24.12.: Pulli stand eckig hinter der Kapuze heraus)
     const drop = shape && shape.neck > HOOD ? shape.neck - NECK_LAP : 0;
     const body = (shape ? shape.hem : 1) - drop;
-    const need = (s.h * body - HEM_CM) / t.h;
+    // Ärmel, die tiefer hängen als der Saum, zählen auch beim Oberteil nicht mit (Davin 24.12.: es endete im Spalt zu früh)
+    const long = Math.max(0.75, shapes[top.id]?.hem ?? 1);
+    const need = (s.h * body - HEM_CM) / (t.h * long);
     if (need > 1) {
       const grow = Math.min(MATCH_MAX, need);
       t.w *= grow;
       t.h *= grow;
-      const shrink = Math.min(MATCH_MAX, (s.h * body - HEM_CM) / t.h);
+      const shrink = Math.min(MATCH_MAX, (s.h * body - HEM_CM) / (t.h * long));
       if (shrink > 1) {
         s.w /= shrink;
         s.h /= shrink;
       }
       // sehr kurzes, weites Shirt unter langem Mantel: trotzdem bis zum Saum (seitlich liegt es ja unter der Jacke)
-      const rest = (s.h * body - HEM_CM) / t.h;
+      const rest = (s.h * body - HEM_CM) / (t.h * long);
       if (rest > 1) {
         t.w *= rest;
         t.h *= rest;
       }
     } else if (need < 1) {
-      const grow = Math.min(MATCH_MAX, (t.h + HEM_CM) / (s.h * body));
+      const grow = Math.min(MATCH_MAX, (t.h * long + HEM_CM) / (s.h * body));
       s.w *= grow;
       s.h *= grow;
-      const shrink = Math.min(MATCH_MAX, (t.h + HEM_CM) / (s.h * body));
+      const shrink = Math.min(MATCH_MAX, (t.h * long + HEM_CM) / (s.h * body));
       if (shrink > 1) {
         t.w /= shrink;
         t.h /= shrink;
       }
     }
     t.y = shoulder + s.h * drop;
-    torsoEnd = t.y + t.h;
+    // die Jacke liegt 1 cm höher als das Oberteil
+    const low = s.h * body - 1;
+    if (long < 1 && t.h > low) t.low = low;
+    torsoEnd = t.y + (t.low ?? t.h);
     // Sichtbar ist nur der Streifen zwischen den Jackenhälften (plus etwas darunter). Was seitlich weiter geht
     // (Ärmel eines weiten Shirts), liegt unter der Jacke und wird nicht gezeigt – sonst schaut es neben dem
     // schmaleren Jacken-Saum heraus (Davin 17.12.). Das Oberteil bleibt dabei ganz lang.
@@ -233,7 +240,7 @@ export function bodyLayout(
   const left = Math.min(...spots.map((s) => s.cx - (s.clip || s.w) / 2 - s.open));
   const right = Math.max(...spots.map((s) => s.cx + (s.clip || s.w) / 2 + s.open));
   const topY = Math.min(...spots.map((s) => s.y));
-  const bottomY = Math.max(...spots.map((s) => s.y + s.h));
+  const bottomY = Math.max(...spots.map((s) => s.y + (s.low ?? s.h)));
   const pad = board.padding ?? Math.round(Math.min(board.width, board.height) * 0.07);
   const scale = Math.min((board.width - pad * 2) / (right - left), (board.height - pad * 2) / (bottomY - topY));
   const offX = (board.width - (right - left) * scale) / 2 - left * scale;
@@ -248,6 +255,7 @@ export function bodyLayout(
       h: s.h * scale,
       open: s.open * scale,
       clip: (s.clip ?? 0) * scale,
+      low: (s.low ?? 0) * scale,
       cut: (s.cut ?? 0.5) * s.w * scale,
       neckHalf: (s.shape ? s.shape.collar * 0.8 : 0) * s.w * scale,
       neckH: (s.shape ? s.shape.neck + 0.1 : 0) * s.h * scale,

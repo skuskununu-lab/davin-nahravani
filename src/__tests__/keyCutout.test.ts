@@ -255,6 +255,32 @@ describe('Nacht-Session 16./17.12.: Schatten und Kanten', () => {
     expect(cut.width).toBeLessThanOrEqual(102);
   });
 
+  it('entfernt den dunklen Schatten neben einem dunklen Teil: wird weich dunkler und bricht am Teil hart ab (Davin 24.12.)', () => {
+    const img = image(400, 400, (x, y) => {
+      if (x >= 150 && x < 300 && y >= 40 && y < 360) return [48, 46, 45]; // dunkles Polo
+      // Schatten links, wie auf den Fotos von H&M: außen ganz schwach, am Teil nur noch halb so hell und leicht warm
+      if (x >= 105 && x < 150 && y >= 50 && y < 360) {
+        const v = x < 130 ? 246 - (x - 105) * 3 : Math.max(126, 171 - (x - 130) * 8);
+        return v > 150 ? [v, v, v] : [v + 4, v, v - 6];
+      }
+      return [246, 246, 246];
+    });
+    const cut = keyOutBackground(img)!;
+    expect(cut.width).toBeGreaterThanOrEqual(149);
+    expect(cut.width).toBeLessThanOrEqual(153);
+  });
+
+  it('lässt graue Borten und Fassungen um ein dunkles Teil stehen (harte Kante zum Grund, Regel 6c)', () => {
+    [190, 160, 100].forEach((v) => {
+      const img = image(400, 400, (x, y) => {
+        if (x >= 150 && x < 250 && y >= 60 && y < 340) return [40, 40, 44];
+        if (x >= 130 && x < 270 && y >= 40 && y < 360) return [v, v, v]; // 20 px graue Borte ringsum
+        return [246, 246, 246];
+      });
+      expect(keyOutBackground(img)!.width).toBeGreaterThanOrEqual(138);
+    });
+  });
+
   it('lässt die weiße Sohle unten am dunklen Stiefel stehen (Regel 6c)', () => {
     const img = image(120, 120, (x, y) => {
       if (x >= 30 && x < 90 && y >= 20 && y < 90) return [20, 20, 24]; // schwarzer Stiefel

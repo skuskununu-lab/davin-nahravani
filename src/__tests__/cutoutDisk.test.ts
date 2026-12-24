@@ -223,5 +223,5 @@ it('Freistellung unverändert oder Version hochgezählt', () => {
     version: disk.CUTOUT_CACHE_VERSION,
     keyCutout: sum(readFileSync(join(dir, 'keyCutout.ts'), 'utf8')),
     make: sum(make),
-  }).toEqual({ version: 'c2', keyCutout: '754f500a9640faf9', make: '6c7144ff0beb3e9e' });
+  }).toEqual({ version: 'c3', keyCutout: '4f9598b007c8df94', make: '6c7144ff0beb3e9e' });
 });

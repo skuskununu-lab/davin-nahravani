@@ -717,6 +717,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
     if (countItem(peeled) >= countItem(isBg) * (1 - PEEL_MAX_LOSS)) isBg.set(peeled);
   }
   if (shoes) peelShoeShadow(w, h, isBg, bgPlane, blur);
+  else if (clearItem) dropDarkShadow(data, w, h, isBg, bgPlane, blur);
   dropSpecks(isBg, w, h);
   // Helles Teil auf hellem Grund, und an der neuen Kante ist meist gar keine echte Kante (nur Grund-Verlauf oder
   // mitten im Stoff abgeschnitten)? Dann lieber das normale Foto als ein angefressenes Teil oder ein Schattenrand (Regel 6c).
@@ -899,6 +900,135 @@ function dropRemnants(data: Uint8Array, w: number, h: number, isBg: Uint8Array, 
       stack[size++] = to;
     }
   }
+}
+
+/** dunkler Schatten: so dunkel (Anteil vom Grund) wird er am Teil mindestens und höchstens */
+const DARK_MIN = 0.3;
+const DARK_MAX = 0.68;
+/** etwas heller darf er nur gleich neben so einer Stelle sein */
+const DARK_NEXT = 0.8;
+/** so hell ist der Grund, bei dem der Schatten anfängt */
+const DARK_START = 0.88;
+/** so weich (je Farbkanal und Pixel) wird der Schatten dunkler; die Kante eines Teils ist auch geglättet viel steiler */
+const DARK_STEP = 18;
+/** mitten im Schatten (Kernschatten zwischen Hosenbeinen) geht es schneller, aber nur heller als alles Graue im Teil */
+const DARK_CORE = 28;
+/** so viel Farbstich hat der Schatten höchstens (bei H&M ist er am Teil leicht warm) */
+const DARK_TINT = 15;
+/** höchstens so breit (Anteil der Bildgröße) */
+const DARK_WIDTH = 0.1;
+/** direkt dahinter muss das deutlich dunklere Teil kommen */
+const DARK_ITEM = 0.75;
+/** so viel vom Inneren des Teils darf selbst hellgrau sein */
+const DARK_LOOKALIKE = 0.2;
+/** so viele Zeilen müssen es mindestens sein (sonst ist es eine Falte), so große Lücken stören nicht */
+const DARK_LINES = 20;
+const DARK_GAP = 10;
+
+/**
+ * Dunkler Schatten neben dunklen Teilen (Davin 24.12.: grauer Saum links an Polo und Mantel, Fotos von H&M). Er wird vom
+ * Grund aus weich immer dunkler und bricht dann hart zum Teil ab. Zeile für Zeile und Spalte für Spalte kommt nur weg,
+ * was genau so aussieht: Borten, weiße Streifen und Bänder haben schon zum Grund hin eine harte Kante (Regel 6c).
+ */
+function dropDarkShadow(data: Uint8Array, w: number, h: number, isBg: Uint8Array, plane: Float32Array, { px, need }: Blur): void {
+  const lum = (i: number) => px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2];
+  const ground = (i: number) => plane[i * 3] + plane[i * 3 + 1] + plane[i * 3 + 2];
+  const shade = (i: number) => {
+    // auch ungeglättet hell genug: sonst ginge vom dunklen Teil rundherum 1 px mit weg
+    if (data[i * 4 + 1] < plane[i * 3 + 1] * DARK_MIN) return false;
+    need(i);
+    const k = lum(i) / ground(i);
+    if (k < DARK_MIN || k > 1) return false;
+    for (let c = 0; c < 3; c++) if (!within(px[i * 4 + c] - k * plane[i * 3 + c], DARK_TINT)) return false;
+    return true;
+  };
+  const maxDepth = Math.round(DARK_WIDTH * Math.max(w, h));
+  // hellgraues Teil: seine Falten sehen genauso aus wie ein Schatten auf dem Grund (Regel 6c)
+  let light = 0;
+  const deep = deepInside(isBg, w, h, maxDepth / 2, (i) => {
+    if (shade(i) && lum(i) > ground(i) * DARK_MAX) light++;
+  });
+  if (light > deep * DARK_LOOKALIKE) return;
+  const floor = shadowFloor(isBg, w, h, maxDepth / 2, (i) => (shade(i) ? lum(i) / ground(i) : 0));
+  /** so viel dunkler darf Pixel i höchstens sein als der Weg davor */
+  const step = (i: number, before: number) =>
+    (before < ground(i) * DARK_START && lum(i) > ground(i) * floor ? DARK_CORE : DARK_STEP) * 3;
+  /** Teil: deutlich dunkler als der Schatten oder eine andere Farbe */
+  const item = (i: number, shadow: number) => {
+    need(i);
+    if (isBg[i]) return false;
+    const k = lum(i) / ground(i);
+    let tint = 0;
+    for (let c = 0; c < 3; c++) tint = Math.max(tint, Math.abs(px[i * 4 + c] - k * plane[i * 3 + c]));
+    return lum(i) < shadow * DARK_ITEM || tint > DARK_TINT * 2;
+  };
+  const found = new Uint8Array(w * h);
+  /** eine Zeile (oder Spalte) ab `from` in Richtung `dir`, `room` Pixel bis zum Bildrand */
+  const walk = (from: number, dir: number, room: number, mask: Uint8Array) => {
+    need(from);
+    let last = lum(from);
+    // schon der Weg vom hellen Grund bis hierher muss weich sein, sonst ist es die (angeschnittene) Kante des Teils
+    for (let i = from, k = 0; lum(i) < ground(i) * DARK_START; i -= dir, k++) {
+      if (k > maxDepth || !isBg[i - dir]) return;
+      need(i - dir);
+      if (lum(i - dir) - lum(i) > step(i, lum(i - dir))) return;
+    }
+    let length = 0;
+    const end = Math.min(maxDepth, room - 5);
+    while (length < end) {
+      const i = from + dir * (length + 1);
+      if (isBg[i] || !shade(i) || last - lum(i) > step(i, last) || lum(i) > last + SHADOW_STEP * 3) break;
+      last = Math.min(last, lum(i));
+      length++;
+    }
+    // dunkel genug schon kurz vor der Kante: die silberne Fassung einer Uhr wird erst direkt an der Kante dunkel
+    const near = from + dir * (length - 2);
+    if (length < 3 || length >= end || lum(near) > ground(near) * DARK_NEXT) return;
+    const kind = lum(near) > ground(near) * DARK_MAX ? 1 : 2;
+    const inner = from + dir * (length + 4);
+    if (!item(inner, last)) return;
+    // die geglättete Kante selbst: bis zur Mitte zwischen Schatten und Teil
+    for (let k = 0; k < 2 && shade(from + dir * (length + 1)) && lum(from + dir * (length + 1)) > (last + lum(inner)) / 2; k++) length++;
+    for (let k = 1; k <= length; k++) mask[from + dir * k] = kind;
+  };
+  /** quer zur Richtung: Lücken bis DARK_GAP schließen, Stücke ohne DARK_LINES wirklich dunkle Zeilen fallen weg */
+  const settle = (mask: Uint8Array, lines: number, line: number, across: number, count: number) => {
+    for (let l = 0; l < lines; l++) {
+      let start = -1;
+      let end = -1;
+      let dark = 0;
+      const keep = () => {
+        if (dark >= DARK_LINES) for (let k = start; k <= end; k++) found[l * line + k * across] = 1;
+      };
+      for (let k = 0; k < count; k++) {
+        const i = l * line + k * across;
+        if (!mask[i]) continue;
+        let joined = start >= 0 && k - end <= DARK_GAP;
+        for (let g = end + 1; joined && g < k; g++) joined = isBg[l * line + g * across] === 1 || shade(l * line + g * across);
+        if (!joined) {
+          keep();
+          start = k;
+          dark = 0;
+        }
+        if (mask[i] === 2) dark++;
+        end = k;
+      }
+      keep();
+    }
+  };
+  const rows = new Uint8Array(w * h);
+  const cols = new Uint8Array(w * h);
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0; x < w; x++, i++) {
+      if (!isBg[i]) continue;
+      if (x + 1 < w && !isBg[i + 1]) walk(i, 1, w - 1 - x, rows);
+      if (x > 0 && !isBg[i - 1]) walk(i, -1, x, rows);
+      if (y + 1 < h && !isBg[i + w]) walk(i, w, h - 1 - y, cols);
+      if (y > 0 && !isBg[i - w]) walk(i, -w, y, cols);
+    }
+  settle(rows, w, 1, w, h);
+  settle(cols, h, w, 1, w);
+  for (let i = 0; i < w * h; i++) if (found[i]) isBg[i] = 1;
 }
 
 /** Spot-Licht auf dem Grund: so viel ändert sich der (leicht geglättete) Grund höchstens von Pixel zu Pixel */

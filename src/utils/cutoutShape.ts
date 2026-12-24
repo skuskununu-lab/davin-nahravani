@@ -1,6 +1,7 @@
 /**
  * Umriss einer freigestellten Jacke, damit sie sich in der Übersicht richtig öffnen lässt (bodyLayout.ts, Davin 24.12.:
  * Kapuze senkrecht durchgeschnitten, Pulli stand eckig hinter der Kapuze heraus). Wird beim Freistellen einmal gemessen.
+ * Vom Oberteil darunter zählt nur der Saum.
  */
 export interface CutoutShape {
   /** Mitte von Kragen oder Kapuze (Anteil der Breite) */

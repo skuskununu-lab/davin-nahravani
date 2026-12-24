@@ -7,9 +7,12 @@ import { shapeOf, type CutoutShape } from '@/utils/cutoutShape';
 const pick = (slot: Slot, type?: string): Product => CATALOG.find((p) => p.slot === slot && (!type || p.type === type))!;
 const board = { width: 360, height: 468 };
 
-/** sichtbarer Teil eines Stücks (Oberteil unter offener Jacke wird seitlich abgeschnitten) */
-const visible = <T extends { x: number; w: number; clip: number }>(p: T): T =>
-  p.clip > 0 && p.clip < p.w ? { ...p, x: p.x + (p.w - p.clip) / 2, w: p.clip } : p;
+/** sichtbarer Teil eines Stücks (Oberteil unter offener Jacke wird seitlich und am Jackensaum abgeschnitten) */
+const visible = <T extends { x: number; w: number; h: number; clip: number; low: number }>(p: T): T => ({
+  ...p,
+  ...(p.clip > 0 && p.clip < p.w ? { x: p.x + (p.w - p.clip) / 2, w: p.clip } : {}),
+  h: p.low || p.h,
+});
 
 describe('Outfit-Übersicht (unsichtbarer Körper)', () => {
   const items = [
@@ -159,10 +162,10 @@ describe('nichts überlappt (Davin 23:45: alle Teile ganz zu sehen)', () => {
         aspects[p.id] = 0.4 + rnd() * 2;
         if (rnd() < 0.2) photos.add(p.id);
       });
-      // Umriss der Jacke bei der Hälfte schon bekannt (mal Kapuze, mal Ärmel länger als der Saum)
+      // Umriss von Jacke und Oberteil bei der Hälfte schon bekannt (mal Kapuze, mal Ärmel länger als der Saum)
       const shapes: Record<string, CutoutShape> = {};
       items.forEach((p) => {
-        if (p.slot === 'outer' && k % 2)
+        if ((p.slot === 'outer' || p.slot === 'top') && k % 2)
           shapes[p.id] = { mid: 0.35 + rnd() * 0.3, neck: rnd() * 0.35, collar: 0.05 + rnd() * 0.2, side: rnd() * 0.4, hem: 0.7 + rnd() * 0.3 };
       });
       const placed = bodyLayout(items, board, aspects, photos, shapes);
@@ -201,6 +204,20 @@ describe('Umriss der Jacke (Davin 24.12.: Kapuze durchgeschnitten, Pulli steht e
   it('Ärmel hängen tiefer als der Saum: das Oberteil schaut unten nicht heraus', () => {
     const { o, t } = place({ ...plain, hem: 0.8 });
     expect(t.y + t.h).toBeLessThanOrEqual(o.y + o.h * 0.8 + 0.5);
+  });
+
+  it('Ärmel des Oberteils hängen tiefer als sein Saum: der Saum endet trotzdem knapp über dem Jackensaum (Davin 24.12.)', () => {
+    [0.85, 0.92, 1].forEach((hem) => {
+      const shapes = { [outer.id]: plain, [top.id]: { ...plain, hem } };
+      const placed = bodyLayout([outer, top, pick('bottom', 'jeans')], board, { [outer.id]: 1.2, [top.id]: 1 }, new Set(), shapes);
+      const o = placed.find((p) => p.product.slot === 'outer')!;
+      const t = placed.find((p) => p.product.slot === 'top')!;
+      const gap = o.y + o.h - (t.y + t.h * hem);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThan(o.h * 0.05);
+      // die längeren Ärmel schauen nicht unter der Jacke heraus
+      expect(visible(t).y + visible(t).h).toBeLessThanOrEqual(o.y + o.h + 0.5);
+    });
   });
 
   it('schmaler Kragen: das Oberteil ist nie breiter zu sehen, als die Jacke es verdeckt', () => {
