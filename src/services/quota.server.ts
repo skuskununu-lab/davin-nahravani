@@ -13,6 +13,7 @@ import { isAdmin } from '@/services/admin.server';
 import { DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
 import {
   adminState,
+  EMPTY_REFUNDS,
   QUOTA_IP_FACTOR,
   quotaDay,
   quotaState,
@@ -65,7 +66,7 @@ async function who(request: Request): Promise<Who> {
   return { ids, ip: clientIp(request), plan: await planFor(uid) };
 }
 
-const keysFor = (kind: QuotaKind, day: string, w: Who) => [
+const keysFor = (kind: QuotaKind | 'refund', day: string, w: Who) => [
   ...w.ids.map((id) => `q:${kind}:${day}:${id}`),
   `q:${kind}:${day}:ip:${w.ip}`,
 ];
@@ -155,6 +156,22 @@ export async function takeQuota(request: Request, kind: QuotaKind, now = new Dat
     return { ok: false, state: { ...state, used: state.limit, remaining: 0 }, refund: async () => state };
   }
   return { ok: true, state, refund };
+}
+
+/** Eine Runde hat kein einziges Outfit gebracht (meldet die App): wieder gutschreiben, höchstens EMPTY_REFUNDS mal am Tag */
+export async function refundEmptyRound(request: Request, now = new Date()): Promise<QuotaState> {
+  if (isAdmin(request)) return adminState('outfits');
+  const day = quotaDay(now);
+  const w = await who(request);
+  const keys = keysFor('outfits', day, w);
+  const counts = await read(keys, day);
+  const { state } = stateFrom('outfits', w, counts);
+  // nichts gezählt (z. B. war die Runde vor Mitternacht)
+  if (counts.some((n) => n < 1)) return state;
+  const refunds = await add(keysFor('refund', day, w), 1, day);
+  const ip = refunds.pop()!;
+  if (Math.max(...refunds) > EMPTY_REFUNDS || ip > EMPTY_REFUNDS * QUOTA_IP_FACTOR) return state;
+  return stateFrom('outfits', w, await add(keys, -1, day)).state;
 }
 
 /** Nur nachsehen (für die Anzeige „noch X übrig“), zählt nichts */

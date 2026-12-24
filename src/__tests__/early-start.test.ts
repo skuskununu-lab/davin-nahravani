@@ -11,6 +11,7 @@ import { askStylist } from '@/services/ai';
 import { finishedOutfits } from '@/services/ai/gemini-stylist.server';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { resetGuardMemory } from '@/services/guard.server';
+import { resetQuotaMemory } from '@/services/quota.server';
 import { earlySearches } from '@/services/products/early';
 import { fetchFresh, forgetFresh, RANK } from '@/services/products/fresh';
 import { fulfillPlans } from '@/services/products/fulfill';
@@ -32,6 +33,7 @@ beforeEach(async () => {
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.UPSTASH_REDIS_REST_URL;
   resetGuardMemory();
+  resetQuotaMemory();
   resetDeviceVerdicts();
   forgetFresh();
   await AsyncStorage.clear();
@@ -343,6 +345,24 @@ describe('App', () => {
     expect(research).toBe(2);
     await round('AAAA');
     expect(research).toBe(2);
+  });
+
+  it('bringt die Runde kein einziges Outfit, wird sie gutgeschrieben, sonst nicht (Davin 24.12.)', async () => {
+    let backs = 0;
+    let shopsEmpty = false;
+    world(() => Response.json({ candidates: [{ content: { parts: [{ text: PARTS.join('') }] } }] }));
+    const server = global.fetch;
+    global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/quota') return (backs++, Response.json({ quota: null }));
+      return shopsEmpty && String(input) === '/api/search' ? Response.json({ products: [] }) : server(input, init);
+    }) as typeof fetch;
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    const round = () => askStylist({ locale: 'de', request: { ...defaultRequest(), gender: 'men' } }, () => {});
+    expect((await round()).outfits).toHaveLength(3);
+    expect(backs).toBe(0);
+    shopsEmpty = true;
+    expect((await round()).outfits).toEqual([]);
+    await until(() => backs === 1);
   });
 
   it('kann das Gerät die Antwort nicht stückweise lesen, geht es wie bisher in einem Stück', async () => {

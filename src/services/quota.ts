@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from 'react';
 
-import { getApi } from '@/services/api';
+import { getApi, postApi } from '@/services/api';
 import { quotaDay, type QuotaKind, type QuotaMap, type QuotaState } from '@/services/limits';
 
 export type { QuotaKind, QuotaMap, QuotaState } from '@/services/limits';
@@ -103,6 +103,16 @@ export async function refreshQuota(): Promise<QuotaMap | null> {
   const q = await fetchQuota();
   if (q) setQuota(q);
   return q;
+}
+
+/** Die Runde hat kein einziges Outfit gebracht: der Server schreibt sie wieder gut (höchstens ein paar Mal am Tag) */
+export async function giveBackRound(): Promise<void> {
+  try {
+    const res = await postApi('/api/quota', {});
+    if (res.ok) setQuota(readQuota(((await res.json()) as { quota?: unknown }).quota));
+  } catch {
+    // nicht erreichbar: dann bleibt sie gezählt
+  }
 }
 
 /** vor einer KI-Anfrage: Limit schon erreicht? Dann Meldung zeigen und gar nicht erst fragen */

@@ -2,13 +2,13 @@
  * Tageslimits (Davin 21.12.): der Server zählt, die App kann es nicht umgehen.
  * @jest-environment node
  */
-import { GET as quotaRoute } from '@/app/api/quota+api';
+import { GET as quotaRoute, POST as emptyRoundRoute } from '@/app/api/quota+api';
 import { POST as tryon } from '@/app/api/tryon+api';
 import { createSession } from '@/services/account/session.server';
 import { ADMIN_HEADER, APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { DAILY_LIMITS, guard, resetGuardMemory } from '@/services/guard.server';
-import { quotaDay, USAGE_LIMITS } from '@/services/limits';
-import { peekQuota, resetQuotaMemory, takeQuota } from '@/services/quota.server';
+import { EMPTY_REFUNDS, quotaDay, USAGE_LIMITS } from '@/services/limits';
+import { peekQuota, refundEmptyRound, resetQuotaMemory, takeQuota } from '@/services/quota.server';
 
 const realFetch = global.fetch;
 beforeEach(() => {
@@ -60,6 +60,34 @@ test('schiefgegangene Anfrage wird gutgeschrieben', async () => {
   const t = await takeQuota(req(), 'outfits', DAY);
   expect(t.state.remaining).toBe(FREE - 1);
   expect((await t.refund()).remaining).toBe(FREE);
+});
+
+describe('Runde ohne ein einziges Outfit (Davin 24.12.: fehlgeschlagene Runden korrekt zurück)', () => {
+  test('wird gutgeschrieben, aber höchstens EMPTY_REFUNDS mal am Tag', async () => {
+    for (let i = 0; i < EMPTY_REFUNDS; i++) {
+      await takeQuota(req(), 'outfits', DAY);
+      expect((await refundEmptyRound(req(), DAY)).remaining).toBe(FREE);
+    }
+    await takeQuota(req(), 'outfits', DAY);
+    expect((await refundEmptyRound(req(), DAY)).remaining).toBe(FREE - 1);
+    expect((await peekQuota(req(), DAY)).outfits.remaining).toBe(FREE - 1);
+  });
+
+  test('ohne gezählte Runde gibt es nichts zurück, und „Am Model“ bleibt unberührt', async () => {
+    await takeQuota(req(), 'model', DAY);
+    expect((await refundEmptyRound(req(), DAY)).remaining).toBe(FREE);
+    expect((await peekQuota(req(), DAY)).model.used).toBe(1);
+    // danach zählt eine echte Runde ganz normal
+    expect((await takeQuota(req(), 'outfits', DAY)).state.remaining).toBe(FREE - 1);
+  });
+
+  test('POST /api/quota: nur mit App-Zeichen', async () => {
+    await takeQuota(req(), 'outfits');
+    const post = (h: Record<string, string>) =>
+      emptyRoundRoute(new Request('http://x/api/quota', { method: 'POST', headers: h, body: '{}' }));
+    expect((await post({ 'x-forwarded-for': '1.2.3.4' })).status).toBe(403);
+    expect(await (await post(headers())).json()).toMatchObject({ quota: { kind: 'outfits', remaining: FREE } });
+  });
 });
 
 test('neue Geräte-Nummer hilft angemeldet nicht (Konto zählt), IP fängt Neu-Installieren ab', async () => {

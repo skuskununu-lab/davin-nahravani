@@ -6,7 +6,7 @@
 import type { AiTokens } from './aiCost';
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
 import { postApi } from '@/services/api';
-import { blockedByQuota, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
+import { blockedByQuota, giveBackRound, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
 import { earlySearches } from '@/services/products/early';
 import { emptyDiag, emptyReason, fulfillPlans, searchesFor, type FulfillProgress } from '@/services/products/fulfill';
 import { loadPhotoData } from '@/services/products/photoData';
@@ -93,6 +93,9 @@ export async function askStylist(
   const trace = body.askFirst ? undefined : newTrace();
   const askStart = Date.now();
   const early = earlySearches(remoteProvider(trace));
+  // der Server hat die Runde gezählt, aber es gibt (noch) kein Outfit
+  let emptyRound = false;
+  const show = onFirst && ((...look: Parameters<FirstOutfit>) => ((emptyRound = false), onFirst(...look)));
   const ownItems = ownProducts(body.ownItems);
   // sehr hohes Budget: die Outfits teilen sich dort Suchen, das steht erst mit dem ganzen Plan fest
   const stream = !body.askFirst && !((body.request.maxBudget ?? 0) > CLOTHES_MAX);
@@ -113,15 +116,19 @@ export async function askStylist(
     const data = await readAnswer(res, ({ look, request }) => early.start(searchesFor(look, { request, ownItems })));
     const q = readQuota(data.quota);
     if (q) setQuota(q);
+    emptyRound = !!q && !!data.deferred?.plans.length;
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
     if (data.research) void keepResearch(data.research);
     serverSteps(trace, data, Date.now() - askStart);
     onProgress?.({ stage: 'plan' });
     const result = withoutDemo(
-      data.deferred ? await completeDeferred(body, data, early.provider, onFirst, trace, onProgress) : data,
+      data.deferred ? await completeDeferred(body, data, early.provider, show, trace, onProgress) : data,
       body.locale,
     );
-    if (result.outfits.length) markSince(trace, 'all');
+    if (result.outfits.length) {
+      markSince(trace, 'all');
+      emptyRound = false;
+    }
     if (trace) trace.looks = result.outfits.length;
     return result;
   } catch (error) {
@@ -142,6 +149,7 @@ export async function askStylist(
   } finally {
     clearTimeout(timer);
     finishTrace(trace);
+    if (emptyRound) void giveBackRound();
   }
 }
 

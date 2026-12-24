@@ -24,6 +24,12 @@ export const USAGE_LIMITS: Record<Plan, Record<QuotaKind, number>> = {
 /** Mehrere Handys im selben WLAN teilen sich eine Internet-Adresse → dort so viel mal mehr erlaubt */
 export const QUOTA_IP_FACTOR = 4;
 
+/**
+ * Runde ohne ein einziges Outfit: wird gutgeschrieben (Davin 24.12.), höchstens so oft am Tag. Ohne Grenze könnte
+ * jemand das Tageslimit umgehen: das Handy meldet die leere Runde, der Server sieht die fertigen Outfits nicht.
+ */
+export const EMPTY_REFUNDS = 2;
+
 /** Was der Server über das Limit sagt */
 export interface QuotaState {
   kind: QuotaKind;
