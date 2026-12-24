@@ -26,14 +26,14 @@ import { tap } from '@/components/ui';
 import { loadJson, saveJson } from '@/state/storage';
 import { fonts, makeStyles, radius, spacing } from '@/theme';
 
-import { Backdrop, Dust, FIELD_H, GROUND, LandPiece, Obstacle, TapHint, useGameColors, Zone } from './Desert';
-import { newWorld, press, step, type World } from './engine';
+import { Backdrop, Dust, FIELD_H, GROUND, LandPiece, Obstacle, TapHint, useGameColors } from './Desert';
+import { newWorld, press, release, step, type World } from './engine';
 import { Zik } from './Zik';
 
-/** seit dem Umbau zählt ein Punkt je geschafftem Hindernis, alte Rekorde passen nicht mehr dazu */
-const BEST_KEY = 'ob.game.best.2';
+/** neue, schnellere Strecke seit 24.12.: alte Rekorde passen nicht mehr dazu */
+const BEST_KEY = 'ob.game.best.3';
 /** so lange liegt Zik am Boden, bevor „Nochmal“ kommt (Sekunden) */
-const FALL = 0.55;
+const FALL = 0.4;
 const KINDS = newWorld(1).items.map((i) => i.kind);
 const LAND = newWorld(1).land.map((_, i) => i);
 
@@ -80,7 +80,6 @@ export function AlienGame({
   const [paused, setPaused] = useState(false);
   const [best, setBest] = useState(0);
   const [last, setLast] = useState(0);
-  const [crash, setCrash] = useState<World['crash']>('');
   // immer .get()/.set() statt .value: sonst liest der React Compiler den Wert bei jedem Zeichnen mit
   const world = useSharedValue<World>(newWorld(1));
   const running = useSharedValue(false);
@@ -96,9 +95,8 @@ export function AlienGame({
     return () => sub.remove();
   }, []);
 
-  const finish = (score: number, reason: World['crash']) => {
+  const finish = (score: number) => {
     setLast(score);
-    setCrash(reason);
     setPhase('over');
     if (score > best) {
       setBest(score);
@@ -113,9 +111,9 @@ export function AlienGame({
     const dt = ((frame.timeSincePreviousFrame ?? 0) / 1000) * pace;
     world.modify((w) => {
       'worklet';
-      const lying = !!w.crash && w.sinceCrash < FALL;
+      const lying = w.crash && w.sinceCrash < FALL;
       if (step(w, dt)) scheduleOnRN(tap);
-      if (lying && w.sinceCrash >= FALL) scheduleOnRN(finish, w.score, w.crash);
+      if (lying && w.sinceCrash >= FALL) scheduleOnRN(finish, w.score);
       return w;
     });
   }, false);
@@ -151,6 +149,14 @@ export function AlienGame({
         scheduleOnRN(onTap);
       }
     },
+    onFinalize: () => {
+      'worklet';
+      world.modify((w) => {
+        'worklet';
+        release(w);
+        return w;
+      }, false);
+    },
   });
 
   // die Kamera geht mit, wenn es hinauf oder hinunter geht; bei hohen Sprüngen von oben schaut sie mit nach oben
@@ -159,7 +165,6 @@ export function AlienGame({
     return { transform: [{ translateY: w.view + Math.max(0, w.y - w.view - 84) }] };
   });
 
-  const why = crash === 'early' ? 'game.early' : 'game.late';
   return (
     <Animated.View entering={FadeInDown.duration(260)} exiting={FadeOut.duration(160)} style={[styles.card, { width, backgroundColor: sky }]}>
       <View style={styles.bar}>
@@ -201,9 +206,6 @@ export function AlienGame({
               {KINDS.map((kind, i) => (
                 <Obstacle key={i} world={world} index={i} kind={kind} />
               ))}
-              {KINDS.map((_, i) => (
-                <Zone key={i} world={world} index={i} />
-              ))}
               <Dust world={world} />
               <Zik world={world} ground={GROUND} />
               <TapHint world={world}>
@@ -218,7 +220,7 @@ export function AlienGame({
             {phase === 'over' ? (
               <>
                 <Text style={styles.title}>{t(last > 0 && last >= best ? 'game.record' : 'game.points', { count: last })}</Text>
-                <Text style={styles.text}>{`${t(why)} ${t('game.again')}`}</Text>
+                <Text style={styles.text}>{t('game.again')}</Text>
               </>
             ) : (
               <>

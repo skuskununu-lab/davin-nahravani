@@ -12,6 +12,8 @@ const BOX = { x: -90, y: -140, w: 180, h: 186 };
 const SCALE = 0.42;
 export const ZIK_W = BOX.w * SCALE;
 export const ZIK_H = BOX.h * SCALE;
+/** so weit liegt Ziks Mitte über den Füßen */
+const MIDDLE = ZIK_H * 0.42;
 const VIEW = `${BOX.x} ${BOX.y} ${BOX.w} ${BOX.h}`;
 
 /** Bilder je Doppelschritt */
@@ -199,10 +201,15 @@ export function Zik({ world, ground }: { world: SharedValue<World>; ground: numb
     const squash = w.sinceLand < 0.16 ? Math.sin((w.sinceLand / 0.16) * Math.PI) * 0.13 : 0;
     const stretch = w.grounded || w.crash ? 0 : Math.min(0.08, Math.abs(w.vy) / 5000);
     const tilt = w.crash ? -Math.min(1, w.sinceCrash / 0.3) * 70 : w.grounded ? 3 : -w.vy / 48;
+    // von der Sprungfeder: ein ganzer Salto
+    const flip = w.flight >= 0 && !w.crash ? Math.min(1, w.flight / 0.5) * 360 : 0;
     return {
       transform: [
         { translateX: w.crash ? Math.min(1, w.sinceCrash / 0.3) * 12 : 0 },
         { translateY: -w.y - bob - (w.crash ? Math.min(1, w.sinceCrash / 0.3) * 9 : 0) },
+        { translateY: -MIDDLE },
+        { rotate: `${flip}deg` },
+        { translateY: MIDDLE },
         { rotate: `${tilt}deg` },
         { scaleX: 1 + squash - stretch },
         { scaleY: 1 - squash + stretch },

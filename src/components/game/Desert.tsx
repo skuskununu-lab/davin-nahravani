@@ -1,6 +1,6 @@
 /**
  * Die Welt von Zik: Wüste (Davin 22.12., Wahl „C 2“), Farben wie die Knöpfe der App: Beige und Espresso.
- * Leuchtet der Balken auf der Strecke dick auf, heißt das springen. Alles wird einmal gezeichnet und nur verschoben.
+ * Alles wird einmal gezeichnet und nur verschoben.
  */
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -9,7 +9,7 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 
 
 import { useTheme } from '@/theme';
 
-import { FREE, HERO_X, inZone, LAND_W, landAt, RISE, SIZE, type Kind, type World } from './engine';
+import { FREE, HERO_X, LAND_W, landAt, RISE, SIZE, type Kind, type World } from './engine';
 
 export const FIELD_H = 216;
 /** Bodenlinie, von oben gemessen */
@@ -28,8 +28,6 @@ const DAY = {
   shade: '#5C5045',
   /** Kanten von Stufen und Schluchten */
   edge: '#A07E58',
-  /** Sprung-Balken auf der Strecke */
-  zone: '#2B241E',
   dust: '#BFA47A',
   // Zik
   skin: '#FFFDF9',
@@ -50,7 +48,6 @@ const NIGHT: GameColors = {
   block: '#F0E4CF',
   shade: '#B79F7A',
   edge: '#8C7450',
-  zone: '#2B241E',
   dust: '#7A6A52',
   skin: '#F6EEE0',
   line: '#1C1915',
@@ -135,14 +132,27 @@ export function LandPiece({ world, index }: { world: SharedValue<World>; index: 
   return <Animated.View style={[styles.land, { backgroundColor: track }, style]} />;
 }
 
+/** so hoch schweben die Pfeile über der Sprungfeder */
+const SPRING_ARROWS = 24;
+
 function Art({ kind }: { kind: Kind }) {
   const { w, h } = SIZE[kind];
   const c = useGameColors();
-  if (kind === 'gap') {
-    // die beiden Kanten der Schlucht
+  if (kind === 'pillar') {
+    // Säule in der Schlucht: Oberkante auf Laufhöhe, unten geht sie weiter
     return (
-      <Svg width={w + 10} height={9} style={styles.gap}>
-        <Path d={`M0 0h5v9h-5Z M${w + 5} 0h5v9h-5Z`} fill={c.edge} />
+      <Svg width={w} height={DEEP}>
+        <Rect width={w} height={DEEP} fill={c.track} />
+        <Path d={`M0 0h5v${DEEP}h-5Z M${w - 5} 0h5v${DEEP}h-5Z`} fill={c.edge} />
+      </Svg>
+    );
+  }
+  if (kind === 'spring') {
+    // Platte mit zwei Pfeilen nach oben
+    return (
+      <Svg width={w} height={h + SPRING_ARROWS} style={styles.spring}>
+        <Path d={`M${w / 2 - 8} 9l8 -7l8 7 M${w / 2 - 8} 19l8 -7l8 7`} fill="none" stroke={c.edge} strokeWidth={3.5} strokeLinecap="round" />
+        <Rect y={SPRING_ARROWS} width={w} height={h} rx={3} fill={c.block} />
       </Svg>
     );
   }
@@ -184,34 +194,6 @@ export function Obstacle({ world, index, kind }: { world: SharedValue<World>; in
   return (
     <Animated.View style={[styles.piece, style]}>
       <Art kind={kind} />
-    </Animated.View>
-  );
-}
-
-/** Sprung-Zone auf der Strecke: genau hier klappt der Tipp. Sie leuchtet, solange Zik darüber läuft. */
-export function Zone({ world, index }: { world: SharedValue<World>; index: number }) {
-  const { zone } = useGameColors();
-  const place = useAnimatedStyle(() => {
-    const w = world.get();
-    const s = w.items[index];
-    return {
-      transform: [{ translateX: s.at === FREE ? -300 : s.at - s.early - w.dist + HERO_X }, { translateY: GROUND + 7 - s.y }],
-    };
-  });
-  const look = useAnimatedStyle(() => {
-    const w = world.get();
-    const s = w.items[index];
-    const live = inZone(w, s);
-    return {
-      width: Math.round(s.early - s.late),
-      height: live ? 14 : 4,
-      backgroundColor: zone,
-      opacity: w.crash || s.jumpedAt >= 0 ? 0 : live ? 1 : 0.4,
-    };
-  });
-  return (
-    <Animated.View style={[styles.piece, place]}>
-      <Animated.View style={[styles.zone, look]} />
     </Animated.View>
   );
 }
@@ -264,8 +246,7 @@ const styles = StyleSheet.create({
   // 1 pt breiter, sonst sieht man die Naht
   land: { position: 'absolute', left: 0, top: 0, width: LAND_W + 1, height: DEEP },
   piece: { position: 'absolute', left: 0, top: 0 },
-  gap: { marginLeft: -5 },
-  zone: { borderRadius: 7 },
+  spring: { marginTop: -SPRING_ARROWS },
   shadow: {
     position: 'absolute',
     left: HERO_X - 17,
