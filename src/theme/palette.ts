@@ -43,6 +43,7 @@ export const monoLight: Palette = {
   inkSoft: '#3D3D3D',
   muted: '#6B6B6B',
   line: '#E4E4E4',
+  accent: '#111111',
 };
 
 /** Dunkles Design: gleiche Namen, dunkle Flächen, helle Schrift. */
@@ -79,5 +80,6 @@ export const monoDark: Palette = {
   inkSoft: '#CFCFCC',
   muted: '#9B9B98',
   line: '#2B2B2D',
+  accent: '#F4F4F2',
   onInk: '#111111',
 };

@@ -107,4 +107,6 @@ export interface StylistResponseBody {
   quota?: QuotaState;
   /** Anfrage lief nicht, weil das Tageslimit erreicht ist */
   limitReached?: boolean;
+  /** mit dem Budget ging es nicht auf: mit so viel sollte es klappen (Regler im Chat, setzt die App) */
+  tryBudget?: number;
 }

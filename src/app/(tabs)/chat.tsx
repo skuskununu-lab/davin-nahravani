@@ -37,10 +37,12 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { ChatBackdrop } from '@/components/ChatBackdrop';
 import { MiniLook } from '@/components/MiniLook';
+import { StepSlider } from '@/components/StepSlider';
 import { useCropped, useSubstitute } from '@/components/useSubstitute';
 import { Chip, Row, T } from '@/components/mono';
 import { formatPrice, tap } from '@/components/ui';
-import { outfitTotal } from '@/services/products/budget';
+import { BUDGET_STOPS, budgetFineStep } from '@/data/options';
+import { euroText, outfitTotal } from '@/services/products/budget';
 import { MAX_CHAT_PHOTOS, type ChatMessage, type ReferenceImage } from '@/services/types';
 import { isRealAi, useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, MonoTheme, spacing, useColors } from '@/theme';
@@ -124,9 +126,11 @@ const WORD_MS = 45;
 function Answer({ text, reveal }: { text: string; reveal: boolean }) {
   const styles = useStyles();
   const calm = useReducedMotion();
-  const words = text.split(/(?<=\s)/);
+  // „100 €“ nie auf zwei Zeilen verteilen
+  const words = text.replace(/ €/g, '\u00a0€').split(/(?<=\s)/);
   const [shown, setShown] = useState(reveal && !calm ? 0 : words.length);
   const done = shown >= words.length;
+  const size = [styles.answerText, text.length > 180 && styles.answerLong];
   useEffect(() => {
     if (done) return;
     // lange Antworten zeigen mehrere Wörter auf einmal, nach spätestens 2 Sekunden steht alles da
@@ -135,9 +139,9 @@ function Answer({ text, reveal }: { text: string; reveal: boolean }) {
     return () => clearTimeout(id);
   }, [done, shown, words.length]);
   return (
-    <T style={[styles.answerText, text.length > 180 && styles.answerLong]} selectable>
+    <T style={size} selectable>
       {words.slice(0, shown).join('')}
-      {!done && <T style={styles.hidden}>{words.slice(shown).join('')}</T>}
+      {!done && <T style={[size, styles.hidden]}>{words.slice(shown).join('')}</T>}
     </T>
   );
 }
@@ -164,6 +168,39 @@ function Message({ message, showOutfits, reveal }: { message: ChatMessage; showO
         ))}
       {showOutfits && <OutfitPreview message={message} />}
     </View>
+  );
+}
+
+/** Budget hat nicht gereicht: gleich hier ändern und neu suchen (Davin 25.12.) */
+function BudgetAsk({ start, onAsk, onSliding }: { start: number; onAsk(text: string): void; onSliding(on: boolean): void }) {
+  const styles = useStyles();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language === 'en' ? 'en' : 'de';
+  const [value, setValue] = useState<number | null>(start);
+  const n = value === null ? '' : euroText(value, locale);
+  return (
+    <Animated.View entering={FadeInUp.delay(400).duration(500)} style={styles.budget}>
+      <T variant="small">{t('chat.budgetLabel')}</T>
+      <StepSlider
+        stops={BUDGET_STOPS}
+        fineStep={budgetFineStep}
+        value={value}
+        onChange={setValue}
+        format={(v) => (v === null ? t('home.budgetNone') : euroText(v, locale))}
+        accessibilityLabel={t('chat.budgetLabel')}
+        onSlidingChange={onSliding}
+      />
+      <Pressable
+        onPress={() => onAsk(value === null ? t('chat.budgetMessageNone') : t('chat.budgetMessage', { n }))}
+        hitSlop={8}
+        accessibilityRole="button"
+        style={styles.previewCta}
+      >
+        <T style={styles.previewCtaText}>
+          {value === null ? t('chat.budgetSearchNone') : t('results.budgetMissRetry', { n })}
+        </T>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -198,6 +235,7 @@ function ChatScreen() {
   const [photos, setPhotos] = useState<ReferenceImage[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
+  const [sliding, setSliding] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
   // Scrollen bewegt die Kamera im Raum
   const scrolled = useSharedValue(0);
@@ -313,6 +351,7 @@ function ChatScreen() {
           keyboardDismissMode="interactive"
           onScroll={(e) => scrolled.set(e.nativeEvent.contentOffset.y)}
           scrollEventThrottle={32}
+          scrollEnabled={!sliding}
         >
           {fresh ? (
             <View style={[styles.empty, { paddingTop: below }]}>
@@ -335,6 +374,9 @@ function ChatScreen() {
               ))
           )}
           {busy && <Thinking />}
+          {!busy && !!last?.tryBudget && (
+            <BudgetAsk key={last.id} start={last.tryBudget} onAsk={send} onSliding={setSliding} />
+          )}
         </ScrollView>
 
         <View style={styles.composer}>
@@ -517,6 +559,7 @@ const useStyles = makeStyles((colors) =>
     lookCard: { width: LOOK_W },
     lookTitle: { color: colors.ink, marginTop: 10 },
     previewCta: { alignSelf: 'flex-start' },
+    budget: { gap: spacing.md },
     previewCtaText: { color: colors.ink, textDecorationLine: 'underline', textDecorationColor: colors.ink },
     composer: {
       gap: spacing.md,

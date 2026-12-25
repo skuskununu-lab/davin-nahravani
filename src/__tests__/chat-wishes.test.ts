@@ -362,3 +362,47 @@ describe('Die KI kennt das Outfit, über das gesprochen wird', () => {
     expect((await ask('ohne Schal', same)).plans).toHaveLength(1);
   });
 });
+
+describe('Budget reicht nicht: im Chat geht es weiter', () => {
+  const request = base({ maxBudget: 100 });
+  async function round(stock: Product[]) {
+    const { plans } = await plan('Ich möchte eine schwarze Lederjacke');
+    const { provider } = shop(stock);
+    const data = {
+      mode: 'gemini',
+      products: 'channel3',
+      reply: 'Klar.',
+      request,
+      outfits: [],
+      suggestions: ['Wärmer'],
+    };
+    const realFetch = global.fetch;
+    global.fetch = (async (url: string, init?: { body?: string }) => {
+      const body = JSON.parse(init?.body ?? '{}');
+      if (String(url).includes('stylist'))
+        return Response.json({ ...data, deferred: { plans, usePlanText: true, replyBase: 'Klar.' } });
+      if (String(url).includes('search')) return Response.json({ products: await provider.search(body.query) });
+      if (String(url).includes('photo-check'))
+        return Response.json({ results: Object.fromEntries(body.products.map((p: Product) => [p.id, p.imageUrl])) });
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+    return askStylist({ locale: 'de', request: data.request, message: 'Ich möchte eine schwarze Lederjacke' }).finally(
+      () => (global.fetch = realFetch),
+    );
+  }
+
+  it('das nächstgünstige Outfit kommt, der Regler steht auf seinem Preis', async () => {
+    const res = await round([...basics(), ...three('jacket', 'Black Leather Jacket', 150)]);
+    const totals = res.outfits.map((o) => outfitTotal(o.items));
+    expect(totals.length).toBeGreaterThan(0);
+    expect(Math.min(...totals)).toBeGreaterThan(100);
+    expect(res.tryBudget).toBe(Math.ceil(Math.min(...totals)));
+    expect(res.reply).toMatch(/„schwarze Lederjacke“ für 100 € gibt es leider nicht/);
+  });
+
+  it('gar nichts gefunden: anderes Budget oder nochmal versuchen, keine Sackgasse', async () => {
+    const res = await round([]);
+    expect([res.outfits, res.tryBudget]).toEqual([[], 150]);
+    expect(res.suggestions).toEqual(['Nochmal versuchen', 'Wärmer']);
+  });
+});

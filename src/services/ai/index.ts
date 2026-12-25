@@ -12,7 +12,7 @@ import { emptyDiag, emptyReason, fulfillOrNext, searchesFor, type FulfillProgres
 import { loadPhotoData } from '@/services/products/photoData';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import i18n from '@/i18n';
-import { CLOTHES_MAX, euroText } from '@/services/products/budget';
+import { budgetMiss, CLOTHES_MAX, euroText } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
 import { currentPhoto, photoVerdictKey, ProductSourceError, strictPhoto, withoutMark, type ProductProvider } from '@/services/products/types';
@@ -21,6 +21,7 @@ import { loadJson, saveJson } from '@/state/storage';
 
 import type { PlannedLook, StylistRequestBody, StylistResponseBody } from './protocol';
 import type { StyleResearch } from './research';
+import { wishesOf } from './wishes';
 
 export type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
 
@@ -238,22 +239,34 @@ async function completeDeferred(
     notice = productSourceNotice(error, locale);
     products = 'demo';
   }
+  const max = request.maxBudget;
+  let tryBudget = budgetMiss(outfits, max)?.suggest ?? undefined;
+  let suggestions = data.suggestions;
   // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – bleibt die Liste leer, steht der echte Grund da
-  if (!outfits.length && products !== 'demo')
-    notice = i18n.t(`results.none.${emptyReason(diag)}`, {
+  const reason = outfits.length || products === 'demo' ? null : emptyReason(diag);
+  if (reason) {
+    notice = i18n.t(`results.none.${reason}`, {
       lng: locale,
       max: euroText(request.maxBudget ?? 0, locale),
       total: euroText(diag.tooCheap ?? 0, locale),
       piece: i18n.t(`slots.${diag.missing ?? 'shoes'}`, { lng: locale }),
     });
+    // im Chat geht es immer weiter (Davin 25.12.): anderes Budget gleich einstellen oder noch einmal versuchen
+    if (max && !['search', 'photos'].includes(reason)) tryBudget = Math.ceil(diag.tooCheap || max * 1.5);
+    suggestions = [i18n.t('chat.retry', { lng: locale }), ...(suggestions ?? [])];
+  }
   // weniger als drei Outfits, weil nichts doppelt kommt (Davin 24.12.): das steht ehrlich dabei
   // (liegen sie über dem Budget, steht schon das da)
   if (outfits.length && diag.fewPieces && outfits[0].budget?.ok !== false)
     notice ??= i18n.t('results.fewPieces', { lng: locale, count: outfits.length });
-  const reply = understood
+  const said = understood
     ? demoReply(body, understood, outfits, request, plans)
     : aiReply(replyBase ?? '', outfits, request, locale, plans);
-  return { ...data, reply, outfits, notice, products, deferred: undefined };
+  // Kein Outfit: der Grund genügt. Nur wenn ein gewünschtes Teil fehlt, nennt die Antwort es
+  // („höheres Budget“ wäre falsch, wenn es am Netz liegt oder das Budget zu groß ist)
+  const onlyReason = reason && (['search', 'photos', 'tooCheap'].includes(reason) || !wishesOf(plans).length);
+  const reply = onlyReason ? '' : said;
+  return { ...data, reply, outfits, notice, products, suggestions, tryBudget, deferred: undefined };
 }
 
 export interface ServerStatus {

@@ -246,6 +246,7 @@ function assistantMessage(result: StylistResponseBody): ChatMessage {
     text: [...new Set([result.reply, result.notice])].filter(Boolean).join('\n\n'),
     outfitIds: result.outfits.map((o) => o.id),
     suggestions: result.suggestions,
+    tryBudget: result.tryBudget,
     createdAt: Date.now(),
   };
 }

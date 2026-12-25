@@ -225,6 +225,8 @@ export interface ChatMessage {
   outfitIds?: string[];
   /** Antwort-Vorschläge zum Antippen */
   suggestions?: string[];
+  /** das Budget hat nicht gereicht: Regler direkt unter der Antwort, er steht auf diesem Betrag */
+  tryBudget?: number;
   createdAt: number;
 }
 

@@ -33,6 +33,8 @@ export default function ResultsScreen() {
     updateRequest,
     createClosetOutfits,
     discussOutfit,
+    messages,
+    sendChat,
     pendingLooks,
   } = useApp();
   const daily = params.today ? today : null;
@@ -94,6 +96,11 @@ export default function ResultsScreen() {
                     title={t('results.budgetMissRetry', { n: formatPrice(miss.suggest, locale) })}
                     loading={busy}
                     onPress={() => {
+                      // Outfits aus dem Chat: dort weiter, sonst gingen die Wünsche aus dem Gespräch verloren
+                      if (messages.some((m) => m.outfitIds?.includes(outfit.id))) {
+                        void sendChat(t('chat.budgetMessage', { n: euro(miss.suggest!) }));
+                        return;
+                      }
                       updateRequest({ maxBudget: miss.suggest });
                       void createOutfits({ maxBudget: miss.suggest });
                     }}

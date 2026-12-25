@@ -2,10 +2,12 @@
  * Die festen Regeln: Budget, Damen/Herren, Chat schlägt Formular, eigene Teile.
  */
 import { CATALOG } from '@/data/catalog';
+import { BUDGET_STOPS } from '@/data/options';
+import i18n from '@/i18n';
 import { demoStylist } from '@/services/ai/demo-stylist';
 import { applyChatMessage, generateOutfits } from '@/services/ai/engine';
 import { ownedTypes, avoidedTypes, detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from '@/services/ai/intent';
-import { budgetMiss, fitToBudget, outfitTotal } from '@/services/products/budget';
+import { budgetMiss, euroText, fitToBudget, outfitTotal } from '@/services/products/budget';
 import { defaultRequest, normalizeRequest, type OutfitRequest, type Product } from '@/services/types';
 
 describe('parseBudget', () => {
@@ -20,8 +22,20 @@ describe('parseBudget', () => {
     ['höchstens 120 € pro Teil', 120, true],
     ['80 Euro je Teil', 80, true],
     ['up to €200 per item', 200, true],
+    ['under €1,500', 1500, false],
+    ['etwa 1.234,50 €', 1234, false],
   ])('%s → %d', (text, amount, perItem) => {
     expect(parseBudget(text)).toEqual({ kind: 'amount', amount, perItem });
+  });
+
+  // Budget-Regler im Chat: was er schreibt, muss die App auch wieder genau so lesen (Deutsch und Englisch)
+  it.each(['de', 'en'] as const)('versteht jeden Betrag vom Budget-Regler: %s', (lng) => {
+    const wrong = BUDGET_STOPS.filter((v) => v !== null).filter((v) => {
+      const intent = parseBudget(i18n.t('chat.budgetMessage', { lng, n: euroText(v, lng) }));
+      return intent?.kind !== 'amount' || intent.amount !== v || intent.perItem;
+    });
+    expect(wrong).toEqual([]);
+    expect(parseBudget(i18n.t('chat.budgetMessageNone', { lng }))).toEqual({ kind: 'clear' });
   });
 
   it('versteht "Budget egal"', () => {

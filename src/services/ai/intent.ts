@@ -15,16 +15,16 @@ const PER_ITEM = /\b(pro|je)\s+(teil|stück|stueck|artikel|item|kleidungsstück)
 const NO_BUDGET =
   /(egal\s+was\s+es\s+kostet|kein(e|en)?\s+(budget|preislimit|limit)|preis\s+(ist\s+)?egal|budget\s+(ist\s+)?egal|no\s+budget|price\s+doesn'?t\s+matter)/i;
 
-/** "1.500" / "1 500" / "1500,00" → 1500 */
+/** "1.500" / "1,500" / "1 500" / "1500,00" → 1500 */
 function toNumber(raw: string): number {
   const thousands = raw.match(/^([\d.,\s]+?)\s*(?:k|tsd\.?|tausend)$/i);
   if (thousands) return Math.round(parseFloat(thousands[1].replace(',', '.')) * 1000);
-  const cleaned = raw.replace(/[\s.](?=\d{3}\b)/g, '').replace(/[,.]\d{1,2}$/, '');
+  const cleaned = raw.replace(/[\s.,](?=\d{3}(?!\d))/g, '').replace(/[,.]\d{1,2}$/, '');
   return parseInt(cleaned.replace(/[^\d]/g, ''), 10);
 }
 
 // „50k“, „50 Tsd.“, „50 tausend“ → mal 1.000 (Budget geht bis 500.000 €)
-const NUM = String.raw`((?:\d{1,3}(?:[.\s]\d{3})+|\d+)(?:[,.]\d{1,2})?(?:\s*(?:k|tsd\.?|tausend)(?![a-zäöü]))?)`;
+const NUM = String.raw`((?:\d{1,3}(?:[.,\s]\d{3})+(?!\d)|\d+)(?:[,.]\d{1,2})?(?:\s*(?:k|tsd\.?|tausend)(?![a-zäöü]))?)`;
 const WITH_CURRENCY_AFTER = new RegExp(`${NUM}\\s*(?:€|euro?s?\\b|eur\\b|,-)`, 'i');
 const WITH_CURRENCY_BEFORE = new RegExp(`(?:€|eur\\b|euro\\b)\\s*${NUM}`, 'i');
 const WITH_KEYWORD = new RegExp(
