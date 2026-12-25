@@ -248,6 +248,8 @@ export type Fit = 'slim' | 'regular' | 'relaxed' | 'oversized';
 export type WardrobeItem = Product & {
   source: 'own';
   imageUrl: string;
+  /** freigestelltes Bild (data:-URI, nur auf dem Gerät); fehlt = die Person zeigt das Foto, wie es ist */
+  cutout?: string;
   addedAt: number;
   fit: Fit;
   /** eigene Notiz, z. B. "Lieblingsjacke, sitzt etwas kurz" */

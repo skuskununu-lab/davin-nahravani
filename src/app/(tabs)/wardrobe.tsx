@@ -211,7 +211,7 @@ export default function WardrobeScreen() {
                         accessibilityLabel={item.name[locale]}
                         style={({ pressed }) => pressed && { opacity: 0.9 }}
                       >
-                        <ProductImage product={item} artSize={60} style={[styles.photo, { height: tileWidth * 1.2 }]} />
+                        <ProductImage product={item} artSize={60} style={[styles.photo, { height: tileWidth * 1.2 }]} cutout />
                         <View style={styles.tileInfo}>
                           <T style={styles.tileName} numberOfLines={1}>
                             {item.name[locale]}

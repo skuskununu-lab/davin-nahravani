@@ -24,7 +24,7 @@ export function toggleWishList(list: WishItem[], product: Product, now = Date.no
 }
 
 export function wishPayload(p: Product): OwnItemPayload {
-  const { imageUrl: _img, gallery: _gallery, ...rest } = p;
+  const { imageUrl: _img, gallery: _gallery, cutout: _cutout, ...rest } = p as Product & { cutout?: string };
   return { ...rest, note: WISH_NOTE };
 }
 

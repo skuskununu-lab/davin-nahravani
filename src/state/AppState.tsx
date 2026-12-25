@@ -306,7 +306,7 @@ function ownFromChat(text: string, images: ReferenceImage[], wardrobe: WardrobeI
 }
 
 function toPayload(item: WardrobeItem): OwnItemPayload {
-  const { imageUrl, addedAt: _addedAt, ...rest } = item;
+  const { imageUrl, cutout: _cutout, addedAt: _addedAt, ...rest } = item;
   return { ...rest, imageBase64: base64FromDataUri(imageUrl) };
 }
 

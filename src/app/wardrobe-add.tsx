@@ -1,17 +1,19 @@
 /**
  * Neues eigenes Teil: Foto (Galerie oder Kamera), Art, Farbe, Passform, Anlass.
  * Mit Claude-Schlüssel erkennt die KI Art, Farbe & Co. automatisch vom Foto.
+ * Das Kleidungsstück wird auf dem Gerät freigestellt (CutoutMaker, kostenlos); die Person wählt „Freigestellt“ oder „Original“.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CutoutMaker } from '@/components/CutoutMaker';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button, Chip, ChipRow, T, tap } from '@/components/ui';
 import { COLORS } from '@/data/catalog';
@@ -20,7 +22,7 @@ import { postApi } from '@/services/api';
 import type { FabricId, Fit, GarmentType, Locale, OccasionId, WardrobeItem } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
-import { shrinkImage } from '@/utils/images';
+import { pngToWebp, shrinkImage } from '@/utils/images';
 import { askPhotoConsent } from '@/utils/photoConsent';
 
 const FITS: Fit[] = ['slim', 'regular', 'relaxed', 'oversized'];
@@ -39,6 +41,8 @@ interface Detection {
 
 /** länger wartet niemand auf die Erkennung – danach selbst ausfüllen */
 const DETECT_TIMEOUT_MS = 25_000;
+/** … und so lange aufs Freistellen (beim ersten Mal wird dafür einmal das Modell geladen, etwa 7 MB) */
+const CUTOUT_TIMEOUT_MS = 45_000;
 
 async function detect(base64: string): Promise<Detection | null> {
   const abort = new AbortController();
@@ -77,6 +81,7 @@ export default function WardrobeAddScreen() {
   const { addWardrobeItem, request } = useApp();
 
   const [photo, setPhoto] = useState<{
+    id: number;
     uri: string;
     dataUri: string;
     base64: string;
@@ -94,12 +99,33 @@ export default function WardrobeAddScreen() {
   /** Jahreszeit aus der Erkennung: nur Sommer → leichter, nur Winter → wärmer (für Outfits passend zum Wetter) */
   const [warmthShift, setWarmthShift] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  /** erst wenn jemand ein Foto auswählt, wird das Modell zum Freistellen geladen */
+  const [cutting, setCutting] = useState(false);
+  /** freigestelltes Bild zu Foto `id`; uri null = hat nicht geklappt */
+  const [cut, setCut] = useState<{ id: number; uri: string | null } | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
   /** selbst angetippt: das überschreibt die Erkennung nicht (gilt für das aktuelle Foto) */
   const chosen = useRef(new Set<'type' | 'color' | 'fit' | 'occasions'>());
   /** von der Erkennung eingetragener Name: gehört zum Foto, nicht zum nächsten */
   const autoName = useRef('');
 
   const types = garmentsFor(request.gender);
+
+  const onCut = useCallback(async (id: number, png: string | null) => {
+    const uri = png && (await pngToWebp(png).catch(() => png));
+    setCut((prev) => (prev?.id === id && !uri ? prev : { id, uri }));
+  }, []);
+  const photoId = photo?.id;
+  const photoUri = photo?.dataUri;
+  useEffect(() => {
+    if (!photoId) return;
+    const timer = setTimeout(() => setCut((prev) => (prev?.id === photoId ? prev : { id: photoId, uri: null })), CUTOUT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [photoId]);
+  const job = useMemo(() => (photoId && photoUri ? { id: photoId, photo: photoUri } : null), [photoId, photoUri]);
+  const cutDone = !!photo && cut?.id === photo.id;
+  const cutUri = cutDone ? cut.uri : null;
+  const cutShown = showOriginal ? null : cutUri;
 
   const choose = (what: 'type' | 'color' | 'fit' | 'occasions', set: () => void) => {
     chosen.current.add(what);
@@ -120,7 +146,8 @@ export default function WardrobeAddScreen() {
         chosen.current.clear();
         setName((prev) => (prev === autoName.current ? '' : prev));
       }
-      setPhoto({ uri: dataUri, dataUri, base64: small.base64 });
+      setPhoto({ id: Date.now(), uri: dataUri, dataUri, base64: small.base64 });
+      setShowOriginal(false);
       setDetected(false);
       setWarmthShift(0);
       // Erkennung mit Claude oder Gemini; ohne KI-Schlüssel antwortet der Server sofort „nicht verfügbar“
@@ -154,6 +181,7 @@ export default function WardrobeAddScreen() {
   const pick = async (from: 'library' | 'camera') => {
     setError(null);
     if (!(await askPhotoConsent())) return;
+    setCutting(true);
     try {
       if (from === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -214,6 +242,7 @@ export default function WardrobeAddScreen() {
       url: '',
       source: 'own',
       imageUrl: photo.dataUri,
+      cutout: cutShown ?? undefined,
       addedAt: Date.now(),
       fit,
       note: note.trim() || undefined,
@@ -228,8 +257,10 @@ export default function WardrobeAddScreen() {
       <ScreenHeader title={t('wardrobe.addTitle')} />
       <KeyboardAwareScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" bottomOffset={24}>
         <View style={styles.inner}>
-          <View style={styles.photoBox}>
-            {photo ? (
+          <View style={[styles.photoBox, cutShown && { backgroundColor: colors.board }]}>
+            {cutShown ? (
+              <Image source={{ uri: cutShown }} style={styles.cutImage} contentFit="contain" transition={200} />
+            ) : photo ? (
               <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
             ) : (
               <Ionicons name="camera-outline" size={44} color={colors.muted} />
@@ -261,6 +292,19 @@ export default function WardrobeAddScreen() {
               disabled={working}
             />
           </View>
+          {photo && (
+            <View style={styles.cutChoice}>
+              {cutUri && (
+                <ChipRow>
+                  <Chip label={t('wardrobe.cutout')} selected={!showOriginal} onPress={() => setShowOriginal(false)} />
+                  <Chip label={t('wardrobe.original')} selected={showOriginal} onPress={() => setShowOriginal(true)} />
+                </ChipRow>
+              )}
+              <T variant="small" style={{ textAlign: 'center' }}>
+                {t(cutUri ? 'wardrobe.cutHint' : cutDone ? 'wardrobe.cutFailed' : 'wardrobe.cutting')}
+              </T>
+            </View>
+          )}
           {detected && (
             <T variant="small" style={styles.detected}>
               {t('wardrobe.detected')}
@@ -357,6 +401,7 @@ export default function WardrobeAddScreen() {
           <Button title={t('wardrobe.save')} variant="primary" onPress={save} disabled={working} />
         </View>
       </KeyboardAwareScrollView>
+      {cutting && <CutoutMaker job={job} onDone={onCut} />}
     </SafeAreaView>
   );
 }
@@ -393,6 +438,8 @@ const useStyles = makeStyles((colors) =>
       justifyContent: 'center',
       gap: spacing.sm,
     },
+    cutImage: { position: 'absolute', top: 12, left: 12, right: 12, bottom: 12 },
+    cutChoice: { alignItems: 'center', gap: spacing.sm },
     photoButtons: { flexDirection: 'row', gap: spacing.sm },
     detected: { textAlign: 'center', color: colors.success },
     section: { gap: spacing.md },

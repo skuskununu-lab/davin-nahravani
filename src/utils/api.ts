@@ -9,7 +9,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 import { canCutout } from '@/data/photos';
-import type { Product } from '@/services/types';
+import type { Product, WardrobeItem } from '@/services/types';
 
 export function apiUrl(path: string): string {
   const env = process.env.EXPO_PUBLIC_API_URL;
@@ -25,11 +25,13 @@ export function apiUrl(path: string): string {
  * Freigestelltes Bild eines Teils (transparenter Hintergrund) für die Outfit-Übersicht.
  *  - Shop-Fotos von Channel3 sind schon freigestellt → direkt
  *  - Demo-Fotos (Unsplash) schneidet der Server aus → /api/cutout
- *  - sonst (z. B. eigene Fotos) → null, dann zeigt die App das normale Foto
+ *  - Eigene Teile: das Bild, das beim Hinzufügen freigestellt wurde (wardrobe-add.tsx)
+ *  - sonst → null, dann zeigt die App das normale Foto
  */
 export function cutoutUri(product: Product): string | null {
   const url = product.imageUrl;
   if (!url) return null;
+  if (product.source === 'own') return (product as WardrobeItem).cutout ?? null;
   if (product.source === 'channel3' || product.source === 'affiliate') return url;
   if (url.startsWith('https://images.unsplash.com/') && canCutout(url))
     return apiUrl(`/api/cutout?src=${encodeURIComponent(url)}`);

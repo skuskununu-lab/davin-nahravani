@@ -45,10 +45,10 @@ const isEmptyPrefs = (p: Partial<Preferences> | null | undefined) =>
 
 const isEmptyTaste = (t: TasteProfile | null | undefined) => !t || !t.events;
 
-/** Fotos vom Handy (data:-Adressen) nicht in die Cloud schicken */
+/** Fotos vom Handy (data:-Adressen) und ihre freigestellten Bilder nicht in die Cloud schicken */
 function cloudOutfit(o: Outfit): Outfit {
   const strip = <T extends { imageUrl?: string }>(p: T): T =>
-    p.imageUrl?.startsWith('data:') ? { ...p, imageUrl: undefined } : p;
+    p.imageUrl?.startsWith('data:') ? { ...p, imageUrl: undefined, cutout: undefined } : p;
   return { ...o, items: o.items.map(strip), options: undefined };
 }
 

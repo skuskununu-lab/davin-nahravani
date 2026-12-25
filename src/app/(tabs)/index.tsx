@@ -793,7 +793,7 @@ export default function HomeScreen() {
                               onPress={() => updateRequest({ ownItemIds: toggleOwn(ownIds, item, wardrobe) })}
                               style={[styles.ownTile, selected && styles.ownTileSelected]}
                             >
-                              <ProductImage product={item} artSize={40} style={StyleSheet.absoluteFill} />
+                              <ProductImage product={item} artSize={40} style={StyleSheet.absoluteFill} cutout />
                               {selected && (
                                 <View style={styles.ownCheck}>
                                   <Ionicons name="checkmark" size={14} color={colors.onInk} />

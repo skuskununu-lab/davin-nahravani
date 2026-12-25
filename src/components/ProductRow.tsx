@@ -47,7 +47,7 @@ export function ProductRow({ product, onSwap, onPress, selected }: Props) {
       onPress={onPress}
       style={({ pressed }) => [styles.row, selected && styles.selected, pressed && { opacity: 0.8 }]}
     >
-      <ProductImage product={product} artSize={52} style={styles.thumb} />
+      <ProductImage product={product} artSize={52} style={styles.thumb} cutout={own} />
       <View style={styles.info}>
         <View style={styles.brandRow}>
           <T variant="label" style={{ fontSize: 11, flexShrink: 1 }} numberOfLines={1}>

@@ -59,6 +59,16 @@ export async function shrinkShopPhoto(base64: string): Promise<string> {
   return small.base64 && small.base64.length < base64.length ? small.base64 : base64;
 }
 
+/** Freigestelltes Bild (PNG als data-URI) als WebP: bleibt durchsichtig und braucht viel weniger Speicher auf dem Handy */
+export async function pngToWebp(png: string): Promise<string> {
+  const ctx = ImageManipulator.manipulate(png);
+  const image = await ctx.renderAsync();
+  const small = await image.saveAsync({ base64: true, compress: 0.85, format: SaveFormat.WEBP });
+  ctx.release();
+  image.release();
+  return small.base64 ? `data:image/webp;base64,${small.base64}` : png;
+}
+
 /** "data:image/jpeg;base64,AAAA" → "AAAA" */
 export function base64FromDataUri(dataUri: string): string | undefined {
   const i = dataUri.indexOf('base64,');
