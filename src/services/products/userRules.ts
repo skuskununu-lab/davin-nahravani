@@ -15,10 +15,10 @@ import { remember } from '@/utils/remember';
 const COLOR_WORDS: Record<string, RegExp> = {
   black: /schwarz|\bblack\b/i,
   white: /wei(?:ß|ss)(?!wein)|\bwhite\b/i,
-  cream: /\bcreme|\bcream\b|\bivory\b|elfenbein|\b[eé]cru\b|off-?white/i,
+  cream: /\bcreme|\bcream\b|\bivory\b|elfenbein|\b[eé]cru\b|off[- ]?white/i,
   camel: /\bcamel\b|\btan\b/i,
   navy: /\bnavy\b|\bmarine(?:blau)?\b|dunkelblau|dark ?blue|midnight ?blue/i,
-  grey: /(?<!dunkel)grau\b|(?<!dunkel)graue[nmrs]?\b|(?<!dark ?)\bgr[ae]y\b|meliert/i,
+  grey: /(?<!dunkel)grau\b|(?<!dunkel)graue[nmrs]?\b|\bgr[ae]y\b|meliert/i,
   charcoal: /anthrazit|charcoal|dunkelgrau|dark ?gr[ae]y/i,
   olive: /\boliv|\bolive\b/i,
   brown: /braun|\bbrown\b|\bcognac\b|\bmokka\b|schoko|chocolate/i,
@@ -36,13 +36,25 @@ const COLOR_WORDS: Record<string, RegExp> = {
  * sie nicht und nahm irgendeine Farbe. Am Teil erkannt am Farbton des Fotos: von/bis auf dem Farbkreis, Mindest-Sättigung.
  */
 const HUES: Record<string, { words: RegExp; from: number; to: number; min: number; light?: [number, number] }> = {
-  red: { words: /(?<!wein|rosa|rost)rot(?:e[nmrs]?)?\b|(?<!wine )\bred\b|scarlet/i, from: 344, to: 12, min: 0.45, light: [0.3, 0.65] },
+  red: {
+    words: /(?<!wein|rosa|rost)rot(?:e[nmrs]?)?\b|(?<!(?:wine|burgundy|bordeaux|maroon)[- ])\bred\b|scarlet/i,
+    from: 344,
+    to: 12,
+    min: 0.45,
+    light: [0.3, 0.65],
+  },
   orange: { words: /\borange|\brost|terr?akotta|terracotta|\brust\b/i, from: 10, to: 40, min: 0.55 },
   yellow: { words: /gelb|\byellow\b|\bsenf|mustard/i, from: 40, to: 68, min: 0.45 },
-  green: { words: /(?<!mint|oliv)grün|(?<!mint ?|olive ?|sage ?)\bgreen\b|smaragd|emerald/i, from: 70, to: 172, min: 0.15 },
+  green: {
+    words: /(?<!mint|oliv)grün|(?<!(?:mint|olive|sage|khaki)[- ])\bgreen\b|smaragd|emerald/i,
+    from: 70,
+    to: 172,
+    min: 0.15,
+  },
   teal: { words: /petrol|türkis|\bteal\b|turquoise/i, from: 165, to: 205, min: 0.2 },
   blue: {
-    words: /(?<!dunkel|hell|baby|marine|jeans|denim)blau|(?<!light |baby |denim |dark |midnight )\bblue\b|kobalt|cobalt/i,
+    words:
+      /(?<!dunkel|hell|baby|marine|jeans|denim)blau|(?<!(?:light|baby|sky|denim|dark|midnight|navy)[- ])\bblue\b|kobalt|cobalt/i,
     from: 198,
     to: 256,
     min: 0.25,
@@ -90,7 +102,8 @@ export function hitsNoGoColor(p: Product & { colorIds?: string[] }, avoid?: stri
 
 /** Farben (ids), die ein Text nennt – z. B. der Suchtext oder die Beschreibung der KI („dunkelblaues Overshirt“) */
 export const colorsInText = remember((text): string[] => {
-  const clean = text.replace(LOGO_WORD, ' ');
+  // „dark grey“ ist nur Anthrazit (als No-Go zählt es weiter auch als Grau, s. hitsNoGoColor)
+  const clean = text.replace(LOGO_WORD, ' ').replace(/\b(?:dark|charcoal)[- ]?gr[ae]y\b/gi, 'charcoal');
   return [
     ...Object.keys(COLOR_WORDS).filter((c) => COLOR_WORDS[c].test(clean)),
     ...Object.keys(HUES).filter((c) => HUES[c].words.test(clean)),

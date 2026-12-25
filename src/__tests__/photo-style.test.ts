@@ -3,19 +3,28 @@
  * Der Stil aus Fotos oder eigenen Worten hält bei Suche, Auswahl, Schuhen und Ersatzteilen. Ohne KI-Aufruf.
  * @jest-environment node
  */
+import { askStylist } from '@/services/ai';
 import { alternativesFor } from '@/services/ai/engine';
 import { buildSystemPrompt, buildUserText, finishPlan, guideFor } from '@/services/ai/claude-stylist.server';
 import { demoProvider } from '@/services/products';
 import { believablePrice, budgetSplit } from '@/services/products/budget';
 import { toProduct } from '@/services/products/channel3.server';
-import { fulfillPlans, shapeFound } from '@/services/products/fulfill';
+import { fulfillPlans, normalizePieces, shapeFound } from '@/services/products/fulfill';
 import { plainText, shorterText } from '@/services/products/shopText';
 import { byStyle } from '@/services/products/styleScore';
 import type { ProductQuery } from '@/services/products/types';
-import { colorsInText } from '@/services/products/userRules';
+import { colorsInText, hitsNoGoColor } from '@/services/products/userRules';
 import { GARMENTS } from '@/data/garments';
 import { learnFromSave } from '@/services/taste';
 import { defaultRequest, emptyTaste, type GarmentType, type Outfit, type Product } from '@/services/types';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@/services/products/fulfill', () => {
+  const real = jest.requireActual('@/services/products/fulfill');
+  return { ...real, fulfillPlans: jest.fn(real.fulfillPlans) };
+});
 
 const request = { ...defaultRequest(), gender: 'men' as const, temperature: null };
 const images = [{ base64: 'AAAA', mimeType: 'image/png' as const }];
@@ -72,8 +81,32 @@ describe('Suchtexte', () => {
     ["women's wine red velvet skirt", ['burgundy']],
     ["men's olive green parka", ['olive']],
     ["women's green dress", ['green']],
+    ["men's navy blue suit", ['navy']],
+    ["women's burgundy red dress", ['burgundy']],
+    ["men's sky blue shirt", ['sky']],
+    ["men's charcoal grey coat", ['charcoal']],
+    ["men's khaki green parka", ['khaki']],
   ])('versteht die englische Farbe: „%s“', (text, colors) => {
     expect(colorsInText(text)).toEqual(colors);
+  });
+  it('Grau als No-Go gilt weiter auch für „dark grey“', () => {
+    expect(hitsNoGoColor(item('trousers', 'Dark Grey Trousers'), ['grey'])).toBe(true);
+  });
+  // Mac-Prüfung 25.12.: „mach es günstiger“ schaltete die strengen Stil-Regeln ein
+  it.each([
+    ['nur eine Nachricht', { message: 'mach es günstiger' }, false],
+    ['Anlass in der Nachricht', { message: 'Outfit fürs Büro' }, false],
+    ['Fotos', { images }, true],
+    ['Fotos und Nachricht', { images, message: 'mach es günstiger' }, true],
+    ['eigene Stil-Worte im Formular', { request: { ...request, styleText: 'Goth' } }, true],
+  ])('genau dieser Stil gilt nur bei Fotos und Stil-Worten: %s', async (_, over, exactStyle) => {
+    const body = { locale: 'de' as const, request, ...over };
+    const answer = { mode: 'gemini', products: 'channel3', reply: '', outfits: [], suggestions: [] };
+    const realFetch = global.fetch;
+    global.fetch = (async () =>
+      Response.json({ ...answer, request: body.request, deferred: { plans: [], usePlanText: true } })) as typeof fetch;
+    await askStylist(body).finally(() => (global.fetch = realFetch));
+    expect(jest.mocked(fulfillPlans).mock.lastCall![1]).toMatchObject({ ownStyle: true, exactStyle });
   });
 });
 
@@ -83,7 +116,7 @@ describe('Auswahl', () => {
   const wanted = { type: 'jacket' as const, query: "men's black studded leather biker jacket", aimPrice: 160 };
 
   it('die Einzelheiten vom Foto gehen vor dem Wunschpreis', () => {
-    const first = (ownStyle: boolean) => byStyle([plain, studded], { ...wanted, aimPrice: 90, ownStyle }, request)[0];
+    const first = (exactStyle: boolean) => byStyle([plain, studded], { ...wanted, aimPrice: 90, exactStyle }, request)[0];
     expect(first(true)).toBe(studded);
     expect(first(false)).toBe(plain);
   });
@@ -119,7 +152,7 @@ describe('Auswahl', () => {
     let taste = emptyTaste();
     for (let i = 0; i < 6; i++) taste = learnFromSave(taste, [liked]);
     const other = item('jacket', 'Leather Biker Jacket black', 160);
-    const first = (ownStyle: boolean) => byStyle([other, liked], { ...wanted, ownStyle }, request, taste)[0];
+    const first = (exactStyle: boolean) => byStyle([other, liked], { ...wanted, exactStyle }, request, taste)[0];
     expect(first(false)).toBe(liked);
     expect(first(true)).toBe(other);
   });
@@ -151,7 +184,7 @@ describe('Auswahl', () => {
 });
 
 /** ein Look, Suche und Foto-Prüfung nachgebaut: `view` = Kennzeichen am Foto (s. types.ts) */
-async function look(ownStyle: boolean, found: (q: ProductQuery) => Product[], view: Record<string, string | null> = {}) {
+async function look(exactStyle: boolean, found: (q: ProductQuery) => Product[], view: Record<string, string | null> = {}) {
   const asked: ProductQuery[] = [];
   const plan = {
     title: 'Goth',
@@ -164,7 +197,7 @@ async function look(ownStyle: boolean, found: (q: ProductQuery) => Product[], vi
   };
   const out = await fulfillPlans([plan] as never, {
     request,
-    ownStyle,
+    exactStyle,
     locale: 'de',
     generatedBy: 'gemini',
     provider: {
@@ -183,12 +216,34 @@ async function look(ownStyle: boolean, found: (q: ProductQuery) => Product[], vi
 describe('Schuhe', () => {
   const clothes = (q: ProductQuery) => (q.slot === 'shoes' ? null : [item(q.type!, `Black ${q.type}`)]);
 
-  it('fehlen passende, sucht die App zuerst weitere der geplanten Art', async () => {
-    const extra = async (ownStyle: boolean) => (await look(ownStyle, (q) => clothes(q) ?? [])).asked.map((q) => q.text);
-    const own = await extra(true);
-    expect(own).toContain("men's leather platform boots");
-    expect(own.join()).not.toMatch(/sneakers|loafers/);
-    expect((await extra(false)).join()).toMatch(/sneakers|loafers/);
+  it('fehlen passende, sucht die App zuerst weitere der geplanten Art, dann eine andere', async () => {
+    const extra = async (exactStyle: boolean) => (await look(exactStyle, (q) => clothes(q) ?? [])).asked.map((q) => q.text);
+    expect((await extra(true)).slice(-2)).toEqual(["men's leather platform boots", "men's sneakers"]);
+    expect((await extra(false)).slice(-2)).toEqual(["men's sneakers", "men's Chelsea boots"]);
+  });
+
+  // Mac-Prüfung 25.12.: dann kam gar kein Outfit
+  it.each([
+    [3, true],
+    [60, true],
+    [60, false],
+  ])(
+    'kein Stiefel-Foto passt (%i Stiefel, genauer Stil %s): ein Paar einer anderen Art statt keinem Outfit',
+    async (n, exact) => {
+      const boots = Array.from({ length: n }, (_, i) => item('boots', `Boots ${i}`, 100, { brand: `Stiefel${i}` }));
+      const sneaker = item('sneakers', 'Black Sneakers', 100, { type: 'sneakers' });
+      const found = (q: ProductQuery) => clothes(q) ?? (q.type === 'sneakers' ? [sneaker] : boots);
+      const bad = Object.fromEntries(boots.map((p) => [p.name.de, null]));
+      expect((await look(exact, found, bad)).shoes?.name.de).toBe(sneaker.name.de);
+    },
+  );
+
+  it('auch ein Oberteil: findet der einfachere Text nur abgelehnte Teile, zählt zuletzt nur die Art', async () => {
+    const boots = item('boots', 'Leather Platform Boots black');
+    const [band, basic] = [item('tshirt', 'Band T-Shirt'), item('tshirt', 'Black T-Shirt')];
+    const found = (q: ProductQuery) =>
+      q.slot === 'shoes' ? [boots] : q.type === 'tshirt' ? [q.text === plainText('men', 'tshirt') ? basic : band] : clothes(q)!;
+    expect((await look(true, found, { [band.name.de]: null })).shoes?.name.de).toBe(boots.name.de);
   });
 
   it('Stiefel zum Stiefel-Look: kein Sneaker, nur weil er gerader von vorne zu sehen ist', async () => {
@@ -224,6 +279,25 @@ describe('sehr teure Outfits (Davin 25.12.: „15.000 bis 30.000 €, auch ohne 
     expect(text({})).not.toContain('carries the budget: plan one');
     expect(text({ slots: ['top', 'bottom', 'shoes'] })).not.toContain('carries the budget: plan one');
     expect(text({ preferences: avoid, maxBudget: 3000 })).not.toContain('carries the budget: plan one');
+  });
+  it('mit Uhr, Schmuck oder Tasche trägt nicht der Mantel, auch unter 15.000 €', () => {
+    const coat = (accessory: GarmentType) => {
+      const types: GarmentType[] = ['coat', 'sweater', 'trousers', 'loafers', accessory];
+      const pieces = types.map((type) => ({ slot: GARMENTS[type].slot, type, query: type, maxPrice: null }));
+      return normalizePieces({ title: '', description: '', pieces }, { request: { ...request, maxBudget: 10000 } })[0];
+    };
+    // so viel wie nach den festen Anteilen (32 von 104), angepeilt werden 92 %
+    expect(coat('watch')).toMatchObject({ aimPrice: 2831, maxPrice: 4615 });
+    expect(coat('scarf').aimPrice).toBeGreaterThan(2831);
+  });
+  it('über 2.500 € zählt auch ein Haus oder ein seltener Stoff im Namen (Vintage-Läden)', () => {
+    const ok = (brand: string, name: string) => believablePrice(item('coat', name, 6000, { brand }));
+    expect(ok('Vestiaire Collective', 'Loro Piana cashmere coat')).toBe(true);
+    expect(ok('Loropiana', 'Coat')).toBe(true);
+    expect(ok('', 'Vintage mink coat')).toBe(true);
+    expect(ok('1stDibs', 'Vicuña coat')).toBe(true);
+    expect(ok('Vintage', 'Faux mink coat')).toBe(false);
+    expect(ok('Vintage', 'Wool coat')).toBe(false);
   });
   it('falsche Preise aus dem Katalog fallen raus, echte Luxus-Teile bleiben', () => {
     const at = (brand: string, price: number, type: GarmentType = 'coat') => item(type, `${brand} ${price}`, price, { brand });

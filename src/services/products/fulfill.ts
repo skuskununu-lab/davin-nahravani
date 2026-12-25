@@ -20,6 +20,7 @@ import {
   CLOTHES_MAX,
   fitToBudget,
   hardItemCap,
+  isFine,
   OPTIONAL_SLOTS,
   outfitTotal,
   slotAim,
@@ -28,7 +29,7 @@ import {
 } from './budget';
 import { completeLook, REQUIRED, wrongKind } from './pieceKind';
 import { boughtIn, otherPieces, samePiece } from './samePiece';
-import { shorterText, shopText } from './shopText';
+import { plainText, shorterText, shopText } from './shopText';
 import { inSize } from './sizes';
 import { bestCombo, byStyle, fitsWith, formalityGap, pieceScore, styleBreaks, type ComboSlot, type Planned } from './styleScore';
 import { watchCap, watchFloor } from './watches';
@@ -76,6 +77,8 @@ const FIRST_SHOES = 16;
 /** fehlen danach noch Paare: automatisch weitere Runden mit je so vielen Schuhen (nie ein schlechtes Paar nehmen) */
 const SHOE_MORE_ROUNDS = 4;
 const SHOE_ROUND = 8;
+/** nach so vielen weiteren Runden ohne ein einziges gutes Paar kommen andere Schuharten zuerst dran */
+const STUCK_AFTER = 2;
 /** Kleidung: so viele Teile gehen zusammen in ein Prüf-Paket (wie PHOTO_BATCH in remote.ts) */
 const CLOTHES_PACK = 3;
 /** Oberteil oder Hose ohne geprüftes Foto: so viele weitere Runden mit den schon gefundenen Teilen, bevor neu gesucht wird */
@@ -194,6 +197,8 @@ export interface FulfillContext {
   onProgress?: (event: FulfillProgress) => void;
   /** Stil kommt aus Fotos oder eigenen Worten: was die KI dafür mutig geplant hat, gilt nicht als Stilbruch */
   ownStyle?: boolean;
+  /** Fotos oder eigene Stil-Worte (nicht jede Nachricht): genau dieser Stil, auch bei Schuhart und Einzelheiten */
+  exactStyle?: boolean;
   /** gelernter Geschmack: entscheidet mit, welches von mehreren passenden Teilen genommen wird */
   taste?: TasteProfile | null;
   /** wird gefüllt: woran es lag, wenn kein Outfit herauskommt (für eine ehrliche Meldung) */
@@ -236,7 +241,7 @@ function planTextFits(text: string | undefined, items: Product[]): boolean {
 }
 
 /** Plan aufräumen: ein Teil pro Bereich, eigene Teile erzwingen, Preise begrenzen. */
-export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'request' | 'ownItems' | 'ownStyle'>): PlanPiece[] {
+export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'request' | 'ownItems' | 'exactStyle'>): PlanPiece[] {
   const own = ctx.ownItems ?? [];
   const ownSlots = new Set(own.map((p) => p.slot));
   const bySlot = new Map<Slot, PlanPiece>();
@@ -250,9 +255,10 @@ export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'req
   const buySlots = [...bySlot.keys()];
   const hard = hardItemCap(ctx.request);
   const max = ctx.request.maxBudget;
-  // trägt das Accessoire den großen Teil des Budgets (Uhr, Schmuck), teilen sich nur die anderen Teile den Rest
+  // trägt das Accessoire den großen Teil des Budgets (Uhr, Schmuck), teilen sich nur die anderen Teile den Rest;
+  // auch bei kleineren Budgets kostet eine Uhr selbst viel, dann bleibt weniger für den Mantel (Mac-Prüfung 25.12.)
   const clothes = buySlots.filter((s) => !bigPiece(bySlot.get(s)!.type, max));
-  const carried = clothes.length < buySlots.length || (!!max && max > CLOTHES_MAX && ownSlots.has('accessory'));
+  const carried = [...bySlot.values()].some((p) => isFine(p.type)) || (!!max && max > CLOTHES_MAX && ownSlots.has('accessory'));
   const pieces: PlanPiece[] = [...bySlot.values()].map((piece) => {
     const watch = piece.type === 'watch';
     const big = bigPiece(piece.type, max);
@@ -270,7 +276,7 @@ export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'req
     return {
       ...piece,
       style: plan.style,
-      ownStyle: ctx.ownStyle,
+      exactStyle: ctx.exactStyle,
       maxPrice,
       minPrice: [minPrice, lowest].find((v) => v && (!maxPrice || v < maxPrice)) ?? null,
       aimPrice: aim && maxPrice ? Math.min(aim, maxPrice) : aim,
@@ -469,6 +475,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         ctx.onProgress?.({ stage: 'search', done: ++searchesReady, total: unique.size });
       }
     });
+  const simplerTexts = ({ query, type }: PlanPiece) =>
+    [...new Set([shorterText(query, request.gender, type), plainText(request.gender, type)])].filter((t) => t !== query);
   const searchOne = async (key: string, piece: PlanPiece) => {
     let found = await search(piece, piece.query);
     // nichts nah am Wunschpreis: einmal ab der untersten Grenze der Preisklasse
@@ -476,8 +484,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const wider = { ...piece, minPrice: classFloor(piece.slot, request) };
     if (!found.length && piece.minPrice && piece.type !== 'watch' && !isBig(piece)) found = await search(wider, piece.query);
     if (!found.length && REQUIRED.includes(piece.slot)) {
-      // zweiter Versuch mit einfacherem Suchtext
-      found = await search(wider, shorterText(piece.query, request.gender, piece.type));
+      // zweiter Versuch mit einfacherem Suchtext, zuletzt nur mit der Art
+      for (const text of simplerTexts(piece)) if (!found.length) found = await search(wider, text);
     }
     results.set(key, found);
   };
@@ -488,20 +496,17 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const caps = shoePieces.map((p) => p.maxPrice).filter((v): v is number => typeof v === 'number' && v > 0);
   const planned = shoePieces.map((p) => p.query.trim().toLowerCase());
   const general = shoeKinds(request).map(([type, text]): [GarmentType, string] => [type, shopText(request.gender, text)]);
-  // Stil aus Fotos oder Worten: weitere Schuhe der geplanten Art zuerst, keine Sneaker zum Goth-Look (Davin 25.12.)
-  const isPlanned = ([type]: [GarmentType, string]) => shoePieces.some((p) => p.type === type);
-  const kinds = ctx.ownStyle
-    ? [
-        ...shoePieces.map((p): [GarmentType, string] => [p.type, shorterText(p.query, request.gender, p.type)]),
-        ...general.filter(isPlanned),
-        ...general.filter((k) => !isPlanned(k)),
-      ]
-    : general;
+  const isNew = ([, text]: [GarmentType, string], i: number, all: [GarmentType, string][]) =>
+    !planned.includes(text.toLowerCase()) && all.findIndex((k) => k[1] === text) === i;
+  // Stil aus Fotos oder Stil-Worten: eine Suche nach weiteren Schuhen der geplanten Art, keine Sneaker zum Goth-Look (Davin
+  // 25.12.), die andere nach einer anderen Art: hat die geplante kein passendes Foto, gäbe es sonst gar kein Outfit
+  const isPlanned = ([type]: [GarmentType, string]) => !!ctx.exactStyle && shoePieces.some((p) => p.type === type);
+  const shorter = shoePieces.map((p): [GarmentType, string] => [p.type, shorterText(p.query, request.gender, p.type)]);
+  const same = [...(ctx.exactStyle ? shorter : []), ...general.filter(isPlanned)].filter(isNew);
+  const others = general.filter((k) => !isPlanned(k)).filter(isNew);
   const extraTypes =
     shoePieces.length && ctx.extraShoes !== false
-      ? kinds
-          .filter(([, text], i) => !planned.includes(text.toLowerCase()) && kinds.findIndex((k) => k[1] === text) === i)
-          .slice(0, EXTRA_SHOE_SEARCHES)
+      ? [...same.slice(0, 1), ...others, ...same.slice(1)].slice(0, EXTRA_SHOE_SEARCHES)
       : [];
   const extraCap = caps.length ? Math.max(...caps) : null;
   let extrasSearched = !extraTypes.length;
@@ -610,7 +615,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
             isOk(p) && !isAngledFallback(verdict.get(p.id)) && !used.some((q) => samePiece(p, q));
           if ((results.get(key) ?? []).some(free)) return true;
           const wanted = unique.get(key)!;
-          const near = (p: Product) => formalityGap(p, wanted) <= shoePasses && (!ctx.ownStyle || p.type === wanted.type);
+          const near = (p: Product) => formalityGap(p, wanted) <= shoePasses && (!ctx.exactStyle || p.type === wanted.type);
           if (slot === 'shoes' && shoePasses && allShoes().some((p) => free(p) && near(p))) return true;
           return settled.has(key) && (!required.includes(slot) || slot === 'shoes' || distinctDone || !shown.length);
         });
@@ -730,8 +735,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       await checking;
     };
     /** prüft bis zu `limit` noch ungeprüfte Schuhe; false = keine mehr da */
-    const checkShoes = async (limit: number) => {
-      const pool = nextShoes(allShoes(), limit);
+    const checkShoes = async (limit: number, list = allShoes()) => {
+      const pool = nextShoes(list, limit);
       await checkPairs(pool);
       if (pool.length) shoePasses++;
       showReady();
@@ -858,7 +863,18 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       // Auch die 3/4-Notlösung zählt: in Lauf v hatte keiner von ~28 Shops ein Paar genau von vorne,
       // weiteres Suchen kostete nur Geld (Davin: Preis runter)
       const rounds = SHOE_MORE_ROUNDS + Number(!okShoeCount());
+      let stuck = false;
       for (let r = 0; r < rounds && okShoeCount() < shoeNeed && !searchFailed && !allShown() && timeLeft(); r++) {
+        // noch gar kein Paar: die geplante Art hat wohl keine passenden Fotos. Die letzten Runden sehen zuerst andere Arten
+        // an, sonst gäbe es gar kein Outfit (Mac-Prüfung 25.12.)
+        stuck ||= r >= STUCK_AFTER && !okShoeCount();
+        if (stuck) {
+          await searchExtraShoes();
+          const other = (p: Product) => Number(!shoePieces.some((piece) => piece.type === p.type));
+          const list = allShoes().sort((a, b) => other(b) - other(a));
+          if (await checkShoes(SHOE_ROUND, list)) continue;
+          break;
+        }
         // alle Schuhe der Plan-Suchen geprüft und es reicht nicht: erst jetzt die Zusatz-Schuh-Suchen
         if (!(await checkShoes(SHOE_ROUND)) && !((await searchExtraShoes()) && (await checkShoes(SHOE_ROUND)))) break;
       }
@@ -934,11 +950,15 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
             REQUIRED.includes(piece.slot) && piece.slot !== 'shoes' && !(results.get(key) ?? []).some((p) => okIds.has(p.id)),
         )
         .map(([key, piece]) => async () => {
-          const simple = shorterText(piece.query, request.gender, piece.type);
-          if (simple === piece.query) return;
-          const found = await search({ ...piece, minPrice: classFloor(piece.slot, request) }, simple);
+          let found: Product[] = [];
+          let near: Product[] = [];
+          // (findet der einfachere Text nur schon angesehene Teile, zählt zuletzt nur die Art)
+          for (const text of simplerTexts(piece)) {
+            if (near.length) break;
+            found = await search({ ...piece, minPrice: classFloor(piece.slot, request) }, text);
+            near = await inStock(found.filter((p) => !chosenPhoto.has(p.id)).slice(0, 4));
+          }
           // neue Treffer brauchen auch die Foto-Prüfung, sonst dürfen sie nicht ins Outfit
-          const near = await inStock(found.filter((p) => !chosenPhoto.has(p.id)).slice(0, 4));
           const verdict = near.length && provider.pickPhotos ? await provider.pickPhotos(near) : null;
           verdict?.forEach((url, id) => {
             if (isAngledFallback(url)) angledOnly.add(id);
@@ -1019,7 +1039,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           list.filter(({ p }) => !angledOnly.has(p.id)),
           list.filter(({ p }) => (turn.get(p.id) ?? 0) < TURNED),
         ];
-        const sameKind = ctx.ownStyle ? candidates.filter(({ p }) => p.type === piece.type) : [];
+        const sameKind = ctx.exactStyle ? candidates.filter(({ p }) => p.type === piece.type) : [];
         const best = (shoes && [...byView(sameKind), ...byView(candidates)].find((l) => l.length)) || candidates;
         const ranked = best.sort((a, b) => b.points - a.points).slice(0, 5);
         if (ranked.length) {

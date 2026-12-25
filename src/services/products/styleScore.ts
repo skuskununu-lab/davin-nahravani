@@ -146,7 +146,7 @@ export interface Wanted {
   /** was der gewählte Stil mag und was nicht (Stil-Sammlung) */
   style?: StyleHint;
   /** der Stil kommt aus Fotos oder eigenen Worten */
-  ownStyle?: boolean;
+  exactStyle?: boolean;
 }
 
 /** Wünsche der Person, die bei der Auswahl der Teile zählen */
@@ -179,12 +179,12 @@ function likes(
   p: Product,
   prefs: OutfitRequest['preferences'],
   taste: TasteProfile | null | undefined,
-  { style, ownStyle }: Pick<Wanted, 'style' | 'ownStyle'>,
+  { style, exactStyle }: Pick<Wanted, 'style' | 'exactStyle'>,
 ): number {
   const color = colorIdFromHex(p.colorHex) ?? '';
   const brand = p.brand.trim().toLowerCase();
   // Fotos und eigene Worte sagen genau, was gewünscht ist: Gelerntes zieht dann nicht in eine andere Richtung (Davin 25.12.)
-  const learned = taste && taste.events >= 3 && !ownStyle ? taste : null;
+  const learned = taste && taste.events >= 3 && !exactStyle ? taste : null;
   const cap = (v: number) => Math.max(-1, Math.min(1, v));
   const likesColor = prefs?.likeColors?.includes(color) ? 1 : cap(learned?.colors[color] ?? 0);
   const likesBrand = prefs?.likeBrands?.some((b) => b.trim().toLowerCase() === brand) ? 2 : cap(learned?.brands[p.brand] ?? 0);
@@ -238,7 +238,7 @@ export function pieceScore(
   const details = words + asked.filter((t) => has.includes(t)).length;
   // Stil aus Fotos oder eigenen Worten (Davin 25.12.: „soll schon im gleichen Stil sein“): Nieten, Fransen, Wildleder …
   // machen ihn aus und gehen vor Preis, Größen-Angabe und Shop-Reihenfolge
-  s += wanted.ownStyle ? Math.min(3, details) : 0.4 * Math.min(2, details);
+  s += wanted.exactStyle ? Math.min(3, details) : 0.4 * Math.min(2, details);
   if (wanted.style) s += stylePoints(p, has, asked, wanted.style);
   // nah am Budget (Davin 22.12.): halber oder doppelter Wunschpreis kostet so viel wie ein kleiner Stil-Unterschied
   // (trägt ein Teil fast das ganze Budget, wie die Uhr bei 450.000 €, zählt sein Preis stärker)

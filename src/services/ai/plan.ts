@@ -35,7 +35,7 @@ export interface PlanPiece {
   /** Stil des ganzen Outfits (setzt die App selbst, s. OutfitPlan) */
   style?: StyleHint;
   /** der Stil kommt aus Fotos oder eigenen Worten (setzt die App selbst, s. FulfillContext) */
-  ownStyle?: boolean;
+  exactStyle?: boolean;
 }
 
 export interface OutfitPlan {

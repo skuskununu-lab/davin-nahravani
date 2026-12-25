@@ -21,14 +21,22 @@ stefano_bemer stefano_ricci stella_mccartney tagliatore the_row thom_browne tods
 valextra versace victoria_beckham visvim vivienne_westwood wales_bonner yohji_yamamoto yves_salomon zegna zilli
 zimmermann zuhair_murad`;
 
-const NAMES = new RegExp(`\\b(?:${HOUSES.split(/\s+/).join('|').replace(/_/g, ' ')})\\b`);
+const NAMES = new RegExp(`\\b(?:${HOUSES.split(/\s+/).join('|').replace(/_/g, ' ?')})\\b`);
+
+/** so viel kostet das auch von kleinen Marken und Vintage-Läden (Davin 25.12.: „Mink oder Vicuña“) */
+const RARE = /\b(?:mink|nerz|vicuna|sable|zobel|chinchilla|python|crocodile|krokodil|alligator|shearling)/;
+const NOT_REAL = /\b(?:faux|fake|vegan|kunst|print|embossed|effect|look)/;
 
 /** „ALAÏA PARIS“ → „alaia paris“, „Dolce & Gabbana“ → „dolce gabbana“, „Tod's“ → „tods“ */
-const plain = (brand: string) =>
-  brand
+const plain = (text: string) =>
+  text
     .normalize('NFD')
     .replace(/[\u0300-\u036f'’.]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ');
 
-export const isLuxuryHouse = (brand: string): boolean => NAMES.test(plain(brand));
+/** Marke und Name des Teils: ein Laden wie „Vestiaire Collective“ nennt das Haus nur im Namen */
+export function isLuxury(brand: string, name: string): boolean {
+  const text = plain(`${brand} ${name}`);
+  return NAMES.test(text) || (RARE.test(text) && !NOT_REAL.test(text));
+}

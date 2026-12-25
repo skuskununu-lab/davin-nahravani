@@ -213,6 +213,8 @@ async function completeDeferred(
       : undefined,
     onProgress,
     ownStyle: !!(body.images?.length || body.message?.trim() || request.styleText?.trim()),
+    // „mach es günstiger“ oder „fürs Büro“ sagt nichts über den Stil (wie im Text für die KI, s. buildUserText)
+    exactStyle: !!(body.images?.length || request.styleText?.trim()),
     taste: body.taste,
     earlierShoes,
     diag,

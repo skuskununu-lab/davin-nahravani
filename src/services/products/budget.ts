@@ -4,7 +4,7 @@
  *  - "Budget fürs ganze Outfit": die Summe aller gekauften Teile darf nicht drüber liegen.
  * Eigene Teile aus dem Schrank kosten nichts und zählen nicht mit.
  */
-import { isLuxuryHouse } from '@/data/luxuryHouses';
+import { isLuxury } from '@/data/luxuryHouses';
 import type { BudgetCheck, GarmentType, OutfitRequest, Product, Slot } from '@/services/types';
 
 /** Grober Anteil eines Teils am Gesamtbudget (Jacke/Mantel ist meist das teuerste Teil). */
@@ -33,6 +33,8 @@ const BUDGET_LOWEST = 0.7;
  */
 export const CLOTHES_MAX = 15_000;
 const BIG_TYPES: GarmentType[] = ['watch', 'jewelry', 'bag'];
+/** Uhr, Schmuck oder Tasche: kostet selbst viel, dann trägt nicht der Mantel das Budget (s. slotPart) */
+export const isFine = (type: GarmentType): boolean => BIG_TYPES.includes(type);
 /** auch knapp darüber keine billige Uhr: so viel wie bei 15.000 € (s. watchFloor) */
 const BIG_FROM = 1500;
 
@@ -41,21 +43,21 @@ export function bigPiece(
   type: GarmentType,
   max: number | null | undefined,
 ): { min: number; aim: number; max: number } | null {
-  if (!max || max <= CLOTHES_MAX || !BIG_TYPES.includes(type)) return null;
+  if (!max || max <= CLOTHES_MAX || !isFine(type)) return null;
   const aim = Math.max(BIG_FROM, Math.round((max - CLOTHES_MAX) * BUDGET_AIM));
   return { min: Math.max(BIG_FROM, Math.round(aim * 0.8)), aim, max: Math.floor(Math.max(max * 0.5, max - CLOTHES_MAX * 0.8)) };
 }
 
-/** ab hier zählt nur noch ein Preis von einem Haus, das wirklich so teuer ist (s. luxuryHouses.ts) */
+/** ab hier zählt ein Preis nur noch bei Häusern und Stoffen, die wirklich so teuer sind (s. luxuryHouses.ts) */
 const HOUSE_FROM = 2500;
 /** kein Teil ist teurer (Preise wie 16.072.025 € sind ein Datum im falschen Feld) */
 const PRICE_LIMIT = { clothes: 100_000, accessory: 1_000_000 };
 
 /** Kann der Preis stimmen? Falsche Preise im Katalog passen sonst genau in die teuren Outfits. */
-export function believablePrice(p: Pick<Product, 'price' | 'brand' | 'type'>): boolean {
+export function believablePrice(p: Pick<Product, 'price' | 'brand' | 'name' | 'type'>): boolean {
   if (p.price < HOUSE_FROM) return true;
   if (p.type === 'watch' || p.type === 'jewelry') return p.price <= PRICE_LIMIT.accessory;
-  return p.price <= PRICE_LIMIT.clothes && isLuxuryHouse(p.brand);
+  return p.price <= PRICE_LIMIT.clothes && isLuxury(p.brand, p.name.en);
 }
 
 export function outfitTotal(items: Product[]): number {
@@ -129,11 +131,12 @@ function partFloor(slot: Slot, slots: Slot[], amount: number | null | undefined,
 
 /**
  * Mindestpreis, mit dem zuerst gesucht wird (die Summe prüft fitToBudget). Bis 24.12. war es nur der halbe Anteil: oft lag
- * das Outfit dann unter 70 % vom Budget und wurde nicht gezeigt. Trägt die Uhr das Budget (`carried`), reicht der halbe Anteil.
+ * das Outfit dann unter 70 % vom Budget und wurde nicht gezeigt. Trägt die Uhr das Budget (`carried`), reicht über
+ * CLOTHES_MAX der halbe Anteil.
  */
 export function slotFloor(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'maxBudget'>, carried = false): number | null {
   const max = req.maxBudget ?? 0;
-  if (carried) return partFloor(slot, slots, clothesPart(max, carried), 0.5);
+  if (carried) return partFloor(slot, slots, clothesPart(max, carried), max > CLOTHES_MAX ? 0.5 : 0.8);
   const even = partFloor(slot, slots, max, 0.8);
   if (!even) return null;
   const part = slotPart(slot, slots, max);
