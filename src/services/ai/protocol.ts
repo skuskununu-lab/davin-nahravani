@@ -27,7 +27,7 @@ export interface StylistRequestBody {
   message?: string;
   /** bisheriger Chatverlauf, nur Text */
   history?: { role: 'user' | 'assistant'; text: string }[];
-  /** bis zu 3 Referenzfotos als Base64 */
+  /** Referenzfotos als Base64 (höchstens MAX_REF_PHOTOS) */
   images?: { base64: string; mimeType: string }[];
   /** eigene Teile, die in die Outfits sollen */
   ownItems?: OwnItemPayload[];

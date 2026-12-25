@@ -142,6 +142,23 @@ it('nur Fotos und Knöpfe: Stil und Outfits, die Wünsche bleiben genau wie im F
   expect(res.deferred?.plans).toHaveLength(1);
 });
 
+it('bis zu 10 Stilfotos gehen an die KI, jedes mit eigener Nummer (Davin 25.12.: 5, auf Wunsch bis zu 10)', async () => {
+  fetchMock.mockImplementation(async (url: string) =>
+    String(url).includes('3.5-flash-lite')
+      ? reply('STYLE: Goth')
+      : reply(JSON.stringify({ style: 'Goth', outfits: plan.outfits })),
+  );
+  const images = Array.from({ length: 12 }, (_, i) => ({ base64: `FOTO${i}`, mimeType: 'image/jpeg' }));
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  await geminiStylist({ locale: 'de', request, images }, { ...demoProvider, defer: true });
+  // gleich viele KI-Aufrufe wie mit einem Foto
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  const { parts } = JSON.parse(fetchMock.mock.calls[1][1].body).contents[0];
+  const data = parts.flatMap((part: { inline_data?: { data: string } }) => part.inline_data?.data ?? []);
+  expect(data).toEqual(images.slice(0, 10).map((i) => i.base64));
+  expect(parts).toContainEqual({ text: 'Reference photo 10:' });
+});
+
 it('fehlt in der Antwort nur der Stil-Name, gibt es keinen zweiten bezahlten Versuch', async () => {
   fetchMock.mockResolvedValueOnce(reply('STYLE: Goth')).mockResolvedValueOnce(reply(JSON.stringify({ outfits: plan.outfits })));
   const images = [{ base64: 'AAAA', mimeType: 'image/png' }];

@@ -184,9 +184,10 @@ const de = {
   },
   refs: {
     add: 'Foto',
-    hintClaude: 'Bis zu 3 Bilder, zum Beispiel aus Instagram. Die KI sucht Teile im selben Stil.',
+    more: 'Mehr Fotos',
+    hintClaude: 'Bis zu 5 Bilder, zum Beispiel aus Instagram, auf Wunsch bis zu 10. Die KI sucht Teile im selben Stil.',
     hintDemo:
-      'Bis zu 3 Fotos. Sobald die echte KI aktiv ist, sucht sie Teile im selben Stil. Im Demo-Modus werden die Fotos noch nicht ausgewertet.',
+      'Bis zu 5 Fotos, auf Wunsch bis zu 10. Sobald die echte KI aktiv ist, sucht sie Teile im selben Stil. Im Demo-Modus werden die Fotos noch nicht ausgewertet.',
   },
   chat: {
     status_claude: 'Echte KI aktiv',
@@ -220,7 +221,7 @@ const de = {
     consentYes: 'Erlauben',
     consentNo: 'Abbrechen',
     welcome:
-      'Hi! Ich bin dein Modeberater. Erzähl mir, wofür du ein Outfit brauchst, oder schick mir 2–3 Fotos von Looks, die du magst.',
+      'Hi! Ich bin dein Modeberater. Erzähl mir, wofür du ein Outfit brauchst, oder schick mir bis zu 5 Fotos von Looks, die du magst.',
     thinking: 'Ich schaue mir das an',
     budgetRaised: 'Gern, hier sind deine Looks bis {{raised}}.',
     thanksReply: 'Gern! Wenn du etwas ändern möchtest, schreib es mir einfach.',

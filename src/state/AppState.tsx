@@ -60,6 +60,8 @@ import { prepareFirst, prepareRest } from '@/state/prepareImages';
 import { startProgress, type ProgressStep } from '@/state/progress';
 import { createRunGuard } from '@/state/runGuard';
 import {
+  MAX_CHAT_PHOTOS,
+  MAX_REF_PHOTOS,
   defaultRequest,
   emptyPreferences,
   emptyTaste,
@@ -87,8 +89,6 @@ export type AiMode = 'claude' | 'gemini' | 'demo' | 'offline' | 'unknown';
 /** Läuft eine echte KI (Claude oder Gemini)? */
 export const isRealAi = (mode: AiMode) => mode === 'claude' || mode === 'gemini';
 export type ProductMode = 'channel3' | 'demo';
-
-const MAX_REFS = 3;
 
 /** offene Budget-Frage mit allem, was man nach dem „Ja“ zum Suchen braucht */
 type OpenAsk = BudgetAsk & Required<Pick<Round, 'request' | 'images' | 'history' | 'wishItems'>>;
@@ -940,7 +940,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (text: string, newImages?: ReferenceImage[]) => {
       let refs = latest.current.chatRefs;
       if (newImages?.length) {
-        refs = [...newImages, ...refs].slice(0, MAX_REFS);
+        refs = [...newImages, ...refs].slice(0, MAX_CHAT_PHOTOS);
         setChatRefs(refs);
         latest.current.chatRefs = refs;
       }
@@ -1270,7 +1270,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addFormRefs = useCallback((refs: ReferenceImage[]) => {
-    setFormRefs((prev) => [...prev, ...refs].slice(0, MAX_REFS));
+    setFormRefs((prev) => [...prev, ...refs].slice(0, MAX_REF_PHOTOS));
   }, []);
 
   const removeFormRef = useCallback((uri: string) => {
@@ -1281,7 +1281,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (form: Partial<OutfitRequest>, prefs: Partial<Preferences>, refs: ReferenceImage[]) => {
       setRequest((r) => normalizeRequest({ ...r, ...form }));
       setPreferencesState((p) => ({ ...p, ...prefs }));
-      if (refs.length) setFormRefs(refs.slice(0, MAX_REFS));
+      if (refs.length) setFormRefs(refs.slice(0, MAX_REF_PHOTOS));
       setOnboarded(true);
       if (user) saveJson(keys.onboarded(user.id), true);
     },

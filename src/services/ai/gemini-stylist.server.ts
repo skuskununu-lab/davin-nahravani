@@ -13,7 +13,7 @@ import { takeSubrequest } from '@/services/subrequests.server';
 import { z } from 'zod';
 
 import type { ProductProvider } from '@/services/products/types';
-import { normalizeRequest } from '@/services/types';
+import { MAX_REF_PHOTOS, normalizeRequest } from '@/services/types';
 
 import {
   buildSystemPrompt,
@@ -344,7 +344,7 @@ export async function geminiStylist(
   const locale = body.locale ?? 'de';
   const baseRequest = normalizeRequest(body.request);
 
-  const photos = (body.images ?? []).slice(0, 3).filter((img) => img?.base64);
+  const photos = (body.images ?? []).slice(0, MAX_REF_PHOTOS).filter((img) => img?.base64);
   // Dieselben Fotos wie in einer früheren Runde: die Beschreibung von damals reicht (Davin 25.12.: „nicht bei jeder
   // Outfit-Runde alle Bilder erneut analysieren“). Sie liegt nur als Text auf dem Handy, nie das Foto.
   const readingKey = photos.length ? await photosKey(photos) : '';

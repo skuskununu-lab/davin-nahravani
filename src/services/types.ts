@@ -228,6 +228,11 @@ export interface ChatMessage {
   createdAt: number;
 }
 
+/** so viele Stilfotos liest die KI höchstens je Anfrage (Formular: erst 5, auf Wunsch mehr) */
+export const MAX_REF_PHOTOS = 10;
+/** … und so viele merkt sich der Chat */
+export const MAX_CHAT_PHOTOS = 5;
+
 /** Ein Referenzbild, wie es an die KI geschickt wird. */
 export interface ReferenceImage {
   uri: string;

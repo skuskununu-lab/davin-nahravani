@@ -29,7 +29,7 @@ import type { ProductProvider } from '@/services/products/types';
 import { NICHES, type NicheId } from '@/services/niches';
 import { smallTalk } from '@/services/smallTalk';
 import { topPreferences } from '@/services/taste';
-import { normalizeRequest, type GarmentType, type Locale, type OutfitRequest, type Slot } from '@/services/types';
+import { MAX_REF_PHOTOS, normalizeRequest, type GarmentType, type Locale, type OutfitRequest, type Slot } from '@/services/types';
 
 import { aiReply, ownProducts } from './demo-stylist';
 import { scope } from '@/services/requestScope.server';
@@ -100,7 +100,7 @@ export const OutfitsPlan = StylistPlan.pick({ outfits: true });
 const seen = z
   .string()
   .describe(
-    'Look at the reference photos first and write down only what you can really see. One part per photo, separated by " | ". Each part: the main style, "with" its influences if it is a mix (does no name fit? describe the look in 2-4 words, never force a known name), then ":" and the pieces with colour, cut, material and pattern, shoes and accessories, then silhouette, colour mood, matte or shiny, plain or loud. English keywords, about 35 words per photo',
+    'Look at the reference photos first and write down only what you can really see. One part per photo, separated by " | ". Each part: the main style, "with" its influences if it is a mix (does no name fit? describe the look in 2-4 words, never force a known name), then ":" and the pieces with colour, cut, material and pattern, shoes and accessories, then silhouette, colour mood, matte or shiny, plain or loud. English keywords, about 35 words per photo; with 4 or 5 photos about 20 each, with more about 12 each',
   );
 export const PhotoPlan = z.object({ style: seen, outfits: StylistPlan.shape.outfits });
 export const PhotoChatPlan = z.object({ style: seen, ...StylistPlan.shape });
@@ -421,7 +421,7 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   const baseRequest = normalizeRequest(body.request);
 
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
-  (body.images ?? []).slice(0, 3).forEach((img, i) => {
+  (body.images ?? []).slice(0, MAX_REF_PHOTOS).forEach((img, i) => {
     if (!img?.base64) return;
     const mediaType = (IMAGE_TYPES.includes(img.mimeType as ImageType) ? img.mimeType : 'image/jpeg') as ImageType;
     content.push({ type: 'text', text: `Reference photo ${i + 1}:` });
@@ -449,7 +449,7 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   if (body.images?.length || said) {
     const message = researchWords(said, baseRequest, !!body.images?.length);
     // gleiche Fotos/Worte wie eben: Recherche vom Handy nehmen (spart Zeit und Geld)
-    const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, 3) ?? []);
+    const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, MAX_REF_PHOTOS) ?? []);
     research = await cachedResearch(body.research, key, () =>
       researchStyle(content, baseRequest.gender, message).catch((error) => {
         console.warn('[stylist] style research failed', error);

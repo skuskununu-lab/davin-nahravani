@@ -1,5 +1,5 @@
 /**
- * Referenzfotos auswählen (optional, bis zu 3): Looks, die man mag.
+ * Referenzfotos auswählen (optional): Looks, die man mag. Erst 5, mit „Mehr Fotos“ bis zu 10 (Davin 25.12.).
  * Die echte KI schaut sie sich an und sucht Teile im selben Stil.
  */
 import { Ionicons } from '@expo/vector-icons';
@@ -9,14 +9,15 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import type { ReferenceImage } from '@/services/types';
+import { MAX_REF_PHOTOS, type ReferenceImage } from '@/services/types';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
 import { askPhotoConsent } from '@/utils/photoConsent';
 
 import { T, tap } from './ui';
 
-const MAX = 3;
+/** so viele Fotos gibt es ohne Zutun; mehr erst auf Wunsch, denn jedes Foto liest die KI einzeln */
+const FIRST = 5;
 
 export function RefPhotos({
   photos,
@@ -34,7 +35,9 @@ export function RefPhotos({
   const { t } = useTranslation();
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const left = MAX - photos.length;
+  const [more, setMore] = useState(false);
+  const open = more || photos.length > FIRST;
+  const left = (open ? MAX_REF_PHOTOS : FIRST) - photos.length;
 
   const pick = async () => {
     tap();
@@ -100,6 +103,20 @@ export function RefPhotos({
           </Pressable>
         )}
       </View>
+      {!open && left <= 0 && (
+        <Pressable
+          onPress={() => {
+            tap();
+            setMore(true);
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}
+        >
+          <Ionicons name="add" size={16} color={colors.accent} />
+          <T style={styles.moreText}>{t('refs.more')}</T>
+        </Pressable>
+      )}
       {error && (
         <T variant="small" style={{ color: colors.danger }}>
           {error}
@@ -134,6 +151,8 @@ const useStyles = makeStyles((colors) =>
       justifyContent: 'center',
       gap: 4,
     },
+    more: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingVertical: spacing.xs },
+    moreText: { color: colors.accent, fontSize: 14, fontWeight: '700' },
     addText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
   }),
 );

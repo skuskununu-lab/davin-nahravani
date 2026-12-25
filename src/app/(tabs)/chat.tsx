@@ -1,5 +1,5 @@
 /**
- * KI-Chat (eigener Tab): schreiben, bis zu 3 Referenzfotos schicken,
+ * KI-Chat (eigener Tab): schreiben, bis zu 5 Referenzfotos schicken,
  * Outfits verfeinern, Outfits um eigene Teile bauen.
  * Aufbau (Davin 22.12.): der Text steht frei vor dem schwebenden Maßband, die Frage klein und grau,
  * die Antwort groß; neue Antworten erscheinen Wort für Wort. Unten eine einzige Eingabezeile.
@@ -41,13 +41,12 @@ import { useCropped, useSubstitute } from '@/components/useSubstitute';
 import { Chip, Row, T } from '@/components/mono';
 import { formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
-import type { ChatMessage, ReferenceImage } from '@/services/types';
+import { MAX_CHAT_PHOTOS, type ChatMessage, type ReferenceImage } from '@/services/types';
 import { isRealAi, useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, MonoTheme, spacing, useColors } from '@/theme';
 import { shrinkImage } from '@/utils/images';
 import { askPhotoConsent } from '@/utils/photoConsent';
 
-const MAX_PHOTOS = 3;
 const LOOK_W = 136;
 const LOOK_H = 176;
 
@@ -196,7 +195,7 @@ function ChatScreen() {
   const last = messages[messages.length - 1];
   const replySuggestions = !busy && last?.role === 'assistant' ? (last.suggestions ?? []) : [];
   const ownItems = wardrobe.filter((w) => chatOwnIds.includes(w.id));
-  const slotsLeft = MAX_PHOTOS - photos.length;
+  const slotsLeft = MAX_CHAT_PHOTOS - photos.length;
 
   useEffect(() => {
     if (messages.length <= 1 && !busy) return; // Start-Karten: oben bleiben
@@ -230,7 +229,7 @@ function ChatScreen() {
           } satisfies ReferenceImage;
         }),
       );
-      setPhotos((prev) => [...prev, ...picked].slice(0, MAX_PHOTOS));
+      setPhotos((prev) => [...prev, ...picked].slice(0, MAX_CHAT_PHOTOS));
     } catch (error) {
       console.warn('[chat] photo failed', error);
       setHint(error instanceof Error && /permission/i.test(error.message) ? t('chat.photoPermission') : t('chat.photoError'));
@@ -398,7 +397,7 @@ function ChatScreen() {
               ))}
               {preparing && <ActivityIndicator color={colors.muted} />}
               <T variant="small" style={{ alignSelf: 'center' }}>
-                {photos.length}/{MAX_PHOTOS}
+                {photos.length}/{MAX_CHAT_PHOTOS}
               </T>
             </View>
           )}
@@ -505,7 +504,7 @@ const useStyles = makeStyles((colors) =>
     contextLabel: { flexShrink: 1 },
     contextThumb: { width: 34, height: 42, backgroundColor: colors.surfaceMuted },
     suggestions: { paddingHorizontal: spacing.page, gap: 22 },
-    photoRow: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.page, alignItems: 'center' },
+    photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.page, alignItems: 'center' },
     photo: { width: 54, height: 68, backgroundColor: colors.surfaceMuted },
     photoRemove: {
       position: 'absolute',

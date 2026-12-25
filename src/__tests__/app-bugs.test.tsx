@@ -231,6 +231,17 @@ test('Formular nach einem Chat: nur Fotos und Knöpfe zählen, alte Chat-Wünsch
   expect(asked[2].history?.[0]).toEqual({ role: 'user', text: 'Old Money fürs Büro' });
 });
 
+test('Stilfotos: im Formular höchstens 10, im Chat höchstens 5 (Davin 25.12.)', async () => {
+  await start();
+  const photos = Array.from({ length: 12 }, (_, i) => ({ uri: `${i}`, base64: `FOTO${i}`, mimeType: 'image/jpeg' as const }));
+  await act(async () => app.addFormRefs(photos.slice(0, 5)));
+  await act(async () => app.addFormRefs(photos.slice(5)));
+  expect(app.formRefs).toHaveLength(10);
+  answer({ outfits: [look('a', [TOP, PANTS, BOOTS])] });
+  await act(async () => app.sendChat('so in der Art', photos));
+  expect(asked[0].images).toHaveLength(5);
+});
+
 test('„Neu mischen“ nimmt die Fotos und Worte der gezeigten Outfits, nicht die der Startseite', async () => {
   await start();
   await act(async () => app.addFormRefs([{ uri: 'x', base64: 'HOME', mimeType: 'image/jpeg' }]));

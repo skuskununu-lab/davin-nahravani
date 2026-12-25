@@ -185,9 +185,10 @@ const en: Translation = {
   },
   refs: {
     add: 'Photo',
-    hintClaude: 'Up to 3 pictures, for example from Instagram. The AI looks for pieces in the same style.',
+    more: 'More photos',
+    hintClaude: 'Up to 5 pictures, for example from Instagram, or up to 10 if you like. The AI looks for pieces in the same style.',
     hintDemo:
-      'Up to 3 photos. Once the real AI is active, it finds pieces in the same style. Demo mode does not analyse photos yet.',
+      'Up to 5 photos, or up to 10 if you like. Once the real AI is active, it finds pieces in the same style. Demo mode does not analyse photos yet.',
   },
   chat: {
     status_claude: 'Real AI active',
@@ -220,7 +221,7 @@ const en: Translation = {
       'So the AI can understand your photos (style, colour, type of item), they are sent to Google (Gemini). This only happens with photos you choose yourself.',
     consentYes: 'Allow',
     consentNo: 'Cancel',
-    welcome: "Hi! I'm your fashion advisor. Tell me what you need an outfit for, or send me 2–3 photos of looks you like.",
+    welcome: "Hi! I'm your fashion advisor. Tell me what you need an outfit for, or send me up to 5 photos of looks you like.",
     thinking: 'Let me take a look',
     budgetRaised: 'Sure, here are your looks up to {{raised}}.',
     thanksReply: 'You’re welcome! If you want to change anything, just tell me.',

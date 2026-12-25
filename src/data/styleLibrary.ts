@@ -438,7 +438,7 @@ export const shortName = (s: StyleEntry) => s.name.replace(/ \(.*\)$/, '');
 /** alle Stil-Namen in einer Zeile (die KI wählt daraus den, der zu den Fotos passt) */
 export const STYLE_NAMES = STYLE_LIBRARY.map(shortName).join(', ');
 
-/** höchstens so viele Stile bekommt die KI ausführlich (Fotos: bis zu 3 verschiedene) */
+/** höchstens so viele Stile bekommt die KI ausführlich (mehrere Fotos können verschiedene zeigen) */
 const MAX_STYLES = 4;
 
 /** Welche Stile der Sammlung nennt dieser Text? Der zuerst genannte zuerst. */
