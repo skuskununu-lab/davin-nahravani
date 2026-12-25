@@ -20,7 +20,7 @@ interface StyleEntry {
 const KNOWN: Record<string, [RegExp, StyleId[]]> = {
   'German rap': [/german rap|deutsch.?rap|azzlack|straßenrap/, ['streetwear', 'sporty']],
   'Russian / post-Soviet': [/russian|russisch|post.?soviet|gopnik|slav|eastern.?european|osteurop/, ['streetwear', 'sporty']],
-  'Streetwear / hype': [/street.?wear|street.?style|\bhype(beast)?\b|sneakerhead/, ['streetwear']],
+  'Streetwear / hype': [/street.?wear|street.?style|\bhype(beast)?\b|sneakerhead|\burban\b/, ['streetwear']],
   'Old money': [/old.?money|country.?club|ivy/, ['oldmoney']],
   'Quiet luxury': [/quiet.?luxury|stealth.?wealth/, ['oldmoney', 'minimal']],
   'Casual luxury': [/casual.?luxury/, ['oldmoney', 'smartcasual']],
@@ -36,7 +36,7 @@ const KNOWN: Record<string, [RegExp, StyleId[]]> = {
   Workwear: [/work.?wear|arbeitskleidung|carhartt/, ['streetwear', 'classic']],
   Skater: [/skate/, ['streetwear']],
   Preppy: [/preppy|college|varsity|ralph.?lauren/, ['oldmoney', 'classic']],
-  'Smart casual': [/smart.?casual/, ['smartcasual']],
+  'Smart casual': [/(?:smart|business).?casual/, ['smartcasual']],
   'Dark academia': [/dark.?academia/, ['classic', 'oldmoney']],
   Boho: [/boho|bohemian|hippie|festival|coachella/, ['boho']],
   Coquette: [/coquette|soft.?girl|girly|schleifen/, ['boho', 'classic']],
@@ -55,6 +55,60 @@ const SPECIAL: StyleEntry[] = [
     'all black, romantic or hard, silver – lace or mesh top, velvet or leather jacket, long black coat, black skinny or leather trousers, maxi skirt, platform boots, silver cross necklace – New Rock, Dr. Martens, Killstar – avoid: pastel, beige, white sneakers',
   ),
   e(
+    'Metal',
+    /heavy.?metal|metal.?head|\bmetal\b(?!.?(zip|button|detail|hardware|stud|eyelet|buckle|ring))|thrash|headbanger|\bmetaller/,
+    ['avantgarde', 'streetwear'],
+    'loud and black – band t-shirt with large print, denim battle vest or studded leather biker jacket, black slim jeans or leather trousers, bullet or studded belt, combat boots or white high-tops – Dr. Martens, EMP, Schott – avoid: preppy knits, pastel, tailoring',
+  ),
+  e(
+    'Darkwear / street goth',
+    /dark.?wear|street.?goth|goth.?street|goth.?ninja|health.?goth|all.?black.?street/,
+    ['streetwear', 'avantgarde'],
+    'all-black layers, matte against shiny – long oversized tee or hoodie, cropped technical or leather jacket, drop-crotch, cargo or wide trousers, chunky boots or black high-tops, silver chain – Rick Owens, Y-3, Julius, cheaper: Weekday – avoid: colour, preppy pieces',
+  ),
+  e(
+    'McBling',
+    /mc.?bling|bling.?era|velour.?track|juicy.?couture|paris.?hilton.?era/,
+    ['streetwear', 'sporty'],
+    'mid-2000s glitz – velour tracksuit, rhinestone logo top, low-rise flared jeans or mini skirt, fur-trimmed cropped jacket, metallic bag, platform sneakers or pointed heels – Juicy Couture, Ed Hardy, Von Dutch – avoid: muted basics, tailoring',
+  ),
+  e(
+    'Basketball',
+    /basket.?ball|\bnba\b|hoops.?(style|look)|streetball/,
+    ['sporty', 'streetwear'],
+    'court to street – basketball jersey over a tee, warm-up or varsity jacket, mesh shorts or loose track trousers, high-top basketball sneakers, cap – Nike, Jordan, Mitchell & Ness, Adidas – avoid: slim tailoring, loafers',
+  ),
+  e(
+    'Running',
+    /\brunning\b(?!.?(shoe|sneaker|trainer))|\brunner.?(style|look|core)|run.?core|marathon|laufsport|läufer/,
+    ['sporty'],
+    'light technical running kit worn as a look – thin windbreaker or running jacket, technical tee or half-zip, running shorts over tights or slim track trousers, running sneakers, cap, sport sunglasses – Nike, Salomon, On, Asics, Satisfy – avoid: denim, heavy wool, leather shoes',
+  ),
+  e(
+    'Tracksuit / sportswear',
+    /track.?suit|trainingsanzug|jogging.?anzug|sports?.?wear|sport.?look|sport.?style|matching.?set/,
+    ['sporty', 'streetwear'],
+    'matching sport set as the whole look – zip track jacket with the matching track trousers in one colour, plain or logo tee, retro or running sneakers, cap – Adidas, Nike, Puma, Lacoste, Sergio Tacchini – avoid: blazers, chinos, leather shoes',
+  ),
+  e(
+    'Modern classic',
+    /modern.?classic|\bclassic(?!.?(?:leather|rock|car|tailor|motor))|\bklassisch|zeitlos|timeless|capsule/,
+    ['classic', 'smartcasual'],
+    'timeless with a clean modern cut – navy or grey blazer, trench or wool coat, fine knit, white shirt, straight dark jeans or pleated trousers, loafers or clean leather sneakers – Massimo Dutti, Ralph Lauren, Boss – avoid: big logos, ripped denim',
+  ),
+  e(
+    'Casual',
+    /(?<!smart.?|business.?|football.?)\bcasual\b(?!.?lux)|\blässig|\bleger/,
+    ['smartcasual', 'minimal'],
+    'easy everyday – plain tee, sweatshirt or overshirt, straight jeans or chinos, denim or bomber jacket, clean sneakers – Levi’s, Arket, Carhartt WIP – avoid: tuxedo, sequins',
+  ),
+  e(
+    'Japanese street',
+    /japan\w*.?street|urahara|\bbape\b|tokyo.?street.?wear|ura.?hara/,
+    ['streetwear', 'avantgarde'],
+    'layered and playful with craft – boxy graphic tee or layered long sleeve, nylon or military jacket, wide or patched trousers, chunky or retro sneakers, crossbody bag – Bape, Neighborhood, WTAPS, Undercover, Uniqlo U – avoid: skinny fits, formal shoes',
+  ),
+  e(
     'Vamp romantic',
     /vamp|dark.?roman|romantic.?goth|femme.?fatale/,
     ['avantgarde', 'classic'],
@@ -68,7 +122,7 @@ const SPECIAL: StyleEntry[] = [
   ),
   e(
     'Emo / scene',
-    /\bemo\b|scene.?(kid|queen)|my.?chemical/,
+    /\bemo\b|^scene\b|scene.?(kid|queen|style|look|core)|my.?chemical/,
     ['avantgarde', 'streetwear'],
     '2000s alternative – band tee over striped long sleeve, black zip hoodie, black skinny or wide skate jeans, studded belt, Vans or Converse – Vans, Converse, EMP – avoid: beige, tailoring',
   ),
@@ -370,14 +424,17 @@ const GENERAL: StyleEntry[] = STYLE_GUIDE.slice(LIBRARY, STYLIST)
   .split('\n')
   .filter((l) => l.startsWith('- '))
   .map((l) => {
-    const key = Object.keys(KNOWN).find((k) => l.startsWith(`- ${k}`))!;
+    // der längste Schlüssel gewinnt: „Vintage sportswear“ ist nicht „Vintage“
+    const key = Object.keys(KNOWN)
+      .filter((k) => l.startsWith(`- ${k}`))
+      .sort((a, b) => b.length - a.length)[0];
     const [name, ...text] = l.slice(2).split(' – ');
     return e(name, KNOWN[key][0], KNOWN[key][1], text.join(' – '));
   });
 
 export const STYLE_LIBRARY: StyleEntry[] = [...GENERAL, ...SPECIAL];
 
-const shortName = (s: StyleEntry) => s.name.replace(/ \(.*\)$/, '');
+export const shortName = (s: StyleEntry) => s.name.replace(/ \(.*\)$/, '');
 /** alle Stil-Namen in einer Zeile (die KI wählt daraus den, der zu den Fotos passt) */
 export const STYLE_NAMES = STYLE_LIBRARY.map(shortName).join(', ');
 
@@ -387,8 +444,13 @@ const MAX_STYLES = 4;
 /** Welche Stile der Sammlung nennt dieser Text? Der zuerst genannte zuerst. */
 export function stylesNamed(text: string): StyleEntry[] {
   const t = text.toLowerCase();
-  return STYLE_LIBRARY.map((s) => ({ s, at: t.search(s.words) }))
-    .filter(({ at }) => at >= 0)
+  const found = STYLE_LIBRARY.flatMap((s) => {
+    const m = s.words.exec(t);
+    return m ? { s, at: m.index, end: m.index + m[0].length } : [];
+  });
+  return found
+    // steckt ein Name in einem längeren, zählt nur der längere („vintage sportswear“ ist nicht auch „vintage“)
+    .filter((a) => !found.some((b) => b.at <= a.at && b.end >= a.end && b.end - b.at > a.end - a.at))
     .sort((a, b) => a.at - b.at)
     .map(({ s }) => s)
     .slice(0, MAX_STYLES);
@@ -400,8 +462,11 @@ export const styleNamesIn = (text: string, max: number): string[] => stylesNamed
 /** die nächsten Style-Chips zu einem Stil-Namen (höchstens 3), für alles, was ohne KI rechnet */
 export const chipsNamed = (text: string): StyleId[] => [...new Set(stylesNamed(text).flatMap((s) => s.chips))].slice(0, 3);
 
-/** ein Stil der Sammlung in Merkmalen: „typische Teile – Marken – avoid: …“ */
-function hintOf({ text }: StyleEntry): StyleHint {
+/**
+ * Ein Stil der Sammlung in Merkmalen: „typische Teile – Marken – avoid: …“. Damit zählt das Stil-Wissen auch beim
+ * Aussuchen der Teile (s. styleReading.ts), kostenlos.
+ */
+export function hintOf({ text }: Pick<StyleEntry, 'text'>): StyleHint {
   const parts = text.replace(/\.$/, '').split(' – ');
   const avoid = parts.filter((p) => p.startsWith('avoid:'));
   // „no logo at all“ steht bei den typischen Teilen, heißt aber: passt nicht
@@ -413,20 +478,6 @@ function hintOf({ text }: StyleEntry): StyleHint {
   // „logos“ heißt hier: große, auffällige
   const wrong = [...avoid, ...never].join(', ').replace(/\blogos?\b/g, 'big logo');
   return { typical: traitsIn(typical), avoid: traitsIn(wrong), brands: brands.flatMap(names).map(brandKey) };
-}
-
-/**
- * Das Stil-Wissen auch beim Aussuchen der Teile (bisher las es nur die KI beim Planen), kostenlos.
- * title = Titel des Outfits: Bei Fotos mit verschiedenen Stilen bekommt jedes Outfit seinen eigenen.
- */
-export function styleHint(words: string, title = ''): StyleHint | undefined {
-  const named = stylesNamed(words);
-  const own = stylesNamed(title).filter((s) => named.includes(s));
-  const hints = (own.length ? own : named).map(hintOf);
-  if (!hints.length) return undefined;
-  const all = (key: 'typical' | 'avoid') => [...new Set(hints.flatMap((h) => h[key]))];
-  const typical = all('typical');
-  return { typical, avoid: all('avoid').filter((t) => !typical.includes(t)), brands: [...new Set(hints.flatMap((h) => h.brands))] };
 }
 
 /** „STYLE: …“ aus der Stil-Recherche; fehlt die Zeile, steht der Name in den ersten Worten */

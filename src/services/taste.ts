@@ -5,7 +5,9 @@
  * und werden der echten KI als Hinweis mitgegeben.
  */
 import { colorIdFromHex } from '@/data/catalog';
+import type { SeenLook } from '@/data/styleReading';
 import { nichesInText, nichesOfProduct } from '@/services/niches';
+import { traitsOf } from '@/services/products/styleScore';
 import type { Outfit, OutfitRequest, Product, TasteProfile } from '@/services/types';
 
 function bump<K extends string>(map: Partial<Record<K, number>>, key: K, by: number) {
@@ -21,6 +23,7 @@ function clone(t: TasteProfile): TasteProfile {
     tiers: { ...t.tiers },
     niches: { ...(t.niches ?? {}) },
     ...(t.looks ? { looks: { ...t.looks } } : {}),
+    traits: { ...(t.traits ?? {}) },
     events: t.events,
   };
 }
@@ -35,6 +38,7 @@ export function learnFromProducts(t: TasteProfile, products: Product[], weight: 
     bump(next.brands, p.brand, weight * 0.4);
     bump(next.tiers, p.tier, weight * 0.4);
     nichesOfProduct(p).forEach((n) => bump(next.niches!, n, weight * 0.4));
+    traitsOf(p).forEach((id) => bump(next.traits!, id, weight * 0.3));
   });
   next.events += 1;
   return next;
@@ -63,11 +67,16 @@ export function learnFromText(t: TasteProfile, text: string, weight = 0.6): Tast
   return next;
 }
 
-/** Stile, die die KI auf den Referenzfotos erkannt hat („Goth“). Einmal reicht noch nicht, s. topPreferences */
-export function learnFromLooks(t: TasteProfile, names: string[]): TasteProfile {
+/**
+ * Was die KI auf den Referenzfotos erkannt hat: Stile, Schnitte, Stoffe, Muster und Farben. Die Zahl sagt, auf wie vielen
+ * Fotos etwas zu sehen war: Wiederkehrendes steht sofort im Profil, Einmaliges erst beim zweiten Mal (s. topPreferences).
+ */
+export function learnFromLooks(t: TasteProfile, look: SeenLook): TasteProfile {
   const next = clone(t);
   next.looks ??= {};
-  names.forEach((name) => bump(next.looks!, name, 0.3));
+  Object.entries(look.styles).forEach(([name, n]) => bump(next.looks!, name, 0.3 * n));
+  Object.entries(look.traits).forEach(([id, n]) => bump(next.traits!, id, 0.3 * n!));
+  Object.entries(look.colors).forEach(([id, n]) => bump(next.colors, id, 0.15 * n));
   next.events += 1;
   return next;
 }
@@ -115,6 +124,7 @@ export function topPreferences(t: TasteProfile, limit = 3) {
     // Nische erst ab etwas Gewicht (einmal erwähnt reicht nicht)
     niches: top(Object.fromEntries(Object.entries(t.niches ?? {}).filter(([, v]) => v >= 0.6))),
     looks: top(Object.fromEntries(Object.entries(t.looks ?? {}).filter(([, v]) => v >= 0.6))),
+    traits: top(Object.fromEntries(Object.entries(t.traits ?? {}).filter(([, v]) => v >= 0.6))),
     avoidColors: avoid(t.colors),
   };
 }

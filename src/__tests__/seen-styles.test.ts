@@ -4,7 +4,7 @@
  */
 import { buildUserText, finishPlan } from '@/services/ai/claude-stylist.server';
 import { demoProvider } from '@/services/products';
-import { styleHint } from '@/data/styleLibrary';
+import { hintFor } from '@/data/styleReading';
 import { byStyle } from '@/services/products/styleScore';
 import { learnFromLooks, learnFromSave, learnFromText, topPreferences } from '@/services/taste';
 import { defaultRequest, emptyTaste, type Product } from '@/services/types';
@@ -26,9 +26,10 @@ it('der Server nennt nur Namen aus der Stil-Sammlung, je Foto höchstens einen',
 });
 
 it('zählt ab dem zweiten Mal und steht dann als Vorliebe bei der KI, höchstens drei Namen', () => {
-  const once = learnFromLooks(emptyTaste(), ['Goth']);
+  const goth = { styles: { Goth: 1 }, traits: {}, colors: {} };
+  const once = learnFromLooks(emptyTaste(), goth);
   expect(topPreferences(once).looks).toEqual([]);
-  let taste = learnFromLooks(once, ['Goth']);
+  let taste = learnFromLooks(once, goth);
   expect(topPreferences(taste).looks).toEqual(['Goth']);
   const line = (request_: object = {}) =>
     /niche styles: ([^;]*);/.exec(buildUserText({ locale: 'de', request, taste, ...request_ }, { ...request, ...request_ }))![1];
@@ -70,5 +71,5 @@ it('gelernte Richtung entscheidet bei gleich guten Treffern, aber nie gegen den 
   const wanted = { type: 'jacket' as const, query: 'Herren Jacke schwarz' };
   expect(byStyle(list, wanted, request)[0]).toBe(list[0]);
   expect(byStyle(list, wanted, request, taste)[0]).toBe(list[1]);
-  expect(byStyle(list, { ...wanted, style: styleHint('Goth') }, request, taste)[0]).toBe(list[0]);
+  expect(byStyle(list, { ...wanted, style: hintFor({ words: 'Goth' }) }, request, taste)[0]).toBe(list[0]);
 });

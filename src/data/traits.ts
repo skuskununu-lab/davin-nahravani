@@ -53,7 +53,7 @@ const TRAITS = {
   washed: { words: /washed|faded|bleach|verwaschen/ },
   cropped: { words: /cropped/ },
   oversized: { words: /oversized?|\bboxy|baggy|\bloose\b|\bwide\b|\bweite?\b/ },
-  slim: { words: /\bslim\b|skinny|\bfitted\b|\btight\b|bodycon/ },
+  slim: { words: /\bslim\b|skinny|\bfitted\b|\btight\b|bodycon|\benge?[nrsm]?\b/ },
   flared: { words: /\bflare|schlag(?:hose|jeans)|bootcut/ },
   cargo: { words: /cargo|utility/, is: ['casual'], detail: true },
   drawstring: { words: /drawstring|drawcord|kordelzug|tunnelzug/, is: ['casual'], detail: true },
@@ -94,7 +94,7 @@ export function traitsDescribed(text: string): TraitId[] {
   return [...new Set([...main, ...details])];
 }
 
-/** Was ein Stil für die Auswahl der Teile bedeutet (aus der Stil-Sammlung, s. styleHint) */
+/** Was ein Stil für die Auswahl der Teile bedeutet (aus Stilbildern, Worten und der Stil-Sammlung, s. styleReading.ts) */
 export interface StyleHint {
   /** gehört zum Stil („Goth“: Spitze, Samt, Leder) */
   typical: TraitId[];

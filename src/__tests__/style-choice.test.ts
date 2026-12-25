@@ -3,13 +3,15 @@
  * Teile, nicht nur beim Planen. Ohne KI-Aufruf.
  * @jest-environment node
  */
-import { STYLE_LIBRARY, styleHint } from '@/data/styleLibrary';
+import { STYLE_LIBRARY } from '@/data/styleLibrary';
+import { hintFor } from '@/data/styleReading';
 import { finishPlan } from '@/services/ai/claude-stylist.server';
 import { demoProvider } from '@/services/products';
 import { normalizePieces } from '@/services/products/fulfill';
 import { byStyle, pieceScore } from '@/services/products/styleScore';
 import { defaultRequest, type Product } from '@/services/types';
 
+const styleHint = (words: string) => hintFor({ words });
 const request = { ...defaultRequest(), gender: 'men' as const, temperature: null };
 const jacket = (name: string, more: Partial<Product> = {}) =>
   ({
@@ -89,14 +91,18 @@ it('der Server legt den Stil der Anfrage bei: Fotos vor eigenen Worten vor Knöp
   expect((await planned({ request: { ...request, styleText: 'Western', styles: ['minimal'] } }))[0].style).toEqual(styleHint('Western'));
   expect((await planned({ request: { ...request, styles: ['oldmoney'] } }))[0].style).toEqual(styleHint('oldmoney'));
   expect((await planned({}))[0]).not.toHaveProperty('style');
-  // „kein Streetwear“ ist kein Wunsch nach Streetwear
-  expect((await planned({ message: 'bitte kein Streetwear' }))[0]).not.toHaveProperty('style');
+  // „kein Streetwear“ ist kein Wunsch nach Streetwear, sondern schließt es aus
+  expect((await planned({ message: 'bitte kein Streetwear' }))[0].style).toMatchObject({
+    typical: [],
+    avoid: expect.arrayContaining(['graphic', 'cargo']),
+    brands: [],
+  });
 });
 
 it('zeigen die Fotos verschiedene Stile, bekommt jedes Outfit seinen eigenen', async () => {
   const photos = { images: [{ base64: 'AAAA', mimeType: 'image/png' }] };
   const plans = await planned(photos, 'Photo 1: Goth, lace. Photo 2: Western, suede.', ['Goth Night', 'Western Tag', 'Mix']);
-  expect(plans.map((p) => p.style)).toEqual([styleHint('Goth'), styleHint('Western'), styleHint('Goth Western')]);
+  expect(plans.map((p) => p.style)).toEqual([styleHint('Goth'), styleHint('Western'), hintFor({ seen: 'Goth | Western' })]);
   // auf dem Handy kommt der Stil bei jedem Teil an
   expect(normalizePieces(plans[0], { request })[0].style).toEqual(styleHint('Goth'));
 });

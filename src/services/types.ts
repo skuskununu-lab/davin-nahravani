@@ -271,8 +271,10 @@ export interface TasteProfile {
   tiers: Partial<Record<PriceTier, number>>;
   /** feinere Stil-Richtungen (Vintage, Gorpcore, Quiet Luxury …), siehe services/niches.ts – fehlt bei alten Profilen */
   niches?: Record<string, number>;
-  /** auf Referenzfotos erkannte Stile (Namen aus der Stil-Sammlung, nie das Foto) – fehlt bei alten Profilen */
+  /** auf Referenzfotos erkannte Stile (nur Namen, nie das Foto) – fehlt bei alten Profilen */
   looks?: Record<string, number>;
+  /** Schnitte, Stoffe und Muster (s. data/traits.ts), von Referenzfotos und gespeicherten Teilen – fehlt bei alten Profilen */
+  traits?: Record<string, number>;
   events: number;
 }
 

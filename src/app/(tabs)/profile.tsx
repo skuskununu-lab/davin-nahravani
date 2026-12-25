@@ -74,6 +74,16 @@ export default function ProfileScreen() {
                     </ChipRow>
                   </View>
                 )}
+                {prefs.looks.length + prefs.traits.length > 0 && (
+                  <View style={styles.prefBlock}>
+                    <T variant="small">{t('profile.tasteLooks')}</T>
+                    <ChipRow>
+                      {[...prefs.looks, ...prefs.traits.map((id) => t(`traits.${id}`))].map((label) => (
+                        <Badge key={label} label={label} />
+                      ))}
+                    </ChipRow>
+                  </View>
+                )}
                 {prefs.colors.length > 0 && (
                   <View style={styles.prefBlock}>
                     <T variant="small">{t('profile.tasteColors')}</T>

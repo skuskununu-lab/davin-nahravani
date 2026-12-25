@@ -26,8 +26,13 @@ export async function cachedResearch(
   key: string,
   run: () => Promise<string>,
 ): Promise<StyleResearch | null> {
-  const same = [known ?? []].flat().find((k) => k.key === key && k.text);
-  if (same) return same;
-  const text = await run();
+  const text = knownNote(known, key) || (await run());
   return text ? { key, text } : null;
 }
+
+/** Fingerabdruck nur aus den Fotos: was darauf zu sehen ist, ändert sich nie (Worte und Tag zählen nicht) */
+export const photosKey = (images: { base64?: string }[]): Promise<string> => researchKey('', 'photos', images, '');
+
+/** Notiz vom Handy zu genau diesem Schlüssel */
+export const knownNote = (known: StyleResearch | StyleResearch[] | undefined, key: string): string =>
+  [known ?? []].flat().find((k) => k.key === key)?.text ?? '';

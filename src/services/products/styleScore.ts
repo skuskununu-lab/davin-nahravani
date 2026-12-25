@@ -191,7 +191,9 @@ function likes(
   // Lieblings-Richtung (Vintage, Workwear …) laut Name und Marke; ein für diese Runde gewählter Stil geht vor
   const niches = learned && !style ? nichesInText(`${p.name.de} ${p.name.en} ${brand}`) : [];
   const likesNiche = Math.max(0, ...niches.map((n) => cap(learned?.niches?.[n] ?? 0)));
-  return 0.4 * likesColor + 0.3 * likesBrand + 0.3 * likesNiche;
+  // Schnitte, Stoffe und Muster aus dem Stil-Profil (weite Hosen, Leder …)
+  const likesTrait = Math.max(0, ...traitsOf(p).map((t) => cap(learned?.traits?.[t] ?? 0)));
+  return 0.4 * likesColor + 0.3 * likesBrand + 0.3 * likesNiche + 0.3 * likesTrait;
 }
 
 /**

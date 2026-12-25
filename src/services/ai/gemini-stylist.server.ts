@@ -32,7 +32,7 @@ import {
   type AnyPlan,
 } from './claude-stylist.server';
 import type { PlannedLook, StylistRequestBody, StylistResponseBody } from './protocol';
-import { cachedResearch, researchKey, type StyleResearch } from './research';
+import { cachedResearch, knownNote, photosKey, researchKey, type StyleResearch } from './research';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const PLAN_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
@@ -332,6 +332,9 @@ async function researchStyle(images: Part[], gender: string, message: string): P
   }
 }
 
+/** so viele Wörter braucht eine Beschreibung der Fotos, damit sie in der nächsten Runde die Fotos ersetzt */
+const READING_WORDS = 12;
+
 /** onLook: nur bei Anfragen ohne Worte (formOnly, photosOnly) – jedes fertig geplante Outfit sofort melden */
 export async function geminiStylist(
   body: StylistRequestBody,
@@ -341,12 +344,17 @@ export async function geminiStylist(
   const locale = body.locale ?? 'de';
   const baseRequest = normalizeRequest(body.request);
 
-  const refs: Part[] = [];
-  (body.images ?? []).slice(0, 3).forEach((img, i) => {
-    if (!img?.base64) return;
-    refs.push({ text: `Reference photo ${i + 1}:` });
-    refs.push({ inline_data: { mime_type: img.mimeType || 'image/jpeg', data: img.base64 } });
-  });
+  const photos = (body.images ?? []).slice(0, 3).filter((img) => img?.base64);
+  // Dieselben Fotos wie in einer früheren Runde: die Beschreibung von damals reicht (Davin 25.12.: „nicht bei jeder
+  // Outfit-Runde alle Bilder erneut analysieren“). Sie liegt nur als Text auf dem Handy, nie das Foto.
+  const readingKey = photos.length ? await photosKey(photos) : '';
+  const read = readingKey && knownNote(body.research, readingKey);
+  const refs: Part[] = read
+    ? [{ text: `The reference photos were read before, this is what they show (one part per photo): ${read}` }]
+    : photos.flatMap((img, i) => [
+        { text: `Reference photo ${i + 1}:` },
+        { inline_data: { mime_type: img.mimeType || 'image/jpeg', data: img.base64 } },
+      ]);
   const parts: Part[] = [...refs];
   (body.ownItems ?? []).slice(0, 3).forEach((p, i) => {
     if (!p.imageBase64) return;
@@ -359,7 +367,7 @@ export async function geminiStylist(
   const said = styleMessage(body);
   if (refs.length || said) {
     const message = researchWords(said, baseRequest, refs.length > 0);
-    const key = await researchKey(baseRequest.gender, message, body.images?.slice(0, 3) ?? []);
+    const key = await researchKey(baseRequest.gender, message, photos);
     research = await cachedResearch(body.research, key, () =>
       timed('research', () => researchStyle(refs, baseRequest.gender, message)).catch((error) => {
         console.warn('[gemini] style research failed', error);
@@ -371,16 +379,19 @@ export async function geminiStylist(
   parts.push({ text: buildUserText(body, baseRequest) });
 
   // Schritt 2: planen
-  const shape = formOnly(body)
-    ? OutfitsPlan
-    : photosOnly(body)
-      ? PhotoPlan
-      : refs.length && !body.askFirst
-        ? PhotoChatPlan
-        : StylistPlan;
+  const shape =
+    formOnly(body) || (read && photosOnly(body))
+      ? OutfitsPlan
+      : photosOnly(body)
+        ? PhotoPlan
+        : refs.length && !read && !body.askFirst
+          ? PhotoChatPlan
+          : StylistPlan;
+  const finish = (o: AnyPlan) =>
+    finishPlan(read ? { ...o, style: read } : o, body, baseRequest, provider, 'gemini', research?.text);
   // jedes Outfit läuft durch denselben Schluss wie die ganze Antwort, damit die App nach genau denselben Teilen sucht
   const early = (o: AnyPlan) =>
-    void finishPlan(o, body, baseRequest, provider, 'gemini').then((r) => {
+    void finish(o).then((r) => {
       if (r.deferred) onLook?.({ look: r.deferred.plans[0], request: r.request });
     });
   const out = await timed('plan', () =>
@@ -391,6 +402,13 @@ export async function geminiStylist(
       onLook && provider.defer ? early : undefined,
     ),
   );
-  const result = await finishPlan(out, body, baseRequest, provider, 'gemini');
-  return research ? { ...result, research } : result;
+  const { seenLook, ...result } = await finish(out);
+  const reading = !read && (out.style ?? '').split(/\s+/).length >= READING_WORDS ? out.style : undefined;
+  return {
+    ...result,
+    // schon gelesene Fotos zählen im Stil-Profil nicht noch einmal
+    ...(!read && seenLook && { seenLook }),
+    ...(research && { research }),
+    ...(reading && { reading: { key: readingKey, text: reading } }),
+  };
 }

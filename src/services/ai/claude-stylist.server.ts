@@ -20,7 +20,8 @@ import { COLORS } from '@/data/catalog';
 import { FABRICS, fabricsForSlot, fabricsInText, type FabricId } from '@/data/fabrics';
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { STYLE_GUIDE } from '@/data/styleGuide';
-import { chipsNamed, researchedStyle, styleGuideFor, styleHint, STYLE_NAMES, styleNamesIn } from '@/data/styleLibrary';
+import { chipsNamed, researchedStyle, styleGuideFor, STYLE_NAMES, styleNamesIn } from '@/data/styleLibrary';
+import { hintFor, hintFromNote, lookOf, photosIn } from '@/data/styleReading';
 import { budgetFloor, budgetSplit, CLOTHES_MAX } from '@/services/products/budget';
 import { watchAllowed, watchHint, withBigPiece } from '@/services/products/watches';
 import { fulfillPlans } from '@/services/products/fulfill';
@@ -99,7 +100,7 @@ export const OutfitsPlan = StylistPlan.pick({ outfits: true });
 const seen = z
   .string()
   .describe(
-    'Look at the reference photos first. Per photo: exact style name, then the signature pieces with colour, cut and material. English keywords, max 45 words in total',
+    'Look at the reference photos first and write down only what you can really see. One part per photo, separated by " | ". Each part: the main style, "with" its influences if it is a mix (does no name fit? describe the look in 2-4 words, never force a known name), then ":" and the pieces with colour, cut, material and pattern, shoes and accessories, then silhouette, colour mood, matte or shiny, plain or loud. English keywords, about 35 words per photo',
   );
 export const PhotoPlan = z.object({ style: seen, outfits: StylistPlan.shape.outfits });
 export const PhotoChatPlan = z.object({ style: seen, ...StylistPlan.shape });
@@ -244,7 +245,7 @@ export function buildUserText(body: StylistRequestBody, request: OutfitRequest):
     : prefs && body.taste!.events > 0
       ? `Learned taste – likes styles: ${prefs.styles.join(', ') || '–'}; niche styles: ${
           niches.join(', ') || '–'
-        }; colours: ${prefs.colors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'}; garment types: ${
+        }; cuts, materials and patterns: ${prefs.traits.join(', ') || '–'}; colours: ${prefs.colors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'}; garment types: ${
           prefs.types.join(', ') || '–'
         }; brands: ${prefs.brands.join(', ') || '–'}; price levels: ${prefs.tiers.join(', ') || '–'}; dislikes colours: ${
           prefs.avoidColors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'
@@ -309,12 +310,12 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
   return [
     `Current wishes from the form and earlier chat (defaults – the newest message wins): ${JSON.stringify(form)}`,
     photoStyle
-      ? `STYLE = the reference photos. Outfit 1 stays closest to them: the same kinds of pieces, colours, cuts and shoe type. Outfits 2 and 3 vary the pieces and stay in exactly the same style. If the photos show clearly different styles, give each photo its own outfit instead of a compromise. Each title names the style. Do not mix in other styles.`
+      ? `STYLE = the reference photos. Understand what makes them work: silhouette, colour mood, materials, how plain and loud pieces are balanced, the kind of shoes. All 3 outfits speak exactly this language, so someone who loves the photos loves them too, but never rebuild a photographed outfit piece by piece. What repeats across the photos is the core; what appears once is only an accent. In a mixed style the main style leads and the influences show in one or two pieces. If the photos show clearly different styles, give each photo its own outfit instead of a compromise. Each title names the style. Do not mix in other styles.`
       : '',
     request.styleText
       ? `STYLE in the user's own words: ${JSON.stringify(request.styleText)}. ${
           photoStyle
-            ? 'Follow these words together with the photos.'
+            ? 'Follow these words together with the photos: they strengthen, weaken or rule out what the photos show, and where they disagree the words win.'
             : 'Every outfit must clearly be in this style, also when it is unusual or niche.'
         } Name its typical pieces, cuts, materials and colours in the search texts. Only the newest message can change this style.`
       : '',
@@ -339,7 +340,11 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
     tasteText,
     own ? `The user's own pieces (must be in every outfit):\n${own}` : '',
     history ? `Conversation so far:\n${history}` : '',
-    body.message?.trim() ? `Newest message from the user: ${body.message.trim()}` : 'The user tapped "create outfits".',
+    body.message?.trim()
+      ? `Newest message from the user: ${body.message.trim()}${
+          photoStyle ? '\n(It adjusts the style of the photos: more, less or none of something they show.)' : ''
+        }`
+      : 'The user tapped "create outfits".',
     body.askFirst ? 'Ask first: do not plan outfits yet, ask your questions.' : 'Plan exactly 3 outfits now.',
   ]
     .filter(Boolean)
@@ -356,11 +361,11 @@ type ImageType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
 const IMAGE_TYPES: ImageType[] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 export const RESEARCH_PROMPT = `You are a fashion researcher for a styling app. Look at the reference photos (clothes only – never identify people) and the user's words.
-1. The first line is always "STYLE: " and the most precise style name (or two for a mix). Known names: ${STYLE_NAMES}. Fits none of them? Use your own precise name (scene, subculture, era, country). Judge by the special pieces, materials, shoes and jewellery; never call it streetwear, casual or minimal when the clothes show more than that. If the photos show clearly different styles, name each one ("STYLE: Goth; Western"). No photos and no style in the words: "STYLE: open".
+1. The first line is always "STYLE: " and the most precise style name. A mix keeps all its parts, the main style first ("STYLE: Goth with streetwear"). Any style in the world is allowed; these names are only examples: ${STYLE_NAMES}. Fits none of them? Never force one: use the precise name you know (scene, subculture, era, country) or describe the look in 2-4 words. Judge by the special pieces, materials, shoes and jewellery; never call it streetwear, casual or minimal when the clothes show more than that. If the photos show clearly different styles, name each one ("STYLE: Goth; Western"). No photos and no style in the words: "STYLE: open".
 2. Use web search (1-2 searches) to check what is popular in exactly this style right now: key pieces, cuts, colours, materials, typical brands – and what is out.
 3. Read the photos like a stylist: colour palette (name the exact colours and whether tonal, neutral or with one accent), fit and proportions (where the volume sits, cropped/long, tucked or not), cuts, materials and textures, how the pieces are combined, the exact shoe type, layering and small details (cuffed hems, socks, jewellery, bag) that make the look.
 4. Brands: name every brand you can recognise on the photos (logo, label, signature design) – only if you are fairly sure – plus 2-3 similar brands that are usually cheaper.
-5. If several photos show one style, keep what they have in common; if they show different styles, describe each one.
+5. If several photos show one style, what repeats across them counts most; if they show different styles, describe each one. Describe only what you can really see on the photos.
 6. Answer in English, max 180 words, as a compact brief: style name; palette; silhouette and fit; must-have pieces (with cut/colour/material); shoes; brands seen; similar cheaper brands; avoid. No links, no intro.`;
 
 /** Style aus Fotos und Nachricht erkennen und im Netz nachsehen, was darin gerade angesagt ist. */
@@ -467,9 +472,6 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
   return research ? { ...result, research } : result;
 }
 
-/** „kein Streetwear“: aus solchen Worten lässt sich ohne KI nicht ablesen, welcher Stil gemeint ist */
-const NOT_THIS = /\b(?:kein|keine|keinen|nicht|ohne|weniger|no|not|without|less)\b/i;
-
 /**
  * Gemeinsamer Schluss für Claude und Gemini: Wünsche übernehmen, feste Regeln aus der
  * neuesten Nachricht erzwingen, echte Teile suchen und alles streng prüfen.
@@ -480,11 +482,14 @@ export async function finishPlan(
   baseRequest: OutfitRequest,
   provider: ProductProvider,
   mode: 'claude' | 'gemini',
+  /** Notiz der Stil-Recherche: hilft, wenn die Sammlung den genannten Stil nicht kennt */
+  research = '',
 ): Promise<StylistResponseBody> {
   const locale = body.locale ?? 'de';
   const u = out.updatedRequest;
   // nur Fotos: die Style-Chips aus dem erkannten Stil ablesen (für alles, was ohne KI rechnet)
-  const chips = u || !out.style ? [] : chipsNamed(out.style);
+  const styleNames = photosIn(out.style ?? '').map((p) => p.name).join(', ');
+  const chips = u ? [] : chipsNamed(styleNames);
   const request: OutfitRequest = normalizeRequest({
     ...baseRequest,
     ...(chips.length && { styles: chips }),
@@ -537,24 +542,31 @@ export async function finishPlan(
   }
 
   // der Stil dieser Anfrage auch für die Auswahl der Teile: aus Fotos, eigenen Worten oder den Knöpfen
-  const ownWords = [request.styleText, styleMessage(body)].filter((words) => words && !NOT_THIS.test(words));
-  // (die Knöpfe zählen nicht, wenn Fotos oder eigene Worte den Stil sagen, auch wenn die Sammlung ihn nicht kennt)
-  const buttons = body.images?.length || request.styleText ? '' : request.styles.join(' ');
-  const styleWords = [out.style, ...ownWords, buttons].find((words) => words && styleHint(words));
-  const planned: OutfitPlan[] = out.outfits.map((o) => ({
-    title: o.title,
-    description: o.description,
-    // Uhr nur, wenn sie für diese Anfrage erlaubt ist (egal was die KI meint)
-    pieces: o.pieces
-      .filter((p) => p.type !== 'watch' || watchAllowed(request, message))
-      .map((p) => ({
-        slot: GARMENTS[p.type].slot,
-        type: p.type,
-        query: p.query,
-        maxPrice: p.maxPrice,
-      })),
-    ...(styleWords && { style: styleHint(styleWords, o.title) }),
-  }));
+  const sources = {
+    seen: out.style,
+    words: request.styleText,
+    message: styleMessage(body),
+    // (die Knöpfe zählen nicht, wenn Fotos oder eigene Worte den Stil sagen, auch wenn die Sammlung ihn nicht kennt)
+    buttons: body.images?.length || request.styleText ? '' : request.styles.join(' '),
+  };
+  const styleOf = (title: string) => hintFor({ ...sources, title }) ?? hintFromNote(research);
+  const planned: OutfitPlan[] = out.outfits.map((o) => {
+    const style = styleOf(o.title);
+    return {
+      title: o.title,
+      description: o.description,
+      // Uhr nur, wenn sie für diese Anfrage erlaubt ist (egal was die KI meint)
+      pieces: o.pieces
+        .filter((p) => p.type !== 'watch' || watchAllowed(request, message))
+        .map((p) => ({
+          slot: GARMENTS[p.type].slot,
+          type: p.type,
+          query: p.query,
+          maxPrice: p.maxPrice,
+        })),
+      ...(style && { style }),
+    };
+  });
   const said = [
     request.preferences?.notes,
     request.styleText,
@@ -563,7 +575,8 @@ export async function finishPlan(
   const plans = withBigPiece(planned, request, [...said, message].filter(Boolean).join('\n'));
   if (provider.defer) {
     // je Foto höchstens ein Stil: weitere Namen im Text beschreiben meist nur einzelne Teile
-    const seenStyles = out.style ? styleNamesIn(out.style, body.images?.length ?? 0) : [];
+    const seenStyles = styleNamesIn(styleNames, body.images?.length ?? 0);
+    const seenLook = lookOf(out.style ?? '');
     return {
       mode,
       products: provider.id,
@@ -572,6 +585,7 @@ export async function finishPlan(
       outfits: [],
       suggestions,
       ...(seenStyles.length && { seenStyles }),
+      ...(seenLook && { seenLook }),
       deferred: { plans, usePlanText: true, replyBase: reply },
     };
   }

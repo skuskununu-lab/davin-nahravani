@@ -1,6 +1,7 @@
 /**
  * Was App und Server (API-Route /api/stylist) austauschen.
  */
+import type { SeenLook } from '@/data/styleReading';
 import type { QuotaState } from '@/services/limits';
 import type { Fit, Locale, Outfit, OutfitRequest, Product, TasteProfile } from '@/services/types';
 
@@ -93,8 +94,12 @@ export interface StylistResponseBody {
   deferred?: DeferredOutfits;
   /** Stil-Recherche dieser Anfrage (die App schickt sie beim nächsten Mal mit) */
   research?: StyleResearch;
-  /** auf den Referenzfotos erkannte Stile (nur Namen aus der Stil-Sammlung), die App merkt sie sich im Stil-Profil */
+  /** was die KI eben auf den Referenzfotos gelesen hat: die App schickt es bei denselben Fotos wieder mit */
+  reading?: StyleResearch;
+  /** auf den Referenzfotos erkannte Stile (nur Namen aus der Stil-Sammlung), für ältere Apps */
   seenStyles?: string[];
+  /** Stile, Schnitte, Stoffe, Muster und Farben auf den Referenzfotos: die App merkt sie sich im Stil-Profil, nie das Foto */
+  seenLook?: SeenLook;
   /** Tageslimit nach dieser Anfrage (Anzeige „noch X übrig“) */
   quota?: QuotaState;
   /** Anfrage lief nicht, weil das Tageslimit erreicht ist */

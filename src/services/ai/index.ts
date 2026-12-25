@@ -27,14 +27,14 @@ export type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './
 const TIMEOUT_MS = 60_000;
 
 /**
- * Letzte Stil-Recherchen: gleiche Fotos/Worte am selben Tag → der Server spart sich die Recherche. Liegen auf dem Handy,
- * damit sie auch nach einem Neustart oder einer anderen Runde dazwischen noch da sind.
+ * Letzte Stil-Recherchen (gleiche Fotos/Worte am selben Tag) und Beschreibungen der Stilbilder: der Server spart sich
+ * damit Recherche und erneutes Ansehen. Nur Text, liegt auf dem Handy, damit er auch nach einem Neustart noch da ist.
  */
 const RESEARCH_KEY = 'ob.research.v1';
 const loadResearch = () => loadJson<StyleResearch[]>(RESEARCH_KEY, []);
-async function keepResearch(note: StyleResearch) {
-  const others = (await loadResearch()).filter((n) => n.key !== note.key);
-  await saveJson(RESEARCH_KEY, [note, ...others].slice(0, 4));
+async function keepResearch(notes: StyleResearch[]) {
+  const others = (await loadResearch()).filter((n) => !notes.some((note) => note.key === n.key));
+  await saveJson(RESEARCH_KEY, [...notes, ...others].slice(0, 8));
 }
 
 /** Antwort, wenn das Tageslimit erreicht ist: keine KI, die letzten Outfits bleiben stehen */
@@ -120,7 +120,7 @@ export async function askStylist(
     if (q) setQuota(q);
     emptyRound = !!q && !!data.deferred?.plans.length;
     if (!Array.isArray(data.outfits) || typeof data.reply !== 'string') throw new Error('bad response');
-    if (data.research) void keepResearch(data.research);
+    if (data.research || data.reading) void keepResearch([data.reading ?? [], data.research ?? []].flat());
     serverSteps(trace, data, Date.now() - askStart);
     onProgress?.({ stage: 'plan' });
     const result = withoutDemo(

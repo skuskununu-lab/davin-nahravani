@@ -90,9 +90,10 @@ it('nur Knöpfe getippt: genau die Anweisung von vorher', () => {
   expect(buildSystemPrompt('de')).toContain(STYLE_GUIDE);
 });
 
-it('mit Fotos bleibt Outfit 1 am nächsten am Foto, verschiedene Fotos bekommen je ein Outfit', () => {
+it('Fotos: gleiche Bildsprache statt Kopie (Davin 25.12.), verschiedene Fotos bekommen je ein Outfit', () => {
   const text = buildUserText({ locale: 'de', request, images }, request);
-  expect(text).toContain('Outfit 1 stays closest to them');
+  expect(text).toContain('never rebuild a photographed outfit piece by piece');
+  expect(text).toContain('What repeats across the photos is the core');
   expect(text).toContain('give each photo its own outfit');
   expect(STYLE_NAMES.length).toBeLessThan(1700);
 });
