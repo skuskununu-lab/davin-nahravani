@@ -52,11 +52,6 @@ export function budgetNote(outfits: Outfit[], request: OutfitRequest, locale: Lo
   const wished = wishes.length ? `${locale === 'de' ? ' mit' : ' with'} ${quoted(wishes, locale)}` : '';
   const missed = outfits.filter((o) => o.budget && !o.budget.ok);
   if (!outfits.length) {
-    if (request.maxBudget || request.maxItemPrice) {
-      return locale === 'de'
-        ? ` Mit diesem Budget habe ich leider keine vollständigen Outfits${wished} gefunden – probier ein etwas höheres Budget.`
-        : ` I couldn't find complete outfits${wished} within this budget – try a slightly higher one.`;
-    }
     return locale === 'de'
       ? ` Ich habe leider nichts Passendes${wished} gefunden.`
       : ` I couldn't find anything that fits${wished}.`;
@@ -76,7 +71,7 @@ export function budgetNote(outfits: Outfit[], request: OutfitRequest, locale: Lo
   return '';
 }
 
-const quoted = (wishes: Wish[], locale: Locale) =>
+export const quoted = (wishes: Wish[], locale: Locale) =>
   wishes.map((w) => (locale === 'de' ? `„${w.said}“` : `“${w.said}”`)).join(locale === 'de' ? ' und ' : ' and ');
 
 /** Ein verlangtes Teil gab es gerade nicht genau so (s. fulfillOrNext): das steht ehrlich dabei, Kunstleder heißt auch so */

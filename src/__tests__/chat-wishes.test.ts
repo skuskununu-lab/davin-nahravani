@@ -11,7 +11,7 @@ import { toShown } from '@/services/ai/shown';
 import { meets, wishesIn } from '@/services/ai/wishes';
 import { demoProvider } from '@/services/products';
 import { outfitTotal } from '@/services/products/budget';
-import { fulfillOrNext } from '@/services/products/fulfill';
+import { emptyDiag, fulfillOrNext } from '@/services/products/fulfill';
 import type { ProductProvider, ProductQuery } from '@/services/products/types';
 import { COLORS } from '@/data/catalog';
 import { fabricsInText } from '@/data/fabrics';
@@ -243,6 +243,20 @@ describe('Der Chat bricht nie ab', () => {
     expect(text).toContain('Genau so habe ich „schwarze Lederjacke“ gerade nicht gefunden.');
     expect(text.includes('Kunstleder')).toBe(looks.some((o) => o.items.some((p) => p.fabrics.includes('fauxleather'))));
   });
+
+  it('passt nichts: dieselbe Suche geht nur einmal raus, und was schon da ist, wird nicht neu gesucht', async () => {
+    const { plans, request } = await plan('Ich möchte eine schwarze Lederjacke', { maxBudget: 100 });
+    const { provider, asked } = shop([
+      ...basics().filter((p) => p.slot !== 'top'),
+      ...three('jacket', 'Black Leather Jacket', 40),
+    ]);
+    expect(await fulfillOrNext(plans, { ...ctx, request, provider })).toEqual([]);
+    expect(new Set(asked.map((q) => JSON.stringify(q))).size).toBe(asked.length);
+    expect(asked.length).toBeLessThanOrEqual(40);
+    // teurer gesucht wird nur das fehlende Oberteil
+    const dear = asked.filter((q) => (q.maxPrice ?? 0) > 100);
+    expect(new Set(dear.map((q) => q.slot))).toEqual(new Set(['top']));
+  });
 });
 
 describe('Die KI kennt das Outfit, über das gesprochen wird', () => {
@@ -319,6 +333,14 @@ describe('Die KI kennt das Outfit, über das gesprochen wird', () => {
     const other = item('loafers', 'Brown Leather Loafers', 130, 'brown', 'Epsilon');
     expect(await pair([loafers, other])).toBe(other.id);
     expect(await pair([loafers])).toBe(loafers.id);
+  });
+
+  it('das neue Teil gibt es nicht: genau das fehlt, auch wenn das gezeigte Outfit eins hat', async () => {
+    const newTop = { type: 'shirt' as const, query: "men's blue linen shirt", maxPrice: null };
+    const { plans, request } = await ask('anderes Oberteil', [[newTop, keep(2, jeans), keep(3, loafers)]]);
+    const diag = emptyDiag();
+    const looks = await fulfillOrNext(plans, { ...ctx, request, provider: shop(basics()).provider, shown: [talked], diag });
+    expect([looks, diag.missing]).toEqual([[], ['top']]);
   });
 
   it('das Budget gilt für das ganze Outfit: neue Teile bekommen, was die behaltenen übrig lassen', async () => {
@@ -400,9 +422,19 @@ describe('Budget reicht nicht: im Chat geht es weiter', () => {
     expect(res.reply).toMatch(/„schwarze Lederjacke“ für 100 € gibt es leider nicht/);
   });
 
-  it('gar nichts gefunden: anderes Budget oder nochmal versuchen, keine Sackgasse', async () => {
+  it('gar nichts gefunden: nochmal versuchen, keine Sackgasse', async () => {
     const res = await round([]);
-    expect([res.outfits, res.tryBudget]).toEqual([[], 150]);
+    expect(res.outfits).toEqual([]);
     expect(res.suggestions).toEqual(['Nochmal versuchen', 'Wärmer']);
+  });
+
+  it('ein Teil fehlt: genau das steht da, kein „höheres Budget“', async () => {
+    const jackets = three('jacket', 'Black Leather Jacket', 30);
+    const noTop = await round([...basics().filter((p) => p.slot !== 'top'), ...jackets]);
+    const noJacket = await round(basics().filter((p) => p.slot !== 'outer'));
+    expect(noTop.notice).toContain('gefehlt: Oberteil.');
+    expect(noJacket.notice).toContain('gefehlt: „schwarze Lederjacke“.');
+    for (const res of [noTop, noJacket]) expect([res.outfits, res.reply, res.tryBudget]).toEqual([[], '', undefined]);
+    expect(`${noTop.notice}${noJacket.notice}`).not.toContain('Budget');
   });
 });

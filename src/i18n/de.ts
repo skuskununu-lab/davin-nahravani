@@ -376,12 +376,12 @@ const de = {
       'Diesmal sind es nur {{count}} Outfits. Für mehr habe ich nicht genug verschiedene passende Teile mit gutem Foto gefunden, und nichts kommt doppelt vor.',
     none: {
       search: 'Die Produktsuche ist gerade nicht erreichbar. Deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.',
-      nothing: 'Zu deinen Wünschen habe ich gerade keine passenden Teile gefunden. Ändere am besten Budget, Stoffe oder Farben.',
+      nothing: 'Zu deinen Wünschen habe ich gerade keine passenden Teile gefunden. Ändere am besten die Stoffe, die Farben oder einen anderen Wunsch.',
       photos: 'Die Foto-Prüfung ist gerade nicht erreichbar. Ungeprüfte Teile zeige ich dir nicht. Bitte gleich nochmal versuchen.',
       tooCheap:
         'Für {{max}} habe ich gerade kein Outfit gefunden, das nah genug an dein Budget kommt. Das teuerste läge bei {{total}}. Wähle ein niedrigeres Budget oder ändere einen Wunsch.',
       missing:
-        'Für ein ganzes Outfit hat noch etwas gefehlt: {{piece}}. Keins der gefundenen Teile war lieferbar und hatte ein gutes, geprüftes Foto. Versuche es nochmal oder ändere einen Wunsch.',
+        'Für ein ganzes Outfit hat noch etwas gefehlt: {{piece}}. Dafür habe ich gerade nichts Lieferbares mit einem guten, geprüften Foto gefunden. Versuche es nochmal oder ändere einen Wunsch.',
       tooDear:
         'Ich habe passende Teile gefunden, aber zusammen kosten sie mehr als {{max}}. Erhöhe das Budget oder ändere einen Wunsch.',
       few: 'Ich habe Teile gefunden, aber daraus ist kein ganzes Outfit geworden, das zu deinen Wünschen passt. Versuche es nochmal oder ändere einen Wunsch.',

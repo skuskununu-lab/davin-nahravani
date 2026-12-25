@@ -220,6 +220,6 @@ describe('Outfit bauen', () => {
     const { outfits, reason, diag } = await run((p) => p.slot !== 'shoes');
     expect(outfits).toHaveLength(0);
     expect(reason).toBe('missing');
-    expect(diag.missing).toBe('shoes');
+    expect(diag.missing).toEqual(['shoes']);
   });
 });

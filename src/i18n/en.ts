@@ -376,12 +376,12 @@ const en: Translation = {
       'Only {{count}} outfits this time. I did not find enough different matching pieces with a good photo, and nothing appears twice.',
     none: {
       search: 'The product search is not reachable right now. Your last outfits stay. Please try again in a moment.',
-      nothing: 'I found no pieces that fit your wishes right now. Try changing the budget, fabrics or colours.',
+      nothing: 'I found no pieces that fit your wishes right now. Try changing the fabrics, the colours or another wish.',
       photos: 'The photo check is not reachable right now. I never show you unchecked pieces. Please try again in a moment.',
       tooCheap:
         'I could not find an outfit for {{max}} that gets close enough to your budget right now. The most expensive one would be {{total}}. Choose a lower budget or change one wish.',
       missing:
-        'One thing was missing for a whole outfit: {{piece}}. None of the pieces I found were in stock and had a good, checked photo. Try again or change one wish.',
+        'One thing was missing for a whole outfit: {{piece}}. I could not find anything for it that is in stock and has a good, checked photo. Try again or change one wish.',
       tooDear: 'I found pieces that fit, but together they cost more than {{max}}. Raise the budget or change one wish.',
       few: 'I found pieces, but they did not make a whole outfit that fits your wishes. Try again or change one wish.',
     },

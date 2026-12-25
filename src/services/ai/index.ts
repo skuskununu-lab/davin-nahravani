@@ -4,7 +4,7 @@
  * Ist der Server nicht erreichbar, rechnet die Demo-KI direkt im Handy.
  */
 import type { AiTokens } from './aiCost';
-import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } from './demo-stylist';
+import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice, quoted } from './demo-stylist';
 import { postApi } from '@/services/api';
 import { blockedByQuota, giveBackRound, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
 import { earlySearches } from '@/services/products/early';
@@ -249,10 +249,16 @@ async function completeDeferred(
       lng: locale,
       max: euroText(request.maxBudget ?? 0, locale),
       total: euroText(diag.tooCheap ?? 0, locale),
-      piece: i18n.t(`slots.${diag.missing ?? 'shoes'}`, { lng: locale }),
+      piece: (diag.missing ?? [])
+        .map((slot) => {
+          const wish = wishesOf(plans).find((w) => w.slot === slot);
+          return wish ? quoted([wish], locale) : i18n.t(`slots.${slot}`, { lng: locale });
+        })
+        .join(', '),
     });
-    // im Chat geht es immer weiter (Davin 25.12.): anderes Budget gleich einstellen oder noch einmal versuchen
-    if (max && !['search', 'photos'].includes(reason)) tryBudget = Math.ceil(diag.tooCheap || max * 1.5);
+    // im Chat geht es immer weiter (Davin 25.12.): noch einmal versuchen, oder das Budget gleich einstellen, wenn es
+    // daran liegt (mehr Budget hilft nicht: weit darüber wurde schon gesucht, s. fulfillOrNext)
+    if (diag.tooCheap) tryBudget = Math.ceil(diag.tooCheap);
     suggestions = [i18n.t('chat.retry', { lng: locale }), ...(suggestions ?? [])];
   }
   // weniger als drei Outfits, weil nichts doppelt kommt (Davin 24.12.): das steht ehrlich dabei
@@ -262,10 +268,8 @@ async function completeDeferred(
   const said = understood
     ? demoReply(body, understood, outfits, request, plans)
     : aiReply(replyBase ?? '', outfits, request, locale, plans);
-  // Kein Outfit: der Grund genügt. Nur wenn ein gewünschtes Teil fehlt, nennt die Antwort es
-  // („höheres Budget“ wäre falsch, wenn es am Netz liegt oder das Budget zu groß ist)
-  const onlyReason = reason && (['search', 'photos', 'tooCheap'].includes(reason) || !wishesOf(plans).length);
-  const reply = onlyReason ? '' : said;
+  // Kein Outfit: der Grund genügt
+  const reply = reason ? '' : said;
   return { ...data, reply, outfits, notice, products, suggestions, tryBudget, deferred: undefined };
 }
 

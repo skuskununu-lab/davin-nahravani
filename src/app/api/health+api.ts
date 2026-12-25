@@ -11,7 +11,7 @@ import { hasChannel3Key } from '@/services/products/channel3.server';
 import { hasTryOnKey } from '@/services/tryon/tryon.server';
 
 // Zum Nachprüfen, welche Server-Version wirklich online ist (bei jeder Server-Änderung hochzählen)
-const BUILD = '2026-12-25-chat-1';
+const BUILD = '2026-12-25-chat-2';
 
 /** Fehlersuche: ?probe=N macht N kleine Abrufe nach draußen und meldet, ab wann der Server „Too many subrequests“ sagt. */
 async function probe(n: number): Promise<{ ok: number; error: string | null }> {

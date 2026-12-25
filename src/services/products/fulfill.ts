@@ -47,6 +47,7 @@ import {
   type ProductProvider,
   type ProductQuery,
 } from './types';
+import { sparingSearches } from './early';
 import { breaksFabric, byFabric, byPlannedColor, colorIdsOf, colorsInText, hitsNoGoColor, showsColor } from './userRules';
 
 // Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
@@ -172,8 +173,8 @@ export interface FulfillDiag {
   photoAnswered: number;
   /** nur Outfits weit unter dem Budget gefunden: so viel hätte das teuerste gekostet */
   tooCheap?: number;
-  /** Pflicht-Teil, für das kein lieferbares Teil mit geprüftem Foto da war */
-  missing?: Slot;
+  /** Pflicht-Teile, für die kein lieferbares Teil mit geprüftem Foto da war */
+  missing?: Slot[];
   /** Outfits waren fertig, lagen aber alle über dem Budget */
   tooDear?: boolean;
   /** weniger Outfits als geplant, weil es zu wenige verschiedene Teile mit geprüftem Foto gab (nichts kommt doppelt) */
@@ -189,7 +190,7 @@ export function emptyReason(d: FulfillDiag): 'search' | 'nothing' | 'photos' | '
   if (!d.found) return 'nothing';
   if (d.photoAsked && d.photoAnswered * 2 < d.photoAsked) return 'photos';
   if (d.tooDear) return 'tooDear';
-  return d.missing ? 'missing' : 'few';
+  return d.missing?.length ? 'missing' : 'few';
 }
 
 export interface FulfillContext {
@@ -550,10 +551,12 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // nichts nah am Wunschpreis: einmal ab der untersten Grenze der Preisklasse
     // (eine Uhr nicht: lieber keine als eine, die nicht zum Rest passt)
     const wider = { ...piece, minPrice: classFloor(piece.slot, request) };
-    if (!found.length && piece.minPrice && piece.type !== 'watch' && !isBig(piece)) found = await search(wider, piece.query);
+    const texts = simplerTexts(piece);
+    if (!found.length && !ctx.wider && piece.minPrice && piece.type !== 'watch' && !isBig(piece))
+      found = await search(wider, piece.query);
     if (!found.length && (REQUIRED.includes(piece.slot) || piece.must)) {
-      // zweiter Versuch mit einfacherem Suchtext, zuletzt nur mit der Art
-      for (const text of simplerTexts(piece)) if (!found.length) found = await search(wider, text);
+      // zweiter Versuch mit einfacherem Suchtext, zuletzt nur mit der Art (über dem Budget gleich damit)
+      for (const text of ctx.wider ? texts.slice(-1) : texts) if (!found.length) found = await search(wider, text);
     }
     results.set(key, found);
   };
@@ -997,7 +1000,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     if (ctx.quitEarly && required.some((slot) => slot !== 'shoes' && nothingFor(slot))) {
       // die laufenden Foto-Runden fangen damit nichts Neues mehr an
       searchFailed = true;
-      if (ctx.diag) ctx.diag.tooDear = true;
+      if (ctx.diag) {
+        ctx.diag.tooDear = true;
+        ctx.diag.missing = required.filter(nothingFor);
+      }
       return [];
     }
     await Promise.race([Promise.all(work), complete]);
@@ -1285,8 +1291,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     ctx.diag.tooCheap = Math.max(0, ...outfits.filter(tooCheap).map((o) => o.budget!.total));
     ctx.diag.tooDear = outfits.length > 0;
     const pool = [...extraShoes, ...[...results.values()].flat()].filter((p) => !strict || okIds.has(p.id));
-    const own = [...(ctx.ownItems ?? []), ...itemsOf(ctx.shown)];
-    ctx.diag.missing = required.find((slot) => ![...own, ...pool].some((p) => p.slot === slot));
+    const own = normalized.flatMap((l) => l.pieces.filter((p) => p.ownItemId));
+    ctx.diag.missing = required.filter((slot) => ![...own, ...pool].some((p) => p.slot === slot));
   }
   if (ctx.diag && within.length < normalized.length) {
     const ok = [...extraShoes, ...[...results.values()].flat()].filter((p) => !strict || okIds.has(p.id));
@@ -1306,7 +1312,11 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
 }
 
 /** Im Budget gibt es kein Outfit: so viel Mal teurer dürfen die Teile dann sein, erst das eine, dann das andere */
-const WIDER = [2, 5];
+const WIDER = [2, 20];
+/** mehr Suchen macht eine Outfit-Anfrage nie (sonst sind es etwa 12) */
+const MOST_SEARCHES = 40;
+/** so viele davon bleiben für die letzte Stufe von WIDER: sie findet am ehesten etwas */
+const KEPT_SEARCHES = 20;
 
 /**
  * Es wird immer etwas gefunden (Davin 25.12.: „wenn jemand eingibt 100 €, dann wird das nächstgünstigste Outfit
@@ -1317,7 +1327,8 @@ const WIDER = [2, 5];
 export async function fulfillOrNext(plans: OutfitPlan[], context: FulfillContext): Promise<Outfit[]> {
   const over: Outfit[] = [];
   const diag = context.diag ?? emptyDiag();
-  const ctx = { ...context, diag, overBudget: over };
+  const { provider, left, only } = sparingSearches(context.provider, MOST_SEARCHES);
+  const ctx = { ...context, provider, diag, overBudget: over };
   const wider = ctx.request.maxBudget ? WIDER.map((n) => ({ wider: n })) : [];
   const wished = plans.some((plan) => plan.pieces.some((p) => p.must));
   const steps: Pick<FulfillContext, 'wider' | 'looseWish'>[] = [
@@ -1333,6 +1344,10 @@ export async function fulfillOrNext(plans: OutfitPlan[], context: FulfillContext
   over.sort((a, b) => a.budget!.total - b.budget!.total);
   for (const step of steps) {
     if (outfits.length || over.length) break;
+    if (step.wider === WIDER[0] && left() < KEPT_SEARCHES) continue;
+    // was schon da ist, reicht: neu gesucht wird nur, was fehlt
+    only(diag.missing?.length ? diag.missing : null);
+    diag.missing = diag.tooDear = undefined;
     outfits = await fulfillPlans(plans, { ...ctx, ...step, quitEarly: step !== steps.at(-1) });
   }
   return outfits.length ? outfits : over.slice(0, 3);
