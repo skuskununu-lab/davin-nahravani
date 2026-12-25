@@ -38,6 +38,7 @@ import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
 import { withWardrobe, type OutfitPlan } from './plan';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import { cachedResearch, researchKey, type StyleResearch } from './research';
+import { chatWishes, wishText, withWishes } from './wishes';
 
 const MODEL = 'claude-opus-5-5';
 
@@ -199,6 +200,15 @@ function fabricRule(fabrics: FabricId[]): string {
   return `Fabrics are binding (${parts.join('; ')}); write the fabric into each of these search texts. Every outfit needs at least one piece in a chosen fabric.`;
 }
 
+/** im Chat verlangte Teile (Davin 25.12.): die KI plant das Outfit um sie herum, withWishes stellt sicher, dass sie drin sind */
+function wishRule(body: StylistRequestBody, request: OutfitRequest): string {
+  const wishes = body.askFirst ? [] : chatWishes(body, request);
+  if (!wishes.length) return '';
+  return `Pieces the user asked for in this chat: ${wishes
+    .map((w) => `${wishText(w, request.gender)} (${w.slot})`)
+    .join('; ')}. Hard rule: every one of the 3 outfits contains each of them, exactly this kind, material and colour, named in its search text, also when the budget is small (never a cheaper material instead). Vary cut and details, and build the other pieces around them.`;
+}
+
 /** „Günstiger“, „Etwas wärmer bitte“ sagt nichts über den Stil */
 const ONLY_ADJUST =
   /^(?:(?:bitte|etwas|mach(?:e)? es|please|make it|a bit)\s+)*(?:wärmer|günstiger|billiger|warmer|cheaper)(?:\s+(?:bitte|please))?[.!]*$/i;
@@ -350,6 +360,7 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
           .join('\n')}`
       : '',
     history ? `Conversation so far:\n${history}` : '',
+    wishRule(body, request),
     body.message?.trim()
       ? `Newest message from the user: ${body.message.trim()}${
           photoStyle ? '\n(It adjusts the style of the photos: more, less or none of something they show.)' : ''
@@ -560,6 +571,9 @@ export async function finishPlan(
     buttons: body.images?.length || request.styleText ? '' : request.styles.join(' '),
   };
   const styleOf = (title: string) => hintFor({ ...sources, title }) ?? hintFromNote(research);
+  const wishes = chatWishes(body, request);
+  // „Lederjacke“ heißt nicht, dass auch Hose und Oberteil aus Leder sein müssen
+  request.fabrics = request.fabrics.filter((f) => baseRequest.fabrics.includes(f) || !wishes.some((w) => w.fabrics.includes(f)));
   const planned: OutfitPlan[] = out.outfits.map((o) => {
     const style = styleOf(o.title);
     return {
@@ -567,7 +581,7 @@ export async function finishPlan(
       description: o.description,
       // Uhr nur, wenn sie für diese Anfrage erlaubt ist (egal was die KI meint)
       pieces: o.pieces
-        .filter((p) => p.type !== 'watch' || watchAllowed(request, message))
+        .filter((p) => p.type !== 'watch' || watchAllowed(request, message) || wishes.some((w) => w.type === 'watch'))
         .map((p) => ({
           slot: GARMENTS[p.type].slot,
           type: p.type,
@@ -583,7 +597,8 @@ export async function finishPlan(
     ...(body.history ?? []).filter((m) => m.role === 'user').map((m) => m.text),
   ];
   const wardrobe = ownProducts(body.wardrobe);
-  const plans = withBigPiece(withWardrobe(planned, wardrobe, request), request, [...said, message].filter(Boolean).join('\n'));
+  const complete = withBigPiece(withWardrobe(planned, wardrobe, request), request, [...said, message].filter(Boolean).join('\n'));
+  const plans = withWishes(complete, wishes, request, wardrobe);
   if (provider.defer) {
     // je Foto höchstens ein Stil: weitere Namen im Text beschreiben meist nur einzelne Teile
     const seenStyles = styleNamesIn(styleNames, body.images?.length ?? 0);
@@ -614,7 +629,7 @@ export async function finishPlan(
   return {
     mode,
     products: provider.id,
-    reply: aiReply(reply, outfits, request, locale),
+    reply: aiReply(reply, outfits, request, locale, plans),
     request,
     outfits,
     suggestions,

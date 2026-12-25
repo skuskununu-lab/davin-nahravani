@@ -9,8 +9,9 @@ import { ProductSourceError, type ProductProvider } from '@/services/products/ty
 import { normalizeRequest, type Locale, type Outfit, type OutfitRequest, type Product } from '@/services/types';
 
 import { applyChatMessage, generateOutfits } from './engine';
-import { demoPlan, trendPlan, withWardrobe } from './plan';
+import { demoPlan, trendPlan, withWardrobe, type OutfitPlan } from './plan';
 import type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
+import { chatWishes, meets, wishesOf, withWishes, type Wish } from './wishes';
 
 /** Eigene Teile aus der Anfrage in Produkte umwandeln (ohne Foto-Daten). */
 export function ownProducts(items?: OwnItemPayload[]): Product[] {
@@ -46,22 +47,26 @@ export function askFirstReply(locale: Locale, own: Product[]): { reply: string; 
   };
 }
 
-export function budgetNote(outfits: Outfit[], request: OutfitRequest, locale: Locale): string {
+export function budgetNote(outfits: Outfit[], request: OutfitRequest, locale: Locale, wishes: Wish[] = []): string {
+  // „mit „schwarze Lederjacke““: so weiß die Person, woran es liegt
+  const wished = wishes.length ? `${locale === 'de' ? ' mit' : ' with'} ${quoted(wishes, locale)}` : '';
   const missed = outfits.filter((o) => o.budget && !o.budget.ok);
   if (!outfits.length) {
     if (request.maxBudget || request.maxItemPrice) {
       return locale === 'de'
-        ? ' Mit diesem Budget habe ich leider keine vollständigen Outfits gefunden – probier ein etwas höheres Budget.'
-        : " I couldn't find complete outfits within this budget – try a slightly higher one.";
+        ? ` Mit diesem Budget habe ich leider keine vollständigen Outfits${wished} gefunden – probier ein etwas höheres Budget.`
+        : ` I couldn't find complete outfits${wished} within this budget – try a slightly higher one.`;
     }
-    return locale === 'de' ? ' Ich habe leider nichts Passendes gefunden.' : " I couldn't find anything that fits.";
+    return locale === 'de'
+      ? ` Ich habe leider nichts Passendes${wished} gefunden.`
+      : ` I couldn't find anything that fits${wished}.`;
   }
   const miss = budgetMiss(outfits, request.maxBudget);
   if (miss) {
     const c = miss.cheapest ? Math.round(miss.cheapest) : null;
     return locale === 'de'
-      ? ` Ein ganzes Outfit für ${miss.max} € gibt es leider nicht.${c ? ` Das günstigste, das ich finden konnte, kostet ${c} €.` : ''}`
-      : ` There is no complete outfit for €${miss.max}.${c ? ` The cheapest one I found costs €${c}.` : ''}`;
+      ? ` Ein ganzes Outfit${wished} für ${miss.max} € gibt es leider nicht.${c ? ` Das günstigste, das ich finden konnte, kostet ${c} €.` : ''}`
+      : ` There is no complete outfit${wished} for €${miss.max}.${c ? ` The cheapest one I found costs €${c}.` : ''}`;
   }
   if (missed.length && request.maxBudget) {
     return locale === 'de'
@@ -71,10 +76,33 @@ export function budgetNote(outfits: Outfit[], request: OutfitRequest, locale: Lo
   return '';
 }
 
-export function demoReply(body: StylistRequestBody, understood: string[], outfits: Outfit[], request: OutfitRequest): string {
+const quoted = (wishes: Wish[], locale: Locale) =>
+  wishes.map((w) => (locale === 'de' ? `„${w.said}“` : `“${w.said}”`)).join(locale === 'de' ? ' und ' : ' and ');
+
+/** Ein verlangtes Teil gab es gerade nicht genau so (s. fulfillOrNext): das steht ehrlich dabei, Kunstleder heißt auch so */
+export function wishNote(outfits: Outfit[], wishes: Wish[], locale: Locale): string {
+  const inLooks = (w: Wish) => outfits.map((o) => o.items.find((p) => p.slot === w.slot));
+  const missed = wishes.filter((w) => inLooks(w).some((p) => p && p.source !== 'own' && !meets(p, w)));
+  if (!missed.length) return '';
+  const faux = missed.some(
+    (w) => !w.fabrics.includes('fauxleather') && inLooks(w).some((p) => p?.fabrics.includes('fauxleather')),
+  );
+  return locale === 'de'
+    ? ` Genau so habe ich ${quoted(missed, locale)} gerade nicht gefunden. Ich zeige dir, was am nächsten kommt${faux ? ' (Kunstleder, kein echtes Leder)' : ''}.`
+    : ` I couldn't find ${quoted(missed, locale)} exactly like that. This is the closest match${faux ? ' (faux leather, not real leather)' : ''}.`;
+}
+
+export function demoReply(
+  body: StylistRequestBody,
+  understood: string[],
+  outfits: Outfit[],
+  request: OutfitRequest,
+  plans: OutfitPlan[] = [],
+): string {
   const locale: Locale = body.locale ?? 'de';
   const n = outfits.length;
-  if (!n) return budgetNote(outfits, request, locale).trim();
+  const wishes = wishesOf(plans);
+  if (!n) return budgetNote(outfits, request, locale, wishes).trim();
   const hasImages = (body.images?.length ?? 0) > 0;
   let reply: string;
   if (locale === 'de') {
@@ -92,12 +120,20 @@ export function demoReply(body: StylistRequestBody, understood: string[], outfit
       : `Here are ${n} outfits based on your choices.`;
     if (hasImages) reply += ' (Only the real AI can look at photos – the demo AI reads your text.)';
   }
-  return reply + budgetNote(outfits, request, locale);
+  return reply + wishNote(outfits, wishes, locale) + budgetNote(outfits, request, locale, wishes);
 }
 
 /** Antwort der echten KI + Budget-Hinweis */
-export function aiReply(base: string, outfits: Outfit[], request: OutfitRequest, locale: Locale): string {
-  return outfits.length ? base + budgetNote(outfits, request, locale) : budgetNote(outfits, request, locale).trim();
+export function aiReply(
+  base: string,
+  outfits: Outfit[],
+  request: OutfitRequest,
+  locale: Locale,
+  plans: OutfitPlan[] = [],
+): string {
+  const wishes = wishesOf(plans);
+  const budget = budgetNote(outfits, request, locale, wishes);
+  return outfits.length ? base + wishNote(outfits, wishes, locale) + budget : budget.trim();
 }
 
 export function demoStylist(body: StylistRequestBody): StylistResponseBody {
@@ -163,7 +199,7 @@ export async function demoStylistWithProvider(
   const planned = live
     ? trendPlan(request, { locale, seed: body.seed, ownItems: own })
     : demoPlan(request, { locale, taste: body.taste, seed: body.seed, ownItems: own });
-  const plans = withWardrobe(planned, wardrobe, request, true);
+  const plans = withWishes(withWardrobe(planned, wardrobe, request, true), chatWishes(body, request), request, wardrobe);
   if (provider.defer) {
     return {
       mode: 'demo',
@@ -187,7 +223,7 @@ export async function demoStylistWithProvider(
   return {
     mode: 'demo',
     products: provider.id,
-    reply: demoReply(body, understood, outfits, request),
+    reply: demoReply(body, understood, outfits, request, plans),
     request,
     outfits,
   };

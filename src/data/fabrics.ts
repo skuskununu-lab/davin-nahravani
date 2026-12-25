@@ -93,7 +93,7 @@ export const FABRICS = {
   fauxleather: f(
     'Kunstleder',
     'Faux leather',
-    /kunst(?:wild)?leder|leder(?:imitat|optik)|(?:faux|vegan|fake|imitation|synthetic)[\s-]*(?:leather|suede)|vegan\w* leder/i,
+    /kunst(?:wild)?leder|leder(?:imitat|[\s-]?optik|[\s-]?look)|(?:faux|vegan|fake|imitation|synthetic|\bpu)[\s-]*(?:leather|suede)|(?:vegan\w*|unecht\w*|\bpu)[\s-]*(?:wild)?leder|(?:leather|suede)[\s-]*(?:effect|look|like|imitation)/i,
     'technical',
     HEAVY,
   ),

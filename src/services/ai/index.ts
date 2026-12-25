@@ -244,7 +244,9 @@ async function completeDeferred(
   // (liegen sie über dem Budget, steht schon das da)
   if (outfits.length && diag.fewPieces && outfits[0].budget?.ok !== false)
     notice ??= i18n.t('results.fewPieces', { lng: locale, count: outfits.length });
-  const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
+  const reply = understood
+    ? demoReply(body, understood, outfits, request, plans)
+    : aiReply(replyBase ?? '', outfits, request, locale, plans);
   return { ...data, reply, outfits, notice, products, deferred: undefined };
 }
 

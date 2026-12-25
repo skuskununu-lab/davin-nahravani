@@ -93,6 +93,11 @@ export function slotCap(
   return caps.length ? Math.floor(Math.min(...caps)) : null;
 }
 
+/** ein im Chat verlangtes Teil darf mehr vom Budget kosten als sein üblicher Anteil: eine Lederjacke ist nie billig */
+export const WISH_SHARE = 0.7;
+/** bis hierher bleibt für die anderen Teile daneben wenig übrig: für sie gilt dann nur die Preisklasse als Untergrenze */
+export const WISH_TIGHT = 1000;
+
 /** Ab hier ist das Outfit nah genug am Budget: 450 € → 383 €, 450.000 € → 382.500 €. Ohne Budget keine Untergrenze. */
 export function budgetFloor(max: number | null | undefined): number | null {
   return max && max > 0 ? Math.round(max * BUDGET_GOOD) : null;
@@ -183,13 +188,15 @@ export interface FitResult {
 /**
  * Bringt ein Outfit unter das Gesamtbudget: tauscht teure Teile gegen
  * günstigere Treffer aus demselben Bereich (`pools`) und lässt notfalls
- * Mütze/Accessoire weg. Kommt es trotzdem nicht hin, steht das in `budget.ok`.
+ * Mütze/Accessoire weg (nie eins aus `keep`: das hat die Person verlangt). Kommt es trotzdem nicht hin, steht das in `budget.ok`.
  */
 export function fitToBudget(
   items: Product[],
   pools: Partial<Record<Slot, Product[]>>,
   req: Pick<OutfitRequest, 'maxBudget' | 'maxItemPrice'>,
+  keep: Slot[] = [],
 ): FitResult {
+  const canDrop = (slot: Slot) => OPTIONAL_SLOTS.includes(slot) && !keep.includes(slot);
   let current = [...items];
   const itemCap = hardItemCap(req);
   // 1. Pro-Teil-Grenze: zu teure Teile ersetzen oder (wenn optional) weglassen
@@ -200,7 +207,7 @@ export function fitToBudget(
         .filter((p) => p.price <= itemCap && !current.some((c) => c.id === p.id))
         .sort((a, b) => b.price - a.price)[0];
       if (alt) return [alt];
-      return OPTIONAL_SLOTS.includes(item.slot) ? [] : [item];
+      return canDrop(item.slot) ? [] : [item];
     });
   }
 
@@ -236,7 +243,7 @@ export function fitToBudget(
       continue;
     }
     const drop = current
-      .filter((p) => OPTIONAL_SLOTS.includes(p.slot) && p.source !== 'own')
+      .filter((p) => canDrop(p.slot) && p.source !== 'own')
       .sort((a, b) => b.price - a.price)[0];
     if (drop) {
       current = current.filter((p) => p.id !== drop.id);

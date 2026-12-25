@@ -19,6 +19,7 @@ import { OCCASION_STYLES, trendPieces } from '@/data/trends';
 
 import { STYLE_TITLES, generateOutfits, neededSlots, seededRandom } from './engine';
 import { avoidedTypes } from './intent';
+import type { Wish } from './wishes';
 
 export interface PlanPiece {
   slot: Slot;
@@ -35,6 +36,8 @@ export interface PlanPiece {
   ownItemId?: string | null;
   /** hat die Person selbst genannt („mit Schal“): macht nie Platz für die Uhr, die sonst das Budget trägt */
   wished?: boolean;
+  /** im Chat verlangt: nur ein Teil, das so ist, kommt ins Outfit (s. wishes.ts) */
+  must?: Wish;
   /** Stil des ganzen Outfits (setzt die App selbst, s. OutfitPlan) */
   style?: StyleHint;
   /** der Stil kommt aus Fotos oder eigenen Worten (setzt die App selbst, s. FulfillContext) */

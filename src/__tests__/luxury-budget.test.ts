@@ -340,7 +340,8 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
       };
       expect(await types([])).toEqual([['watch'], ['watch']]);
       expect(await types([{ role: 'user', text: 'Bitte keine Uhr.' }])).toEqual([['jewelry'], ['jewelry']]);
-      expect(await types([{ role: 'user', text: 'Mit Schal bitte.' }])).toEqual([[], ['scarf']]);
+      // im Chat verlangt: dann in jedem Outfit (Davin 25.12.)
+      expect(await types([{ role: 'user', text: 'Mit Schal bitte.' }])).toEqual([['scarf'], ['scarf']]);
       const notes = (text: string) => ({
         preferences: { notes: text, likeColors: [], avoidColors: [], likeTypes: [], avoidTypes: [], likeBrands: [] },
       });
