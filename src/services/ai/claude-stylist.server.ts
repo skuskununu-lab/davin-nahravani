@@ -151,12 +151,13 @@ How you plan an outfit:
     guide ? 'and let the style decide the colours, prints and volume' : 'build on neutrals with at most one accent colour'
   }.
 - Garment type "watch" only if the request contains a line starting with "Watch:"; otherwise never plan one.
-- ${
+- The 3 outfits are three deliberate readings of the same wish, never one outfit in three colours: outfit 1 its classic, most typical form; outfit 2 more modern and a little more relaxed; outfit 3 another silhouette (other volume, length or layering) with its own key piece. ${
     guide
-      ? 'The 3 outfits use different pieces, but all of them stay in the style and mood of this request'
-      : 'The 3 outfits must be clearly different (different main pieces or colour story)'
+      ? 'All of them stay fully in the style and mood of this request; if the style allows only one of these readings, vary the key pieces instead'
+      : 'Each has its own main pieces and colour story'
   }.
-- Shoes are chosen for each outfit on their own: they must fit that outfit's style, occasion and weather (and the user's liked/never-wear shoes). Each of the 3 outfits gets different shoes (another shoe model, colour or material – not 3 times the same search). Name the exact shoe in the search text, e.g. "men's brown suede Chelsea boots", "men's grey green suede retro sneakers", "women's black leather platform loafers" – never just "men's black sneakers".
+- Before you write an outfit down, look at it as a whole: one clear idea, balanced volume, materials that belong together, plain and loud pieces in the right proportion for the style, shoes that finish it. Replace every piece that looks random.
+- Shoes are chosen for each outfit on their own: they must fit that outfit's style, occasion and weather (and the user's liked/never-wear shoes). Each of the 3 outfits gets different shoes (another kind of shoe where the style has more than one, e.g. loafers, boots and sneakers, otherwise another model, colour or material – not 3 times the same search). Name the exact shoe in the search text, e.g. "men's brown suede Chelsea boots", "men's grey green suede retro sneakers", "women's black leather platform loafers" – never just "men's black sneakers".
 - Dress the person for their age (if known): use the age hint you get, unless the user explicitly asks for a different vibe. Never make someone look older or younger than they want.
 - If a clothing size is known, mention it naturally only when useful (e.g. "in M"); do not put sizes into the search text.
 - Every piece must be buyable right now in the user's size (Davin's rule): prefer current, widely stocked items; never plan limited drops, pre-orders or pieces that are usually sold out.

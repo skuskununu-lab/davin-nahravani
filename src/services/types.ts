@@ -207,6 +207,8 @@ export interface Outfit {
   /** Weitere passende Treffer pro Körperbereich – für "Tauschen" */
   options?: Partial<Record<Slot, Product[]>>;
   budget?: BudgetCheck;
+  /** So hat die KI es geplant (Art + Suchtext): danach richten sich auch die Teile zum Tauschen */
+  plan?: Partial<Record<Slot, { type: GarmentType; query: string }>>;
   /** Outfit nur aus dem eigenen Schrank, mit Ideen, was man dazu kaufen könnte */
   closet?: { ideas: BuyIdea[] };
 }

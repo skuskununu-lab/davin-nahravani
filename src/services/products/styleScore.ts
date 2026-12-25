@@ -35,11 +35,20 @@ export interface StyleFeatures {
   /** auffällig: großer Aufdruck, Logo, Neon … */
   loud: boolean;
   leather: 'black' | 'brown' | null;
+  /** weit oder eng geschnitten; null = normal oder nicht bekannt */
+  cut: 'wide' | 'slim' | null;
+  /** Trainingsjacke, Jogginghose, Fleece … (Schuhe zählen nicht: Sneaker gehen auch zum Sakko) */
+  sporty: boolean;
+  /** Sakko, Pumps, Bundfalte, Seide, Kaschmir … */
+  fine: boolean;
+  denim: boolean;
 }
 
 /** So hat die KI das Outfit geplant (Bereich → Teil): mutige Stile aus Fotos und Worten sind dann kein Stilbruch */
 export type Planned = Partial<Record<Slot, Wanted>>;
 
+const cutOf = (traits: TraitId[]): StyleFeatures['cut'] =>
+  traits.includes('oversized') === traits.includes('slim') ? null : traits.includes('slim') ? 'slim' : 'wide';
 const clamp = (v: number) => Math.max(1, Math.min(5, v));
 
 const featuresOf = (type: GarmentType, text: string, hex = '', seen: TraitId[] = []): StyleFeatures =>
@@ -56,12 +65,10 @@ const features = remember((key): StyleFeatures => {
     if (c.l < 0.2) leather = 'black';
     else if (c.h >= 10 && c.h <= 45 && c.s > 0.18 && c.l < 0.6) leather = 'brown';
   }
+  const all = [...traitsIn(text), ...seen];
+  const dressy = DRESSY.test(text) || hasEffect(seen, 'dressy');
   return {
-    formality: clamp(
-      base.formality +
-        Number(DRESSY.test(text) || hasEffect(seen, 'dressy')) -
-        Number(CASUAL.test(text) || hasEffect(seen, 'casual')),
-    ),
+    formality: clamp(base.formality + Number(dressy) - Number(CASUAL.test(text) || hasEffect(seen, 'casual'))),
     warmth: clamp(
       base.warmth +
         Number(WARMER.test(text) || hasEffect(seen, 'warmer')) -
@@ -70,6 +77,10 @@ const features = remember((key): StyleFeatures => {
     pattern: PATTERN.test(text) || hasEffect(seen, 'pattern'),
     loud: LOUD.test(text) || hasEffect(seen, 'loud'),
     leather,
+    cut: cutOf(all),
+    sporty: base.slot !== 'shoes' && all.includes('sporty'),
+    fine: dressy || type === 'blazer' || type === 'heels',
+    denim: base.slot !== 'shoes' && (type === 'jeans' || all.includes('denim')),
   };
 });
 
@@ -88,8 +99,8 @@ export function formalityOf(p: Product): number {
   return p.source === 'channel3' ? styleFeatures(p).formality : p.formality;
 }
 
-/** Merkmale für den Vergleich zweier Teile: color = geplante Farbe, wenn das Teil sie hat; plan = wie schick es geplant war */
-type PairFeatures = StyleFeatures & { color?: string; plan?: number };
+/** Merkmale für den Vergleich zweier Teile: color = geplante Farbe, wenn das Teil sie hat; plan = wie das Teil geplant war */
+type PairFeatures = StyleFeatures & { color?: string; plan?: StyleFeatures; calm?: boolean };
 
 /**
  * Bei einem Stil aus Fotos oder Worten gehören Muster-Mix, Farbblöcke und „Bandshirt zur Anzughose“ oft dazu (Davin
@@ -101,20 +112,42 @@ function pairFeatures(p: Product, planned?: Planned): PairFeatures {
   const wanted = planned?.[p.slot];
   if (!wanted) return f;
   const plan = featuresOf(wanted.type, wanted.query);
+  if (wanted.calm) return { ...f, plan, calm: true };
   const colors = colorsInText(wanted.query);
   const color = colors.length && showsColor(p, colors) ? colors.join() : undefined;
-  return { ...f, pattern: f.pattern && !plan.pattern, loud: f.loud && !plan.loud, plan: plan.formality, color };
+  return { ...f, pattern: f.pattern && !plan.pattern, loud: f.loud && !plan.loud, plan, color };
 }
 
 /** Unterschied „schick zu lässig“ zweier Teile; einen Kontrast, den die KI selbst geplant hat, zählt er nicht mit */
 function formalityBreak(a: PairFeatures, b: PairFeatures): number {
   const gap = Math.abs(a.formality - b.formality);
-  const planned = Math.abs((a.plan ?? 0) - (b.plan ?? 0));
-  return a.plan && b.plan && planned >= 2 ? gap - planned : gap;
+  const planned = a.plan && b.plan && !a.calm ? Math.abs(a.plan.formality - b.plan.formality) : 0;
+  return planned >= 2 ? gap - planned : gap;
+}
+
+/** Trainingsjacke zum Sakko oder zur Seidenbluse: sieht nach Zufall aus, außer die KI hat es genau so geplant */
+function sportBreak(a: PairFeatures, b: PairFeatures): boolean {
+  const mixes = (x: StyleFeatures, y: StyleFeatures) => (x.sporty && y.fine) || (x.fine && y.sporty);
+  return mixes(a, b) && !(a.plan && b.plan && mixes(a.plan, b.plan));
 }
 
 /** genau diese zwei verschiedenen Farben hat die KI zusammen geplant */
 const plannedColors = (a: PairFeatures, b: PairFeatures) => !!a.color && !!b.color && a.color !== b.color;
+
+/** harte Stilbrüche zwischen zwei Teilen: ein Outfit mit einem davon wird nicht gezeigt (s. isBroken in fulfill.ts) */
+function pairBreaks(a: Product, b: Product, fa: PairFeatures, fb: PairFeatures): string[] {
+  // zwei eigene Teile hat die Person selbst so gewählt
+  if (a.source === 'own' && b.source === 'own') return [];
+  const together = plannedColors(fa, fb);
+  const out: string[] = [];
+  if (!together && colorsClash(a.colorHex, b.colorHex)) out.push('farbe');
+  if (!together && fa.leather && fb.leather && fa.leather !== fb.leather) out.push('leder');
+  if (formalityBreak(fa, fb) >= 3) out.push('schick');
+  else if (sportBreak(fa, fb)) out.push('sport');
+  if (fa.pattern && fb.pattern) out.push('muster');
+  if (fa.loud && fb.loud) out.push('laut');
+  return out;
+}
 
 /** Wie gut passen zwei Teile zusammen? 0 = neutral, negativ = Stilbruch */
 function pairPoints(a: Product, b: Product, fa: PairFeatures, fb: PairFeatures): number {
@@ -126,10 +159,18 @@ function pairPoints(a: Product, b: Product, fa: PairFeatures, fb: PairFeatures):
   }
   if (fa.pattern && fb.pattern) s -= 2;
   if (fa.loud && fb.loud) s -= 1.5;
+  // ein auffälliges Teil je Outfit reicht
+  else if (!(fa.pattern && fb.pattern) && ((fa.pattern && fb.loud) || (fa.loud && fb.pattern))) s -= 1;
   if (fa.leather && fb.leather && fa.leather !== fb.leather && !planned) s -= 2.5;
   const gap = formalityBreak(fa, fb);
   if (gap >= 3) s -= 3;
+  else if (sportBreak(fa, fb)) s -= 2;
   else if (gap === 2) s -= 0.3;
+  // Schnitte: weit braucht schmal oder normal dazu, eng zu eng genauso (Davin 25.12.: „Passen Schnitte und Proportionen?“)
+  const both = (test: (f: StyleFeatures) => unknown) => test(fa) && test(fb) && !(fa.plan && fb.plan && test(fa.plan) && test(fb.plan));
+  if ([a.slot, b.slot].sort().join() === 'bottom,top' && (both((f) => f.cut === 'wide') || both((f) => f.cut === 'slim'))) s -= 0.7;
+  // Jeansjacke zur Jeans, wenn es nicht so geplant ist
+  if (both((f) => f.denim)) s -= 0.7;
   // dicker Mantel zur kurzen Hose
   const shorts = a.type === 'shorts' || b.type === 'shorts';
   if (shorts && Math.max(a.slot === 'outer' ? fa.warmth : 0, b.slot === 'outer' ? fb.warmth : 0) >= 4) s -= 3;
@@ -146,6 +187,8 @@ export interface Wanted {
   style?: StyleHint;
   /** der Stil kommt aus Fotos oder eigenen Worten */
   exactStyle?: boolean;
+  /** nur Knöpfe getippt: Muster-Mix, beißende Farben und „schick zu lässig“ sind auch dann ein Stilbruch, wenn die KI sie plant */
+  calm?: boolean;
 }
 
 /** Wünsche der Person, die bei der Auswahl der Teile zählen */
@@ -229,6 +272,11 @@ export function pieceScore(
   if (f.loud && !plan.loud) s -= 0.7;
   // … und umgekehrt: das geplante Muster fehlt
   if (plan.pattern && !f.pattern) s -= 0.7;
+  // die Schnitte hat die KI für das ganze Outfit abgestimmt: enge statt weiter Hose macht eine andere Silhouette
+  if (plan.cut && f.cut && plan.cut !== f.cut) s -= 1.5;
+  else if (plan.cut === 'wide' && !f.cut) s -= 0.3;
+  else if (f.cut && /\b(?:straight|regular|gerade)/i.test(wanted.query)) s -= 0.5;
+  if (f.sporty && !plan.sporty) s -= 1.5;
   const title = `${p.name.de} ${p.name.en}`.toLowerCase();
   // die Shop-Suche liefert kurze Hosen auch für „Hose“
   if (wanted.type !== 'shorts' && p.slot === 'bottom' && SHORTS.test(title)) s -= 3;
@@ -285,6 +333,8 @@ export interface ComboSlot {
 const MAX_COMBOS = 3000;
 /** ein optionales Teil weglassen kostet so viel → es fällt nur bei einem echten Stilbruch weg */
 const DROP_POINTS = -1.2;
+/** ein harter Stilbruch wiegt so viel wie „über dem Budget“: beides wird nicht gezeigt */
+const BREAK_POINTS = 3;
 
 /**
  * Preisklasse (Davin 24.12.: „nicht irgendwelche Billigsachen in ultra teuren Outfits“): wievielmal so teuer das teuerste
@@ -293,6 +343,12 @@ const DROP_POINTS = -1.2;
 export function priceSpread(items: Product[]): number {
   const levels = items.filter((p) => p.source !== 'own' && p.slot !== 'accessory').map((p) => p.price / SLOT_SHARE[p.slot]);
   return levels.length ? Math.max(...levels) / Math.min(...levels) : 1;
+}
+
+/** so viele verschiedene kräftige Farben hat das Outfit; was die KI in dieser Farbe geplant hat, zählt nicht */
+function accents(items: Product[], features: Map<Product, PairFeatures>): number {
+  const strong = items.filter((p) => !isNeutralHex(p.colorHex) && !features.get(p)?.color);
+  return strong.filter((p, i) => strong.findIndex((o) => colorsTonal(o.colorHex, p.colorHex)) === i).length;
 }
 
 /**
@@ -314,11 +370,12 @@ export function bestCombo(
   const all = [...fixed, ...lists.flatMap((s) => s.list.map((c) => c.p))];
   const features = new Map(all.map((p) => [p, pairFeatures(p, planned)]));
   const pairs = new Map<Product, Map<Product, number>>();
+  const breakPoints = (a: Product, b: Product) => BREAK_POINTS * pairBreaks(a, b, features.get(a)!, features.get(b)!).length;
   const pair = (a: Product, b: Product) => {
     const row = pairs.get(a) ?? new Map<Product, number>();
     pairs.set(a, row);
     let v = row.get(b);
-    if (v === undefined) row.set(b, (v = pairPoints(a, b, features.get(a)!, features.get(b)!)));
+    if (v === undefined) row.set(b, (v = pairPoints(a, b, features.get(a)!, features.get(b)!) - breakPoints(a, b)));
     return v;
   };
   let best: { items: Product[]; points: number } = { items: [], points: -Infinity };
@@ -329,6 +386,7 @@ export function bestCombo(
       else if (money.floor && price < money.floor) total -= 5 * (1 - price / money.floor);
       // bis zum Vierfachen ist es dieselbe Preisklasse, jede weitere Verdopplung zählt so viel wie ein kleiner Stilfehler
       total -= 3 * Math.max(0, Math.log2(priceSpread(items)) - 2);
+      total -= 1.5 * Math.max(0, accents(items, features) - 2);
       if (total > best.points) best = { items: items.slice(fixed.length), points: total };
       return;
     }
@@ -350,20 +408,21 @@ export function fitsWith(p: Product, others: Product[], planned?: Planned): numb
   return others.reduce((sum, o) => sum + pairPoints(o, p, pairFeatures(o, planned), f), 0);
 }
 
+/**
+ * Note für das ganze Outfit (Davin 25.12., Phase 5): im Schnitt je Teil, wie gut es zum Plan der KI, zum Wetter und zu den
+ * anderen Teilen passt. Um 0 = wie geplant, darunter weicht es ab. Preis, Größe und No-Go-Farben prüft fulfill.ts extra,
+ * die gleicht keine Note aus.
+ */
+export function lookGrade(items: Product[], plan: Planned, temperature: number | null): number {
+  const points = items.map((p, i) => {
+    const wanted = plan[p.slot];
+    return (p.source !== 'own' && wanted ? pieceScore(p, wanted, { temperature }) : 0) + fitsWith(p, items.slice(0, i), plan);
+  });
+  return points.reduce((a, b) => a + b, 0) / Math.max(1, items.length);
+}
+
 /** harte Stilbrüche eines Outfits (leer = stimmig); auch für Tests und die Messung alt gegen neu */
 export function styleBreaks(items: Product[], planned?: Planned): string[] {
   const f = items.map((p) => pairFeatures(p, planned));
-  const out: string[] = [];
-  items.forEach((a, i) =>
-    items.slice(i + 1).forEach((b, k) => {
-      const j = i + 1 + k;
-      const together = plannedColors(f[i], f[j]);
-      if (!together && colorsClash(a.colorHex, b.colorHex)) out.push('farbe');
-      if (!together && f[i].leather && f[j].leather && f[i].leather !== f[j].leather) out.push('leder');
-      if (formalityBreak(f[i], f[j]) >= 3) out.push('schick');
-    }),
-  );
-  if (f.filter((x) => x.pattern).length > 1) out.push('muster');
-  if (f.filter((x) => x.loud).length > 1) out.push('laut');
-  return out;
+  return items.flatMap((a, i) => items.slice(i + 1).flatMap((b, k) => pairBreaks(a, b, f[i], f[i + 1 + k])));
 }

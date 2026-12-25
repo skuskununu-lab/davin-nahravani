@@ -31,7 +31,7 @@ import { completeLook, REQUIRED, wrongKind } from './pieceKind';
 import { boughtIn, otherPieces, samePiece } from './samePiece';
 import { plainText, shorterText, shopText } from './shopText';
 import { inSize } from './sizes';
-import { bestCombo, byStyle, fitsWith, formalityGap, pieceScore, styleBreaks, type ComboSlot, type Planned } from './styleScore';
+import { bestCombo, byStyle, fitsWith, formalityGap, lookGrade, pieceScore, styleBreaks, type ComboSlot, type Planned } from './styleScore';
 import { watchCap, watchFloor } from './watches';
 import {
   isAngledFallback,
@@ -44,7 +44,7 @@ import {
   type ProductProvider,
   type ProductQuery,
 } from './types';
-import { breaksFabric, byFabric, byPlannedColor, colorsInText, hitsNoGoColor, showsColor } from './userRules';
+import { breaksFabric, byFabric, byPlannedColor, colorIdsOf, colorsInText, hitsNoGoColor, showsColor } from './userRules';
 
 // Channel3 berechnet pro Suche, nicht pro Treffer → immer die volle Trefferzahl holen
 const OPTIONS_PER_SLOT = 30;
@@ -69,6 +69,10 @@ const SHOE_SEARCHES: Record<'men' | 'women', [GarmentType, string][]> = {
 // Davin 21.12. abends: weniger Suchen → 2 zusätzliche Schuh-Suchen, und die nur, wenn die Schuhe des Plans nicht reichen
 const EXTRA_SHOE_SEARCHES = 2;
 const SHOE_OPTIONS = 150;
+/** Abzug für ein Teil, das es in dieser Art und Farbe schon in einem anderen Outfit gibt: weniger als eine falsche Farbe */
+const SAME_AGAIN = 0.8;
+/** schlechtere Outfits (s. lookGrade) werden nicht gezeigt: im Schnitt ist jedes Teil anders als geplant */
+const MIN_GRADE = -2;
 /**
  * Schuhe zuerst prüfen (Davin 21.12. abends, S1): 16 Schuhe aus den Schuh-Suchen des Plans, gebraucht werden 3 Paare.
  * Seit 23.12. 16 statt 8: die neue Foto-KI ist günstiger, lehnt aber mehr schräge Paare ab (Davins Ja 23.12.).
@@ -629,9 +633,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         if (!outfit || (outfit.budget && !outfit.budget.ok)) return;
         // Farben beißen sich und es werden noch Teile geprüft: lieber kurz auf ein besseres Teil warten
         // (genauso, wenn es noch weit unter dem Budget liegt)
-        const better = styleBreaks(outfit.items, plannedOf(look.pieces)).includes('farbe') || outfit.budget?.low;
+        const better = isBroken(outfit) || styleBreaks(outfit.items, plannedOf(look.pieces)).includes('farbe') || outfit.budget?.low;
         if (tooCheap(outfit)) return;
         if (better && !lookKeys[index].every((k) => settled.has(k))) return;
+        if (isBroken(outfit)) return;
         used.push(...boughtIn([outfit]));
         titles.forEach((t) => usedTitles.add(t));
         shown.push({ index, outfit });
@@ -986,9 +991,20 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     return !own.length && !request.slots?.length;
   }
 
-  function plannedOf(pieces: PlanPiece[]): Planned | undefined {
-    if (!ctx.ownStyle) return undefined;
-    return Object.fromEntries(pieces.filter((p) => !p.ownItemId).map((p) => [p.slot, p]));
+  function plannedOf(pieces: PlanPiece[]): Planned {
+    return Object.fromEntries(pieces.filter((p) => !p.ownItemId).map((p) => [p.slot, { ...p, calm: !ctx.ownStyle }]));
+  }
+
+  function gradeOf(o: Outfit): number {
+    return lookGrade(o.items, o.plan ?? {}, request.temperature);
+  }
+
+  /**
+   * Schlechte Kombination: wird nicht gezeigt (Davin 25.12.: „Lieber keine künstlich erzwungene dritte Kombination als ein
+   * schlechtes Outfit“). Was die KI selbst so geplant hat, ist nie ein Fehler.
+   */
+  function isBroken(o: Outfit): boolean {
+    return styleBreaks(o.items, o.plan).length > 0 || gradeOf(o) < MIN_GRADE;
   }
 
   /** Outfits aus den Plänen zusammenstellen (gleiche Regeln für „sofort zeigen“ und den Rest) */
@@ -1030,6 +1046,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           p,
           points:
             pieceScore(p, piece, request, ctx.taste) -
+            // drei verschiedene Looks (Davin 25.12.): nicht schon wieder dieselbe Art in derselben Farbe
+            (used.some((q) => q.type === p.type && colorIdsOf(q)[0] === colorIdsOf(p)[0]) ? SAME_AGAIN : 0) -
             // Kleidung: Reihenfolge des Shops (passt zum Suchtext der KI); Schuhe: je weiter von vorne, desto besser (Regel 6l)
             (shoes ? Math.min(rank, 5) * 0.1 + (turn.get(p.id) ?? 0) * 0.05 : rank * 0.3),
         }));
@@ -1115,6 +1133,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         generatedBy: ctx.generatedBy,
         options,
         budget: fitted.budget,
+        plan: Object.fromEntries(
+          pieces.filter((p) => !p.ownItemId).map(({ slot, type, query }) => [slot, { type, query }]),
+        ),
       });
     }
     return outfits;
@@ -1125,7 +1146,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const looks = normalized
     .filter((_, i) => !shown.some((o) => o.index === i))
     .map((look) => ({ look, outfit: assemble([look], finalEnv, used, usedTitles).at(0) }));
-  const fits = (o?: Outfit): o is Outfit => !!o && (!o.budget || o.budget.ok) && !tooCheap(o);
+  const affordable = (o: Outfit) => (!o.budget || o.budget.ok) && !tooCheap(o);
+  const fits = (o?: Outfit): o is Outfit => !!o && affordable(o) && !isBroken(o);
   const missing = looks.filter((l) => !fits(l.outfit));
   if (missing.length) {
     // Notlösung (Davin 24.12.: „Ja, nur als Notlösung“): fehlt sonst ein Outfit, dürfen auch stark gedrehte Paare hinein
@@ -1153,7 +1175,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   // Budget ist hart (Davin 21.12.: nie überschreiten): Outfits über dem Budget werden nie gezeigt.
   // Passt keins, merkt sich die App die günstigsten für die Frage „Budget um bis zu 10 % erhöhen?“
   // Weit unter dem Budget (unter 70 %) ist genauso falsch (Davin 22.12.: „für 400.000 € kein Outfit für 10.000 €“)
-  const within = outfits.filter(fits);
+  // Gibt es nur schlechte Kombinationen, ist die beste davon besser als gar kein Outfit
+  const within = outfits.some(fits)
+    ? outfits.filter(fits)
+    : outfits.filter(affordable).sort((a, b) => gradeOf(b) - gradeOf(a)).slice(0, 1);
   if (ctx.diag && !within.length) {
     ctx.diag.tooCheap = Math.max(0, ...outfits.filter(tooCheap).map((o) => o.budget!.total));
     ctx.diag.tooDear = outfits.length > 0;
@@ -1163,11 +1188,14 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   }
   if (ctx.diag && within.length < normalized.length) {
     const ok = [...extraShoes, ...[...results.values()].flat()].filter((p) => !strict || okIds.has(p.id));
-    ctx.diag.fewPieces = [...required, ...(lead ? [lead.slot] : [])].some(
-      (slot) =>
-        otherPieces(ok.filter((p) => p.slot === slot)).length <
-        normalized.filter((l) => l.pieces.some((p) => p.slot === slot && !p.ownItemId)).length,
-    );
+    ctx.diag.fewPieces =
+      // … oder die übrigen Teile hätten kein gutes Outfit ergeben
+      outfits.some((o) => affordable(o) && isBroken(o)) ||
+      [...required, ...(lead ? [lead.slot] : [])].some(
+        (slot) =>
+          otherPieces(ok.filter((p) => p.slot === slot)).length <
+          normalized.filter((l) => l.pieces.some((p) => p.slot === slot && !p.ownItemId)).length,
+      );
   }
   if (ctx.overBudget) ctx.overBudget.splice(0, ctx.overBudget.length, ...outfits.filter((o) => o.budget && !o.budget.ok));
   return within.slice(0, 3);
