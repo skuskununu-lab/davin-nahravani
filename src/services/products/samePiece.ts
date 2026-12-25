@@ -30,19 +30,23 @@ const words = remember((text): string[] =>
 /** „Clarks“ und „Clark“, „adidas“ und „adidas Originals“ sind eine Marke */
 const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 3 && (a.startsWith(b) || b.startsWith(a)));
 
-const brandWords = (p: Product) => words(p.brand).filter((w) => w.length > 3 && !NO_SHOE_NAME.test(w));
+const brandWords = remember((brand) => words(brand).filter((w) => w.length > 3 && !NO_SHOE_NAME.test(w)));
+/** Wörter im Namen, die das Modell nennen können (die Marke steht noch dabei) */
+const shoeName = remember((name) => words(name).filter((w) => w.length > 2 && !NO_SHOE_NAME.test(w)));
+const otherName = remember((name) => words(name).filter((w) => w.length > 1 && !NO_NAME.test(w)));
 const sameBrand = (a: Product, b: Product): boolean => {
   const named = (p: Product, other: Product) =>
-    brandWords(p).some((w) => [...words(other.brand), ...words(other.name.de)].some((v) => alike(v, w)));
+    brandWords(p.brand).some((w) => [...words(other.brand), ...words(other.name.de)].some((v) => alike(v, w)));
   return a.brand.toLowerCase() === b.brand.toLowerCase() || named(a, b) || named(b, a);
 };
 
 /** so ähnlich dürfen zwei Farben höchstens sein, um als dieselbe zu gelten (Abstand in RGB) */
 const SAME_COLOR = 60;
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const rgb = remember((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
 const colorGap = (a: Product, b: Product) => Math.hypot(...rgb(a.colorHex).map((v, i) => v - rgb(b.colorHex)[i]));
 
-const photosOf = (p: Product) => [p.imageUrl, ...(p.gallery ?? [])].filter((u): u is string => !!u).map(photoId);
+const photo = remember(photoId);
+const photosOf = (p: Product) => [p.imageUrl, ...(p.gallery ?? [])].filter((u): u is string => !!u).map(photo);
 
 export function samePiece(a: Product, b: Product): boolean {
   if (a.id === b.id) return true;
@@ -51,13 +55,9 @@ export function samePiece(a: Product, b: Product): boolean {
   if (photosOf(a).some((u) => photos.includes(u))) return true;
   if (!sameBrand(a, b)) return false;
   const shoes = a.slot === 'shoes';
-  const brands = [...brandWords(a), ...brandWords(b)];
+  const brands = [...brandWords(a.brand), ...brandWords(b.brand)];
   const model = (p: Product) => [
-    ...new Set(
-      words(p.name.de).filter(
-        (w) => w.length > (shoes ? 2 : 1) && !(shoes ? NO_SHOE_NAME : NO_NAME).test(w) && !brands.some((v) => alike(v, w)),
-      ),
-    ),
+    ...new Set((shoes ? shoeName : otherName)(p.name.de).filter((w) => !brands.some((v) => alike(v, w)))),
   ];
   const [one, two] = [model(a), model(b)];
   const sameColor = colorGap(a, b) < SAME_COLOR;

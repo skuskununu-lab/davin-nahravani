@@ -25,7 +25,7 @@ const TRAITS = {
   animal: { words: /leopard|zebra|animal/, is: ['pattern'] },
   camo: { words: /\bcamo/, is: ['pattern'] },
   print: {
-    words: /paisley|batik|tie.?dye|bedruckt|gepunktet|polka|fair.?isle|norweger|argyle|all.?over|\bprint(?:s|ed)?\b/,
+    words: /paisley|batik|tie.?dye|bedruckt|gepunktet|polka|fair.?isle|norweger|argyle|all.?over|gemustert|\bpatterned\b|\bprint(?:s|ed)?\b/,
     is: ['pattern'],
   },
   graphic: {

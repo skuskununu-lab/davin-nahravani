@@ -5,7 +5,7 @@
  */
 import { colorsInText } from '@/services/products/userRules';
 
-import { hintOf, shortName, stylesNamed } from './styleLibrary';
+import { hintOf, shortName, stylesNamed, type StyleEntry } from './styleLibrary';
 import { traitsIn, type StyleHint, type TraitId } from './traits';
 
 /** ein Stilbild in Worten: „Goth with streetwear: black lace top, wide trousers …“ */
@@ -42,6 +42,15 @@ const CUTS: TraitId[] = ['oversized', 'slim'];
 /** „plain, no logos“ heißt: kein Logo zu sehen */
 const traitsSeen = (p: SeenPhoto): TraitId[] => traitsIn(splitWish(`${p.name} ${p.text}`).wanted);
 
+/**
+ * Stile auf einem Bild, der Hauptstil zuerst. Einflüsse zählen nur, wenn etwas Typisches davon zu sehen ist: Im Test mit
+ * der echten KI (25.12.) stand bei 8 von 9 Bildern ein zweiter Stil dabei, auch wenn das Bild ihn kaum zeigte.
+ */
+function stylesOn(p: SeenPhoto): StyleEntry[] {
+  const seen = traitsSeen({ name: '', text: p.text });
+  return stylesNamed(p.name).filter((s, i) => !i || hintOf(s).typical.some((t) => seen.includes(t)));
+}
+
 const count = <K extends string>(lists: K[][]): Map<K, number> => {
   const n = new Map<K, number>();
   lists.forEach((list) => new Set(list).forEach((k) => n.set(k, (n.get(k) ?? 0) + 1)));
@@ -63,7 +72,8 @@ export interface StyleSources {
 
 /**
  * Was der Stil dieser Anfrage für die Auswahl bedeutet. Bilder und Worte zählen zusammen; bei einem Mischstil kommt
- * das Typische aus allen Richtungen, das Unpassende nur aus der Hauptrichtung. Was die Person nicht will, geht vor.
+ * das Typische aus allen Richtungen (von Einflüssen auf Bildern nur, was dort zu sehen ist), das Unpassende nur aus der
+ * Hauptrichtung. Was die Person nicht will, geht vor.
  */
 export function hintFor({ seen = '', words, message = '', buttons = '', title = '' }: StyleSources): StyleHint | undefined {
   const all = photosIn(seen);
@@ -74,11 +84,17 @@ export function hintFor({ seen = '', words, message = '', buttons = '', title = 
   const said = splitWish(message);
   const unwanted = `${text.unwanted}, ${said.unwanted}`;
   const notStyles = stylesNamed(unwanted);
-  const looks = [...photos.map((p) => p.name), text.wanted, said.wanted]
-    .map((name) => stylesNamed(name).filter((s) => !notStyles.includes(s)))
-    .filter((found) => found.length);
-  if (!looks.length) looks.push(...stylesNamed(buttons).map((s) => [s]));
-  const known = looks.map((found) => found.map(hintOf));
+  const wanted = (found: StyleEntry[]) => found.filter((s) => !notStyles.includes(s));
+  const known = [
+    ...photos.map((p) => {
+      const there = traitsSeen(p);
+      return wanted(stylesOn(p))
+        .map(hintOf)
+        .map((h, i) => (i ? { ...h, typical: h.typical.filter((t) => there.includes(t)) } : h));
+    }),
+    ...[text.wanted, said.wanted].map((words) => wanted(stylesNamed(words)).map(hintOf)),
+  ].filter((found) => found.length);
+  if (!known.length) known.push(...stylesNamed(buttons).map((s) => [hintOf(s)]));
   const typicalKnown = known.flat().flatMap((h) => h.typical);
 
   // kommt etwas auf mehreren Bildern vor, macht das den Stil aus; Einmaliges zählt nur, wenn sich nichts wiederholt
@@ -120,8 +136,9 @@ const OWN_NAME = /^[\p{L}\d][\p{L}\d '’&/+-]{2,38}$/u;
 export function lookOf(seen: string): SeenLook | undefined {
   const photos = photosIn(seen);
   const styles = new Map<string, number>();
-  photos.forEach(({ name }) => {
-    const known = stylesNamed(name).map(shortName);
+  photos.forEach((p) => {
+    const { name } = p;
+    const known = stylesOn(p).map(shortName);
     const names = known.length ? known : OWN_NAME.test(name) && !/^open$/i.test(name) ? [name] : [];
     // der Hauptstil zählt ganz, ein Einfluss halb
     names.forEach((n, i) => styles.set(n, (styles.get(n) ?? 0) + (i ? 0.5 : 1)));

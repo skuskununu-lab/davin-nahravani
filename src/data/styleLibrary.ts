@@ -9,7 +9,7 @@ import type { StyleId } from '@/services/types';
 import { STYLE_GUIDE } from './styleGuide';
 import { brandKey, traitsIn, type StyleHint } from './traits';
 
-interface StyleEntry {
+export interface StyleEntry {
   name: string;
   words: RegExp;
   chips: StyleId[];
@@ -19,7 +19,11 @@ interface StyleEntry {
 /** Wörter und Chips für die Stile, die schon in STYLE_GUIDE stehen (Schlüssel = Anfang der Zeile dort) */
 const KNOWN: Record<string, [RegExp, StyleId[]]> = {
   'German rap': [/german rap|deutsch.?rap|azzlack|straßenrap/, ['streetwear', 'sporty']],
-  'Russian / post-Soviet': [/russian|russisch|post.?soviet|gopnik|slav|eastern.?european|osteurop/, ['streetwear', 'sporty']],
+  'Russian / post-Soviet': [
+    // „Russian post-Soviet street style“ ist ein Name, nicht auch noch Streetwear
+    /(?:(?:russian|russisch|post.?soviet|gopnik|slav|eastern.?european|osteurop)[ /]*)+(?:street.?style)?/,
+    ['streetwear', 'sporty'],
+  ],
   'Streetwear / hype': [/street.?wear|street.?style|\bhype(beast)?\b|sneakerhead|\burban\b/, ['streetwear']],
   'Old money': [/old.?money|country.?club|ivy/, ['oldmoney']],
   'Quiet luxury': [/quiet.?luxury|stealth.?wealth/, ['oldmoney', 'minimal']],
@@ -441,16 +445,21 @@ export const STYLE_NAMES = STYLE_LIBRARY.map(shortName).join(', ');
 /** höchstens so viele Stile bekommt die KI ausführlich (mehrere Fotos können verschiedene zeigen) */
 const MAX_STYLES = 4;
 
-/** Welche Stile der Sammlung nennt dieser Text? Der zuerst genannte zuerst. */
+/**
+ * Welche Stile der Sammlung nennt dieser Text? Der zuerst genannte zuerst. „Retro“ oder „90s“ direkt vor einem Stil ist
+ * nur ein Beiwort: „Retro Gorpcore“ ist Gorpcore mit Retro-Einschlag.
+ */
 export function stylesNamed(text: string): StyleEntry[] {
   const t = text.toLowerCase();
   const found = STYLE_LIBRARY.flatMap((s) => {
     const m = s.words.exec(t);
     return m ? { s, at: m.index, end: m.index + m[0].length } : [];
   });
+  const before = (a: (typeof found)[0], all: typeof found) => shortName(a.s) === 'Vintage' && all.find((b) => b.at === a.end + 1);
   return found
     // steckt ein Name in einem längeren, zählt nur der längere („vintage sportswear“ ist nicht auch „vintage“)
     .filter((a) => !found.some((b) => b.at <= a.at && b.end >= a.end && b.end - b.at > a.end - a.at))
+    .map((a, _, all) => ({ s: a.s, at: before(a, all) ? a.end + 2 : a.at }))
     .sort((a, b) => a.at - b.at)
     .map(({ s }) => s)
     .slice(0, MAX_STYLES);

@@ -90,8 +90,11 @@ const STUCK_AFTER = 2;
 const CLOTHES_PACK = 3;
 /** Oberteil oder Hose ohne geprüftes Foto: so viele weitere Runden mit den schon gefundenen Teilen, bevor neu gesucht wird */
 const CLOTHES_MORE_ROUNDS = 3;
-/** fehlt am Ende ein Outfit: so viele weitere Runden, je Bereich nur, bis so viele freie geprüfte Teile da sind */
-const MISSING_ROUNDS = 3;
+/**
+ * fehlt am Ende ein Outfit: so viele weitere Runden, je Bereich nur, bis so viele freie geprüfte Teile da sind. Je Runde
+ * zwei Teile auf einmal: zwei Runden finden so mehr Outfits als vorher drei mit einem Teil und sind schneller fertig (25.12.)
+ */
+const MISSING_ROUNDS = 2;
 const ENOUGH_FREE = 3;
 /** ausverkaufte Teile: so oft rückt höchstens das nächste nach (jede Runde ist eine kostenlose Lager-Abfrage) */
 const STOCK_ROUNDS = 3;
@@ -937,7 +940,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         });
         // ein Pflicht-Teil ist gar nicht mehr zu bekommen: für dieses Outfit nichts weiter prüfen
         if (parts.some((p) => required.includes(p.slot) && !p.free.length && !p.open.length)) return;
-        parts.filter((p) => p.free.length < ENOUGH_FREE).forEach((p) => todo.push(...p.open.slice(0, p.free.length ? 1 : 2)));
+        parts.filter((p) => p.free.length < ENOUGH_FREE).forEach((p) => todo.push(...p.open.slice(0, 2)));
       });
       if (!todo.length) break;
       await check(todo);

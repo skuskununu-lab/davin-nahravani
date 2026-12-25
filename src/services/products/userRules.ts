@@ -48,12 +48,17 @@ export function colorIdsOf(p: Pick<Product, 'colorHex' | 'colorIds'>): string[] 
 /** Farbwort direkt vor einem kleinen Detail zählt nicht („mit schwarzem Logo“, „red stitching“) */
 const SMALL_DETAIL = /[\p{L}-]+\s+(?:logo|naht\b|nähte|stitch|piping|paspel|detail|akzent|accent)\w*/giu;
 
+/** Farben im Namen des Teils, ohne kleine Details */
+const namedColors = remember((name): string[] => {
+  const title = name.replace(SMALL_DETAIL, ' ');
+  return Object.keys(COLOR_WORDS).filter((c) => COLOR_WORDS[c].test(title));
+});
+
 /** true = das Teil zeigt eine Farbe, die die Person nie tragen will (Foto-Farben oder Titel) */
 export function hitsNoGoColor(p: Product, avoid?: string[] | null): boolean {
   if (!avoid?.length || p.source === 'own') return false;
   if (colorIdsOf(p).some((c) => avoid.includes(c))) return true;
-  const title = `${p.name.de} ${p.name.en}`.replace(SMALL_DETAIL, ' ');
-  return avoid.some((c) => COLOR_WORDS[c]?.test(title));
+  return namedColors(`${p.name.de} ${p.name.en}`).some((c) => avoid.includes(c));
 }
 
 /** Farben (ids), die ein Text nennt – z. B. der Suchtext oder die Beschreibung der KI („dunkelblaues Overshirt“) */
@@ -66,8 +71,8 @@ export const colorsInText = remember((text): string[] => {
 /** Wie gut trifft das Teil die gesuchten Farben? 2 = genau, 1 = nahe Verwandte (Creme statt Beige), 0 = andere Farbe */
 export function colorMatch(p: Product, colors: string[]): 0 | 1 | 2 {
   const own = colorIdsOf(p);
-  const title = `${p.name.de} ${p.name.en}`.replace(SMALL_DETAIL, ' ');
-  if (colors.some((c) => own.includes(c) || COLOR_WORDS[c]?.test(title))) return 2;
+  const named = namedColors(`${p.name.de} ${p.name.en}`);
+  if (colors.some((c) => own.includes(c) || named.includes(c))) return 2;
   return colors.some((c) => COLOR_FAMILY[c]?.some((near) => own.includes(near))) ? 1 : 0;
 }
 

@@ -177,3 +177,30 @@ describe('dieselben Fotos noch einmal', () => {
     expect(sent().filter((b) => b.includes('inline_data'))).toHaveLength(2);
   });
 });
+
+// Sätze aus dem Test mit der echten KI (25.12.2026, 8 Stilbilder)
+describe('was die echte KI geschrieben hat', () => {
+  it('nimmt einen zweiten Stil nur, wenn etwas davon zu sehen ist', () => {
+    const techwear =
+      'Techwear with Cyberpunk : black form-fitting turtleneck top, black tactical multi-pocket strap cargo pants, combat lug-sole boots, chest harness bag, matte jersey and nylon textures';
+    const hint = hintFor({ seen: techwear })!;
+    expect(hint.typical).toContain('cargo');
+    expect(hint.typical).not.toContain('graphic');
+    expect(hint.typical).not.toContain('shiny');
+    expect(lookOf('Grunge with sporty elements: black band t-shirt, washed jeans, combat boots')!.styles).toEqual({ Grunge: 1 });
+  });
+
+  it('erkennt den Hauptstil auch hinter einem Beiwort', () => {
+    const seen = 'Retro Gorpcore with 90s outdoor influences: pink hooded shell jacket over a patterned plum fleece pullover';
+    const { styles, traits } = lookOf(seen)!;
+    expect(Object.keys(styles)[0]).toBe('Gorpcore / outdoor');
+    expect(styles['Gorpcore / outdoor']).toBe(1);
+    expect(traits.print).toBe(1);
+  });
+
+  it('macht aus einem langen Stil-Namen nicht zwei Stile', () => {
+    const seen =
+      'Russian post-Soviet street style : green zip track jacket with white stripes, matching track pants, black sneakers';
+    expect(lookOf(seen)!.styles).toEqual({ 'Russian / post-Soviet street style': 1 });
+  });
+});
