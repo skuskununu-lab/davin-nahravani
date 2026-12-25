@@ -17,14 +17,20 @@ interface Trait {
 
 const TRAITS = {
   striped: { words: /gestreift|streifen|\bstrip(?:es?|ed)\b|pinstripe|ringel|breton/, is: ['pattern'] },
-  checked: { words: /karo|kariert|\bcheck(?:s|ed|ered)?\b|plaid|tartan|flannel|flanell|hahnentritt|houndstooth/, is: ['pattern'] },
+  checked: {
+    words: /karo|kariert|\bcheck(?:s|ed|ered)?\b|plaid|tartan|flannel|flanell|hahnentritt|houndstooth/,
+    is: ['pattern'],
+  },
   floral: { words: /geblümt|blumen|floral|\bflowers?\b/, is: ['pattern'] },
   animal: { words: /leopard|zebra|animal/, is: ['pattern'] },
   camo: { words: /\bcamo/, is: ['pattern'] },
-  print: { words: /paisley|batik|tie.?dye|gepunktet|polka|fair.?isle|norweger|argyle|all.?over|\bprint(?:s|ed)?\b/, is: ['pattern'] },
+  print: {
+    words: /paisley|batik|tie.?dye|bedruckt|gepunktet|polka|fair.?isle|norweger|argyle|all.?over|\bprint(?:s|ed)?\b/,
+    is: ['pattern'],
+  },
   graphic: {
     words:
-      /graphic|grafik|slogan|skeleton|\bband (?:tee|t-?shirt)|metallica|nirvana|ac\/dc|ramones|iron maiden|guns n|led zeppelin|pink floyd|rolling stones|misfits|slipknot|slayer|motörhead|black sabbath/,
+      /graphic|grafik|aufdruck|slogan|skeleton|\bband (?:tee|t-?shirt)|metallica|nirvana|ac\/dc|ramones|iron maiden|guns n|led zeppelin|pink floyd|rolling stones|misfits|slipknot|slayer|motörhead|black sabbath/,
     is: ['loud', 'casual'],
     detail: true,
   },

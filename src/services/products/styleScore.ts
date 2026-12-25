@@ -17,10 +17,10 @@ import { colorIdsOf, colorMatch, colorsInText, showsColor } from './userRules';
 const DRESSY =
   /anzug|\bsuit|tailor|smoking|tuxedo|business|bügelfrei|non.?iron|bundfalte|plissiert|pleated|seide|\bsilk|satin|kaschmir|cashmere|merino|lackleder|patent|doppelreih|double.?breasted|chesterfield/i;
 const CASUAL =
-  /jogg|sweat(?!er)|cargo|chino|destroyed|distressed|ripped|zerrissen|graphic|slogan|logo|hoodie|kapuze|fleece|utility|baggy|parachute|running|\blauf|trail|track|training|\bgym|sport|\bcamo|nylon|trucker|chunky|platform|plateau|tactical|\btrek|wander|hiking|outdoor|regenjacke|\brain ?jacket|wasserdicht|waterproof|softshell|hardshell|funktions(?:jacke|hose)|kordelzug|tunnelzug|drawstring|gummibund|elasticated|schlupfhose/i;
+  /jogg|sweat(?!er)|cargo|chino|destroyed|distressed|ripped|zerrissen|graphic|\bband (?:tee|t-?shirt)|aufdruck|slogan|logo|hoodie|kapuze|fleece|utility|baggy|parachute|running|\blauf|trail|track|training|\bgym|sport|\bcamo|nylon|trucker|chunky|platform|plateau|tactical|\btrek|wander|hiking|outdoor|regenjacke|\brain ?jacket|wasserdicht|waterproof|softshell|hardshell|funktions(?:jacke|hose)|kordelzug|tunnelzug|drawstring|gummibund|elasticated|schlupfhose/i;
 const PATTERN =
   /karo|kariert|\bcheck|plaid|tartan|gestreift|streifen|strip(?:e|ed)|geblümt|blumen|floral|muster|pattern|print\b|bedruckt|leopard|zebra|animal|paisley|fair.?isle|argyle|hahnentritt|houndstooth|\bcamo|batik|tie.?dye|gepunktet|polka/i;
-const LOUD = /graphic|slogan|logo|statement|all.?over|neon|metallic|pailletten|sequin|glitzer|glitter/i;
+const LOUD = /graphic|\bband (?:tee|t-?shirt)|aufdruck|slogan|logo|statement|all.?over|neon|metallic|pailletten|sequin|glitzer|glitter/i;
 const WARMER = /wattiert|gefüttert|\blined|padded|puffer|stepp|daune|\bdown\b|thermo|fleece|heavy|grobstrick|\bwool|shearling|teddy|sherpa/i;
 const LIGHTER = /leinen|linen|leicht|light(?:weight)?\b|sommer|summer|kurzarm|short.?sleeve|\bmesh|seersucker/i;
 /** diese Arten sind meist aus Leder: Schwarz und Braun mischt ein Stylist hier nicht */
@@ -93,6 +93,9 @@ export function styleFeatures(p: Pick<Product, 'type' | 'name' | 'colorHex' | 'f
 export const traitsOf = (p: Product): TraitId[] => [
   ...new Set([...traitsIn(`${p.name.de} ${p.name.en} ${(p.fabrics ?? []).join(' ')}`), ...(p.seen ?? [])]),
 ];
+
+/** macht ein Teil lässiger oder schicker */
+const setsMood = (t: TraitId) => t === 'oversized' || hasEffect([t], 'casual') || hasEffect([t], 'dressy');
 
 /** wie schick ein Teil ist: Shop-Teile bringen keinen echten Wert mit (immer 3), darum aus Art und Name ablesen */
 export function formalityOf(p: Product): number {
@@ -267,7 +270,11 @@ export function pieceScore(
 ): number {
   const f = styleFeatures(p);
   const plan = featuresOf(wanted.type, wanted.query);
-  let s = -formalityGap(p, wanted);
+  const has = traitsOf(p);
+  const gap = formalityGap(p, wanted);
+  // Baggy, zerrissen, Satin …: was den Stil aus Fotos oder Worten ausmacht, ist nicht „zu lässig“ oder „zu schick“
+  const meant = gap === 1 && wanted.exactStyle && has.some((t) => wanted.style?.typical.includes(t) && setsMood(t));
+  let s = meant ? 0 : -gap;
   if (p.type !== wanted.type) s -= 1;
   // die Farbe hat die KI für das ganze Outfit abgestimmt
   const colors = colorsInText(wanted.query);
@@ -287,7 +294,6 @@ export function pieceScore(
   if (wanted.type !== 'shorts' && p.slot === 'bottom' && SHORTS.test(title)) s -= 3;
   // geplante Einzelheiten, im Namen wörtlich oder als Merkmal (geplant „Nietenjacke“, im Shop „Studded Jacket“)
   const asked = traitsIn(wanted.query);
-  const has = traitsOf(p);
   const words = wordsOf(wanted.query).filter((w) => !traitsIn(w).length && inTitle(title, w)).length;
   const details = words + asked.filter((t) => has.includes(t)).length;
   // Stil aus Fotos oder eigenen Worten (Davin 25.12.: „soll schon im gleichen Stil sein“): Nieten, Fransen, Wildleder …

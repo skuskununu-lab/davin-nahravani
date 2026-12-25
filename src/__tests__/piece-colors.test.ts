@@ -81,6 +81,22 @@ describe('Farben auseinanderhalten', () => {
   });
 });
 
+describe('Bild-Beschreibung: nur die Worte zu diesem Teil zählen', () => {
+  const ids = (alt_text: string, hex: string, slot: ProductQuery['slot'], type: string) =>
+    shop({ title: 'Michigan', colors: photo([hex, 1]), ...alt(alt_text) }, { gender: 'men', slot, type } as ProductQuery).colorIds;
+  it('die Farbe der anderen Kleidung gehört nicht zum Teil', () => {
+    // auf dem Foto ist am meisten Schwarz zu sehen, die Jacke ist braun
+    const text = 'Male model wearing a brown suede jacket and black trousers.';
+    expect(ids(text, '#17151a', 'outer', 'jacket')).toEqual(['brown']);
+    expect(ids(text, '#17151a', 'bottom', 'trousers')).toEqual(['black']);
+    expect(ids('Woman standing in a cream top and black lace skirt.', '#57372b', 'bottom', 'skirt')?.[0]).toBe('black');
+    expect(ids('Zip jacket in navy with a white shirt', '#17151a', 'outer', 'jacket')?.[0]).toBe('navy');
+  });
+  it('jede genannte Farbe des Teils zählt für die No-Go-Farben', () => {
+    expect(ids('Man wearing a black and white track jacket, red cap', '#17151a', 'outer', 'jacket')).toEqual(['black', 'white']);
+  });
+});
+
 describe('No-Go-Farbe Rot', () => {
   const red = (patch: Partial<C3Product>) => hitsNoGoColor(shop(patch), ['red']);
   it('rot, rot gemustert oder mit deutlich roter zweiter Farbe: raus', () => {

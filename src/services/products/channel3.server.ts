@@ -261,11 +261,35 @@ function seenTraits(p: C3Product, query: ProductQuery): TraitId[] {
 const BACKDROP =
   /,?\s*\b(?:on|against|with|over|auf|vor|mit)\s+(?:an?\s+|einem\s+|einer\s+)?(?:[\w-]+\s+){0,3}(?:background|surface|backdrop|floor|hintergrund)\b/gi;
 
+const WEAR = {
+  shoes: 'boots?|booties|shoes?|sneakers?|trainers?|loafers?|heels|pumps?|sandals?|mules',
+  bottom: 'trousers|pants|jeans|skirts?|shorts|joggers|sweatpants|chinos|leggings|slacks',
+  top: '(?:t-?|sweat)?shirts?|tee|sweaters?|jumper|hoodie|blouse|(?<!(?:high|low)[ -])top|polo|pullover|cardigan',
+  outer: '(?:over)?coat|jacket|blazer|parka|bomber|vest|gilet|overshirt|cardigan|trench',
+};
+const OTHER_PIECE = new RegExp(`\\b(?:wearing|wears|with|over|under|${Object.values(WEAR).join('|')})\\b|[,.;:]`, 'i');
+
+/**
+ * Was die Bild-Beschreibung über genau dieses Teil sagt. Bei „Man wearing a brown suede jacket and black pants“ ist die
+ * Jacke braun, nicht schwarz. undefined = das Teil kommt nicht vor.
+ */
+function ownWords(text: string, slot: ProductQuery['slot']): string | undefined {
+  const at = slot in WEAR ? text.search(new RegExp(`\\b(?:${WEAR[slot as keyof typeof WEAR]})\\b`, 'i')) : -1;
+  if (at < 0) return undefined;
+  const after = /^[\w-]+\s+in\s+(.*?)(?=\s(?:with|on|and an?)\b|[,.]|$)/i.exec(text.slice(at))?.[1] ?? '';
+  return `${text.slice(0, at).split(OTHER_PIECE).pop()} ${after}`;
+}
+
 /** Farben des Teils, Hauptfarbe zuerst: Foto-Analyse des Shops, geprüft am Namen und an der Beschreibung des Hauptbilds */
-function colorsOf(p: C3Product, main?: C3Image) {
+function colorsOf(p: C3Product, slot: ProductQuery['slot'], main?: C3Image) {
   const photo = (p.colors ?? []).flatMap((c) => (c?.hex ? [{ hex: c.hex, share: c.percentage ?? 1 }] : []));
   const inName = colorsInText(p.title);
-  return pieceColors(photo, inName.length ? inName : colorsInText(altText(main ?? {}).replace(BACKDROP, '')));
+  const text = altText(main ?? {}).replace(BACKDROP, '');
+  const own = ownWords(text, slot);
+  const inText = colorsInText(own ?? text);
+  const { ids, hex } = pieceColors(photo, inName.length ? inName : inText);
+  // nennt der Shop für dieses Teil noch eine Farbe („black and white track jacket“), ist sie auch zu sehen (No-Go-Farben)
+  return { ids: own === undefined ? ids : [...new Set([...ids, ...inText])], hex };
 }
 
 /**
@@ -342,7 +366,7 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
   const imageUrl = main?.cleaned_url || main?.url || undefined;
   if (!imageUrl) return null;
 
-  const { ids: colorIds, hex: mainColor } = colorsOf(p, main);
+  const { ids: colorIds, hex: mainColor } = colorsOf(p, query.slot, main);
   const color = COLORS[colorIds[0]] ?? COLORS.grey;
 
   const gender = genderFrom(p.gender);

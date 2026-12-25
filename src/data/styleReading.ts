@@ -37,6 +37,8 @@ export function splitWish(text: string): { wanted: string; unwanted: string } {
   return { wanted: text.replace(NOT, ' '), unwanted: not.join(', ') };
 }
 
+const CUTS: TraitId[] = ['oversized', 'slim'];
+
 /** „plain, no logos“ heißt: kein Logo zu sehen */
 const traitsSeen = (p: SeenPhoto): TraitId[] => traitsIn(splitWish(`${p.name} ${p.text}`).wanted);
 
@@ -84,10 +86,13 @@ export function hintFor({ seen = '', words, message = '', buttons = '', title = 
   const again = onPhotos.filter(([, n]) => n > 1);
   const seenTraits = [...(again.length ? again : onPhotos).map(([t]) => t), ...traitsIn(text.wanted)];
 
-  const never = traitsIn(unwanted);
+  // „ohne Logos“ heißt: ohne große, auffällige
+  const never = traitsIn(unwanted.replace(/\blogos?\b/gi, 'big logo'));
   const lessOf = notStyles.flatMap((s) => hintOf(s).typical).filter((t) => !typicalKnown.includes(t));
+  // weite Hosen auf dem Bild oder gewünscht: dann zählt das, nicht der enge Schnitt, der sonst zu diesem Stil gehört
+  const cuts = CUTS.filter((t) => seenTraits.includes(t));
   const typical = [...new Set([...typicalKnown, ...seenTraits.filter((t) => !lessOf.includes(t))])].filter(
-    (t) => !never.includes(t),
+    (t) => !never.includes(t) && !(cuts.length && CUTS.includes(t) && !cuts.includes(t)),
   );
   const avoid = [...new Set([...known.flatMap(([main]) => main.avoid).filter((t) => !typical.includes(t)), ...never, ...lessOf])];
   if (!known.length && !typical.length && !avoid.length) return undefined;
