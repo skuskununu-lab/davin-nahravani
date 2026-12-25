@@ -263,7 +263,7 @@ const useStyles = makeStyles((colors) =>
       justifyContent: 'center',
     },
     swatchOn: { borderWidth: 3, borderColor: colors.accent },
-    swatchText: { fontSize: 11, color: colors.muted, textAlign: 'center' },
+    swatchText: { fontSize: 11, lineHeight: 14, color: colors.muted, textAlign: 'center' },
     bottom: {
       flexDirection: 'row',
       gap: spacing.sm,

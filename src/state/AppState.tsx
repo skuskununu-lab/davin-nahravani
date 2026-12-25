@@ -21,7 +21,7 @@ import {
   type StylistResponseBody,
 } from '@/services/ai';
 import { euroText, outfitTotal } from '@/services/products/budget';
-import { newId } from '@/services/ai/engine';
+import { describeOutfit, newId, sortItems } from '@/services/ai/engine';
 import { adoptGuestData, deleteAccountRemote, mergeById, pushAccount, syncAccount, toBlob } from '@/services/account/sync';
 import { clearSessionToken } from '@/services/account/token';
 import { appleCodeForDeletion } from '@/services/auth';
@@ -43,7 +43,7 @@ import { ADD_ITEM_ID } from '@/services/products/types';
 import { clearAdminCode } from '@/services/admin';
 import { addFavourite, favouritesToStore, findFavourite } from '@/services/favourites';
 import { forgetTryOns, pinTryOns, tryOnKey } from '@/services/tryon/tryonCache';
-import { restBudget, restoreOwnAndWished, toggleWishList, wishPayload, type WishItem } from '@/services/wishlist';
+import { restBudget, restoreOwnAndWished, toggleWishList, withBudget, wishPayload, type WishItem } from '@/services/wishlist';
 import {
   learnFromChoices,
   learnFromLooks,
@@ -167,8 +167,11 @@ interface AppState {
   resetRequest(): void;
   /** onFirst: Outfit 1 ist schon fertig (die anderen kommen noch) – z. B. schon zur Ergebnis-Seite wechseln */
   createOutfits(override?: Partial<OutfitRequest>, onFirst?: () => void): Promise<boolean>;
-  /** "Neu mischen": neue Outfits mit denselben Wünschen wie beim letzten Mal (Formular oder Chat) oder wie bei `like` */
-  shuffleOutfits(like?: Outfit | null, onFirst?: () => void): Promise<boolean>;
+  /**
+   * "Neu mischen": neue Outfits mit denselben Wünschen wie beim letzten Mal (Formular oder Chat) oder wie bei `like`;
+   * maxBudget: dabei nur das Budget ändern
+   */
+  shuffleOutfits(like?: Outfit | null, onFirst?: () => void, maxBudget?: number): Promise<boolean>;
   /** geöffnetes „Outfit des Tages“ (/results?today=1); `outfits` sind immer die zuletzt erstellten */
   today: Outfit | null;
   showDaily(outfit: Outfit): void;
@@ -193,8 +196,8 @@ interface AppState {
   /** Teil auf die Merkliste setzen oder wieder herunternehmen */
   toggleWish(product: Product): void;
   isWished(productId: string): boolean;
-  /** 3 neue Outfits rund um ein Teil von der Merkliste */
-  outfitsWithPiece(product: Product): Promise<boolean>;
+  /** 3 neue Outfits rund um Teile von der Merkliste; ist damit schon alles da, genau dieses eine (ohne KI, sofort) */
+  outfitsWithPieces(products: Product[], onFirst?: () => void): Promise<boolean>;
   /** tauscht ein Teil; gibt bei Erfolg null zurück, sonst den Grund (z. B. kein Paar-Foto) */
   /** learn: false = automatischer Tausch (z. B. Foto ließ sich nicht freistellen), nicht als Geschmack merken */
   swapItem(outfit: SwapTarget, oldItem: Product, newItem: Product, opts?: { learn?: boolean }): Promise<string | null>;
@@ -743,7 +746,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const shuffleOutfits = useCallback(
-    async (like?: Outfit | null, onFirst?: () => void) => {
+    async (like?: Outfit | null, onFirst?: () => void, maxBudget?: number) => {
       const run = runs.begin();
       if (!run) return false;
       try {
@@ -752,7 +755,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const round = like ? { request: like.request, images: photos } : (lastRound.current ?? { request: form, images: photos });
         const result = await runStylist({
           ...round,
-          request: normalizeRequest(round.request),
+          request: normalizeRequest({ ...round.request, ...(maxBudget && { maxBudget }) }),
           onFirst: onFirst ?? (() => {}),
         });
         return !!result && result.outfits.length > 0;
@@ -1036,20 +1039,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const isWished = useCallback((productId: string) => wishlist.some((w) => w.id === productId), [wishlist]);
 
-  const outfitsWithPiece = useCallback(
-    async (product: Product) => {
+  const outfitsWithPieces = useCallback(
+    async (products: Product[], onFirst?: () => void) => {
       const run = runs.begin();
       if (!run) return false;
       try {
-        const base = latest.current.request;
+        const { request: base, formRefs: images, locale: loc } = latest.current;
+        const genders = products.map((p) => p.forGender ?? p.gender).filter((g) => g !== 'unisex');
         const req = normalizeRequest({
           ...base,
-          gender: product.forGender ?? base.gender,
-          // nur dieses eine Teil fest; Rest wie im Formular
+          gender: genders[0] ?? base.gender,
+          // nur diese Teile fest; Rest wie im Formular
           ownItemIds: [],
           slots: [],
         });
-        const result = await runStylist({ request: req, images: latest.current.formRefs, wishItems: [product] });
+        // Oberteil, Hose oder Rock und Schuhe selbst gewählt: das ist schon ein ganzes Outfit
+        if (completeLook(products)) {
+          const items = sortItems(products);
+          const total = outfitTotal(items);
+          const look: Outfit = {
+            id: newId('outfit'),
+            ...describeOutfit(items, req, loc),
+            items,
+            createdAt: Date.now(),
+            generatedBy: 'demo',
+            request: {
+              ...req,
+              ownItemIds: items.map((p) => p.id),
+              // selbst gewählt: teurer als im Formular ist hier kein Fehler
+              maxBudget: req.maxBudget && total > req.maxBudget ? null : req.maxBudget,
+            },
+          };
+          setOutfits([withBudget(look)]);
+          setLastNotice(null);
+          lastRound.current = { request: req, images, wishItems: products };
+          track('wish_outfits');
+          return true;
+        }
+        const result = await runStylist({ request: req, images, wishItems: products, onFirst });
         if (!result) return false;
         if (result.outfits.length) track('wish_outfits');
         return result.outfits.length > 0;
@@ -1327,7 +1354,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       favouriteOf,
       toggleWish,
       isWished,
-      outfitsWithPiece,
+      outfitsWithPieces,
       swapItem,
       addSwapOptions,
       refreshOutfit,
@@ -1405,7 +1432,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       favouriteOf,
       toggleWish,
       isWished,
-      outfitsWithPiece,
+      outfitsWithPieces,
       swapItem,
       addSwapOptions,
       refreshOutfit,

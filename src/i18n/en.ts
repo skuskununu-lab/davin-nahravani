@@ -435,7 +435,11 @@ const en: Translation = {
     since: 'price from {{date}}',
     build: '3 outfits with it',
     failed: 'That didn’t work just now. Please try again in a moment.',
-    overBudget: 'This piece costs {{price}}, your budget is {{max}}. Raise the budget and I will build 3 outfits with it.',
+    pickHint: 'Tap the circle on the picture: the pieces you choose go into one outfit together.',
+    pick: 'Choose for an outfit: {{name}}',
+    buildPicked_one: '3 outfits with this piece',
+    buildPicked_other: '3 outfits with {{count}} pieces',
+    buildOne: 'Make this an outfit',
   },
   closet: {
     cardTitle: 'What will you make of it today?',

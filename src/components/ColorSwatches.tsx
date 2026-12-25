@@ -83,6 +83,7 @@ const useStyles = makeStyles((colors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    name: { fontSize: 11, color: colors.muted, textAlign: 'center' },
+    // etwas breiter als der Kreis, damit „Denim-Blau“ in eine Zeile passt
+    name: { fontSize: 11, lineHeight: 14, color: colors.muted, textAlign: 'center', marginHorizontal: -4 },
   }),
 );

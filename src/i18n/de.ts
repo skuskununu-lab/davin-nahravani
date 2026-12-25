@@ -436,7 +436,11 @@ const de = {
     since: 'Preis vom {{date}}',
     build: '3 Outfits damit',
     failed: 'Das hat gerade nicht geklappt. Bitte versuch es gleich noch einmal.',
-    overBudget: 'Das Teil kostet {{price}}, dein Budget ist {{max}}. Stell das Budget höher, dann baue ich 3 Outfits damit.',
+    pickHint: 'Tippe auf den Kreis am Bild: Deine gewählten Teile kommen zusammen in ein Outfit.',
+    pick: 'Für ein Outfit wählen: {{name}}',
+    buildPicked_one: '3 Outfits mit diesem Teil',
+    buildPicked_other: '3 Outfits mit {{count}} Teilen',
+    buildOne: 'Outfit daraus machen',
   },
   closet: {
     cardTitle: 'Was machst du heute daraus?',

@@ -102,6 +102,8 @@ export default function ResultsScreen() {
                         return;
                       }
                       updateRequest({ maxBudget: miss.suggest });
+                      // um gewählte Teile herum gebaut: die bleiben drin
+                      if (outfit.request.ownItemIds?.length) return void shuffleOutfits(null, undefined, miss.suggest!);
                       void createOutfits({ maxBudget: miss.suggest });
                     }}
                   />

@@ -38,10 +38,12 @@ export function useSubstitute(): (outfit: Outfit, p: Product) => Promise<boolean
 
 /**
  * Schuhe, die schon der Shop abgeschnitten hat, und helle Teile, die sich nicht sauber ausschneiden lassen (Davin 24.12.),
- * genauso ersetzen. Gemerkte Outfits bleiben, wie sie sind; ohne Ersatz bleibt das Teil zu sehen.
+ * genauso ersetzen. Gemerkte Outfits bleiben, wie sie sind; ohne Ersatz bleibt das Teil zu sehen. Um ein selbst gewähltes
+ * Teil („3 Outfits damit“, im Chat behalten) ist das Outfit gebaut: es verschwindet nicht wieder.
  */
 export function useCropped(): (outfit: Outfit) => ((p: Product) => Promise<boolean>) | undefined {
   const { favouriteOf } = useApp();
   const substitute = useSubstitute();
-  return (outfit) => (favouriteOf(outfit) ? undefined : (p) => substitute(outfit, p));
+  return (outfit) =>
+    favouriteOf(outfit) ? undefined : async (p) => !outfit.request.ownItemIds?.includes(p.id) && substitute(outfit, p);
 }

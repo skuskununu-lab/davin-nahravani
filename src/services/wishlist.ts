@@ -30,8 +30,11 @@ export function wishPayload(p: Product): OwnItemPayload {
 /** Kleinster Rest fürs übrige Outfit, wenn das gemerkte Teil fast das ganze Budget braucht */
 export const MIN_REST_BUDGET = 30;
 
-/** Bleibt neben diesem Teil genug Budget für den Rest? Sonst läge jedes Outfit über dem Budget (nie erlaubt). */
-export const fitsBudget = (max: number | null | undefined, p: Product): boolean => !max || max - p.price >= MIN_REST_BUDGET;
+/** Teile für ein Outfit antippen: je Bereich eins, ein zweites Paar Schuhe ersetzt das erste */
+export function togglePick(ids: string[], item: Product, list: Product[]): string[] {
+  if (ids.includes(item.id)) return ids.filter((id) => id !== item.id);
+  return [...ids.filter((id) => list.find((w) => w.id === id)?.slot !== item.slot), item.id];
+}
 
 /**
  * Budget für die übrigen Teile: Der Stylist zählt das gemerkte Teil nicht mit (wie eigene Kleidung),
@@ -59,12 +62,22 @@ export function restoreOwnAndWished(
   wished: Product[],
   maxBudget?: number | null,
 ): Outfit[] {
-  return outfits.map((o) => {
+  const seen = new Set<string>();
+  const restored = outfits.map((o) => {
     const items = o.items.map((p) =>
       p.source === 'own' ? (wardrobe.find((w) => w.id === p.id) ?? wished.find((w) => w.id === p.id) ?? p) : p,
     );
     if (!wished.some((w) => items.some((p) => p.id === w.id))) return { ...o, items };
     const request = maxBudget === undefined ? o.request : { ...o.request, maxBudget };
     return withBudget({ ...o, items, request });
+  });
+  if (!wished.length) return restored;
+  // sind alle Teile vorgegeben, wären alle drei Outfits gleich: jedes nur einmal
+  return restored.filter((o) => {
+    const key = o.items
+      .map((p) => p.id)
+      .sort()
+      .join('|');
+    return !seen.has(key) && seen.add(key);
   });
 }

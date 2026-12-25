@@ -4,10 +4,10 @@
 import type { Outfit, Product } from '@/services/types';
 import { defaultRequest } from '@/services/types';
 import {
-  fitsBudget,
   MIN_REST_BUDGET,
   restBudget,
   restoreOwnAndWished,
+  togglePick,
   toggleWishList,
   WISH_NOTE,
   wishPayload,
@@ -85,8 +85,37 @@ it('gibt dem Stylisten nur den Rest des Budgets, damit das ganze Outfit darin bl
   expect(restBudget(130, [pants])).toBe(MIN_REST_BUDGET); // Teil braucht fast alles
   expect(restBudget(null, [pants])).toBeNull(); // kein Limit bleibt kein Limit
   expect(restBudget(undefined, [pants])).toBeNull();
-  // 120 € Hose: bei 130 € Budget läge jedes Outfit darüber → gar nicht erst bauen
-  expect([130, 150, null].map((max) => fitsBudget(max, pants))).toEqual([false, true, true]);
+});
+
+it('mehrere Teile antippen: je Bereich eins, nochmal antippen nimmt es wieder heraus', () => {
+  const list = [product('jacke', 'outer', 90), product('schuh1', 'shoes', 80), product('schuh2', 'shoes', 70)];
+  const pick = (...ids: string[]) =>
+    ids.reduce<string[]>(
+      (picked, id) =>
+        togglePick(
+          picked,
+          list.find((p) => p.id === id)!,
+          list,
+        ),
+      [],
+    );
+  expect(pick('jacke', 'schuh1')).toEqual(['jacke', 'schuh1']);
+  expect(pick('jacke', 'schuh1', 'schuh2')).toEqual(['jacke', 'schuh2']);
+  expect(pick('jacke', 'schuh1', 'jacke')).toEqual(['schuh1']);
+});
+
+it('sind alle Teile vorgegeben, kommt dasselbe Outfit nur einmal', () => {
+  const wished = [product('t', 'top', 70), product('h', 'bottom', 60), product('s', 'shoes', 90)];
+  const same = (id: string): Outfit => ({
+    id,
+    title: id,
+    description: '',
+    items: wished.map((p) => ({ ...p, source: 'own' as const })),
+    createdAt: 0,
+    request: defaultRequest(),
+    generatedBy: 'gemini',
+  });
+  expect(restoreOwnAndWished([same('a'), same('b'), same('c')], [], wished).map((o) => o.id)).toEqual(['a']);
 });
 
 it('zeigt danach wieder das echte Budget aus dem Formular, nicht den Rest', () => {

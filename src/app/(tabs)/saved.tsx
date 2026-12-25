@@ -1,17 +1,20 @@
 /**
  * Favoriten: oben umschalten zwischen „Outfits“ (ganze Outfits, Davin 22.12.) und „Teile“ (Merkliste, Davin 20.12.).
- * Merkliste: Teil wiederfinden, im Shop öffnen, 3 neue Outfits damit bauen oder entfernen.
+ * Merkliste: Teil wiederfinden, im Shop öffnen, 3 neue Outfits damit bauen oder entfernen. Mehrere Teile antippen: sie
+ * kommen zusammen in ein Outfit (Davin 25.12.).
  */
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GuestReminder } from '@/components/GuestReminder';
 import { MiniLook } from '@/components/MiniLook';
 import { PriceTag } from '@/components/PriceTag';
+import { ProgressBar } from '@/components/ProgressBar';
 import { ProductImage } from '@/components/ProductImage';
 import { LinkHelp } from '@/components/LinkHelp';
 import { useShopLink } from '@/components/useShopLink';
@@ -19,8 +22,9 @@ import { Button, Chip, ChipRow, T, formatPrice, tap } from '@/components/ui';
 import { outfitTotal } from '@/services/products/budget';
 import { inSize, wishedSize } from '@/services/products/sizes';
 import type { Locale, Outfit, Slot } from '@/services/types';
+import { completeLook } from '@/services/products/pieceKind';
 import { quotaHit } from '@/services/quota';
-import { fitsBudget } from '@/services/wishlist';
+import { togglePick } from '@/services/wishlist';
 import { useApp, type WishItem } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
@@ -31,7 +35,7 @@ export default function SavedScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();
-  const { saved, removeSaved, restoreSaved, wishlist } = useApp();
+  const { saved, removeSaved, restoreSaved, wishlist, outfitsWithPieces, busy, lastNotice } = useApp();
   const [tab, setTab] = useState<Tab>('outfits');
   // zuletzt entfernt → „Rückgängig“
   const [removed, setRemoved] = useState<{ outfit: Outfit; index: number } | null>(null);
@@ -40,6 +44,33 @@ export default function SavedScreen() {
     const timer = setTimeout(() => setRemoved(null), 7000);
     return () => clearTimeout(timer);
   }, [removed]);
+  /** angetippte Teile von der Merkliste (IDs), sie kommen zusammen in ein Outfit */
+  const [picked, setPicked] = useState<string[]>([]);
+  const pieces = wishlist.filter((w) => picked.includes(w.id) && !w.soldOut);
+  const [building, setBuilding] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const focused = useIsFocused();
+  const here = useRef(focused);
+  useEffect(() => {
+    here.current = focused;
+  }, [focused]);
+  const build = async (list: WishItem[]) => {
+    setFailed(false);
+    setBuilding(true);
+    // sobald das erste Outfit da ist, geht die Ergebnis-Seite auf (außer man ist inzwischen woanders in der App)
+    let shown = false;
+    const show = () => {
+      if (!shown && here.current) router.push('/results');
+      shown = true;
+    };
+    const ok = await outfitsWithPieces(list, show);
+    if (ok) show();
+    setBuilding(false);
+    if (shown) setPicked([]);
+    // Tageslimit: dafür kommt schon die eigene Meldung (LimitSheet)
+    else if (!quotaHit()) setFailed(true);
+  };
+  const showBar = tab === 'pieces' && (building || failed || pieces.length > 0);
   const { width: windowWidth } = useWindowDimensions();
   const inner = Math.min(windowWidth, MAX_CONTENT_WIDTH) - spacing.lg * 2;
   const columns = inner >= 560 ? 3 : 2;
@@ -47,7 +78,7 @@ export default function SavedScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, showBar && styles.aboveBar]}>
         <View style={styles.inner}>
           <T variant="display" style={{ marginBottom: spacing.md }}>
             {t('saved.title')}
@@ -98,10 +129,41 @@ export default function SavedScreen() {
               </View>
             </>
           ) : (
-            <Wishlist />
+            <Wishlist
+              picked={picked}
+              onPick={(item) => {
+                tap();
+                setFailed(false);
+                setPicked(togglePick(picked, item, wishlist));
+              }}
+              onBuild={(item) => void build([item])}
+            />
           )}
         </View>
       </ScrollView>
+      {showBar && (
+        <Animated.View entering={FadeInDown.duration(250)} exiting={FadeOutDown.duration(200)} style={styles.bar}>
+          {failed && <T variant="small">{lastNotice ?? t('wishlist.failed')}</T>}
+          {building ? (
+            <ProgressBar variant="pill" />
+          ) : (
+            pieces.length > 0 && (
+              <View style={styles.barRow}>
+                {pieces.map((p) => (
+                  <ProductImage key={p.id} product={p} artSize={24} style={styles.barThumb} fit="contain" cutout />
+                ))}
+                <Button
+                  title={completeLook(pieces) ? t('wishlist.buildOne') : t('wishlist.buildPicked', { count: pieces.length })}
+                  variant="accent"
+                  disabled={busy}
+                  onPress={() => void build(pieces)}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            )
+          )}
+        </Animated.View>
+      )}
       {removed && tab === 'outfits' && (
         <View style={styles.undo}>
           <T variant="small" numberOfLines={1} style={styles.undoText}>
@@ -180,7 +242,13 @@ function FavouriteCard({ outfit, width, onRemove }: { outfit: Outfit; width: num
   );
 }
 
-function Wishlist() {
+interface PickProps {
+  picked: string[];
+  onPick(item: WishItem): void;
+  onBuild(item: WishItem): void;
+}
+
+function Wishlist({ picked, onPick, onBuild }: PickProps) {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();
@@ -208,6 +276,7 @@ function Wishlist() {
 
   return (
     <View style={{ gap: spacing.md }}>
+      <T variant="small">{t('wishlist.pickHint')}</T>
       {slots.length > 1 && (
         <ChipRow>
           <Chip label={t('wishlist.all', { n: wishlist.length })} selected={!active} onPress={() => setSlot(null)} />
@@ -222,59 +291,56 @@ function Wishlist() {
         </ChipRow>
       )}
       {shown.map((w) => (
-        <WishRow key={w.id} item={w} />
+        <WishRow key={w.id} item={w} picked={picked.includes(w.id)} onPick={() => onPick(w)} onBuild={() => onBuild(w)} />
       ))}
     </View>
   );
 }
 
-function WishRow({ item }: { item: WishItem }) {
+function WishRow({ item, picked, onPick, onBuild }: { item: WishItem; picked: boolean; onPick(): void; onBuild(): void }) {
   const styles = useStyles();
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { toggleWish, outfitsWithPiece, busy, request, preferences } = useApp();
+  const { toggleWish, busy, request, preferences } = useApp();
   const wish = { ...request, preferences };
   const buySize = wishedSize(item, wish);
   const sizeGone = inSize(item, wish) === false;
   const link = useShopLink(item);
   // bei der letzten Prüfung nicht mehr kaufbar → nicht ins Leere schicken
   const soldOut = link.soldOut;
-  const [working, setWorking] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
   const date = new Date(item.checkedAt ?? item.wishedAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'de-DE', {
     day: 'numeric',
     month: 'short',
   });
 
-  const build = async () => {
-    setFailed(null);
-    // das Budget reicht nicht für das Teil und den Rest: gleich sagen statt ein zu teures Outfit zu bauen
-    if (!fitsBudget(request.maxBudget, item)) {
-      const [price, max] = [item.price, request.maxBudget!].map((v) => formatPrice(v, locale));
-      return setFailed(t('wishlist.overBudget', { price, max }));
-    }
-    setWorking(true);
-    const ok = await outfitsWithPiece(item);
-    setWorking(false);
-    if (ok) router.push('/results');
-    // Tageslimit: dafür kommt schon die eigene Meldung (LimitSheet)
-    else if (!quotaHit()) setFailed(t('wishlist.failed'));
-  };
-
   return (
-    <View style={styles.wish}>
-      <Pressable
-        onPress={() => {
-          tap();
-          if (!soldOut) void link.open();
-        }}
-        accessibilityRole="link"
-        accessibilityLabel={item.name[locale]}
-        style={styles.wishThumb}
-      >
-        <ProductImage product={item} artSize={44} style={styles.wishThumb} fit="contain" cutout />
-      </Pressable>
+    <View style={[styles.wish, picked && !soldOut && styles.wishPicked]}>
+      <View>
+        <Pressable
+          onPress={() => {
+            tap();
+            if (!soldOut) void link.open();
+          }}
+          accessibilityRole="link"
+          accessibilityLabel={item.name[locale]}
+          style={styles.wishThumb}
+        >
+          <ProductImage product={item} artSize={44} style={styles.wishThumb} fit="contain" cutout />
+        </Pressable>
+        {!soldOut && (
+          <Pressable
+            onPress={onPick}
+            hitSlop={{ top: 12, left: 12, right: 8, bottom: 8 }}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: picked }}
+            accessibilityLabel={t('wishlist.pick', { name: item.name[locale] })}
+            style={[styles.pick, picked && styles.pickOn]}
+          >
+            {picked && <Ionicons name="checkmark" size={16} color={colors.onAccent} />}
+          </Pressable>
+        )}
+      </View>
       <View style={{ flex: 1, gap: 2 }}>
         <View style={styles.wishTop}>
           <T variant="label" style={{ fontSize: 11, flexShrink: 1 }} numberOfLines={1}>
@@ -308,9 +374,8 @@ function WishRow({ item }: { item: WishItem }) {
             title={t('wishlist.build')}
             variant="accent"
             small
-            loading={working}
-            disabled={soldOut || (busy && !working)}
-            onPress={build}
+            disabled={soldOut || busy}
+            onPress={onBuild}
           />
           <Button
             title={soldOut ? t('results.soldOut') : buySize && !sizeGone ? t('results.pickSize', { size: buySize }) : t('results.buy')}
@@ -322,11 +387,6 @@ function WishRow({ item }: { item: WishItem }) {
           />
         </View>
         {!soldOut && <LinkHelp link={link} />}
-        {failed && (
-          <T variant="small" style={{ color: colors.muted }}>
-            {failed}
-          </T>
-        )}
       </View>
     </View>
   );
@@ -336,6 +396,7 @@ const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingBottom: spacing.xxl },
+    aboveBar: { paddingBottom: 130 },
     inner: {
       padding: spacing.lg,
       width: '100%',
@@ -403,9 +464,39 @@ const useStyles = makeStyles((colors) =>
       gap: spacing.md,
       backgroundColor: colors.surface,
       borderRadius: radius.lg,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
       padding: spacing.md,
     },
+    wishPicked: { borderColor: colors.accent },
     wishThumb: { width: 92, height: 112, borderRadius: radius.md },
+    pick: {
+      position: 'absolute',
+      top: 6,
+      left: 6,
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      borderWidth: 1.5,
+      borderColor: colors.accent,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    pickOn: { backgroundColor: colors.accent },
+    bar: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      gap: spacing.sm,
+      padding: spacing.lg,
+      backgroundColor: colors.background,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.line,
+    },
+    barRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    barThumb: { width: 40, height: 50, borderRadius: radius.sm },
     wishTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     wishPrice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2 },
     wishActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
