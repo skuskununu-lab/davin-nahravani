@@ -15,7 +15,7 @@ import { BABY_WORD } from '@/services/ai/intent';
 import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS, nearestColorId } from '@/data/catalog';
 import { fabricsInText } from '@/data/fabrics';
-import { traitsDescribed, type TraitId } from '@/data/traits';
+import { isPlain, traitsDescribed, type TraitId } from '@/data/traits';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
 import { wrongKind } from './pieceKind';
@@ -238,17 +238,16 @@ function galleryOf(images: C3Image[] | null | undefined, shoes: boolean): string
  * Merkmale, die nur die Bild-Beschreibung nennt („Oversized striped t-shirt laid flat“, der Name sagt nur „T-Shirt“).
  * Nur Fotos ohne Model: bei den anderen steht auch die übrige Kleidung im Text. Beschreibt ein Text ein anderes Teil
  * (z. B. eine Strickjacke bei der Hose), zählt er nicht.
+ * Dazu der erste Satz der Produkt-Beschreibung (Davin 25.12.: gleicher Stil wie auf den Fotos): Biker, Wildleder, Fransen
+ * stehen oft nur dort. Muster und „sportlich“ zählen daraus nicht, der Satz ist auch Werbung.
  */
-function seenTraits(images: C3Image[] | null | undefined, query: ProductQuery): TraitId[] {
+function seenTraits({ images, description }: C3Product, query: ProductQuery): TraitId[] {
   const shoes = query.slot === 'shoes';
   const texts = (images ?? []).filter((i) => !isModelShot(i, shoes) && isWhole(i, shoes)).map(altText);
-  return [
-    ...new Set(
-      texts
-        .filter((text) => !wrongKind({ name: { de: text, en: text }, slot: query.slot, type: query.type }))
-        .flatMap(traitsDescribed),
-    ),
-  ];
+  const traits = (text: string) =>
+    wrongKind({ name: { de: text, en: text }, slot: query.slot, type: query.type }) ? [] : traitsDescribed(text);
+  const told = traits(description?.split(/[.!?]\s/)[0] ?? '').filter(isPlain);
+  return [...new Set([...texts.flatMap(traits), ...told])];
 }
 
 /**
@@ -337,7 +336,7 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
 
   const gender = genderFrom(p.gender);
   const sizes = appSizes({ slot: query.slot, gender }, listed);
-  const seen = seenTraits(p.images, query);
+  const seen = seenTraits(p, query);
   return {
     id: `c3-${p.id}`,
     name: { de: p.title, en: p.title },

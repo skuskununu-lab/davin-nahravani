@@ -21,6 +21,7 @@ import {
 import { postApi } from '@/services/api';
 import { currentQuota, quotaFromResponse, readQuota, setQuota, usedUp } from '@/services/quota';
 import { slotCap } from '@/services/products/budget';
+import { plainText } from '@/services/products/shopText';
 import type {
   BuyIdea,
   GarmentType,
@@ -228,8 +229,7 @@ function ideaColor(slot: Slot, type: GarmentType, items: Product[]): string {
 }
 
 export function searchText(type: GarmentType, colorId: string, req: OutfitRequest): string {
-  const who = req.gender === 'men' ? 'Herren' : 'Damen';
-  return `${who} ${GARMENTS[type].name.de.split(' / ')[0]} ${COLORS[colorId]?.name.de ?? ''}`.trim();
+  return `${plainText(req.gender, type)} ${COLORS[colorId]?.name.en.toLowerCase() ?? ''}`.trim();
 }
 
 const REASONS: Record<'missing' | 'warm' | 'finish' | 'layer' | 'shoes', Record<Locale, string>> = {

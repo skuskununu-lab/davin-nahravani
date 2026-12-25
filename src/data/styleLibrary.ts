@@ -2,7 +2,7 @@
  * Stil-Sammlung für Referenzfotos und eigene Style-Worte (Davin 24.12.: „auch ausgefallene Stile muss die kennen“).
  * Die KI bekommt davon nur die Stile, die zu DIESER Anfrage passen – die ganze Liste mitzuschicken wäre teurer.
  * Neuen Stil ergänzen: Name · Wörter, an denen man ihn erkennt (deutsch + englisch) · nächste Style-Chips ·
- * woran man ihn sieht – typische Teile (in Klammern, wie deutsche Shops sie nennen) – Marken – was nicht passt.
+ * woran man ihn sieht – typische Teile – Marken – was nicht passt.
  */
 import type { StyleId } from '@/services/types';
 
@@ -52,7 +52,7 @@ const SPECIAL: StyleEntry[] = [
     'Goth',
     /\bgoth|gothic|grufti|trad.?goth|nu.?goth|mall.?goth/,
     ['avantgarde'],
-    'all black, romantic or hard, silver – lace or mesh top (Spitzenoberteil, Netzoberteil), velvet or leather jacket, long black coat, black skinny or leather trousers, maxi skirt, platform boots (Plateaustiefel), silver cross necklace – New Rock, Dr. Martens, Killstar – avoid: pastel, beige, white sneakers',
+    'all black, romantic or hard, silver – lace or mesh top, velvet or leather jacket, long black coat, black skinny or leather trousers, maxi skirt, platform boots, silver cross necklace – New Rock, Dr. Martens, Killstar – avoid: pastel, beige, white sneakers',
   ),
   e(
     'Vamp romantic',
@@ -64,19 +64,19 @@ const SPECIAL: StyleEntry[] = [
     'Punk',
     /\bpunk|pogo|sex.?pistols/,
     ['avantgarde'],
-    'torn, pinned, tartan and studs – studded leather biker jacket (Nietenjacke), band tee, tartan trousers or skirt (Schottenkaro), ripped black jeans, lace-up combat boots, studded belt (Nietengürtel) – Dr. Martens, Schott, Vivienne Westwood – avoid: neat basics, loafers',
+    'torn, pinned, tartan and studs – studded leather biker jacket, band tee, tartan trousers or skirt, ripped black jeans, lace-up combat boots, studded belt – Dr. Martens, Schott, Vivienne Westwood – avoid: neat basics, loafers',
   ),
   e(
     'Emo / scene',
     /\bemo\b|scene.?(kid|queen)|my.?chemical/,
     ['avantgarde', 'streetwear'],
-    '2000s alternative – band tee over striped long sleeve (Ringelshirt), black zip hoodie, black skinny or wide skate jeans, studded belt, Vans or Converse – Vans, Converse, EMP – avoid: beige, tailoring',
+    '2000s alternative – band tee over striped long sleeve, black zip hoodie, black skinny or wide skate jeans, studded belt, Vans or Converse – Vans, Converse, EMP – avoid: beige, tailoring',
   ),
   e(
     'Grunge',
     /grunge|nirvana|seattle/,
     ['avantgarde', 'streetwear'],
-    '90s, worn and layered – oversized flannel shirt (Holzfällerhemd), washed band tee, fuzzy cardigan, ripped straight jeans, combat boots or Converse, beanie – Levi’s, Dr. Martens – avoid: new-looking, polished pieces',
+    '90s, worn and layered – oversized flannel shirt, washed band tee, fuzzy cardigan, ripped straight jeans, combat boots or Converse, beanie – Levi’s, Dr. Martens – avoid: new-looking, polished pieces',
   ),
   e(
     'Opium',
@@ -94,25 +94,25 @@ const SPECIAL: StyleEntry[] = [
     'Biker / moto',
     /\bbiker|\bmoto\b|motorcycle|motorrad/,
     ['streetwear', 'avantgarde'],
-    'racing or classic motorcycle leather – striped racer jacket or biker jacket (Bikerjacke), plain tee, straight washed or black jeans, engineer boots (Biker Boots) – Belstaff, AllSaints, Alpinestars, Schott – avoid: preppy knits',
+    'racing or classic motorcycle leather – striped racer jacket or biker jacket, plain tee, straight washed or black jeans, engineer boots – Belstaff, AllSaints, Alpinestars, Schott – avoid: preppy knits',
   ),
   e(
     'Motorsport / racing',
     /motorsport|racing|formula.?1|formel.?1|\bf1\b|rennfahrer/,
     ['streetwear', 'sporty'],
-    'team colours and patches – racing jacket (Rennjacke), graphic racing tee, baggy or straight jeans, flat racing sneakers (Puma Speedcat), cap – Puma, Ferrari, BMW Motorsport – avoid: tailoring',
+    'team colours and patches – racing jacket, graphic racing tee, baggy or straight jeans, flat racing sneakers (Puma Speedcat), cap – Puma, Ferrari, BMW Motorsport – avoid: tailoring',
   ),
   e(
     'Cyberpunk',
     /cyber|futuristic|futuristisch|sci.?fi|matrix|chrome/,
     ['avantgarde', 'streetwear'],
-    'dystopian tech, black with neon, silver or reflective – vinyl or coated jacket (Lackjacke, Metallic Jacke), mesh or graphic top, strap cargo trousers, chunky platform or futuristic sneakers, shield sunglasses – avoid: natural fabrics, brown',
+    'dystopian tech, black with neon, silver or reflective – vinyl or coated jacket, mesh or graphic top, strap cargo trousers, chunky platform or futuristic sneakers, shield sunglasses – avoid: natural fabrics, brown',
   ),
   e(
     'Rave / techno',
     /\brave|techno|berghain|clubwear|berlin.?club/,
     ['avantgarde', 'streetwear'],
-    'Berlin club, black and bodycon or utility – mesh or tank top (Netzshirt), coated or parachute trousers, short leather jacket, chunky black boots, narrow sunglasses, chain – avoid: blazers, light colours',
+    'Berlin club, black and bodycon or utility – mesh or tank top, coated or parachute trousers, short leather jacket, chunky black boots, narrow sunglasses, chain – avoid: blazers, light colours',
   ),
   e(
     'Harajuku / decora',
@@ -124,7 +124,7 @@ const SPECIAL: StyleEntry[] = [
     'Gothic Lolita',
     /lolita|jirai|ryousangata|visual.?kei/,
     ['avantgarde', 'boho'],
-    'doll-like Victorian (women) – ruffled blouse with bow (Rüschenbluse, Schluppenbluse), full pleated or tiered skirt, lace, platform Mary Janes, black, white, pink or burgundy – avoid: denim, sportswear',
+    'doll-like Victorian (women) – ruffled blouse with bow, full pleated or tiered skirt, lace, platform Mary Janes, black, white, pink or burgundy – avoid: denim, sportswear',
   ),
   e(
     'E-girl / e-boy',
@@ -148,25 +148,25 @@ const SPECIAL: StyleEntry[] = [
     'Western',
     /western|cow.?(boy|girl)|rodeo|country.?(style|look|core)|texas/,
     ['boho', 'classic'],
-    'fringed or plain suede jacket (Fransenjacke, Wildlederjacke), snap-button shirt (Westernhemd), bootcut jeans, cowboy boots (Cowboystiefel), big-buckle belt – Wrangler, Levi’s, Ariat – avoid: sneakers, sporty pieces',
+    'fringed or plain suede jacket, snap-button shirt, bootcut jeans, cowboy boots, big-buckle belt – Wrangler, Levi’s, Ariat – avoid: sneakers, sporty pieces',
   ),
   e(
     'Military / utility',
     /military|militär|army|bundeswehr|utility|khaki.?coded|safari|camo/,
     ['streetwear', 'classic'],
-    'olive, khaki, sand, camouflage – M-65 field jacket (Feldjacke), utility shirt, cargo or fatigue trousers, combat or desert boots – Alpha Industries, Carhartt WIP – avoid: shiny or delicate pieces',
+    'olive, khaki, sand, camouflage – M-65 field jacket, utility shirt, cargo or fatigue trousers, combat or desert boots – Alpha Industries, Carhartt WIP – avoid: shiny or delicate pieces',
   ),
   e(
     'Riviera / Italian summer',
     /riviera|italian|italienisch|amalfi|mediterran|yacht|nautical|maritim|sailor|coastal|resort/,
     ['oldmoney', 'smartcasual'],
-    'sun-washed and relaxed – linen or camp-collar shirt (Leinenhemd), knit polo or striped knit, white or sand linen trousers, suede loafers or espadrilles, sunglasses – avoid: heavy boots, black',
+    'sun-washed and relaxed – linen or camp-collar shirt, knit polo or striped knit, white or sand linen trousers, suede loafers or espadrilles, sunglasses – avoid: heavy boots, black',
   ),
   e(
     'Dandy / Peaky Blinders',
     /dandy|peaky|gentlem[ae]n|1920|20er.?jahre|gatsby|art.?deco/,
     ['classic', 'oldmoney'],
-    'dressed-up vintage tailoring – tweed or herringbone blazer, waistcoat (Weste), band-collar or white shirt, pleated wool trousers, wool coat, lace-up brogue boots, flat cap (Schiebermütze) – avoid: sneakers, denim',
+    'dressed-up vintage tailoring – tweed or herringbone blazer, waistcoat, band-collar or white shirt, pleated wool trousers, wool coat, lace-up brogue boots, flat cap – avoid: sneakers, denim',
   ),
   e(
     'Poetcore / light academia',
@@ -202,19 +202,19 @@ const SPECIAL: StyleEntry[] = [
     'Balletcore',
     /ballet|ballerina|\bdancer/,
     ['minimal', 'boho'],
-    'dancer off duty, blush, grey, cream, black – wrap cardigan (Wickeljacke), fitted knit top, tulle or wrap skirt or slim knit trousers, ballet flats with ribbon – avoid: heavy boots, loud prints',
+    'dancer off duty, blush, grey, cream, black – wrap cardigan, fitted knit top, tulle or wrap skirt or slim knit trousers, ballet flats with ribbon – avoid: heavy boots, loud prints',
   ),
   e(
     'Mob wife',
     /mob.?wife|mafia|sopranos|leopard|animal.?print/,
     ['classic', 'avantgarde'],
-    'loud glamour – faux-fur or leopard coat (Kunstfellmantel, Leopardenmantel), black fitted top, leather trousers or slim skirt, pointed boots or heels, big sunglasses, chunky gold jewellery – avoid: minimalism, sneakers',
+    'loud glamour – faux-fur or leopard coat, black fitted top, leather trousers or slim skirt, pointed boots or heels, big sunglasses, chunky gold jewellery – avoid: minimalism, sneakers',
   ),
   e(
     'Office siren',
     /office.?siren|corp.?core|secretary|bayonetta/,
     ['classic', 'minimal'],
-    'sharp 90s office in grey, black, white, brown – fitted shirt, slim blazer or cardigan, pencil skirt (Bleistiftrock) or low flared trousers, pointed heels or slingbacks, narrow glasses – avoid: oversized, sporty',
+    'sharp 90s office in grey, black, white, brown – fitted shirt, slim blazer or cardigan, pencil skirt or low flared trousers, pointed heels or slingbacks, narrow glasses – avoid: oversized, sporty',
   ),
   e(
     '80s power glam',
@@ -226,13 +226,13 @@ const SPECIAL: StyleEntry[] = [
     '70s / disco',
     /70s|70er|1970|disco|\bfunk|studio.?54|daisy.?jones/,
     ['boho', 'avantgarde'],
-    'orange, brown, mustard, teal – flared trousers or jeans (Schlaghose), printed shirt with wide collar, suede or leather blazer, fitted turtleneck, platform or heeled boots, tinted sunglasses – avoid: slim sportswear',
+    'orange, brown, mustard, teal – flared trousers or jeans, printed shirt with wide collar, suede or leather blazer, fitted turtleneck, platform or heeled boots, tinted sunglasses – avoid: slim sportswear',
   ),
   e(
     'Rockabilly / 50s',
     /rockabilly|50s|50er|1950|greaser|pin.?up/,
     ['classic', 'avantgarde'],
-    'bowling shirt or tight white tee, black leather jacket, dark cuffed jeans, creepers or biker boots; women: polka-dot or cherry-print blouse, swing skirt (Tellerrock), red accents, Mary Janes – avoid: oversized, techwear',
+    'bowling shirt or tight white tee, black leather jacket, dark cuffed jeans, creepers or biker boots; women: polka-dot or cherry-print blouse, swing skirt, red accents, Mary Janes – avoid: oversized, techwear',
   ),
   e(
     'Mod / Britpop',
@@ -268,25 +268,25 @@ const SPECIAL: StyleEntry[] = [
     'Surf / beach',
     /\bsurf|beach|strand|hawaii|aloha|boardshort/,
     ['streetwear', 'boho'],
-    'faded and sunny – camp-collar print shirt (Hawaiihemd), washed graphic tee, corduroy or board shorts, loose light trousers, canvas slip-ons, bucket hat – avoid: formal shoes, black leather',
+    'faded and sunny – camp-collar print shirt, washed graphic tee, corduroy or board shorts, loose light trousers, canvas slip-ons, bucket hat – avoid: formal shoes, black leather',
   ),
   e(
     'Tenniscore',
     /tennis|country.?club.?sport|golf|padel|wimbledon/,
     ['sporty', 'oldmoney'],
-    'white with green or navy – polo, cable-knit vest or sweater, pleated skirt (Faltenrock) or tailored shorts or white trousers, clean white leather sneakers, cap – Lacoste, Ralph Lauren, Wilson – avoid: black, chunky streetwear',
+    'white with green or navy – polo, cable-knit vest or sweater, pleated skirt or tailored shorts or white trousers, clean white leather sneakers, cap – Lacoste, Ralph Lauren, Wilson – avoid: black, chunky streetwear',
   ),
   e(
     'Equestrian',
     /equestrian|horse|\breit(er|sport|look|stiefel)|jockey/,
     ['oldmoney', 'classic'],
-    'country riding – quilted, waxed or tweed jacket, fine knit or striped shirt, slim cream or brown trousers, tall leather riding boots (Reitstiefel), silk scarf – Barbour, Hermès, Ralph Lauren – avoid: sneakers, neon',
+    'country riding – quilted, waxed or tweed jacket, fine knit or striped shirt, slim cream or brown trousers, tall leather riding boots, silk scarf – Barbour, Hermès, Ralph Lauren – avoid: sneakers, neon',
   ),
   e(
     'Après-ski / alpine',
     /apr[eè]s.?ski|alpin(?!estars)|ski.?(look|chic|style|hütte)|chalet|\bgorp.?luxe|winter.?sport/,
     ['sporty', 'oldmoney'],
-    'chic mountain – Fair Isle or cable knit (Norwegerpullover), glossy or fitted puffer, shearling jacket, slim or white trousers, lined boots, beanie – Moncler, Bogner, Fusalp – avoid: thin fabrics, loafers',
+    'chic mountain – Fair Isle or cable knit, glossy or fitted puffer, shearling jacket, slim or white trousers, lined boots, beanie – Moncler, Bogner, Fusalp – avoid: thin fabrics, loafers',
   ),
   e(
     'Trachten / Bavarian',
@@ -298,7 +298,7 @@ const SPECIAL: StyleEntry[] = [
     'Parisian chic',
     /\bparis|french|französisch/,
     ['classic', 'minimal'],
-    'effortless French – trench or navy blazer, Breton stripe top (Ringelshirt), silk or white shirt, straight jeans, ballet flats or loafers, small scarf – Sézane, A.P.C., Rouje – avoid: loud logos, chunky sneakers',
+    'effortless French – trench or navy blazer, Breton stripe top, silk or white shirt, straight jeans, ballet flats or loafers, small scarf – Sézane, A.P.C., Rouje – avoid: loud logos, chunky sneakers',
   ),
   e(
     'Model off duty / clean girl',
@@ -316,7 +316,7 @@ const SPECIAL: StyleEntry[] = [
     'Eclectic grandpa / granny',
     /grand.?(pa|ma)|granny|opa.?(style|look)|oma.?(style|look)|eclectic/,
     ['classic', 'boho'],
-    'charming thrift mix – patterned or argyle cardigan, knit vest (Pullunder), striped shirt, pleated or corduroy trousers, loafers or retro sneakers, flat cap – mix patterns on purpose – avoid: technical sportswear',
+    'charming thrift mix – patterned or argyle cardigan, knit vest, striped shirt, pleated or corduroy trousers, loafers or retro sneakers, flat cap – mix patterns on purpose – avoid: technical sportswear',
   ),
   e(
     'Maximalist / dopamine',
@@ -334,7 +334,7 @@ const SPECIAL: StyleEntry[] = [
     'Steampunk / Victorian',
     /steam.?punk|victorian|viktorianisch|edwardian/,
     ['avantgarde', 'classic'],
-    'brown leather, brass and lace – ruffled or band-collar shirt, brocade waistcoat (Brokatweste), tailcoat or military-cut jacket, striped or leather trousers or bustled skirt, lace-up boots – avoid: modern sportswear',
+    'brown leather, brass and lace – ruffled or band-collar shirt, brocade waistcoat, tailcoat or military-cut jacket, striped or leather trousers or bustled skirt, lace-up boots – avoid: modern sportswear',
   ),
   e(
     'Normcore / dadcore',
@@ -436,7 +436,7 @@ export const researchedStyle = (note = ''): string =>
 const READ_PHOTOS = `HOW TO READ THE STYLE (clothes only – never identify the person):
 Look at silhouette and volume, key pieces, colours, logos, materials and era – and most of all shoes and accessories, the strongest scene signal.
 Trust your own eyes: if the research note and the photos disagree, the photos win.
-The style decides everything. Plan its typical, special pieces and name them in the search text the way a German shop does; the unusual piece is the point, so never tone the style down to a safe everyday look. Where a style lives from loud colours, mixed prints, all-black or extreme volume, do that on purpose – the calm colour and volume rules below are only for styles that are calm themselves.
+The style decides everything. Plan its typical, special pieces and name them in the search text the way a shop does; the unusual piece is the point, so never tone the style down to a safe everyday look. Where a style lives from loud colours, mixed prints, all-black or extreme volume, do that on purpose – the calm colour and volume rules below are only for styles that are calm themselves.
 Only the listed garment types exist. Use the closest one: corset, mesh or tank top = tshirt or shirt; waistcoat, cape or kimono = jacket; leather, cargo or parachute trousers = trousers; clogs or creepers = loafers; for a dress look plan a top and skirt in the same colour or fabric.
 If a jacket or coat is the key piece of the style, plan it (unless it is hot) and leave out headwear and accessory instead.`;
 
@@ -448,7 +448,7 @@ export function styleGuideFor(words: string, photos: boolean, researched: boolea
   const found = stylesNamed(words);
   if (!found.length && !photos) return null;
   const styles = found.length
-    ? `THE STYLE OF THIS REQUEST (how to recognise – typical pieces, German shop words in brackets – brands – avoid):\n${found
+    ? `THE STYLE OF THIS REQUEST (how to recognise – typical pieces – brands – avoid):\n${found
         .map((s) => `- ${s.name} – ${s.text}`)
         .join('\n')}`
     : `${STYLE_GUIDE.slice(LIBRARY, STYLIST).trim()}\nOther styles you know: ${SPECIAL.map((s) => s.name).join(', ')}.`;

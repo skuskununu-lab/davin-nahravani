@@ -79,7 +79,7 @@ it('sucht passend (gleiche Art, Herren) und lässt Kinder-, falsche und doppelte
   const found = await searchSwapOptions(o, o.items[0], provider);
   expect(queries).toHaveLength(1);
   expect(queries[0]).toMatchObject({ gender: 'men', slot: 'top', type: 'sweater' });
-  expect(queries[0].text).toMatch(/^Herren /);
+  expect(queries[0].text).toBe("men's sweater");
   expect(found.map((p) => p.id)).toEqual(['a', 'c']);
   // danach zeigt die Tausch-Liste diese Teile
   const withOptions = { ...o, options: { top: found } };

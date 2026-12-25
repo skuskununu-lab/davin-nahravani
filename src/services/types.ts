@@ -217,7 +217,7 @@ export interface BuyIdea {
   type: GarmentType;
   /** Farb-ID aus dem Katalog */
   color: string;
-  /** Suchtext für die Shops, z. B. "Herren Chelsea Boots braun" */
+  /** Suchtext für die Shops, z. B. "men's brown Chelsea boots" */
   query: string;
   /** warum es passt (in der Sprache der App) */
   why: Localized;

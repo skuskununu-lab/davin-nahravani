@@ -1,7 +1,7 @@
 /**
  * Merkmale von Kleidung (Davin 24.12.: „die KIs müssen schlauer sein, besser Sachen erkennen in dem Style“): gestreift,
  * Aufdruck, Nieten, Cord … auf Deutsch und Englisch. Dieselben Wörter lesen Produktnamen, die Bild-Beschreibungen der
- * Shops und die Stil-Sammlung (styleLibrary.ts). Kostenlos, ohne KI.
+ * Shops, der erste Satz der Produkt-Beschreibung und die Stil-Sammlung (styleLibrary.ts). Kostenlos, ohne KI.
  */
 import { remember } from '@/utils/remember';
 
@@ -22,7 +22,12 @@ const TRAITS = {
   animal: { words: /leopard|zebra|animal/, is: ['pattern'] },
   camo: { words: /\bcamo/, is: ['pattern'] },
   print: { words: /paisley|batik|tie.?dye|gepunktet|polka|fair.?isle|norweger|argyle|all.?over|\bprint(?:s|ed)?\b/, is: ['pattern'] },
-  graphic: { words: /graphic|grafik|slogan|skeleton|\bband (?:tee|t-?shirt)/, is: ['loud', 'casual'], detail: true },
+  graphic: {
+    words:
+      /graphic|grafik|slogan|skeleton|\bband (?:tee|t-?shirt)|metallica|nirvana|ac\/dc|ramones|iron maiden|guns n|led zeppelin|pink floyd|rolling stones|misfits|slipknot|slayer|motörhead|black sabbath/,
+    is: ['loud', 'casual'],
+    detail: true,
+  },
   logo: { words: /(?:big|large|huge|loud|oversized|groß\w*) logos?/, is: ['loud'], detail: true },
   shiny: { words: /metallic|pailletten|sequin|glitzer|glitter|\bneon\b|\bshiny\b/, is: ['loud'] },
   lace: { words: /\blace\b(?![- ]?ups?\b)|spitzen(?!schuh)|\bmesh\b|netz(?:ober|shirt)|\bsheer\b/ },
@@ -37,7 +42,12 @@ const TRAITS = {
   tweed: { words: /tweed|herringbone|fischgrät/ },
   cable: { words: /cable.?knit|\bcable\b|zopf/ },
   denim: { words: /denim|\bjeans/ },
-  studded: { words: /\bstud(?:s|ded)\b|niete/, detail: true },
+  // „press studs“ sind Druckknöpfe
+  studded: { words: /(?<!press.|push.|snap.)\bstud(?:s|ded)\b|niete/, detail: true },
+  biker: { words: /\bbiker|motorcycle (?:jacket|boot)|\bmoto\b|motorrad(?:jacke|stiefel)/ },
+  western: { words: /\bwestern|cowboy/ },
+  embroidered: { words: /embroider|bestickt|stickerei/, detail: true },
+  buckled: { words: /\bbuckle|schnalle/, detail: true },
   fringe: { words: /\bfring|franse/, detail: true },
   ripped: { words: /ripped|destroyed|distressed|zerrissen|\btorn\b/, is: ['casual'] },
   washed: { words: /washed|faded|bleach|verwaschen/ },
@@ -65,6 +75,8 @@ export const traitsIn = remember((text): TraitId[] => {
 
 export const hasEffect = (traits: TraitId[], effect: Effect): boolean =>
   traits.some((id) => (TRAITS[id] as Trait).is?.includes(effect));
+/** sagt nur etwas über Material und Schnitt, nichts über Muster, Anlass oder Wärme */
+export const isPlain = (id: TraitId): boolean => !(TRAITS[id] as Trait).is;
 
 /** ab hier beschreibt der Text ein Detail oder ein anderes Teil („… with a striped shirt underneath“) */
 const DETAILS =

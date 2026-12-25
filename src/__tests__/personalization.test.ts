@@ -90,5 +90,5 @@ test('KI-Hinweis: Nischen und Marken drin, und klar: was der Nutzer wählt, geht
     { locale: 'de', request: defaultRequest(), taste: t, images: [{ base64: 'x', mimeType: 'image/jpeg' }] } as never,
     defaultRequest(),
   );
-  expect(withPhoto).toMatch(/niche styles: \(ignored\)/);
+  expect(withPhoto).not.toMatch(/Learned taste|Levi’s/);
 });

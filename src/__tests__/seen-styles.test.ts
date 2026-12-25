@@ -37,7 +37,9 @@ it('zählt ab dem zweiten Mal und steht dann als Vorliebe bei der KI, höchstens
   expect(line().split(', ')).toHaveLength(3);
   expect(line()).toMatch(/^Goth, /);
   // was jetzt gewählt ist, geht vor
-  expect(line({ styleText: 'Western' })).toBe('(ignored)');
+  expect(buildUserText({ locale: 'de', request, taste, styleText: 'Western' } as never, { ...request, styleText: 'Western' })).not.toContain(
+    'Learned taste',
+  );
   // alles andere Gelernte bleibt, auch umgekehrt
   expect(learnFromSave(taste, []).looks).toEqual(taste.looks);
 });

@@ -8,7 +8,7 @@ export interface ProductQuery {
   slot: Slot;
   /** gewünschte Art, z. B. "coat" */
   type?: GarmentType;
-  /** Suchtext, z. B. "Herren Kaschmirpullover camel Rundhals" */
+  /** Suchtext, z. B. "men's camel cashmere crewneck sweater" (s. shopText.ts) */
   text?: string;
   /** Höchstpreis in € für dieses Teil */
   maxPrice?: number | null;

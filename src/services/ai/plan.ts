@@ -1,6 +1,6 @@
 /**
- * Ein "Outfit-Plan" beschreibt, WAS gesucht wird (z. B. "Herren Wollmantel
- * camel, max. 180 €") – noch ohne konkretes Produkt. Die Produkt-Quelle
+ * Ein "Outfit-Plan" beschreibt, WAS gesucht wird (z. B. "men's camel wool
+ * coat, max. 180 €") – noch ohne konkretes Produkt. Die Produkt-Quelle
  * (Demo-Katalog oder Channel3) sucht dann echte Teile dazu.
  *
  * Mit Claude schreibt die KI den Plan. Ohne Claude baut die Demo-Logik ihn.
@@ -34,6 +34,8 @@ export interface PlanPiece {
   wished?: boolean;
   /** Stil des ganzen Outfits (setzt die App selbst, s. OutfitPlan) */
   style?: StyleHint;
+  /** der Stil kommt aus Fotos oder eigenen Worten (setzt die App selbst, s. FulfillContext) */
+  ownStyle?: boolean;
 }
 
 export interface OutfitPlan {

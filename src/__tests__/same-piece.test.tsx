@@ -156,11 +156,11 @@ const threeLooks = async (find: (q: ProductQuery) => Product[], patch: Partial<O
   });
   return { outfits, diag, queries, checked, items: outfits.flatMap((o) => o.items) };
 };
-/** n verschiedene Teile, für jede Suche dieselben, jedes auch noch einmal aus einem anderen Shop */
+/** n verschiedene Teile (höchstens 4) aus Luxus-Häusern, für jede Suche dieselben, jedes auch noch einmal aus einem anderen Shop */
 const shopHas = (q: ProductQuery, n: number, price = 40) =>
   Array.from({ length: n * 2 }, (_, i) => {
     const model = `${q.slot}${i >> 1}`;
-    return piece(`${model}-${i % 2}`, q.slot, 'Teil', ownBrand(model), { price });
+    return piece(`${model}-${i % 2}`, q.slot, 'Teil', ['Prada', 'Gucci', 'Fendi', 'Versace'][i >> 1], { price });
   });
 
 describe('nichts kommt doppelt', () => {

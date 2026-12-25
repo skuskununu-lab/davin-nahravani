@@ -13,6 +13,7 @@ import type { Trace } from '@/services/timing';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 
 import {
+  believablePrice,
   bigPiece,
   budgetFloor,
   classFloor,
@@ -27,6 +28,7 @@ import {
 } from './budget';
 import { completeLook, REQUIRED, wrongKind } from './pieceKind';
 import { boughtIn, otherPieces, samePiece } from './samePiece';
+import { shorterText, shopText } from './shopText';
 import { inSize } from './sizes';
 import { bestCombo, byStyle, fitsWith, formalityGap, pieceScore, styleBreaks, type ComboSlot, type Planned } from './styleScore';
 import { watchCap, watchFloor } from './watches';
@@ -49,18 +51,18 @@ const OPTIONS_PER_SLOT = 30;
 // Zusätzliche Schuh-Suchen (verschiedene Arten und Modelle), damit beim Tauschen viele verschiedene Schuhe ins Budget passen
 const SHOE_SEARCHES: Record<'men' | 'women', [GarmentType, string][]> = {
   men: [
-    ['sneakers', 'Sneaker'],
-    ['boots', 'Chelsea Boots'],
-    ['loafers', 'Loafer'],
-    ['sneakers', 'Retro Sneaker Wildleder'],
-    ['boots', 'Schnürstiefel'],
+    ['sneakers', 'sneakers'],
+    ['boots', 'Chelsea boots'],
+    ['loafers', 'loafers'],
+    ['sneakers', 'retro suede sneakers'],
+    ['boots', 'lace-up boots'],
   ],
   women: [
-    ['sneakers', 'Sneaker'],
-    ['boots', 'Stiefeletten'],
-    ['loafers', 'Loafer'],
-    ['heels', 'Pumps'],
-    ['sneakers', 'Plateau Sneaker'],
+    ['sneakers', 'sneakers'],
+    ['boots', 'ankle boots'],
+    ['loafers', 'loafers'],
+    ['heels', 'pumps'],
+    ['sneakers', 'platform sneakers'],
   ],
 };
 // Davin 21.12. abends: weniger Suchen → 2 zusätzliche Schuh-Suchen, und die nur, wenn die Schuhe des Plans nicht reichen
@@ -216,7 +218,7 @@ export function shapeFound(
   const shaped = found
     .map((p) => ({ ...p, slot, type, forGender: request.gender }))
     .filter((p) => fitsAudience(p, request.gender) && p.price >= minPrice && (!maxPrice || p.price <= maxPrice))
-    .filter((p) => !wrongKind(p))
+    .filter((p) => !wrongKind(p) && believablePrice(p))
     // Vorgaben der Person sind hart (Davin 21.12.): nie eine No-Go-Farbe, Kleidung nur aus den gewählten Stoffen
     .filter((p) => !hitsNoGoColor(p, request.preferences?.avoidColors) && !breaksFabric(p, request.fabrics))
     // Größe: was es darin gar nicht gibt, kommt nicht in die Auswahl (ob sie gerade lieferbar ist, zeigt das Lager)
@@ -234,7 +236,7 @@ function planTextFits(text: string | undefined, items: Product[]): boolean {
 }
 
 /** Plan aufräumen: ein Teil pro Bereich, eigene Teile erzwingen, Preise begrenzen. */
-export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'request' | 'ownItems'>): PlanPiece[] {
+export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'request' | 'ownItems' | 'ownStyle'>): PlanPiece[] {
   const own = ctx.ownItems ?? [];
   const ownSlots = new Set(own.map((p) => p.slot));
   const bySlot = new Map<Slot, PlanPiece>();
@@ -258,7 +260,7 @@ export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'req
     const caps = [
       // die Grenze der KI zählt nicht, wenn sie unter der Preisklasse des Outfits liegt
       lowest && piece.maxPrice && piece.maxPrice <= lowest ? null : piece.maxPrice,
-      big ? big.max : watch ? watchCap(ctx.request) : slotCap(piece.slot, buySlots, ctx.request),
+      big ? big.max : watch ? watchCap(ctx.request) : slotCap(piece.slot, buySlots, ctx.request, carried),
       hard,
     ].filter((v): v is number => typeof v === 'number' && v > 0);
     const maxPrice = caps.length ? Math.floor(Math.min(...caps)) : null;
@@ -268,6 +270,7 @@ export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'req
     return {
       ...piece,
       style: plan.style,
+      ownStyle: ctx.ownStyle,
       maxPrice,
       minPrice: [minPrice, lowest].find((v) => v && (!maxPrice || v < maxPrice)) ?? null,
       aimPrice: aim && maxPrice ? Math.min(aim, maxPrice) : aim,
@@ -414,7 +417,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const list = byFabric(
         byStyle(
           byPlannedColor(shapeFound(found, piece.slot, piece.type, request, piece.maxPrice), wanted),
-          { type: piece.type, query: wanted, aimPrice: piece.aimPrice, style: piece.style },
+          { ...piece, query: wanted },
           request,
           ctx.taste,
         ),
@@ -474,8 +477,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     if (!found.length && piece.minPrice && piece.type !== 'watch' && !isBig(piece)) found = await search(wider, piece.query);
     if (!found.length && REQUIRED.includes(piece.slot)) {
       // zweiter Versuch mit einfacherem Suchtext
-      const simple = `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[piece.type].name.de.split(' / ')[0]}`;
-      found = await search(wider, simple);
+      found = await search(wider, shorterText(piece.query, request.gender, piece.type));
     }
     results.set(key, found);
   };
@@ -484,12 +486,21 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   // Schuh-Suchen dazu (andere Arten, passend zum Anlass) – nur dann (Davin 21.12. abends: weniger Suchen)
   const shoePieces = [...unique.values()].filter((p) => p.slot === 'shoes');
   const caps = shoePieces.map((p) => p.maxPrice).filter((v): v is number => typeof v === 'number' && v > 0);
-  const prefix = request.gender === 'men' ? 'Herren' : 'Damen';
-  const planned = new Set(shoePieces.map((p) => p.query.trim().toLowerCase()));
+  const planned = shoePieces.map((p) => p.query.trim().toLowerCase());
+  const general = shoeKinds(request).map(([type, text]): [GarmentType, string] => [type, shopText(request.gender, text)]);
+  // Stil aus Fotos oder Worten: weitere Schuhe der geplanten Art zuerst, keine Sneaker zum Goth-Look (Davin 25.12.)
+  const isPlanned = ([type]: [GarmentType, string]) => shoePieces.some((p) => p.type === type);
+  const kinds = ctx.ownStyle
+    ? [
+        ...shoePieces.map((p): [GarmentType, string] => [p.type, shorterText(p.query, request.gender, p.type)]),
+        ...general.filter(isPlanned),
+        ...general.filter((k) => !isPlanned(k)),
+      ]
+    : general;
   const extraTypes =
     shoePieces.length && ctx.extraShoes !== false
-      ? shoeKinds(request)
-          .filter(([, text]) => !planned.has(`${prefix} ${text}`.toLowerCase()))
+      ? kinds
+          .filter(([, text], i) => !planned.includes(text.toLowerCase()) && kinds.findIndex((k) => k[1] === text) === i)
           .slice(0, EXTRA_SHOE_SEARCHES)
       : [];
   const extraCap = caps.length ? Math.max(...caps) : null;
@@ -502,7 +513,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       extraTypes.map(([type, text]) =>
         search(
           { slot: 'shoes', type, query: '', maxPrice: extraCap, minPrice: classFloor('shoes', request), ownItemId: null },
-          `${prefix} ${text}`,
+          text,
         ),
       ),
     );
@@ -598,7 +609,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           const free = (p: Product) =>
             isOk(p) && !isAngledFallback(verdict.get(p.id)) && !used.some((q) => samePiece(p, q));
           if ((results.get(key) ?? []).some(free)) return true;
-          const near = (p: Product) => formalityGap(p, unique.get(key)!) <= shoePasses;
+          const wanted = unique.get(key)!;
+          const near = (p: Product) => formalityGap(p, wanted) <= shoePasses && (!ctx.ownStyle || p.type === wanted.type);
           if (slot === 'shoes' && shoePasses && allShoes().some((p) => free(p) && near(p))) return true;
           return settled.has(key) && (!required.includes(slot) || slot === 'shoes' || distinctDone || !shown.length);
         });
@@ -922,7 +934,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
             REQUIRED.includes(piece.slot) && piece.slot !== 'shoes' && !(results.get(key) ?? []).some((p) => okIds.has(p.id)),
         )
         .map(([key, piece]) => async () => {
-          const simple = `${request.gender === 'men' ? 'Herren' : 'Damen'} ${GARMENTS[piece.type].name.de.split(' / ')[0]}`;
+          const simple = shorterText(piece.query, request.gender, piece.type);
           if (simple === piece.query) return;
           const found = await search({ ...piece, minPrice: classFloor(piece.slot, request) }, simple);
           // neue Treffer brauchen auch die Foto-Prüfung, sonst dürfen sie nicht ins Outfit
@@ -1002,9 +1014,13 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
             (shoes ? Math.min(rank, 5) * 0.1 + (turn.get(p.id) ?? 0) * 0.05 : rank * 0.3),
         }));
         // Schuhe: die 3/4-Notlösung nur, wenn kein Paar von vorne da ist
-        const frontal = candidates.filter(({ p }) => !angledOnly.has(p.id));
-        const angled = candidates.filter(({ p }) => (turn.get(p.id) ?? 0) < TURNED);
-        const best = (shoes && [frontal, angled].find((l) => l.length)) || candidates;
+        // (Stil aus Fotos oder Worten: kein Paar der geplanten Art, z. B. Stiefel)
+        const byView = (list: typeof candidates) => [
+          list.filter(({ p }) => !angledOnly.has(p.id)),
+          list.filter(({ p }) => (turn.get(p.id) ?? 0) < TURNED),
+        ];
+        const sameKind = ctx.ownStyle ? candidates.filter(({ p }) => p.type === piece.type) : [];
+        const best = (shoes && [...byView(sameKind), ...byView(candidates)].find((l) => l.length)) || candidates;
         const ranked = best.sort((a, b) => b.points - a.points).slice(0, 5);
         if (ranked.length) {
           const wished = request.slots?.includes(piece.slot);
@@ -1025,6 +1041,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const planned = plannedOf(pieces);
       const items = [...own, ...bestCombo(slotsToFill, own, { max, floor: budgetFloor(max) }, planned).items];
 
+      const wantedFor = (slot: Slot) => pieces.find((p) => p.slot === slot)!;
       const allOptions = { ...options };
       const pools: Partial<Record<Slot, Product[]>> = {};
       const overMax = !!max && outfitTotal(items) > max;
@@ -1038,7 +1055,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           .filter(isFree)
           .map((p) => ({ p, fit: fitsWith(p, rest, planned) }))
           .filter(({ fit }) => overMax || fit > -3)
-          .sort((a, b) => Number(angledOnly.has(a.p.id)) - Number(angledOnly.has(b.p.id)) || b.fit - a.fit)
+          // wie gut es zum Plan passt, zählt auch hier (Davin 25.12.: gleicher Stil); der Preis kommt gleich in fitToBudget
+          .map(({ p, fit }) => ({ p, points: fit + pieceScore(p, { ...wantedFor(slot), aimPrice: null }, request, ctx.taste) }))
+          .sort((a, b) => Number(angledOnly.has(a.p.id)) - Number(angledOnly.has(b.p.id)) || b.points - a.points)
           .map(({ p }) => p);
         pools[slot] = [...(chosen ? [chosen] : []), ...swaps];
       });

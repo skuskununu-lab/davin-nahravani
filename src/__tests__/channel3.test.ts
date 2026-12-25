@@ -524,7 +524,7 @@ describe('fulfillPlans', () => {
     const request = { ...defaultRequest(), gender: 'men' as const };
     const outfits = await fulfillPlans([plan('a'), plan('b')], { request, provider, locale: 'de', generatedBy: 'demo' });
     // Live-Test 21.12.: Zusatz-Schuh-Suchen nur, wenn die Plan-Schuhe nicht reichen – hier reichen sie
-    expect(texts.filter((t) => t.startsWith('Herren '))).toEqual([]);
+    expect(texts.filter((t) => t.startsWith("men's "))).toEqual([]);
     const shoes = outfits[0].options?.shoes ?? [];
     expect(shoes.some((p) => p.id.includes('schuh-b'))).toBe(true);
     expect(new Set(shoes.map((p) => p.id)).size).toBe(shoes.length);
@@ -855,8 +855,8 @@ it('Zeitgrenze: dauert die Foto-Prüfung lange, startet keine weitere Runde (Dav
     },
     // jede Prüfung „dauert“ 25 s; kein Foto passt → ohne Zeitgrenze kämen weitere Runden
     async pickPhotos(products) {
-      // Nachsuche mit einfachem Suchtext („Herren …“) zählt nicht: die läuft für alle Teile gleichzeitig
-      if (!products.some((p) => p.id.includes('Herren'))) {
+      // Nachsuche mit einfachem Suchtext („men's …“) zählt nicht: die läuft für alle Teile gleichzeitig
+      if (!products.some((p) => p.id.includes("men's"))) {
         calls++;
         checked += products.length;
       }

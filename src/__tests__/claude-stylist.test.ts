@@ -315,7 +315,7 @@ it('ohne Fotos und ohne Nachricht keine Websuche (spart Kosten)', async () => {
 
 describe('Stylisten-Wissen im Prompt', () => {
   it('enthält Farb-, Proportions- und Schuhregeln sowie die aktuellen Trends', () => {
-    const prompt = buildSystemPrompt('de', 'channel3');
+    const prompt = buildSystemPrompt('de');
     expect(prompt).toMatch(/COLOURS/);
     expect(prompt).toMatch(/PROPORTIONS/);
     expect(prompt).toMatch(/SHOES MATCH THE OUTFIT/);
@@ -326,6 +326,6 @@ describe('Stylisten-Wissen im Prompt', () => {
 });
 
 it('verlangt deutsche Outfit-Titel, wenn die App auf Deutsch ist (Davin 20.12.)', () => {
-  expect(buildSystemPrompt('de', 'channel3')).toContain('The "title" too must be German');
-  expect(buildSystemPrompt('en', 'channel3')).not.toContain('must be German');
+  expect(buildSystemPrompt('de')).toContain('The "title" too must be German');
+  expect(buildSystemPrompt('en')).not.toContain('must be German');
 });

@@ -7,6 +7,7 @@
 import { GARMENTS } from '@/data/garments';
 import { classFloor } from '@/services/products/budget';
 import { shapeFound } from '@/services/products/fulfill';
+import { plainText } from '@/services/products/shopText';
 import type { ProductProvider } from '@/services/products/types';
 import type { Outfit, Product } from '@/services/types';
 
@@ -18,15 +19,14 @@ export function needsSwapOptions(outfit: Outfit, product: Product): boolean {
 /** Eine Suche nach Teilen derselben Art, ohne Teile, die schon im Outfit sind. Leer, wenn die Suche nicht geht. */
 export async function searchSwapOptions(outfit: Outfit, product: Product, provider: ProductProvider): Promise<Product[]> {
   const { gender } = outfit.request;
-  const name = GARMENTS[product.type]?.name.de.split(' / ')[0];
-  if (!name) return [];
+  if (!GARMENTS[product.type]) return [];
   let found: Product[];
   try {
     found = await provider.search({
       gender,
       slot: product.slot,
       type: product.type,
-      text: `${gender === 'men' ? 'Herren' : 'Damen'} ${name}`,
+      text: plainText(gender, product.type),
       minPrice: classFloor(product.slot, outfit.request),
       tier: outfit.request.budget,
       styles: outfit.request.styles,

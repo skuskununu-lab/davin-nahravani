@@ -166,7 +166,7 @@ describe('Kaufideen', () => {
     ideas.forEach((i) => {
       expect(['top', 'bottom']).not.toContain(i.slot);
       expect(GARMENTS[i.type].slot).toBe(i.slot);
-      expect(i.query).toMatch(/^Herren /);
+      expect(i.query).toMatch(/^men's /);
     });
     expect(ideas.length).toBeLessThanOrEqual(3);
   });
@@ -195,7 +195,7 @@ describe('Kaufideen', () => {
     expect(ideas.map((i) => i.slot)).toEqual(['accessory', 'outer']);
     expect(ideas[0].query).toBe('Herren Umhängetasche schwarz');
     expect(COLORS[ideas[1].color]).toBeDefined();
-    expect(ideas[1].query).toMatch(/^Herren Jacke/);
+    expect(ideas[1].query).toMatch(/^men's jacket/);
   });
 });
 

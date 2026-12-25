@@ -21,8 +21,8 @@ const item = (id: string, type: GarmentType, price: number, name = id): Product 
     fabrics: [],
     styles: [],
     occasions: [],
-    // eigene Marke, sonst gilt es als dasselbe Teil (samePiece.ts)
-    brand: `Mx${id.replace(/\d/g, (d) => 'abcdefghij'[+d]).replace(/[^a-z]/gi, '')}x`,
+    // eigene Marke, sonst gilt es als dasselbe Teil (samePiece.ts), von einem Haus, das so teuer ist (luxuryHouses.ts)
+    brand: `Prada Mx${id.replace(/\d/g, (d) => 'abcdefghij'[+d]).replace(/[^a-z]/gi, '')}x`,
     source: 'live',
     tier: 'luxury',
     url: 'https://shop.example/p/' + id,
@@ -216,16 +216,25 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
   });
 
   // Prüfung auf dem Mac, 24.12.: ohne Uhr im Plan kamen ab 16.000 € weniger Outfits, bei 50.000 € keins
-  test.each([16000, 20000])('%i € ganz ohne Accessoire: Kleidung und Schuhe tragen das ganze Budget', async (maxBudget) => {
+  // (Davin 25.12.: „15.000 bis 30.000 €, auch ohne Schmuck“)
+  test.each([16000, 20000, 30000])('%i € ganz ohne Accessoire: der Mantel trägt, was Hose und Schuhe nicht kosten', async (maxBudget) => {
     const clothes: GarmentType[] = ['coat', 'sweater', 'trousers', 'loafers'];
-    // wie echte Treffer: viele günstige zuerst, teure weiter hinten
-    const { out, asked } = await run(maxBudget, clothes, () => [900, 1100, 1300, 1700, 2300, 2900, 3600, 4400, 5200, 6100]);
+    // Preise wie bei echten Luxus-Teilen (25.12.): Hosen und Schuhe enden bei etwa 3.000 €, Oberteile bei 6.000 €
+    const real: Partial<Record<GarmentType, number[]>> = {
+      coat: [900, 1700, 2900, 4400, 6100, 7900, 9800, 12500, 15500, 19500, 27000],
+      sweater: [900, 1300, 2300, 3600, 5200],
+      trousers: [700, 1100, 1700, 2100, 2600],
+      loafers: [800, 1100, 1700, 2300, 2900],
+    };
+    const { out, asked } = await run(maxBudget, clothes, (q) => real[q.type!]!);
     expect(out).toHaveLength(1);
     expect(outfitTotal(out[0].items)).toBeLessThanOrEqual(maxBudget);
     expect(outfitTotal(out[0].items)).toBeGreaterThanOrEqual(maxBudget * 0.7);
-    // die Mindestpreise reichen zusammen fast für die 70 %, und keiner liegt unter der Preisklasse
+    // alle vier Teile beim ersten Mal gefunden, kein zweiter Versuch ohne Mindestpreis
+    expect(asked).toHaveLength(4);
+    // die Mindestpreise reichen zusammen für mehr als die Hälfte, und keiner liegt unter der Preisklasse
     const lowest = asked.reduce((sum, q) => sum + q.minPrice!, 0);
-    expect(lowest).toBeGreaterThan(maxBudget * 0.65);
+    expect(lowest).toBeGreaterThan(maxBudget * 0.55);
     asked.forEach((q) => expect(q.minPrice!).toBeGreaterThanOrEqual(classFloor(q.slot, { maxBudget, maxItemPrice: null })!));
   });
 

@@ -66,9 +66,9 @@ it('liest den Stil aus der Recherche, auch aus älteren Notizen ohne feste Zeile
 });
 
 it('die Anweisung für Fotos ist kürzer als vorher (nicht teurer) und nennt nur die passenden Stile', () => {
-  const old = buildSystemPrompt('de', 'channel3');
+  const old = buildSystemPrompt('de');
   const guide = guideFor({ locale: 'de', request, images }, request, 'STYLE: Goth; Western');
-  const now = buildSystemPrompt('de', 'channel3', guide);
+  const now = buildSystemPrompt('de', guide);
   expect(now.length).toBeLessThan(old.length);
   expect(now).toMatch(/- Goth/);
   expect(now).toMatch(/- Western/);
@@ -87,7 +87,7 @@ it('die Anweisung für Fotos ist kürzer als vorher (nicht teurer) und nennt nur
 it('nur Knöpfe getippt: genau die Anweisung von vorher', () => {
   expect(guideFor({ locale: 'de', request }, request)).toBeNull();
   expect(guideFor({ locale: 'de', request, message: 'etwas wärmer' }, request)).toBeNull();
-  expect(buildSystemPrompt('de', 'channel3')).toContain(STYLE_GUIDE);
+  expect(buildSystemPrompt('de')).toContain(STYLE_GUIDE);
 });
 
 it('mit Fotos bleibt Outfit 1 am nächsten am Foto, verschiedene Fotos bekommen je ein Outfit', () => {

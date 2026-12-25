@@ -385,7 +385,7 @@ export async function geminiStylist(
     });
   const out = await timed('plan', () =>
     plan(
-      buildSystemPrompt(locale, provider.id, guideFor(body, baseRequest, research?.text)),
+      buildSystemPrompt(locale, guideFor(body, baseRequest, research?.text)),
       parts,
       shape,
       onLook && provider.defer ? early : undefined,

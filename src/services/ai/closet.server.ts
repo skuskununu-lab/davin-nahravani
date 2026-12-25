@@ -31,7 +31,7 @@ const ClosetPlan = z.object({
               slot: z.enum(SLOTS),
               type: z.enum(GARMENT_TYPES as [GarmentType, ...GarmentType[]]),
               color: z.enum(Object.keys(COLORS) as [string, ...string[]]),
-              search: z.string().describe('shop search text in German, 3-6 words, e.g. "Herren Chelsea Boots braun Wildleder"'),
+              search: z.string().describe('shop search text in English, 3-6 words, e.g. "men\'s brown suede Chelsea boots"'),
               why: z.string().describe('why it completes this outfit, one short sentence, in the user language'),
             }),
           )
@@ -94,7 +94,7 @@ export function closetPrompt(body: ClosetAiBody): string {
     `- Only common pieces that are in stock right now in normal sizes (no limited drops, no pre-orders).`,
     `- Colour must match the outfit (prefer neutrals for shoes and bags; leather family consistent).`,
     ``,
-    `Write title, why and the buy reasons in ${lang}, short and friendly. The search text is always German.`,
+    `Write title, why and the buy reasons in ${lang}, short and friendly. The search text is always English (most shops describe their items in English).`,
     ``,
     STYLIST_RULES,
   ];

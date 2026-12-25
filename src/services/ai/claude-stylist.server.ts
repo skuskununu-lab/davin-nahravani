@@ -132,27 +132,30 @@ const GARMENT_LIST = GARMENT_TYPES.map(
   (t) => `${t} (${GARMENTS[t].slot}${GARMENTS[t].audiences.length === 1 ? ', women only' : ''})`,
 ).join(', ');
 
-const STYLE_RULE = `5. Reference photos ("looks I like") are the strongest style signal – stronger than the style chips in the form. Read the clothing style from them: the scene or subculture (e.g. German rap streetwear, Russian/Eastern-European street style, old money, gorpcore), typical pieces, silhouette and fit, colours, materials, brands or logos you can see. Judge only the clothes, never who the person is. All 3 outfits must clearly be in that style (variations of it, not something else), and the search texts must name the typical pieces of that style (e.g. "Herren Trainingsjacke Vintage schwarz", "Herren Baggy Jeans", "Herren Rahmen-Sonnenbrille"). Say in one short sentence which style you see and what you take from it. If the user names a style, artist or scene in words, use that too.`;
+const STYLE_RULE = `5. Reference photos ("looks I like") are the strongest style signal – stronger than the style chips in the form. Read the clothing style from them: the scene or subculture (e.g. German rap streetwear, Russian/Eastern-European street style, old money, gorpcore), typical pieces, silhouette and fit, colours, materials, brands or logos you can see. Judge only the clothes, never who the person is. All 3 outfits must clearly be in that style (variations of it, not something else), and the search texts must name the typical pieces of that style (e.g. "men's vintage track jacket black", "men's baggy jeans", "men's frame sunglasses"). Say in one short sentence which style you see and what you take from it. If the user names a style, artist or scene in words, use that too.`;
 /** dieselbe Regel, wenn der Stil bekannt ist: näher am Foto, auch ausgefallen */
-const PHOTO_RULE = `5. The style of the reference photos ("looks I like") or of the user's own words is the most important thing – stronger than the form, the learned taste and the user's age. Read it from the clothes only, never judge who the person is. The search texts name the typical pieces of that style with colour, cut and material, e.g. "Herren Nietenjacke Leder schwarz", "Damen Schlaghose Cord orange", "Herren Trainingsjacke Vintage schwarz". Someone who knows the scene must recognise it in every outfit at first glance. If you write a reply, say in one short sentence which style you see.`;
+const PHOTO_RULE = `5. The style of the reference photos ("looks I like") or of the user's own words is the most important thing – stronger than the form, the learned taste and the user's age. Read it from the clothes only, never judge who the person is. The search texts name the typical pieces of that style with colour, cut, material and special details exactly as you see or know them, e.g. "men's black studded leather biker jacket", "women's orange corduroy flared trousers", "men's vintage track jacket with side stripes"; a plain basic version of such a piece is wrong. Someone who knows the scene must recognise it in every outfit at first glance. If you write a reply, say in one short sentence which style you see.`;
 
 /** guide = Stil-Wissen aus guideFor() */
-export function buildSystemPrompt(locale: Locale, providerId: ProductProvider['id'], guide: string | null = null): string {
+export function buildSystemPrompt(locale: Locale, guide: string | null = null): string {
   const lang = locale === 'de' ? 'German (simple, warm, casual "du")' : 'English';
-  const queryLang = providerId === 'channel3' ? 'German, like a search in a German online shop' : 'German';
   return `You are the personal stylist inside the app "Outfitbuilder".
 You plan outfits; a shop search then finds real, buyable products for every piece you plan. You never name concrete products, prices or links yourself.
 
 How you plan an outfit:
 - One piece per body area. Always top, bottom and shoes. Add outerwear when it is cool (below ~17 °C), raining, or the occasion is formal. Add headwear or one accessory (see ACCESSORY) only when it adds something.
 - For each piece give its garment type (one of: ${GARMENT_LIST}), a precise search text and a max price.
-- The search text is in ${queryLang}: start with "Damen" or "Herren", then colour, material and cut, e.g. "Herren Rollkragenpullover Merinowolle dunkelgrün" or "Damen Wollmantel camel lang". Be specific so the photos of the 3 outfits look coherent.
+- The search text is always in English (most shops describe their items in English): start with "men's" or "women's", then colour, material and cut, e.g. "men's dark green merino turtleneck sweater" or "women's long camel wool coat". Be specific so the photos of the 3 outfits look coherent.
 - Match the weather, keep formality consistent, ${
     guide ? 'and let the style decide the colours, prints and volume' : 'build on neutrals with at most one accent colour'
   }.
 - Garment type "watch" only if the request contains a line starting with "Watch:"; otherwise never plan one.
-- The 3 outfits must be clearly different (different main pieces or colour story).
-- Shoes are chosen for each outfit on their own: they must fit that outfit's style, occasion and weather (and the user's liked/never-wear shoes). Each of the 3 outfits gets different shoes (another shoe model, colour or material – not 3 times the same search). Name the exact shoe in the search text, e.g. "Herren Chelsea Boots Wildleder braun", "Herren Retro Sneaker Wildleder grau grün", "Damen Loafer Leder schwarz Plateau" – never just "Herren Sneaker schwarz".
+- ${
+    guide
+      ? 'The 3 outfits use different pieces, but all of them stay in the style and mood of this request'
+      : 'The 3 outfits must be clearly different (different main pieces or colour story)'
+  }.
+- Shoes are chosen for each outfit on their own: they must fit that outfit's style, occasion and weather (and the user's liked/never-wear shoes). Each of the 3 outfits gets different shoes (another shoe model, colour or material – not 3 times the same search). Name the exact shoe in the search text, e.g. "men's brown suede Chelsea boots", "men's grey green suede retro sneakers", "women's black leather platform loafers" – never just "men's black sneakers".
 - Dress the person for their age (if known): use the age hint you get, unless the user explicitly asks for a different vibe. Never make someone look older or younger than they want.
 - If a clothing size is known, mention it naturally only when useful (e.g. "in M"); do not put sizes into the search text.
 - Every piece must be buyable right now in the user's size (Davin's rule): prefer current, widely stocked items; never plan limited drops, pre-orders or pieces that are usually sold out.
@@ -167,7 +170,7 @@ ${guide ? PHOTO_RULE : STYLE_RULE}
 6. If the form lists onlyThesePieces (body areas: head, outer, top, bottom, shoes, accessory), plan exactly those areas and nothing else – the user does not need the others.
 
 If you get a "Style research" note, it describes the style of the photos and what is popular in it right now – follow it closely (palette, cuts, fit, materials, how the pieces are combined).
-If brands were seen on the photos, put a seen brand into the search text of the matching piece (e.g. "Herren Stone Island Overshirt oliv"), and use the similar cheaper brands for other pieces or when the budget is tight – the EUR budget always wins over a brand.
+If brands were seen on the photos, put a seen brand into the search text of the matching piece (e.g. "men's Stone Island olive overshirt"), and use the similar cheaper brands for other pieces or when the budget is tight – the EUR budget always wins over a brand.
 
 When asked to ask first: return no outfits; instead ask 2-4 short questions in "reply" (occasion, weather, budget, vibe – skip what you already know, mention what you see on the photo of their piece) and give tap-to-answer suggestions.
 
@@ -235,10 +238,12 @@ export function buildUserText(body: StylistRequestBody, request: OutfitRequest):
   const niches = (prefs ? [...prefs.looks.slice(0, 2), ...prefs.niches.map((n) => NICHES[n as NicheId]?.en ?? n)] : [])
     .filter((n, i, all) => all.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i)
     .slice(0, 3);
-  const tasteText =
-    prefs && body.taste!.events > 0
-      ? `Learned taste – likes styles: ${ownStyle ? `(ignored – ${ownStyle} set the style)` : prefs.styles.join(', ') || '–'}; niche styles: ${
-          ownStyle ? '(ignored)' : niches.join(', ') || '–'
+  // … auch gelernte Farben, Marken und Arten von Teilen ziehen sonst vom Foto weg (Davin 25.12.: „leicht anderer Stil“)
+  const tasteText = ownStyle
+    ? ''
+    : prefs && body.taste!.events > 0
+      ? `Learned taste – likes styles: ${prefs.styles.join(', ') || '–'}; niche styles: ${
+          niches.join(', ') || '–'
         }; colours: ${prefs.colors.map((c) => COLORS[c]?.name.en ?? c).join(', ') || '–'}; garment types: ${
           prefs.types.join(', ') || '–'
         }; brands: ${prefs.brands.join(', ') || '–'}; price levels: ${prefs.tiers.join(', ') || '–'}; dislikes colours: ${
@@ -279,14 +284,21 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
   // Nah am Budget, nie darüber (Davin 22.12. abends) – für jedes Budget
   const max = body.askFirst ? null : request.maxBudget;
   const target = max ? `Target: each outfit costs between ${budgetFloor(max)} € and ${max} € in total, never more.` : '';
-  const luxury =
-    max && max > LUXURY_BUDGET
-      ? ' Plan a tasteful, calm luxury outfit around fit, fabric and craftsmanship: the finest materials (cashmere, vicuña, silk, fine leather, suede) from luxury houses that fit the style (e.g. Loro Piana, Brunello Cucinelli, Hermès, Kiton, Brioni, Zegna, Tom Ford, The Row, Saint Laurent, Bottega Veneta, Max Mara, Khaite, Berluti, John Lobb, Edward Green), and write the brand into the search text. Mix the houses so the pieces belong together, no logo show.'
+  const luxury = !(max && max > LUXURY_BUDGET)
+    ? ''
+    : ownStyle
+      ? ` Stay exactly in the style of the ${ownStyle}, only in luxury quality: the finest version of its typical pieces, from luxury houses that really make them (loud and dark styles e.g. Saint Laurent, Balmain, Dolce & Gabbana, Versace, Gucci, Balenciaga, Rick Owens, Amiri, Alexander McQueen; calm styles e.g. Loro Piana, Brunello Cucinelli, The Row, Zegna, Brioni), and write the brand into the search text.`
+      : ' Plan a tasteful, calm luxury outfit around fit, fabric and craftsmanship: the finest materials (cashmere, vicuña, silk, fine leather, suede) from luxury houses that fit the style (e.g. Loro Piana, Brunello Cucinelli, Hermès, Kiton, Brioni, Zegna, Tom Ford, The Row, Saint Laurent, Bottega Veneta, Max Mara, Khaite, Berluti, John Lobb, Edward Green), and write the brand into the search text. Mix the houses so the pieces belong together, no logo show.';
+  const accessory = body.askFirst ? '' : watchHint(request, body.message);
+  // ohne Uhr und Schmuck trägt der Mantel das Budget (Davin 25.12.: „15.000 bis 30.000 €, auch ohne Schmuck“)
+  const coat =
+    max && !accessory && (!request.slots?.length || request.slots.includes('outer'))
+      ? ` No expensive accessory here, so the coat or jacket carries the budget: plan one in every outfit, a light one on warm days, for about ${budgetSplit(['outer', 'top', 'bottom', 'shoes'], max).outer} €. Only rare materials and handwork cost that much: fur, shearling, python, vicuña, embroidery (never one the user avoids), from houses that really make them (e.g. Fendi, Louis Vuitton, Prada, Dolce & Gabbana, Saint Laurent, Burberry, Givenchy, Kiton, Loro Piana, Brioni, Tom Ford; women also Max Mara, Alaïa, Chanel). Name material and house in its search text. Shoes and trousers cost at most about 2500 €, tops up to 5000 €.`
       : '';
   const split = !max
     ? ''
     : max > CLOTHES_MAX
-      ? `${target}${luxury} Set maxPrice to null for clothes and shoes.`
+      ? `${target}${luxury}${coat} Set maxPrice to null for clothes and shoes.`
       : `${target}${luxury} Suggested split of the ${max} € outfit budget: ${JSON.stringify(
           budgetSplit(
             neededSlots(request).filter((s) => !(body.ownItems ?? []).some((o) => o.slot === s)),
@@ -323,7 +335,7 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
       : '',
     fabricRule(request.fabrics),
     split,
-    body.askFirst ? '' : watchHint(request, body.message),
+    accessory,
     tasteText,
     own ? `The user's own pieces (must be in every outfit):\n${own}` : '',
     history ? `Conversation so far:\n${history}` : '',
@@ -440,7 +452,7 @@ export async function claudeStylist(body: StylistRequestBody, provider: ProductP
     max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    system: buildSystemPrompt(locale, provider.id, guideFor(body, baseRequest, research?.text)),
+    system: buildSystemPrompt(locale, guideFor(body, baseRequest, research?.text)),
     output_config: {
       effort: 'medium',
       format: betaZodOutputFormat(StylistPlan),
@@ -526,7 +538,9 @@ export async function finishPlan(
 
   // der Stil dieser Anfrage auch für die Auswahl der Teile: aus Fotos, eigenen Worten oder den Knöpfen
   const ownWords = [request.styleText, styleMessage(body)].filter((words) => words && !NOT_THIS.test(words));
-  const styleWords = [out.style, ...ownWords, request.styles.join(' ')].find((words) => words && styleHint(words));
+  // (die Knöpfe zählen nicht, wenn Fotos oder eigene Worte den Stil sagen, auch wenn die Sammlung ihn nicht kennt)
+  const buttons = body.images?.length || request.styleText ? '' : request.styles.join(' ');
+  const styleWords = [out.style, ...ownWords, buttons].find((words) => words && styleHint(words));
   const planned: OutfitPlan[] = out.outfits.map((o) => ({
     title: o.title,
     description: o.description,

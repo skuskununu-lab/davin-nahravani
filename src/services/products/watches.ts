@@ -8,6 +8,7 @@ import type { OutfitPlan } from '@/services/ai/plan';
 import type { GarmentType, OutfitRequest } from '@/services/types';
 
 import { bigPiece, CLOTHES_MAX } from './budget';
+import { shopText } from './shopText';
 
 /** ab diesem Budget fürs ganze Outfit darf die KI von sich aus eine Uhr vorschlagen */
 export const WATCH_BUDGET = 5000;
@@ -60,16 +61,16 @@ export function watchHint(req: WatchRequest, message = ''): string {
           : 'Tissot, Hamilton, Junghans, Seiko, Citizen';
   return `Watch: garment type "watch" (accessory) is allowed for this request. For each outfit ask yourself like a stylist whether a fine wristwatch really completes it in style, metal, strap and formality (e.g. a slim dress watch on a leather strap with tailoring, a steel sports watch with a refined casual look). Only then plan it as the one accessory instead of a bag or scarf. Never because the budget is high, never by default: most outfits have none, usually at most one of the 3${
     wished(message) ? ' (the user mentions a watch – follow that wish)' : ''
-  }. Search text: "Herren"/"Damen", then "Armbanduhr", brand, metal and strap colour, matching the leather and metals of the outfit. Brands that fit this budget: ${brands}.${
+  }. Search text: "men's watch" or "women's watch", then brand, metal and strap colour, matching the leather and metals of the outfit. Brands that fit this budget: ${brands}.${
     cap ? ` maxPrice for the watch: at most ${cap} €.` : ''
   }`;
 }
 
 type BigType = 'watch' | 'jewelry' | 'bag';
 const BIG_KINDS: Record<BigType, { hint: string; search: string }> = {
-  watch: { hint: 'a fine wristwatch (type "watch")', search: 'Armbanduhr Automatik' },
-  jewelry: { hint: 'fine jewellery (type "jewelry")', search: 'Schmuck Gold' },
-  bag: { hint: 'a luxury leather bag (type "bag")', search: 'Ledertasche' },
+  watch: { hint: 'a fine wristwatch (type "watch")', search: 'automatic watch' },
+  jewelry: { hint: 'fine jewellery (type "jewelry")', search: 'fine gold jewellery' },
+  bag: { hint: 'a luxury leather bag (type "bag")', search: 'luxury leather bag' },
 };
 
 /** was bei einem sehr hohen Budget den Rest tragen darf, ohne einen Wunsch zu brechen (beste Wahl zuerst) */
@@ -124,7 +125,7 @@ export function withBigPiece(plans: OutfitPlan[], req: WatchRequest & Pick<Outfi
     }));
   const type = bigTypes(req, said).find((t) => !declined.includes(t));
   if (!type || wished.length || ABOUT_ACCESSORIES.test(said)) return plans;
-  const query = `${req.gender === 'men' ? 'Herren' : 'Damen'} ${BIG_KINDS[type].search}`;
+  const query = shopText(req.gender, BIG_KINDS[type].search);
   return plans.map((plan) => ({
     ...plan,
     pieces: [...plan.pieces.filter((p) => p.slot !== 'accessory'), { slot: 'accessory', type, query, maxPrice: null }],
@@ -147,5 +148,5 @@ function bigPieceHint(req: WatchRequest, message: string): string {
         : 'Cartier, Jaeger-LeCoultre, IWC, Omega, Rolex, Vacheron Constantin; jewellery: Cartier, Tiffany, Bulgari';
   return `Accessory: clothes and shoes of one outfit cost about 8000–20000 € together, so exactly one accessory per outfit carries the rest of the budget: ${kinds.join(
     ' or ',
-  )}, between ${big.min} € and ${big.max} €, ideally about ${big.aim} €. Choose it like a stylist: it must suit this outfit in style, metal, strap and formality. The 3 outfits get 3 different ones. Search text for a watch: "Herren"/"Damen", then "Armbanduhr", brand, metal and strap colour. Brands at this price: ${brands}. Set its maxPrice to ${big.max}.`;
+  )}, between ${big.min} € and ${big.max} €, ideally about ${big.aim} €. Choose it like a stylist: it must suit this outfit in style, metal, strap and formality. The 3 outfits get 3 different ones. Search text for a watch: "men's watch" or "women's watch", then brand, metal and strap colour. Brands at this price: ${brands}. Set its maxPrice to ${big.max}.`;
 }

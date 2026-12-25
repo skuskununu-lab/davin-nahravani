@@ -12,7 +12,7 @@ import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
 import { fabricMatch } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
-import { formalityOf } from '@/services/products/styleScore';
+import { formalityOf, traitsOf } from '@/services/products/styleScore';
 import { wrongKind } from '@/services/products/pieceKind';
 import { inSize } from '@/services/products/sizes';
 import { ADD_ITEM_ID } from '@/services/products/types';
@@ -433,6 +433,7 @@ export function alternativesFor(
   // Schuhe: ein Schuh, der nicht teurer ist als der jetzige, ist immer erlaubt (sonst bleibt bei knappem Budget kaum Auswahl)
   const shoes = product.slot === 'shoes' && product.id !== ADD_ITEM_ID;
   const maxPrice = shoes ? Math.max(room, product.price) : room;
+  const traits = traitsOf(product);
   return pool
     .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= maxPrice)
     // nichts Ausverkauftes und kein Schuh in der Pullover-Liste (ältere Outfits haben solche Teile noch gespeichert)
@@ -444,6 +445,9 @@ export function alternativesFor(
       s:
         -rank * 0.3 +
         others.reduce((sum, o) => sum + pairScore(p, o), 0) +
+        // gleicher Stil wie das bisherige Teil (Leder, Nieten, gestreift …), auch wenn die App selbst Ersatz sucht (Davin 25.12.)
+        0.5 * Math.min(2, traitsOf(p).filter((t) => traits.includes(t)).length) -
+        (p.type !== product.type ? 1 : 0) +
         // Schuhe: ähnlich schick wie der bisherige Schuh zuerst (Loafer eher gegen Loafer/Derby als gegen Turnschuh)
         (shoes ? -Math.abs(p.formality - product.formality) * 0.6 : 0),
     }))

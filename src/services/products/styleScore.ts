@@ -80,7 +80,7 @@ export function styleFeatures(p: Pick<Product, 'type' | 'name' | 'colorHex' | 'f
 }
 
 /** Merkmale eines Teils aus Name, Stoff und Bild-Beschreibung */
-const traitsOf = (p: Product): TraitId[] => [
+export const traitsOf = (p: Product): TraitId[] => [
   ...new Set([...traitsIn(`${p.name.de} ${p.name.en} ${(p.fabrics ?? []).join(' ')}`), ...(p.seen ?? [])]),
 ];
 
@@ -145,6 +145,8 @@ export interface Wanted {
   aimPrice?: number | null;
   /** was der gewählte Stil mag und was nicht (Stil-Sammlung) */
   style?: StyleHint;
+  /** der Stil kommt aus Fotos oder eigenen Worten */
+  ownStyle?: boolean;
 }
 
 /** Wünsche der Person, die bei der Auswahl der Teile zählen */
@@ -157,13 +159,14 @@ export function formalityGap(p: Product, wanted: Wanted): number {
 
 const SHORTS = /\bshorts?\b(?![ -]?(?:sleeve|coat|jacket|mantel|jacke))|bermuda|kurze hose/i;
 const wordList = (text: string) => text.toLowerCase().split(/[^a-zäöüß]+/);
-/** kurze Stoffnamen, die einen Stil ausmachen */
-const SHORT_WORD = /^(?:samt|cord|lack|netz|tüll|fell|camo|denim)$/;
-/** Wörter aus dem Plan, die das Teil genauer beschreiben („Chelsea“, „Penny“, „Bundfalten“) */
+/** kurze Wörter, die einen Stil ausmachen */
+const SHORT_WORD = /^(?:samt|cord|lack|netz|tüll|fell|camo|denim|wool|polo|knit|moto)$/;
+/** sagt nur, was für ein Teil es ist: steht in fast jedem Namen */
+const KIND_WORD =
+  /^(?:herren|damen|women|jackets?|trousers|pants|jeans|shirts?|sweaters?|pullover|jumper|hoodies?|sneakers?|trainers|boots?|shoes?|loafers?|heels|pumps|skirts?|shorts|blazer|watch|jewellery|scarf|beanie)$/;
+/** Wörter aus dem Plan, die das Teil genauer beschreiben („Chelsea“, „biker“, „Bundfalten“); Farben zählen extra */
 const wordsOf = (query: string) =>
-  wordList(query).filter(
-    (w) => SHORT_WORD.test(w) || (w.length >= 5 && !/^(?:herren|damen|schwarz|braun|beige|creme|weiß|marine)/.test(w)),
-  );
+  wordList(query).filter((w) => SHORT_WORD.test(w) || (w.length >= 5 && !KIND_WORD.test(w) && !colorsInText(w).length));
 /** kurze Wörter nur am Wortanfang („lack“ steckt sonst in „black“) */
 const inTitle = (title: string, w: string) =>
   SHORT_WORD.test(w) ? wordList(title).some((t) => t.startsWith(w)) : title.includes(w.slice(0, 7));
@@ -176,16 +179,17 @@ function likes(
   p: Product,
   prefs: OutfitRequest['preferences'],
   taste: TasteProfile | null | undefined,
-  styled: boolean,
+  { style, ownStyle }: Pick<Wanted, 'style' | 'ownStyle'>,
 ): number {
   const color = colorIdFromHex(p.colorHex) ?? '';
   const brand = p.brand.trim().toLowerCase();
-  const learned = taste && taste.events >= 3 ? taste : null;
+  // Fotos und eigene Worte sagen genau, was gewünscht ist: Gelerntes zieht dann nicht in eine andere Richtung (Davin 25.12.)
+  const learned = taste && taste.events >= 3 && !ownStyle ? taste : null;
   const cap = (v: number) => Math.max(-1, Math.min(1, v));
   const likesColor = prefs?.likeColors?.includes(color) ? 1 : cap(learned?.colors[color] ?? 0);
   const likesBrand = prefs?.likeBrands?.some((b) => b.trim().toLowerCase() === brand) ? 2 : cap(learned?.brands[p.brand] ?? 0);
   // Lieblings-Richtung (Vintage, Workwear …) laut Name und Marke; ein für diese Runde gewählter Stil geht vor
-  const niches = learned && !styled ? nichesInText(`${p.name.de} ${p.name.en} ${brand}`) : [];
+  const niches = learned && !style ? nichesInText(`${p.name.de} ${p.name.en} ${brand}`) : [];
   const likesNiche = Math.max(0, ...niches.map((n) => cap(learned?.niches?.[n] ?? 0)));
   return 0.4 * likesColor + 0.3 * likesBrand + 0.3 * likesNiche;
 }
@@ -230,8 +234,11 @@ export function pieceScore(
   // geplante Einzelheiten, im Namen wörtlich oder als Merkmal (geplant „Nietenjacke“, im Shop „Studded Jacket“)
   const asked = traitsIn(wanted.query);
   const has = traitsOf(p);
-  const words = wordsOf(wanted.query).filter((w) => inTitle(title, w)).length;
-  s += 0.4 * Math.min(2, Math.max(words, asked.filter((t) => has.includes(t)).length));
+  const words = wordsOf(wanted.query).filter((w) => !traitsIn(w).length && inTitle(title, w)).length;
+  const details = words + asked.filter((t) => has.includes(t)).length;
+  // Stil aus Fotos oder eigenen Worten (Davin 25.12.: „soll schon im gleichen Stil sein“): Nieten, Fransen, Wildleder …
+  // machen ihn aus und gehen vor Preis, Größen-Angabe und Shop-Reihenfolge
+  s += wanted.ownStyle ? Math.min(3, details) : 0.4 * Math.min(2, details);
   if (wanted.style) s += stylePoints(p, has, asked, wanted.style);
   // nah am Budget (Davin 22.12.): halber oder doppelter Wunschpreis kostet so viel wie ein kleiner Stil-Unterschied
   // (trägt ein Teil fast das ganze Budget, wie die Uhr bei 450.000 €, zählt sein Preis stärker)
@@ -246,7 +253,7 @@ export function pieceScore(
   }
   // sicher in der eigenen Größe da: vor Teilen, zu denen der Shop keine Größen nennt
   if (inSize(p, request)) s += SIZE_SURE;
-  return s + likes(p, request.preferences, taste, !!wanted.style);
+  return s + likes(p, request.preferences, taste, wanted);
 }
 
 /**
