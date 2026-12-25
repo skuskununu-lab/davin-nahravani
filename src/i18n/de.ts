@@ -387,6 +387,7 @@ const de = {
       few: 'Ich habe Teile gefunden, aber daraus ist kein ganzes Outfit geworden, das zu deinen Wünschen passt. Versuche es nochmal oder ändere einen Wunsch.',
     },
     swapSoldOut: 'Dieses Teil ist gerade ausverkauft oder nicht in deiner Größe da – nimm bitte ein anderes.',
+    swapDearer: 'Dieses Teil kostet inzwischen {{price}} und passt nicht mehr ins Budget – nimm bitte ein anderes.',
     noCutPhoto: 'Das Shop-Foto von diesem Teil lässt sich nicht freistellen – nimm bitte ein anderes.',
     noPairPhoto: 'Für diesen Schuh gibt es kein Foto mit beiden Schuhen – nimm bitte einen anderen.',
     noAlternatives: 'Keine weiteren passenden Teile im Budget gefunden.',

@@ -147,6 +147,17 @@ test('Tauschen: ein Teil, das im Bild fehlen würde, kommt nicht ins Outfit und 
   expect(good.options!.top!.map((p) => p.id)).toEqual([GONE.id, THERE.id]);
 });
 
+test('Tauschen: ein inzwischen teurer gewordenes Teil sprengt das Budget nicht', async () => {
+  const cheap = { ...THERE, price: 20 };
+  const outfit = { ...app.saved.find((o) => o.id === 'gut')! };
+  const rest = REST.reduce((sum, p) => sum + p.price, 0);
+  const request = { ...outfit.request, maxBudget: rest + 30 };
+  let message: string | null = null;
+  await act(async () => void (message = await app.swapItem({ ...outfit, request }, TOP, cheap)));
+  expect(message).toMatch(/45.*Budget|45.*budget/);
+  expect(app.saved.find((o) => o.id === 'gut')!.items[0].id).toBe(TOP.id);
+});
+
 test('Tauschen: ein lieferbares Teil kommt mit aktuellem Preis und Link ins Outfit', async () => {
   let message: string | null = 'x';
   await act(async () => {

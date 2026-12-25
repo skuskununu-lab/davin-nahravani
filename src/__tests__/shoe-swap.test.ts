@@ -42,8 +42,9 @@ it('knappes Budget: Schuhe, die nicht teurer sind als der jetzige, bleiben zur A
 });
 
 it('ähnlich schicke Schuhe zuerst (Loafer eher gegen Loafer als gegen Turnschuh)', () => {
-  const current = shoe('now', 120, 4);
-  const options = [shoe('sneaker', 100, 1), shoe('loafer', 110, 4)];
+  const current = shoe('now', 120, 3, 'loafers');
+  // Shop-Teile bringen keinen echten Wert für „schick“ mit: Art und Name zählen
+  const options = [shoe('sneaker', 100, 3, 'sneakers'), shoe('loafer', 110, 3, 'loafers')];
   const ids = alternativesFor(current, { ...outfitWith(current, options), items: [current] }).map((p) => p.id);
   expect(ids[0]).toBe('loafer');
 });

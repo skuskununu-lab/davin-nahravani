@@ -14,7 +14,7 @@ import { keepDailyChanges } from '@/services/daily';
 import { needsSwapOptions, searchSwapOptions } from '@/services/swapOptions';
 import { outfitTotal } from '@/services/products/budget';
 import { findMoreOptions } from '@/services/products/moreOptions';
-import { checkedVersion, deviceVerdicts, knownVerdict, turnedPhoto } from '@/services/products/photoVerdicts';
+import { checkedVersion, deviceVerdicts, knownVerdict, turnedPhoto, viewRank } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
 import { boughtIn, otherPieces } from '@/services/products/samePiece';
 import { inSize } from '@/services/products/sizes';
@@ -138,9 +138,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   // seit Davin 21.12. („keine Produkte vorschlagen, wo es keine richtigen Bilder gibt“). Ungeprüfte erst nach „Weitere prüfen“.
   const liveChecked = swapTarget?.source === 'channel3';
   const swapShoes = swapTarget?.slot === 'shoes';
-  const turned = (p: Product) => Number(!!turnedPhoto(p));
   const alternatives = liveChecked
-    ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b) || turned(a) - turned(b))
+    ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b) || viewRank(a) - viewRank(b))
     : pool;
   const unchecked = liveChecked ? pool.filter((p) => !p.photoOk) : [];
   const checkMore = async (open: Product[], target: Product, max?: number) => {

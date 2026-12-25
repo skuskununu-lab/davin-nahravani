@@ -97,34 +97,42 @@ export function learnFromRating(t: TasteProfile, items: Product[], before: Ratin
   return delta && shop.length ? learnFromProducts(t, shop, delta) : t;
 }
 
+/**
+ * Tauschen (Davin 25.12.: erst lernen, wenn sich etwas wiederholt): ein Tausch allein sagt noch nicht, ob Farbe, Schnitt
+ * oder Preis gestört hat. Ab dem zweiten Mal dasselbe steht es im Profil (s. KNOWN).
+ */
 export function learnFromSwap(t: TasteProfile, removed: Product, chosen: Product): TasteProfile {
-  return learnFromProducts(learnFromProducts(t, [removed], -0.6), [chosen], 1);
+  return learnFromProducts(learnFromProducts(t, [removed], -0.3), [chosen], 0.5);
 }
+
+/** ab hier gilt eine Vorliebe oder Abneigung als bekannt: einmal gespeichert oder mehrmals dasselbe gewählt */
+const KNOWN = 0.6;
+/** Stile, Arten, Marken und Preisklassen zählen je Teil nur etwa halb (s. learnFromProducts) */
+const KNOWN_HALF = 0.3;
 
 /** Die stärksten Vorlieben, z. B. für die Profil-Seite oder den KI-Hinweis. */
 export function topPreferences(t: TasteProfile, limit = 3) {
-  const top = <K extends string>(map: Partial<Record<K, number>>) =>
+  const top = <K extends string>(map: Partial<Record<K, number>>, from = KNOWN) =>
     (Object.entries(map) as [K, number][])
-      .filter(([, v]) => v > 0)
+      .filter(([, v]) => v >= from)
       .sort((a, b) => b[1] - a[1])
       .slice(0, limit)
       .map(([k]) => k);
   const avoid = (map: Record<string, number>) =>
     Object.entries(map)
-      .filter(([, v]) => v < -0.5)
+      .filter(([, v]) => v <= -KNOWN)
       .sort((a, b) => a[1] - b[1])
       .slice(0, limit)
       .map(([k]) => k);
   return {
-    styles: top(t.styles),
+    styles: top(t.styles, KNOWN_HALF),
     colors: top(t.colors),
-    types: top(t.types),
-    brands: top(t.brands),
-    tiers: top(t.tiers),
-    // Nische erst ab etwas Gewicht (einmal erwähnt reicht nicht)
-    niches: top(Object.fromEntries(Object.entries(t.niches ?? {}).filter(([, v]) => v >= 0.6))),
-    looks: top(Object.fromEntries(Object.entries(t.looks ?? {}).filter(([, v]) => v >= 0.6))),
-    traits: top(Object.fromEntries(Object.entries(t.traits ?? {}).filter(([, v]) => v >= 0.6))),
+    types: top(t.types, KNOWN_HALF),
+    brands: top(t.brands, KNOWN_HALF),
+    tiers: top(t.tiers, KNOWN_HALF),
+    niches: top(t.niches ?? {}),
+    looks: top(t.looks ?? {}),
+    traits: top(t.traits ?? {}),
     avoidColors: avoid(t.colors),
   };
 }

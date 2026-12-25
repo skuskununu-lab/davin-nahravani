@@ -5,7 +5,7 @@
 import type { Product } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 
-import { currentPhoto, isTurned, photoVerdictKey, strictPhoto, withoutMark } from './types';
+import { currentPhoto, isAngledFallback, isTurned, photoVerdictKey, strictPhoto, withoutMark } from './types';
 
 const KEY = 'ob.photoVerdicts.v1';
 /** so viele Teile merkt sich das Handy (die ältesten fliegen raus) */
@@ -45,6 +45,9 @@ export function knownVerdict(p: Product): string | null | undefined {
 export function turnedPhoto(p: Product): string | null {
   return currentPhoto(p, turned.get(photoVerdictKey(p)) ?? null);
 }
+
+/** Ansicht (Schuhe, Regel 6l): 0 = von vorne, 1 = Notlösung schräg von der Seite, 2 = stark gedreht */
+export const viewRank = (p: Product): number => (turnedPhoto(p) ? 2 : Number(isAngledFallback(knownVerdict(p))));
 
 /** Teil mit seinem geprüften Foto; durchgefallen → null, noch nie geprüft → unverändert */
 export function checkedVersion(p: Product): Product | null {

@@ -386,6 +386,7 @@ const en: Translation = {
       few: 'I found pieces, but they did not make a whole outfit that fits your wishes. Try again or change one wish.',
     },
     swapSoldOut: 'This piece is sold out or not available in your size right now – please pick another one.',
+    swapDearer: 'This piece now costs {{price}} and no longer fits the budget – please pick another one.',
     noCutPhoto: 'The shop photo of this piece cannot be cut out – please pick another one.',
     noPairPhoto: 'This shoe has no photo showing both shoes – please pick another one.',
     noAlternatives: 'No other matching pieces found within the budget.',

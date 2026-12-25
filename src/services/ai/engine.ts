@@ -12,7 +12,7 @@ import { CATALOG, COLORS, NEUTRALS } from '@/data/catalog';
 import { fabricMatch } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
-import { formalityOf, traitsOf } from '@/services/products/styleScore';
+import { fitsWith, formalityOf, pieceScore, styleBreaks, type Wanted } from '@/services/products/styleScore';
 import { wrongKind } from '@/services/products/pieceKind';
 import { inSize } from '@/services/products/sizes';
 import { ADD_ITEM_ID } from '@/services/products/types';
@@ -414,13 +414,17 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
   return keepWithinBudget(outfits);
 }
 
-/** Alternativen für ein einzelnes Teil ("Teil tauschen"). */
+/**
+ * Alternativen für ein einzelnes Teil ("Teil tauschen"), die beste zuerst: gleiche Bewertung wie beim Erstellen (Davin
+ * 25.12., Phase 8), also mit Blick auf den geplanten Stil UND auf alle anderen Teile. Was mit einem davon einen Stilbruch
+ * gäbe (beißende Farben, Trainingsjacke zum Sakko …), steht nicht in der Liste. Ohne KI-Aufruf.
+ */
 export function alternativesFor(
   product: Product,
   outfit: Outfit,
   taste?: TasteProfile,
-  // Schuhe kommen aus mehreren Suchen (Sneaker, Stiefel, Loafer …) → mehr zeigen
-  limit = product.slot === 'shoes' ? 150 : 40,
+  // ähnlicher Preis zuerst, damit das Outfit in seiner Preisklasse bleibt; beim Spar-Tipp zählt er nicht (null)
+  aimPrice: number | null = product.id === ADD_ITEM_ID ? null : product.price || null,
 ): Product[] {
   const others = outfit.items.filter((p) => p.id !== product.id);
   const req = normalizeRequest(outfit.request);
@@ -430,29 +434,27 @@ export function alternativesFor(
   // Live-Outfits nie mit den alten Demo-Teilen auffüllen (Schuhe dort: einzeln, von der Seite – Regeln 6e/6j)
   const live = outfit.items.some((p) => p.source === 'channel3' || p.source === 'affiliate');
   const pool = fromOptions?.length ? fromOptions : live ? [] : candidatesFor(product.slot, req, taste);
+  const adding = product.id === ADD_ITEM_ID;
   // Schuhe: ein Schuh, der nicht teurer ist als der jetzige, ist immer erlaubt (sonst bleibt bei knappem Budget kaum Auswahl)
-  const shoes = product.slot === 'shoes' && product.id !== ADD_ITEM_ID;
-  const maxPrice = shoes ? Math.max(room, product.price) : room;
-  const traits = traitsOf(product);
+  const maxPrice = product.slot === 'shoes' && !adding ? Math.max(room, product.price) : room;
+  // so war das Teil geplant; ältere Outfits haben den Plan nicht gespeichert, dann ist das bisherige Teil das Vorbild
+  const goal = outfit.plan?.[product.slot] ?? { type: product.type, query: adding ? '' : product.name.en };
+  const wanted: Wanted = { ...goal, exactStyle: true, aimPrice };
+  const breaks = styleBreaks(others, outfit.plan).length;
   return pool
     .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= maxPrice)
     // nichts Ausverkauftes und kein Schuh in der Pullover-Liste (ältere Outfits haben solche Teile noch gespeichert)
     .filter((p) => !p.soldOut && inSize(p, req) !== false && (p.source === 'own' || !wrongKind(p)))
     // No-Go-Farben gelten auch beim Tauschen (Davin 21.12.)
     .filter((p) => !hitsNoGoColor(p, req.preferences?.avoidColors))
+    .filter((p) => styleBreaks([...others, p], outfit.plan).length <= breaks)
     .map((p, rank) => ({
       p,
-      s:
-        -rank * 0.3 +
-        others.reduce((sum, o) => sum + pairScore(p, o), 0) +
-        // gleicher Stil wie das bisherige Teil (Leder, Nieten, gestreift …), auch wenn die App selbst Ersatz sucht (Davin 25.12.)
-        0.5 * Math.min(2, traitsOf(p).filter((t) => traits.includes(t)).length) -
-        (p.type !== product.type ? 1 : 0) +
-        // Schuhe: ähnlich schick wie der bisherige Schuh zuerst (Loafer eher gegen Loafer/Derby als gegen Turnschuh)
-        (shoes ? -Math.abs(p.formality - product.formality) * 0.6 : 0),
+      s: pieceScore(p, wanted, req, taste) + fitsWith(p, others, outfit.plan) - Math.min(rank, 10) * 0.1,
     }))
     .sort((a, b) => b.s - a.s)
-    .slice(0, limit)
+    // Schuhe kommen aus mehreren Suchen (Sneaker, Stiefel, Loafer …) → mehr zeigen
+    .slice(0, product.slot === 'shoes' ? 150 : 40)
     .map((x) => x.p);
 }
 
@@ -467,7 +469,7 @@ export function cheaperTwin(
   usable: (p: Product) => Product | null = (p) => p,
 ): Product | null {
   if (product.source === 'own') return null;
-  for (const p of alternativesFor(product, outfit, taste)) {
+  for (const p of alternativesFor(product, outfit, taste, null)) {
     if (p.type !== product.type || p.price > product.price * 0.7 || product.price - p.price < 20) continue;
     const ok = usable(p);
     if (ok) return ok;

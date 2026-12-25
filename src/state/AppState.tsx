@@ -21,7 +21,7 @@ import {
   type OwnItemPayload,
   type StylistResponseBody,
 } from '@/services/ai';
-import { euroText, raisedBudget } from '@/services/products/budget';
+import { euroText, outfitTotal, raisedBudget } from '@/services/products/budget';
 import type { BudgetAsk } from '@/services/ai/protocol';
 import { newId } from '@/services/ai/engine';
 import { adoptGuestData, deleteAccountRemote, mergeById, pushAccount, syncAccount, toBlob } from '@/services/account/sync';
@@ -113,6 +113,9 @@ const PROGRESS_STEP: Record<'search' | 'photos' | 'looks', ProgressStep> = {
 };
 
 /** Allgemeine Einstellungen (für alle Konten auf dem Gerät) */
+/** Outfit, in dem getauscht wird; mit `items` achtet die App auf den aktuellen Preis */
+type SwapTarget = Pick<Outfit, 'id' | 'request'> & Partial<Pick<Outfit, 'items'>>;
+
 export interface AppSettings {
   haptics: boolean;
 }
@@ -195,7 +198,7 @@ interface AppState {
   outfitsWithPiece(product: Product): Promise<boolean>;
   /** tauscht ein Teil; gibt bei Erfolg null zurück, sonst den Grund (z. B. kein Paar-Foto) */
   /** learn: false = automatischer Tausch (z. B. Foto ließ sich nicht freistellen), nicht als Geschmack merken */
-  swapItem(outfit: Pick<Outfit, 'id' | 'request'>, oldItem: Product, newItem: Product, opts?: { learn?: boolean }): Promise<string | null>;
+  swapItem(outfit: SwapTarget, oldItem: Product, newItem: Product, opts?: { learn?: boolean }): Promise<string | null>;
   /** Daumen hoch (1) / runter (-1); dieselbe Bewertung noch mal = zurücknehmen. Die KI lernt daraus den Geschmack. */
   rateOutfit(outfit: Outfit, rating: 1 | -1): void;
   /** nachgeladene Tausch-Auswahl an ein Outfit hängen (z. B. Outfit des Tages ohne Tausch-Listen) */
@@ -1131,7 +1134,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToday((o) => o && update(o));
   }, []);
 
-  const swapItem = useCallback(async (outfit: Pick<Outfit, 'id' | 'request'>, oldItem: Product, picked: Product, opts?: { learn?: boolean }) => {
+  const swapItem = useCallback(async (outfit: SwapTarget, oldItem: Product, picked: Product, opts?: { learn?: boolean }) => {
     const outfitId = outfit.id;
     // Ungeprüftes Live-Teil: erst das passende Foto suchen lassen (nur das Teil, ausgelegt, Schuhe als Paar)
     let newItem = picked;
@@ -1147,6 +1150,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (now === null) {
         drop();
         return i18n.t('results.swapSoldOut');
+      }
+      // inzwischen teurer geworden: nie über das Budget
+      const max = outfit.request.maxBudget;
+      const rest = outfitTotal((outfit.items ?? []).filter((p) => p.id !== oldItem.id));
+      if (max && now && now.price > picked.price && rest + now.price > max) {
+        drop();
+        return i18n.t('results.swapDearer', { price: euroText(now.price, i18n.language === 'en' ? 'en' : 'de') });
       }
       newItem = now ?? picked;
     }

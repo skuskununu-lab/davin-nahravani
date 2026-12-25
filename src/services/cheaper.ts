@@ -18,7 +18,7 @@ export function similarCheaper(
 ): Product | null {
   const strict = cheaperTwin(product, outfit, taste, usable);
   if (strict || product.source === 'own') return strict;
-  for (const p of alternativesFor(product, outfit, taste)) {
+  for (const p of alternativesFor(product, outfit, taste, null)) {
     if (p.type !== product.type || p.price > product.price * MILD_SHARE || product.price - p.price < MILD_MIN_SAVING) continue;
     const ok = usable(p);
     if (ok) return ok;

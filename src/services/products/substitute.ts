@@ -11,7 +11,7 @@ import { isCropped, isUncuttable, keyedImageUri } from '@/utils/keyedImage';
 
 import { outfitTotal } from './budget';
 import { needsRefresh } from './fresh';
-import { checkedVersion, deviceVerdicts } from './photoVerdicts';
+import { checkedVersion, deviceVerdicts, viewRank } from './photoVerdicts';
 import { completeLook } from './pieceKind';
 import { remoteProvider } from './remote';
 import { boughtIn, samePiece } from './samePiece';
@@ -44,7 +44,8 @@ export async function showable(p: Product): Promise<boolean | undefined> {
 const spares = (p: Product, outfit: Outfit, taste?: TasteProfile | null): Product[] =>
   alternativesFor(p, outfit, taste ?? undefined)
     .map(checkedVersion)
-    .filter((q): q is Product => !!q?.photoOk && q.slot === p.slot);
+    .filter((q): q is Product => !!q?.photoOk && q.slot === p.slot)
+    .sort((a, b) => viewRank(a) - viewRank(b));
 
 /** kein Teil, das schon in einem anderen Outfit der Auswahl steckt (Davin 24.12.) */
 const isFree = (q: Product, taken: Product[]) => !taken.some((p) => samePiece(p, q));
