@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AlienGame } from '@/components/game/AlienGame';
+import { ColorSwatches } from '@/components/ColorSwatches';
 import { HoldButton } from '@/components/HoldButton';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Logo } from '@/components/Logo';
@@ -30,6 +31,7 @@ import { StepSlider } from '@/components/StepSlider';
 import { Stepper } from '@/components/Stepper';
 import { Badge, Button, Card, Chip, ChipRow, Field, T, formatPrice, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
+import { COLORS } from '@/data/catalog';
 import { FABRICS, findFabrics } from '@/data/fabrics';
 import { MOOD_PHOTOS, OCCASION_PHOTOS } from '@/data/photos';
 import { toggleOwn } from '@/services/closet';
@@ -228,6 +230,9 @@ export default function HomeScreen() {
     request.shoeSize ? t('home.shoes', { n: request.shoeSize }) : null,
     (request.slots ?? []).length ? t('home.morePieces', { count: (request.slots ?? []).length }) : null,
     ...request.fabrics.map((f) => FABRICS[f]?.name[locale]),
+    preferences.avoidColors.length
+      ? t('home.moreNoGo', { colors: preferences.avoidColors.map((c) => COLORS[c]?.name[locale] ?? c).join(', ') })
+      : null,
     ownIds.length ? t('home.moreOwn', { count: ownIds.length }) : null,
   ]
     .filter(Boolean)
@@ -239,10 +244,16 @@ export default function HomeScreen() {
   const sizes = `${request.size}|${request.shoeSize}`;
   const [dailySizes, setDailySizes] = useState(sizes);
   if (!sliding && dailySizes !== sizes) setDailySizes(sizes);
-  // No-Go-Farben und Größen je Marke aus den Einstellungen gelten, sobald man wieder auf der Startseite ist
+  // No-Go-Farben und Größen je Marke aus den Einstellungen gelten, sobald man wieder auf der Startseite ist. Werden hier
+  // im Formular Farben angetippt, erst kurz nach der letzten: sonst sucht jede einzelne ein neues Outfit des Tages.
   const rules = JSON.stringify([preferences.avoidColors, preferences.brandSizes]);
   const [dailyRules, setDailyRules] = useState(rules);
-  if (focused && dailyRules !== rules) setDailyRules(rules);
+  if (focused && !more && dailyRules !== rules) setDailyRules(rules);
+  useEffect(() => {
+    if (!focused) return;
+    const timer = setTimeout(() => setDailyRules(rules), 4000);
+    return () => clearTimeout(timer);
+  }, [rules, focused]);
 
   // Outfit des Tages: jeden Tag ein anderer Look aus echten Teilen (Live-Suche, Schuhe nur als geprüftes Paar).
   // Ohne Live-Suche oder ohne Paar-Foto gibt es heute keins (keine alten Beispiel-Fotos mit einzelnem Schuh).
@@ -743,6 +754,12 @@ export default function HomeScreen() {
                       <T style={styles.link}>{t('home.fabricAll')}</T>
                     </Pressable>
                   )}
+                </Section>
+
+                {/* Davin 25.12.: No-Go-Farben direkt im Formular, gleiche Auswahl wie in den Einstellungen */}
+                <Section label={t('settings.avoidColors')}>
+                  <T variant="small">{t('settings.avoidHint')}</T>
+                  <ColorSwatches mode="avoid" onlyAvoid />
                 </Section>
 
                 <Section label={t('home.own')}>

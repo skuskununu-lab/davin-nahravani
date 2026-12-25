@@ -1,4 +1,4 @@
-import { nearestColorId } from '@/data/catalog';
+import { nearestColorId } from '@/data/colorId';
 import { colorsInText, hitsNoGoColor, showsColor } from '@/services/products/userRules';
 import type { Product } from '@/services/types';
 

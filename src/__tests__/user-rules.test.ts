@@ -21,7 +21,7 @@ function c3(id: string, patch: Partial<C3Product> = {}, price = 50): C3Product {
     images: [{ url: `https://img.example/${id}.jpg`, is_main_image: true, shot_type: 'hero' }],
     gender: 'male',
     materials: [],
-    colors: [{ hex: '#C39A6B', percentage: 90 }],
+    colors: [{ hex: '#C39A6B', percentage: 0.9 }],
     offers: [
       { url: `https://shop.example/${id}`, domain: 'shop.example', price: { price, currency: 'EUR' }, availability: 'InStock' },
     ],
@@ -36,14 +36,14 @@ describe('No-Go-Farben', () => {
   it('Foto-Farben: auch eine deutlich sichtbare zweite Farbe ist raus, ein kleines Logo nicht', () => {
     const multi = prod('a', {
       colors: [
-        { hex: '#F7F5F0', percentage: 70 },
-        { hex: '#1F1E22', percentage: 25 },
+        { hex: '#F7F5F0', percentage: 0.7 },
+        { hex: '#1F1E22', percentage: 0.25 },
       ],
     });
     const logo = prod('b', {
       colors: [
-        { hex: '#F7F5F0', percentage: 95 },
-        { hex: '#1F1E22', percentage: 4 },
+        { hex: '#F7F5F0', percentage: 0.95 },
+        { hex: '#1F1E22', percentage: 0.04 },
       ],
     });
     expect(hitsNoGoColor(multi, ['black'])).toBe(true);
@@ -68,7 +68,7 @@ describe('No-Go-Farben', () => {
       id: 'channel3',
       async search(query) {
         return hexes[query.slot].map((hex, i) =>
-          toProduct(c3(`${query.slot}-${i}`, { colors: [{ hex, percentage: 90 }] }), query)!,
+          toProduct(c3(`${query.slot}-${i}`, { colors: [{ hex, percentage: 0.9 }] }), query)!,
         );
       },
       async pickPhotos(products) {
@@ -487,8 +487,8 @@ describe('Live-Test 21.12.: Farbe im Text passt zum echten Teil', () => {
   const BLACK = '#1F1E22';
   it('erkennt Farben im Text und setzt Teile in der geplanten Farbe nach vorne', () => {
     expect(colorsInText('Ein dunkelblaues Overshirt mit weißem T-Shirt')).toEqual(['white', 'navy']);
-    const black = prod('s', { colors: [{ hex: BLACK, percentage: 90 }] });
-    const navy = prod('n', { colors: [{ hex: NAVY, percentage: 90 }] });
+    const black = prod('s', { colors: [{ hex: BLACK, percentage: 0.9 }] });
+    const navy = prod('n', { colors: [{ hex: NAVY, percentage: 0.9 }] });
     expect(byPlannedColor([black, navy], 'Herren Overshirt dunkelblau').map((p) => p.id)).toEqual([navy.id, black.id]);
     expect(byPlannedColor([black, navy], 'Herren Overshirt').map((p) => p.id)).toEqual([black.id, navy.id]);
   });
@@ -507,7 +507,7 @@ describe('Live-Test 21.12.: Farbe im Text passt zum echten Teil', () => {
       id: 'channel3',
       async search(query) {
         const hexes = query.slot === 'top' ? topHex : ['#C39A6B'];
-        return hexes.map((hex, i) => toProduct(c3(`${query.slot}-${i}`, { colors: [{ hex, percentage: 90 }] }), query)!);
+        return hexes.map((hex, i) => toProduct(c3(`${query.slot}-${i}`, { colors: [{ hex, percentage: 0.9 }] }), query)!);
       },
       async pickPhotos(products) {
         return new Map(products.map((p) => [p.id, p.imageUrl ?? null]));

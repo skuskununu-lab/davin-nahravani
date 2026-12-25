@@ -86,9 +86,9 @@ export function hintFor({ seen = '', words, message = '', buttons = '', title = 
 
   const never = traitsIn(unwanted);
   const lessOf = notStyles.flatMap((s) => hintOf(s).typical).filter((t) => !typicalKnown.includes(t));
-  const typical = [
-    ...new Set([...typicalKnown, ...seenTraits.filter((t) => !lessOf.includes(t))]),
-  ].filter((t) => !never.includes(t));
+  const typical = [...new Set([...typicalKnown, ...seenTraits.filter((t) => !lessOf.includes(t))])].filter(
+    (t) => !never.includes(t),
+  );
   const avoid = [...new Set([...known.flatMap(([main]) => main.avoid).filter((t) => !typical.includes(t)), ...never, ...lessOf])];
   if (!known.length && !typical.length && !avoid.length) return undefined;
   return { typical, avoid, brands: [...new Set(known.flat().flatMap((h) => h.brands))] };

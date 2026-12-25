@@ -1,123 +1,78 @@
 /**
  * Harte Vorgaben der Person für jedes gekaufte Teil (Davin 21.12. abends, Auftrag „Outfit-Suche optimieren“):
- *  - No-Go-Farben („Farben vermeiden“ in den Einstellungen): kein Teil, auf dem so eine Farbe deutlich zu sehen ist –
+ *  - No-Go-Farben (im Formular und in den Einstellungen): kein Teil, auf dem so eine Farbe deutlich zu sehen ist –
  *    auch nicht als zweite Farbe (mehrfarbig). Ein kleines Logo ist okay. Gilt für alle Bereiche und geht vor Geschmack.
  *  - Stoffe aus dem Formular: Kleidung mit bekanntem anderem Stoff fliegt raus; Teile ohne Stoff-Angabe kommen nach hinten.
  * Eigene Teile aus dem Schrank und Teile von der Merkliste sind ausgenommen (die hat die Person selbst gewählt).
  */
-import { nearestColorId } from '@/data/catalog';
+import { COLOR_FAMILY, nearestColorId } from '@/data/colorId';
 import { fabricMatch, fabricsForSlot, type FabricId } from '@/data/fabrics';
 import type { Product } from '@/services/types';
-import { hexToHsl } from '@/utils/colorHarmony';
 import { remember } from '@/utils/remember';
 
 /** Farbwörter in Titeln (DE/EN) je Farbe aus data/catalog.ts COLORS – auch gebeugt („schwarze“, „dunkelblauer“) */
 const COLOR_WORDS: Record<string, RegExp> = {
   black: /schwarz|\bblack\b/i,
-  white: /wei(?:ß|ss)(?!wein)|\bwhite\b/i,
+  white: /wei(?:ß|ss)(?!wein|gold)|\bwhite\b(?! gold)/i,
   cream: /\bcreme|\bcream\b|\bivory\b|elfenbein|\b[eé]cru\b|off[- ]?white/i,
-  camel: /\bcamel\b|\btan\b/i,
+  camel: /\bcamel\b|\btan\b|\bcognac|hellbraun|light ?brown/i,
   navy: /\bnavy\b|\bmarine(?:blau)?\b|dunkelblau|dark ?blue|midnight ?blue/i,
   grey: /(?<!dunkel)grau\b|(?<!dunkel)graue[nmrs]?\b|\bgr[ae]y\b|meliert/i,
   charcoal: /anthrazit|charcoal|dunkelgrau|dark ?gr[ae]y/i,
   olive: /\boliv|\bolive\b/i,
-  brown: /braun|\bbrown\b|\bcognac\b|\bmokka\b|schoko|chocolate/i,
-  burgundy: /bordeaux|burgund|weinrot|\bwine\b|\bmaroon\b/i,
+  brown: /(?<!hell)braun|(?<!light )\bbrown\b|\bmokka\b|schoko|chocolate/i,
+  burgundy: /bordeaux|burgund|weinrot|dunkelrot|dark ?red|\bwine\b|\bmaroon\b/i,
   sage: /salbei|\bsage\b|mint ?gr(?:ün|een)/i,
   sky: /hellblau|light ?blue|\bsky\b|babyblau/i,
   denim: /jeansblau|denim ?blue/i,
   coral: /koralle|\bcoral\b/i,
-  rose: /\bros[eé]\b|\brosa\b|altrosa/i,
+  rose: /\bros[eé]\b(?! gold)|\brosa\b|altrosa/i,
   khaki: /\bkhaki\b/i,
+  red: /(?<!wein|rosa|rost|dunkel)rot(?:e[nmrs]?)?\b|(?<!(?:wine|burgundy|bordeaux|maroon|dark)[- ])\bred\b(?! wing)|scarlet/i,
+  orange: /\borange|\brost|terr?akotta|terracotta|\brust\b/i,
+  yellow: /gelb|\byellow\b|\bsenf|mustard/i,
+  green: /(?<!mint|oliv)grün|(?<!(?:mint|olive|sage|khaki)[- ])\bgreen\b|smaragd|emerald/i,
+  teal: /petrol|türkis|\bteal\b|turquoise/i,
+  blue: /(?<!dunkel|hell|baby|marine|jeans|denim)blau|(?<!(?:light|baby|sky|denim|dark|midnight|navy)[- ])\bblue\b|kobalt|cobalt/i,
+  purple: /\blila|violett|\bpurple\b|flieder|aubergine|pflaume|\bplum\b|lavendel|lavender/i,
+  pink: /\bpink|fuchsia|magenta/i,
+  beige: /beige|sandfarb|\bsand\b|taupe|\bnude\b/i,
 };
 
-/**
- * Farben, die es im Formular nicht gibt, die KI aber plant („rote Lederjacke“, „lila Cordhose“). Vorher kannte die App
- * sie nicht und nahm irgendeine Farbe. Am Teil erkannt am Farbton des Fotos: von/bis auf dem Farbkreis, Mindest-Sättigung.
- */
-const HUES: Record<string, { words: RegExp; from: number; to: number; min: number; light?: [number, number] }> = {
-  red: {
-    words: /(?<!wein|rosa|rost)rot(?:e[nmrs]?)?\b|(?<!(?:wine|burgundy|bordeaux|maroon)[- ])\bred\b|scarlet/i,
-    from: 344,
-    to: 12,
-    min: 0.45,
-    light: [0.3, 0.65],
-  },
-  orange: { words: /\borange|\brost|terr?akotta|terracotta|\brust\b/i, from: 10, to: 40, min: 0.55 },
-  yellow: { words: /gelb|\byellow\b|\bsenf|mustard/i, from: 40, to: 68, min: 0.45 },
-  green: {
-    words: /(?<!mint|oliv)grün|(?<!(?:mint|olive|sage|khaki)[- ])\bgreen\b|smaragd|emerald/i,
-    from: 70,
-    to: 172,
-    min: 0.15,
-  },
-  teal: { words: /petrol|türkis|\bteal\b|turquoise/i, from: 165, to: 205, min: 0.2 },
-  blue: {
-    words:
-      /(?<!dunkel|hell|baby|marine|jeans|denim)blau|(?<!(?:light|baby|sky|denim|dark|midnight|navy)[- ])\bblue\b|kobalt|cobalt/i,
-    from: 198,
-    to: 256,
-    min: 0.25,
-    light: [0.25, 0.92],
-  },
-  purple: {
-    words: /\blila|violett|\bpurple\b|flieder|aubergine|pflaume|\bplum\b|lavendel|lavender/i,
-    from: 250,
-    to: 325,
-    min: 0.12,
-  },
-  pink: { words: /\bpink|fuchsia|magenta/i, from: 300, to: 352, min: 0.3, light: [0.45, 0.92] },
-};
-const BEIGE = /beige|sandfarb|\bsand\b|taupe|\bnude\b/i;
-/** Farben ohne eigenen Eintrag in COLORS, die dort nahe Verwandte haben */
-const NEAR: Record<string, string[]> = { beige: ['cream', 'khaki', 'camel'], blue: ['navy'] };
-
-const showsHue = (hex: string, id: string): boolean => {
-  const c = hexToHsl(hex);
-  const h = HUES[id];
-  const [dark, bright] = h?.light ?? [0.1, 0.92];
-  if (!c || !h || c.s < h.min || c.l < dark || c.l > bright) return false;
-  return h.from > h.to ? c.h >= h.from || c.h <= h.to : c.h >= h.from && c.h <= h.to;
-};
-
-/** ab diesem Anteil am Foto (Channel3-Farbanalyse) gilt eine Farbe als „deutlich zu sehen“, darunter z. B. ein kleines Logo */
-export const VISIBLE_SHARE = 12;
-
-/** Farben eines Teils (Farb-ids aus COLORS): aus der Foto-Analyse, sonst die Hauptfarbe */
-export function colorIdsOf(p: Pick<Product, 'colorHex'> & { colorIds?: string[] }): string[] {
+/** Farben eines Teils (Farb-ids aus COLORS), Hauptfarbe zuerst: aus der Foto-Analyse, sonst die Hauptfarbe */
+export function colorIdsOf(p: Pick<Product, 'colorHex' | 'colorIds'>): string[] {
   if (p.colorIds?.length) return p.colorIds;
   return p.colorHex ? [nearestColorId(p.colorHex)] : [];
 }
 
-/** Farbwort direkt vor „Logo“ zählt nicht („mit schwarzem Logo“, „black logo“): ein kleines Logo ist okay */
-const LOGO_WORD = /[\p{L}-]+\s+logo\w*/giu;
+/** Farbwort direkt vor einem kleinen Detail zählt nicht („mit schwarzem Logo“, „red stitching“) */
+const SMALL_DETAIL = /[\p{L}-]+\s+(?:logo|naht\b|nähte|stitch|piping|paspel|detail|akzent|accent)\w*/giu;
 
 /** true = das Teil zeigt eine Farbe, die die Person nie tragen will (Foto-Farben oder Titel) */
-export function hitsNoGoColor(p: Product & { colorIds?: string[] }, avoid?: string[] | null): boolean {
+export function hitsNoGoColor(p: Product, avoid?: string[] | null): boolean {
   if (!avoid?.length || p.source === 'own') return false;
   if (colorIdsOf(p).some((c) => avoid.includes(c))) return true;
-  const title = `${p.name.de} ${p.name.en}`.replace(LOGO_WORD, ' ');
+  const title = `${p.name.de} ${p.name.en}`.replace(SMALL_DETAIL, ' ');
   return avoid.some((c) => COLOR_WORDS[c]?.test(title));
 }
 
 /** Farben (ids), die ein Text nennt – z. B. der Suchtext oder die Beschreibung der KI („dunkelblaues Overshirt“) */
 export const colorsInText = remember((text): string[] => {
   // „dark grey“ ist nur Anthrazit (als No-Go zählt es weiter auch als Grau, s. hitsNoGoColor)
-  const clean = text.replace(LOGO_WORD, ' ').replace(/\b(?:dark|charcoal)[- ]?gr[ae]y\b/gi, 'charcoal');
-  return [
-    ...Object.keys(COLOR_WORDS).filter((c) => COLOR_WORDS[c].test(clean)),
-    ...Object.keys(HUES).filter((c) => HUES[c].words.test(clean)),
-    ...(BEIGE.test(clean) ? ['beige'] : []),
-  ];
+  const clean = text.replace(SMALL_DETAIL, ' ').replace(/\b(?:dark|charcoal)[- ]?gr[ae]y\b/gi, 'charcoal');
+  return Object.keys(COLOR_WORDS).filter((c) => COLOR_WORDS[c].test(clean));
 });
 
-/** true = auf dem Teil ist eine dieser Farben zu sehen (Foto-Farben oder Titel) */
-export function showsColor(p: Product & { colorIds?: string[] }, colors: string[]): boolean {
-  const near = colors.flatMap((c) => [c, ...(NEAR[c] ?? [])]);
-  if (colorIdsOf(p).some((c) => near.includes(c)) || colors.some((c) => showsHue(p.colorHex, c))) return true;
-  const title = `${p.name.de} ${p.name.en}`.replace(LOGO_WORD, ' ');
-  return colors.some((c) => (COLOR_WORDS[c] ?? HUES[c]?.words ?? BEIGE).test(title));
+/** Wie gut trifft das Teil die gesuchten Farben? 2 = genau, 1 = nahe Verwandte (Creme statt Beige), 0 = andere Farbe */
+export function colorMatch(p: Product, colors: string[]): 0 | 1 | 2 {
+  const own = colorIdsOf(p);
+  const title = `${p.name.de} ${p.name.en}`.replace(SMALL_DETAIL, ' ');
+  if (colors.some((c) => own.includes(c) || COLOR_WORDS[c]?.test(title))) return 2;
+  return colors.some((c) => COLOR_FAMILY[c]?.some((near) => own.includes(near))) ? 1 : 0;
 }
+
+/** true = auf dem Teil ist eine dieser Farben zu sehen (Foto-Farben oder Titel) */
+export const showsColor = (p: Product, colors: string[]): boolean => colorMatch(p, colors) > 0;
 
 /**
  * Teile in der Farbe, die der Plan sucht, zuerst (Live-Test 21.12.: „dunkelblaues Overshirt“ geplant, schwarzes gezeigt).
@@ -126,7 +81,7 @@ export function showsColor(p: Product & { colorIds?: string[] }, colors: string[
 export function byPlannedColor<T extends Product>(list: T[], query: string): T[] {
   const want = colorsInText(query);
   if (!want.length) return list;
-  return [...list.filter((p) => showsColor(p, want)), ...list.filter((p) => !showsColor(p, want))];
+  return [2, 1, 0].flatMap((match) => list.filter((p) => colorMatch(p, want) === match));
 }
 
 /**

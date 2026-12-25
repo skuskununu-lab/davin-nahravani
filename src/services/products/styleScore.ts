@@ -3,7 +3,6 @@
  * Die KI plant das Outfit; hier wird aus den Treffern, deren Foto geprüft ist, die Kombination gewählt, die am besten
  * zusammenpasst: Farben, Muster, wie schick die Teile sind, Leder, Wetter, Budget, Geschmack.
  */
-import { colorIdFromHex } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
 import { brandKey, hasEffect, traitsIn, type StyleHint, type TraitId } from '@/data/traits';
 import type { GarmentType, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
@@ -13,7 +12,7 @@ import { remember } from '@/utils/remember';
 
 import { CLOTHES_MAX, SLOT_SHARE } from './budget';
 import { inSize, type SizeWish } from './sizes';
-import { colorsInText, showsColor } from './userRules';
+import { colorIdsOf, colorMatch, colorsInText, showsColor } from './userRules';
 
 const DRESSY =
   /anzug|\bsuit|tailor|smoking|tuxedo|business|bügelfrei|non.?iron|bundfalte|plissiert|pleated|seide|\bsilk|satin|kaschmir|cashmere|merino|lackleder|patent|doppelreih|double.?breasted|chesterfield/i;
@@ -181,7 +180,7 @@ function likes(
   taste: TasteProfile | null | undefined,
   { style, exactStyle }: Pick<Wanted, 'style' | 'exactStyle'>,
 ): number {
-  const color = colorIdFromHex(p.colorHex) ?? '';
+  const color = colorIdsOf(p)[0] ?? '';
   const brand = p.brand.trim().toLowerCase();
   // Fotos und eigene Worte sagen genau, was gewünscht ist: Gelerntes zieht dann nicht in eine andere Richtung (Davin 25.12.)
   const learned = taste && taste.events >= 3 && !exactStyle ? taste : null;
@@ -224,7 +223,7 @@ export function pieceScore(
   if (p.type !== wanted.type) s -= 1;
   // die Farbe hat die KI für das ganze Outfit abgestimmt
   const colors = colorsInText(wanted.query);
-  if (colors.length && !showsColor(p, colors)) s -= 1.5;
+  if (colors.length) s -= [1.5, 0.4, 0][colorMatch(p, colors)];
   // Muster oder großer Aufdruck, obwohl die KI ein ruhiges Teil geplant hat
   if (f.pattern && !plan.pattern) s -= 0.7;
   if (f.loud && !plan.loud) s -= 0.7;

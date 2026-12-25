@@ -10,13 +10,12 @@ import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, 
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ColorSwatches, type ColorMode } from '@/components/ColorSwatches';
 import { FeedbackSheet } from '@/components/FeedbackSheet';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { BrandSizes } from '@/components/BrandSizes';
 import { TastePicker } from '@/components/TastePicker';
 import { Button, Card, Chip, ChipRow, T, tap } from '@/components/ui';
-import { COLORS } from '@/data/catalog';
-import { PREF_COLORS } from '@/data/options';
 import { PHOTO_CREDIT } from '@/data/photos';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors, useTheme, type ThemePref } from '@/theme';
@@ -27,13 +26,10 @@ const THEMES: { id: ThemePref; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: 'dark', icon: 'moon-outline' },
 ];
 
-type ColorMode = 'like' | 'avoid';
-
 export default function SettingsScreen() {
   const styles = useStyles();
   const colors = useColors();
-  const { t, i18n } = useTranslation();
-  const loc = i18n.language === 'en' ? 'en' : 'de';
+  const { t } = useTranslation();
   const { pref, setPref } = useTheme();
   const {
     locale,
@@ -51,15 +47,6 @@ export default function SettingsScreen() {
   const [notes, setNotes] = useState(preferences.notes);
   const [colorMode, setColorMode] = useState<ColorMode>('like');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-
-  const toggleColor = (c: string) => {
-    tap();
-    const like = preferences.likeColors.filter((x) => x !== c);
-    const avoid = preferences.avoidColors.filter((x) => x !== c);
-    const wasOn = colorMode === 'like' ? preferences.likeColors.includes(c) : preferences.avoidColors.includes(c);
-    if (!wasOn) (colorMode === 'like' ? like : avoid).push(c);
-    setPreferences({ likeColors: like, avoidColors: avoid });
-  };
 
   const hasAccount = !!user && user.provider !== 'demo';
   const confirmDelete = () => {
@@ -150,40 +137,8 @@ export default function SettingsScreen() {
               <Chip label={t('settings.likeColors')} selected={colorMode === 'like'} onPress={() => setColorMode('like')} />
               <Chip label={t('settings.avoidColors')} selected={colorMode === 'avoid'} onPress={() => setColorMode('avoid')} />
             </ChipRow>
-            <View style={styles.swatches}>
-              {PREF_COLORS.map((c) => {
-                const liked = preferences.likeColors.includes(c);
-                const avoided = preferences.avoidColors.includes(c);
-                return (
-                  <Pressable
-                    key={c}
-                    onPress={() => toggleColor(c)}
-                    style={styles.swatchItem}
-                    accessibilityRole="button"
-                    accessibilityLabel={COLORS[c]?.name[loc]}
-                    accessibilityState={{ selected: liked || avoided }}
-                  >
-                    <View
-                      style={[
-                        styles.swatch,
-                        { backgroundColor: COLORS[c]?.hex },
-                        liked && { borderColor: colors.success, borderWidth: 3 },
-                        avoided && { borderColor: colors.danger, borderWidth: 3, opacity: 0.6 },
-                      ]}
-                    >
-                      {(liked || avoided) && (
-                        <Ionicons
-                          name={liked ? 'heart' : 'close'}
-                          size={15}
-                          color={c === 'white' || c === 'cream' ? '#16151A' : '#FFFFFF'}
-                        />
-                      )}
-                    </View>
-                    <T style={styles.swatchText}>{COLORS[c]?.name[loc]}</T>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ColorSwatches mode={colorMode} />
+            <T variant="small">{t(colorMode === 'avoid' ? 'settings.avoidHint' : 'settings.likeHint')}</T>
 
             <View style={{ marginTop: spacing.md }}>
               <TastePicker gender={request.gender} value={preferences} onChange={setPreferences} />
@@ -264,18 +219,6 @@ const useStyles = makeStyles((colors) =>
       fontSize: 15,
       textAlignVertical: 'top',
     },
-    swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-    swatchItem: { alignItems: 'center', gap: 4, width: 58 },
-    swatch: {
-      width: 38,
-      height: 38,
-      borderRadius: 19,
-      borderWidth: 1,
-      borderColor: colors.line,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    swatchText: { fontSize: 11, color: colors.muted, textAlign: 'center' },
     switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     danger: { borderColor: colors.danger },
     legalRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

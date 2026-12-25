@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StepSlider } from '@/components/StepSlider';
 import { Button, Chip, ChipRow, T, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
+import { markColor } from '@/components/ColorSwatches';
 import { COLORS } from '@/data/catalog';
 import { AGE_STOPS, PREF_COLORS, SHOE_STOPS, SIZE_STOPS, STYLES } from '@/data/options';
 import { MOOD_PHOTOS } from '@/data/photos';
@@ -173,7 +174,7 @@ export default function OnboardingScreen() {
                     >
                       <View style={[styles.swatch, { backgroundColor: COLORS[c]?.hex }, on && styles.swatchOn]}>
                         {on && (
-                          <Ionicons name="checkmark" size={16} color={c === 'white' || c === 'cream' ? '#16151A' : '#FFFFFF'} />
+                          <Ionicons name="checkmark" size={16} color={markColor(c)} />
                         )}
                       </View>
                       <T style={styles.swatchText}>{COLORS[c]?.name[locale]}</T>

@@ -334,8 +334,8 @@ export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): 
       Object.keys(p.brandSizes ?? {}).length)
       ? {
           notes: String(p.notes ?? '').slice(0, 600),
-          likeColors: Array.isArray(p.likeColors) ? p.likeColors.slice(0, 12) : [],
-          avoidColors: Array.isArray(p.avoidColors) ? p.avoidColors.slice(0, 12) : [],
+          likeColors: Array.isArray(p.likeColors) ? p.likeColors.slice(0, 30) : [],
+          avoidColors: Array.isArray(p.avoidColors) ? p.avoidColors.slice(0, 30) : [],
           likeTypes: Array.isArray(p.likeTypes) ? p.likeTypes.slice(0, 20) : [],
           avoidTypes: Array.isArray(p.avoidTypes) ? p.avoidTypes.slice(0, 20) : [],
           likeBrands: Array.isArray(p.likeBrands) ? p.likeBrands.map(String).slice(0, 20) : [],

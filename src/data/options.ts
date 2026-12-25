@@ -43,22 +43,31 @@ function range(from: number, to: number, step: number): number[] {
 export const SIZE_STOPS = [null, 0, 1, 2, 3, 4, 5, 6];
 export const SHOE_STOPS: (number | null)[] = [null, ...SHOE_SIZES];
 
-/** Farben, die man in Quiz und Einstellungen als Lieblingsfarben wählen kann */
+/** Farben zum Antippen (Quiz, Einstellungen, Formular), nach Farbton geordnet */
 export const PREF_COLORS = [
   'black',
+  'charcoal',
+  'grey',
   'white',
   'cream',
+  'beige',
+  'khaki',
   'camel',
   'brown',
-  'grey',
-  'charcoal',
   'navy',
+  'blue',
   'denim',
   'sky',
+  'teal',
+  'green',
   'olive',
   'sage',
-  'burgundy',
+  'yellow',
+  'orange',
   'coral',
+  'red',
+  'burgundy',
+  'pink',
   'rose',
-  'khaki',
+  'purple',
 ];

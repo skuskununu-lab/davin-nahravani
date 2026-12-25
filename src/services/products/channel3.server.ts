@@ -13,9 +13,10 @@ import { loadCached, saveCached } from '@/services/photoStore.server';
 import { takeSubrequest } from '@/services/subrequests.server';
 import { BABY_WORD } from '@/services/ai/intent';
 import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
-import { COLORS, nearestColorId } from '@/data/catalog';
+import { COLORS } from '@/data/catalog';
+import { pieceColors } from '@/data/colorId';
 import { fabricsInText } from '@/data/fabrics';
-import { isPlain, traitsDescribed, type TraitId } from '@/data/traits';
+import { isPlain, traitsDescribed, traitsIn, type TraitId } from '@/data/traits';
 import type { FabricId, Gender, PriceTier, Product } from '@/services/types';
 
 import { wrongKind } from './pieceKind';
@@ -29,7 +30,8 @@ import {
   type ProductProvider,
   type ProductQuery,
 } from './types';
-import { VISIBLE_SHARE } from './userRules';
+import { shopTraits, type ShopAttributes } from './shopTraits';
+import { colorsInText } from './userRules';
 
 const DEFAULT_ENDPOINT = 'https://api.trychannel3.com/v1/search';
 // Gleiche Suchen 3 Stunden wiederverwenden (für alle Nutzer) → spart Guthaben. Vorher 24 Stunden:
@@ -70,7 +72,10 @@ export interface C3Product {
   images?: C3Image[] | null;
   gender?: string | null;
   materials?: string[] | null;
+  /** aus dem Foto gelesen; percentage ist ein Anteil von 0 bis 1 */
   colors?: { hex?: string; percentage?: number }[] | null;
+  /** Schnitt, Muster, Stoff …, soweit der Katalog sie kennt */
+  structured_attributes?: ShopAttributes | null;
   offers?: C3Offer[] | null;
   /** Kategorie mit Pfad von oben, z. B. apparel-accessories > shoes > slippers */
   category?: { path?: { slug?: string }[] | null } | null;
@@ -241,13 +246,26 @@ function galleryOf(images: C3Image[] | null | undefined, shoes: boolean): string
  * Dazu der erste Satz der Produkt-Beschreibung (Davin 25.12.: gleicher Stil wie auf den Fotos): Biker, Wildleder, Fransen
  * stehen oft nur dort. Muster und „sportlich“ zählen daraus nicht, der Satz ist auch Werbung.
  */
-function seenTraits({ images, description }: C3Product, query: ProductQuery): TraitId[] {
+function seenTraits(p: C3Product, query: ProductQuery): TraitId[] {
+  const { images, description } = p;
   const shoes = query.slot === 'shoes';
   const texts = (images ?? []).filter((i) => !isModelShot(i, shoes) && isWhole(i, shoes)).map(altText);
   const traits = (text: string) =>
     wrongKind({ name: { de: text, en: text }, slot: query.slot, type: query.type }) ? [] : traitsDescribed(text);
   const told = traits(description?.split(/[.!?]\s/)[0] ?? '').filter(isPlain);
-  return [...new Set([...texts.flatMap(traits), ...told])];
+  const shop = shopTraits(p.structured_attributes, categoryPath(p), query.slot, traitsIn(p.title));
+  return [...new Set([...texts.flatMap(traits), ...told, ...shop])];
+}
+
+/** „… on a white background“: die Farbe gehört zum Hintergrund, nicht zum Teil */
+const BACKDROP =
+  /,?\s*\b(?:on|against|with|over|auf|vor|mit)\s+(?:an?\s+|einem\s+|einer\s+)?(?:[\w-]+\s+){0,3}(?:background|surface|backdrop|floor|hintergrund)\b/gi;
+
+/** Farben des Teils, Hauptfarbe zuerst: Foto-Analyse des Shops, geprüft am Namen und an der Beschreibung des Hauptbilds */
+function colorsOf(p: C3Product, main?: C3Image) {
+  const photo = (p.colors ?? []).flatMap((c) => (c?.hex ? [{ hex: c.hex, share: c.percentage ?? 1 }] : []));
+  const inName = colorsInText(p.title);
+  return pieceColors(photo, inName.length ? inName : colorsInText(altText(main ?? {}).replace(BACKDROP, '')));
 }
 
 /**
@@ -324,15 +342,8 @@ export function toProduct(p: C3Product, query: ProductQuery, currency = 'EUR'): 
   const imageUrl = main?.cleaned_url || main?.url || undefined;
   if (!imageUrl) return null;
 
-  const mainColor = [...(p.colors ?? [])].filter((c) => c?.hex).sort((a, b) => (b.percentage ?? 0) - (a.percentage ?? 0))[0]?.hex;
-  const colorId = mainColor ? nearestColorId(mainColor) : 'grey';
-  const color = COLORS[colorId];
-  // alle deutlich sichtbaren Farben (No-Go-Farben, Davin 21.12.): ein kleines Logo bleibt unter der Schwelle
-  const colorIds = [
-    ...new Set(
-      (p.colors ?? []).filter((c) => c?.hex && (c.percentage ?? 100) >= VISIBLE_SHARE).map((c) => nearestColorId(c.hex!)),
-    ),
-  ];
+  const { ids: colorIds, hex: mainColor } = colorsOf(p, main);
+  const color = COLORS[colorIds[0]] ?? COLORS.grey;
 
   const gender = genderFrom(p.gender);
   const sizes = appSizes({ slot: query.slot, gender }, listed);

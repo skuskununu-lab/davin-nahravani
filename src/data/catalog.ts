@@ -9,9 +9,8 @@
  * Später ersetzen echte Quellen diesen Katalog (siehe services/products).
  */
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
-import { hexToHsl, type Hsl } from '@/utils/colorHarmony';
-import { remember } from '@/utils/remember';
 
+import { nearestColorId } from './colorId';
 import { LIVE_PRICES } from './livePrices';
 import { PACKSHOTS } from './packshots';
 import { packshotKey, photoColors, photoFor } from './photos';
@@ -53,10 +52,19 @@ export const COLORS: Record<string, ColorDef> = {
   coral: { id: 'coral', hex: '#E2603F', name: { de: 'Koralle', en: 'Coral' } },
   rose: { id: 'rose', hex: '#E7B7BA', name: { de: 'Rosé', en: 'Rose' } },
   khaki: { id: 'khaki', hex: '#BFB08A', name: { de: 'Khaki', en: 'Khaki' } },
+  beige: { id: 'beige', hex: '#D8C6A5', name: { de: 'Beige', en: 'Beige' } },
+  red: { id: 'red', hex: '#C1272D', name: { de: 'Rot', en: 'Red' } },
+  pink: { id: 'pink', hex: '#EE5FA7', name: { de: 'Pink', en: 'Pink' } },
+  orange: { id: 'orange', hex: '#E07B28', name: { de: 'Orange', en: 'Orange' } },
+  yellow: { id: 'yellow', hex: '#EFC443', name: { de: 'Gelb', en: 'Yellow' } },
+  green: { id: 'green', hex: '#2F6B45', name: { de: 'Grün', en: 'Green' } },
+  teal: { id: 'teal', hex: '#1F7A80', name: { de: 'Petrol', en: 'Teal' } },
+  blue: { id: 'blue', hex: '#2F5FC4', name: { de: 'Blau', en: 'Blue' } },
+  purple: { id: 'purple', hex: '#7A4E9E', name: { de: 'Lila', en: 'Purple' } },
 };
 
 /** Farben, die zu fast allem passen. */
-export const NEUTRALS = ['black', 'white', 'cream', 'camel', 'navy', 'grey', 'charcoal', 'brown', 'khaki', 'denim'];
+export const NEUTRALS = ['black', 'white', 'cream', 'camel', 'navy', 'grey', 'charcoal', 'brown', 'khaki', 'denim', 'beige'];
 
 interface Template {
   type: GarmentType;
@@ -514,45 +522,6 @@ function buildCatalog(): Product[] {
 }
 
 export const CATALOG: Product[] = buildCatalog();
-
-function rgb(hex: string): [number, number, number] | null {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return null;
-  const n = parseInt(m[1], 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-const GREYS = ['black', 'white', 'grey', 'charcoal'];
-
-/**
- * Reiner Farbabstand hielt helles Grau und Beige für „Rosé“ (alle 46 „Rosé“-Teile einer echten Stichprobe, 24.12.):
- * ganz ohne Farbton gibt es nur Grautöne, und Rosé muss wirklich rötlich sein.
- */
-function possible(id: string, c: Hsl | null): boolean {
-  if (!c) return true;
-  if (c.s < 0.08) return GREYS.includes(id);
-  return id !== 'rose' || (c.s >= 0.15 && (c.h >= 325 || c.h <= 20));
-}
-
-/** Die ähnlichste Farbe aus unserer Palette, z. B. für Fotos aus Shops. */
-export const nearestColorId = remember((hex): string => {
-  const target = rgb(hex);
-  if (!target) return 'grey';
-  let best = 'grey';
-  let bestDist = Infinity;
-  const hsl = hexToHsl(hex);
-  Object.values(COLORS).forEach((c) => {
-    if (!possible(c.id, hsl)) return;
-    const v = rgb(c.hex)!;
-    // gewichtete Distanz – grob an das menschliche Sehen angepasst
-    const d = 2 * (v[0] - target[0]) ** 2 + 4 * (v[1] - target[1]) ** 2 + 3 * (v[2] - target[2]) ** 2;
-    if (d < bestDist) {
-      bestDist = d;
-      best = c.id;
-    }
-  });
-  return best;
-});
 
 export function colorIdFromHex(hex: string): string | undefined {
   if (!hex) return undefined;

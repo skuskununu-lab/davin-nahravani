@@ -6,9 +6,9 @@
  *  2. Auf dem Server, um für die echte KI (Claude) passende Kandidaten
  *     vorzusortieren, damit sie nur aus kaufbaren Produkten wählt.
  */
-import { hitsNoGoColor } from '@/services/products/userRules';
+import { colorIdsOf, colorsInText, hitsNoGoColor } from '@/services/products/userRules';
 import { ageProfile } from '@/data/age';
-import { CATALOG, COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
+import { CATALOG, COLORS, NEUTRALS } from '@/data/catalog';
 import { fabricMatch } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
@@ -91,14 +91,14 @@ export function targetFormality(req: OutfitRequest): number {
 }
 
 function isNeutral(p: Product): boolean {
-  const id = colorIdFromHex(p.colorHex);
+  const id = colorIdsOf(p)[0];
   return !!id && NEUTRALS.includes(id);
 }
 
 function tasteScore(p: Product, taste?: TasteProfile): number {
   if (!taste || taste.events === 0) return 0;
   const clamp = (v: number) => Math.max(-3, Math.min(3, v));
-  const colorId = colorIdFromHex(p.colorHex) ?? '';
+  const colorId = colorIdsOf(p)[0] ?? '';
   let s = 0;
   s += clamp(p.styles.reduce((sum, st) => sum + (taste.styles[st] ?? 0), 0)) * 0.35;
   s += clamp(taste.colors[colorId] ?? 0) * 0.5;
@@ -161,14 +161,14 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
   }
 
   if (req.colors?.length) {
-    const id = colorIdFromHex(p.colorHex);
+    const id = colorIdsOf(p)[0];
     if (id && req.colors.includes(id)) s += 3;
   }
 
   // Eigene Vorlieben aus den Einstellungen
   const prefs = req.preferences;
   if (prefs) {
-    const id = colorIdFromHex(p.colorHex);
+    const id = colorIdsOf(p)[0];
     if (id && prefs.likeColors.includes(id)) s += 1.5;
     if (id && prefs.avoidColors.includes(id)) s -= 5;
     if (avoidedTypes(prefs.notes).includes(p.type) || prefs.avoidTypes?.includes(p.type)) s -= 9;
@@ -660,11 +660,9 @@ export function applyChatMessage(base: OutfitRequest, message: string, locale: L
     );
   }
   const lower = message.toLowerCase();
-  Object.values(COLORS).forEach((c) => {
-    if (lower.includes(c.name.de.toLowerCase()) || lower.includes(c.name.en.toLowerCase())) {
-      if (!req.colors!.includes(c.id)) req.colors!.push(c.id);
-      understood.push(c.name[locale]);
-    }
+  colorsInText(message).forEach((id) => {
+    if (!req.colors!.includes(id)) req.colors!.push(id);
+    understood.push(COLORS[id].name[locale]);
   });
   const fabricWords: Record<string, Product['fabrics'][number]> = {
     kaschmir: 'cashmere',

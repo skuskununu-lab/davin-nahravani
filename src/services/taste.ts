@@ -4,10 +4,10 @@
  * Zahlen. Diese Zahlen fließen in die Auswahl der nächsten Outfits ein
  * und werden der echten KI als Hinweis mitgegeben.
  */
-import { colorIdFromHex } from '@/data/catalog';
 import type { SeenLook } from '@/data/styleReading';
 import { nichesInText, nichesOfProduct } from '@/services/niches';
 import { traitsOf } from '@/services/products/styleScore';
+import { colorIdsOf } from '@/services/products/userRules';
 import type { Outfit, OutfitRequest, Product, TasteProfile } from '@/services/types';
 
 function bump<K extends string>(map: Partial<Record<K, number>>, key: K, by: number) {
@@ -32,7 +32,7 @@ export function learnFromProducts(t: TasteProfile, products: Product[], weight: 
   const next = clone(t);
   products.forEach((p) => {
     p.styles.forEach((s) => bump(next.styles, s, weight * 0.3));
-    const color = colorIdFromHex(p.colorHex);
+    const color = colorIdsOf(p)[0];
     if (color) bump(next.colors, color, weight);
     bump(next.types, p.type, weight * 0.5);
     bump(next.brands, p.brand, weight * 0.4);
@@ -139,7 +139,7 @@ export function tasteFit(o: Outfit, t: TasteProfile | null | undefined): number 
   let hits = 0;
   let misses = 0;
   o.items.forEach((p) => {
-    const color = colorIdFromHex(p.colorHex);
+    const color = colorIdsOf(p)[0];
     if (color && prefs.colors.includes(color)) hits++;
     if (color && prefs.avoidColors.includes(color)) misses++;
     if (prefs.brands.includes(p.brand)) hits++;
