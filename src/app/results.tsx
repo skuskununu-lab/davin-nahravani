@@ -32,12 +32,9 @@ export default function ResultsScreen() {
     createOutfits,
     updateRequest,
     createClosetOutfits,
-    budgetAsk: openAsk,
-    answerBudgetAsk,
     pendingLooks,
   } = useApp();
   const daily = params.today ? today : null;
-  const budgetAsk = daily ? null : openAsk;
   const progress = useProgress();
   const substitute = useSubstitute();
   const replaceCropped = useCropped();
@@ -59,35 +56,7 @@ export default function ResultsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenHeader title={t(daily ? 'home.dailyTitle' : 'results.title')} />
-      {budgetAsk ? (
-        // Kein Outfit im Budget (Davin 21.12.): erst fragen, nie einfach teurer zeigen
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <View style={styles.inner}>
-            <View style={styles.miss}>
-              <View style={styles.missHead}>
-                <Ionicons name="wallet-outline" size={20} color={colors.accent} />
-                <T variant="body" style={{ flex: 1 }}>
-                  {t('results.budgetAskText', { max: euro(budgetAsk.max) })}
-                </T>
-              </View>
-              <Button
-                small
-                variant="accent"
-                title={t('results.budgetAskYes', { raised: euro(budgetAsk.raised) })}
-                loading={busy}
-                onPress={() => answerBudgetAsk(true)}
-              />
-              <Button
-                small
-                variant="ghost"
-                title={t('results.budgetAskNo')}
-                disabled={busy}
-                onPress={() => answerBudgetAsk(false)}
-              />
-            </View>
-          </View>
-        </ScrollView>
-      ) : !outfit ? (
+      {!outfit ? (
         <View style={styles.empty}>
           <T variant="body" style={{ textAlign: 'center' }}>
             {lastNotice ?? t('results.empty')}

@@ -8,11 +8,11 @@ import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice } fro
 import { postApi } from '@/services/api';
 import { blockedByQuota, giveBackRound, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
 import { earlySearches } from '@/services/products/early';
-import { emptyDiag, emptyReason, fulfillPlans, searchesFor, type FulfillProgress } from '@/services/products/fulfill';
+import { emptyDiag, emptyReason, fulfillOrNext, searchesFor, type FulfillProgress } from '@/services/products/fulfill';
 import { loadPhotoData } from '@/services/products/photoData';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import i18n from '@/i18n';
-import { CLOTHES_MAX, euroText, raisedBudget, withinRaised } from '@/services/products/budget';
+import { CLOTHES_MAX, euroText } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
 import { currentPhoto, photoVerdictKey, ProductSourceError, strictPhoto, withoutMark, type ProductProvider } from '@/services/products/types';
@@ -197,7 +197,6 @@ async function completeDeferred(
   const { plans, usePlanText, replyBase, understood } = data.deferred!;
   const locale = body.locale ?? 'de';
   const request = data.request;
-  const overBudget: Outfit[] = [];
   const diag = emptyDiag();
   const ctx = {
     request,
@@ -206,7 +205,6 @@ async function completeDeferred(
     locale,
     generatedBy: data.mode,
     usePlanText,
-    overBudget,
     onOutfit: onFirst
       ? (first: Outfit[]) => {
           markSince(trace, 'look1');
@@ -226,7 +224,7 @@ async function completeDeferred(
   let notice = data.notice;
   let products = data.products;
   try {
-    outfits = await fulfillPlans(plans, { ...ctx, provider });
+    outfits = await fulfillOrNext(plans, { ...ctx, provider });
   } catch (error) {
     // Schlüssel falsch / Guthaben leer → keine Demo-Teile (Davin 17.12.), nur die Meldung
     if (!(error instanceof ProductSourceError)) throw error;
@@ -234,45 +232,20 @@ async function completeDeferred(
     notice = productSourceNotice(error, locale);
     products = 'demo';
   }
-  // Budget nie überschreiten (Davin 21.12.): passt keins, fragt die App, ob sie um bis zu 10 % erhöhen darf
-  const max = request.maxBudget;
-  if (!outfits.length && overBudget.length && max && max > 0 && !body.budgetRaised) {
-    const budgetAsk = { max, raised: raisedBudget(max), outfits: withinRaised(overBudget, max).slice(0, 3) };
-    const texts = budgetAskTexts(locale, budgetAsk);
-    // im Chat: dieselbe Frage mit zwei Antworten zum Antippen
-    return {
-      ...data,
-      reply: texts.question,
-      suggestions: [texts.yes, texts.no],
-      outfits: [],
-      notice,
-      products,
-      deferred: undefined,
-      budgetAsk,
-    };
-  }
   // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – bleibt die Liste leer, steht der echte Grund da
   if (!outfits.length && products !== 'demo')
     notice = i18n.t(`results.none.${emptyReason(diag)}`, {
       lng: locale,
-      max: euroText(max ?? 0, locale),
+      max: euroText(request.maxBudget ?? 0, locale),
       total: euroText(diag.tooCheap ?? 0, locale),
       piece: i18n.t(`slots.${diag.missing ?? 'shoes'}`, { lng: locale }),
     });
   // weniger als drei Outfits, weil nichts doppelt kommt (Davin 24.12.): das steht ehrlich dabei
-  if (outfits.length && diag.fewPieces) notice ??= i18n.t('results.fewPieces', { lng: locale, count: outfits.length });
+  // (liegen sie über dem Budget, steht schon das da)
+  if (outfits.length && diag.fewPieces && outfits[0].budget?.ok !== false)
+    notice ??= i18n.t('results.fewPieces', { lng: locale, count: outfits.length });
   const reply = understood ? demoReply(body, understood, outfits, request) : aiReply(replyBase ?? '', outfits, request, locale);
   return { ...data, reply, outfits, notice, products, deferred: undefined };
-}
-
-/** Texte der Budget-Frage (Startseite, Ergebnis-Seite und Chat sagen dasselbe) */
-export function budgetAskTexts(locale: 'de' | 'en', ask: { max: number; raised: number }) {
-  const lng = locale;
-  return {
-    question: i18n.t('results.budgetAskText', { lng, max: euroText(ask.max, locale) }),
-    yes: i18n.t('results.budgetAskYes', { lng, raised: euroText(ask.raised, locale) }),
-    no: i18n.t('results.budgetAskNo', { lng }),
-  };
 }
 
 export interface ServerStatus {

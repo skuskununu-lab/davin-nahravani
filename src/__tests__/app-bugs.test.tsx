@@ -126,25 +126,17 @@ test('Chat nach Umstellung Damen/Herren: die neue Wahl gilt, die Wünsche aus de
   expect([asked[1].request.gender, asked[1].request.maxBudget]).toEqual(['men', 200]);
 });
 
-test('Budget-Frage bei einem gemerkten Teil: es geht um das ganze Budget, und das Teil bleibt im Outfit', async () => {
+test('gemerktes Teil, nichts im Budget: das nächstgünstige Outfit kommt, gemessen am ganzen Budget', async () => {
   await start();
   await act(async () => app.updateRequest({ gender: 'men', maxBudget: 200 }));
-  // für den Rest bleiben 100 €, die KI-Seite fragt deshalb nach 110 €
+  // für den Rest bleiben 100 €
   const wish = piece('c3-wunsch', 'top', 'Kaschmir Pullover', 100);
-  answer((r) => ({
-    request: r,
-    budgetAsk: {
-      max: 100,
-      raised: 110,
-      outfits: [look('teurer', [wish, piece('c3-h', 'bottom', 'Hose', 60), { ...BOOTS, price: 50 }])],
-    },
-  }));
+  const dear = look('teurer', [wish, piece('c3-h', 'bottom', 'Hose', 60), { ...BOOTS, price: 50 }]);
+  answer((r) => ({ request: r, outfits: [{ ...dear, budget: { max: 100, total: 110, ok: false } }] }));
   let ok = false;
   await act(async () => void (ok = await app.outfitsWithPiece(wish)));
   expect(ok).toBe(true);
-  expect(app.budgetAsk).toMatchObject({ max: 200, raised: 220 });
-  await act(async () => void (await app.answerBudgetAsk(true)));
-  expect(app.outfits.map((o) => o.id)).toEqual(['teurer']);
+  expect(app.outfits[0].budget).toMatchObject({ max: 200, total: 210, ok: false });
   expect(app.outfits[0].items.map((p) => p.id)).toContain(wish.id);
 });
 
@@ -181,16 +173,6 @@ test('„Danke“ im Chat: keine neue Runde, die Outfits bleiben; „Ok“ auf e
   answer({ outfits: [look('b', [TOP, PANTS, LOAFERS])] });
   await act(async () => app.sendChat('ok'));
   expect(asked).toHaveLength(3);
-});
-
-test('neuer Chat: die Budget-Frage von vorher ist weg, ein „Hallo“ startet keine Runde', async () => {
-  await start();
-  answer((r) => ({ request: r, budgetAsk: { max: 100, raised: 110, outfits: [] } }));
-  await act(async () => app.sendChat('bis 100 Euro'));
-  await act(async () => app.newChat());
-  jest.mocked(askStylist).mockClear();
-  await act(async () => app.sendChat('Hallo'));
-  expect(askStylist).not.toHaveBeenCalled();
 });
 
 test('Chat ohne Ergebnis: der Hinweis steht allein da, ohne leere Zeilen davor', async () => {

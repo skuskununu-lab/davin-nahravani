@@ -15,14 +15,12 @@ import { GARMENTS } from '@/data/garments';
 import i18n, { deviceLocale } from '@/i18n';
 import {
   askStylist,
-  budgetAskTexts,
   checkPhoto,
   fetchServerStatus,
   type OwnItemPayload,
   type StylistResponseBody,
 } from '@/services/ai';
-import { euroText, outfitTotal, raisedBudget } from '@/services/products/budget';
-import type { BudgetAsk } from '@/services/ai/protocol';
+import { euroText, outfitTotal } from '@/services/products/budget';
 import { newId } from '@/services/ai/engine';
 import { adoptGuestData, deleteAccountRemote, mergeById, pushAccount, syncAccount, toBlob } from '@/services/account/sync';
 import { clearSessionToken } from '@/services/account/token';
@@ -55,7 +53,7 @@ import {
   learnFromText,
   type Rating,
 } from '@/services/taste';
-import { changedSince, keepEdits, withRaisedBudget } from '@/state/looks';
+import { changedSince, keepEdits } from '@/state/looks';
 import { prepareFirst, prepareRest } from '@/state/prepareImages';
 import { startProgress, type ProgressStep } from '@/state/progress';
 import { createRunGuard } from '@/state/runGuard';
@@ -90,8 +88,6 @@ export type AiMode = 'claude' | 'gemini' | 'demo' | 'offline' | 'unknown';
 export const isRealAi = (mode: AiMode) => mode === 'claude' || mode === 'gemini';
 export type ProductMode = 'channel3' | 'demo';
 
-/** offene Budget-Frage mit allem, was man nach dem „Ja“ zum Suchen braucht */
-type OpenAsk = BudgetAsk & Required<Pick<Round, 'request' | 'images' | 'history' | 'wishItems'>>;
 
 /** Was der Stylist für eine Runde bekommt; „Neu mischen“ fragt mit genau demselben noch einmal */
 interface Round {
@@ -151,10 +147,6 @@ interface AppState {
   lastNotice: string | null;
   /** Outfit 1 wird schon gezeigt, so viele Looks kommen noch („kommt gleich“) */
   pendingLooks: number;
-  /** kein Outfit im Budget: offene Frage „Budget um bis zu 10 % erhöhen?“ (Davin 21.12.) */
-  budgetAsk: BudgetAsk | null;
-  /** Antwort auf die Budget-Frage: true = um bis zu 10 % erhöhen. Gibt zurück, ob Outfits da sind. */
-  answerBudgetAsk(yes: boolean): Promise<boolean>;
   /** eigene Vorlieben aus den Einstellungen */
   preferences: Preferences;
   /** Stil-Quiz beim ersten Start erledigt? */
@@ -177,7 +169,7 @@ interface AppState {
   showDaily(outfit: Outfit): void;
   /** neue Fassung des „Outfit des Tages“ (z. B. andere Größe); hat man es inzwischen selbst geändert, bleibt es so */
   updateDaily(before: Outfit | null, outfit: Outfit): void;
-  /** vor dem Öffnen der zuletzt erstellten Outfits: eine offene Budget-Frage oder alte Meldung verdeckt sie nicht */
+  /** vor dem Öffnen der zuletzt erstellten Outfits: eine alte Meldung verdeckt sie nicht */
   showLastLooks(): void;
   sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
   removeChatRef(uri: string): void;
@@ -324,8 +316,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lastNotice, setLastNotice] = useState<string | null>(null);
   /** Outfit 1 wird schon gezeigt, so viele Looks kommen noch („kommt gleich“) */
   const [pendingLooks, setPendingLooks] = useState(0);
-  const askRef = useRef<OpenAsk | null>(null);
-  const [budgetAsk, setBudgetAsk] = useState<OpenAsk | null>(null);
   const [preferences, setPreferencesState] = useState<Preferences>(emptyPreferences());
   const [onboarded, setOnboarded] = useState(true);
   const [formRefs, setFormRefs] = useState<ReferenceImage[]>([]);
@@ -542,8 +532,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTaste(emptyTaste());
     setOutfits([]);
     setToday(null);
-    askRef.current = null;
-    setBudgetAsk(null);
     lastRound.current = null;
     setRequest(defaultRequest());
     setPreferencesState(emptyPreferences());
@@ -572,8 +560,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (
       opts: Round & {
         askFirst?: boolean;
-        /** Budget schon nach „Ja“ um bis zu 10 % erhöht → nicht noch einmal fragen */
-        budgetRaised?: boolean;
         /** Outfit 1 zuerst zeigen (Formular, Neu mischen); wird aufgerufen, sobald es mit allen Bildern da ist */
         onFirst?: () => void;
       },
@@ -617,9 +603,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!runs.isCurrent(run)) return;
           put();
           setLastNotice(null);
-          // eine alte Budget-Frage darf den neuen Look nicht verdecken
-          askRef.current = null;
-          setBudgetAsk(null);
           progress.finish('images');
           opts.onFirst?.();
         }));
@@ -649,7 +632,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           askFirst: opts.askFirst,
           taste: tst,
           seed: Date.now(),
-          budgetRaised: opts.budgetRaised,
         },
         showFirst,
         (e) => {
@@ -682,29 +664,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       if (!early.length) progress.stop();
       prepareRest(withOwnPhotos);
-      // die Anfrage, wie die Person sie gestellt hat (mit dem, was der Chat verstanden hat; ohne den Umweg der Merkliste)
-      const asked: OutfitRequest = wishItems.length
-        ? {
-            ...result.request,
-            maxBudget: opts.request.maxBudget,
-            ownItemIds: (result.request.ownItemIds ?? []).filter((id) => !wishItems.some((w) => w.id === id)),
-          }
-        : result.request;
-      // Budget-Frage: nur die neueste Anfrage zählt. Mit gemerktem Teil geht es um das ganze Budget, nicht um den Rest.
-      const wholeBudget = wishItems.length ? opts.request.maxBudget : null;
-      const nextAsk: OpenAsk | null = result.budgetAsk
-        ? {
-            ...result.budgetAsk,
-            ...(wholeBudget ? { max: wholeBudget, raised: raisedBudget(wholeBudget) } : {}),
-            outfits: restore(result.budgetAsk.outfits),
-            request: asked,
-            images: opts.images ?? [],
-            history: opts.history ?? [],
-            wishItems,
-          }
-        : null;
-      askRef.current = nextAsk;
-      setBudgetAsk(nextAsk);
       if (withOwnPhotos.length) {
         const { request: wished, message, images: photos, history, ownIds: mine } = opts;
         lastRound.current = { request: wished, message, images: photos, history, ownIds: mine, wishItems };
@@ -736,10 +695,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToday((o) => (o === before && o?.id === outfit.id ? outfit : o));
   }, []);
 
-  // im Chat bleibt die Budget-Frage offen (askRef), dort steht sie als Nachricht
   const showLastLooks = useCallback(() => {
     setLastNotice(null);
-    setBudgetAsk(null);
   }, []);
 
   const shuffleOutfits = useCallback(
@@ -755,7 +712,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           request: normalizeRequest(round.request),
           onFirst: onFirst ?? (() => {}),
         });
-        return !!result && (result.outfits.length > 0 || !!result.budgetAsk);
+        return !!result && result.outfits.length > 0;
       } catch {
         if (runs.isCurrent(run)) setLastNotice(i18n.t('common.error'));
         return false;
@@ -764,55 +721,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [runStylist, runs],
-  );
-
-  /** „Ja“ zur Budget-Frage, und es gibt schon Outfits bis +10 %: sofort zeigen, keine neuen Kosten */
-  const showRaised = useCallback((ask: OpenAsk) => {
-    const list = withRaisedBudget(ask.outfits, ask.raised);
-    setOutfits(list);
-    askRef.current = null;
-    setBudgetAsk(null);
-    setLastNotice(null);
-    const { images, history, wishItems } = ask;
-    lastRound.current = { request: { ...ask.request, maxBudget: ask.raised }, images, history, wishItems };
-    return list;
-  }, []);
-
-  const answerBudgetAsk = useCallback(
-    async (yes: boolean) => {
-      const ask = budgetAsk;
-      if (!ask) return false;
-      const euro = (v: number) => euroText(v, latest.current.locale);
-      if (!yes) {
-        // ohne „Ja“ bleibt das Budget, wie es ist
-        askRef.current = null;
-        setBudgetAsk(null);
-        setLastNotice(i18n.t('results.budgetKept', { max: euro(ask.max) }));
-        return false;
-      }
-      track('budget_raised');
-      if (ask.outfits.length) {
-        showRaised(ask);
-        return true;
-      }
-      const run = runs.begin();
-      if (!run) return false;
-      try {
-        const raised = { ...ask.request, maxBudget: ask.raised };
-        const { images, history, wishItems } = ask;
-        const result = await runStylist({ request: raised, images, history, wishItems, budgetRaised: true });
-        if (!result) return false;
-        if (!result.outfits.length && !result.limitReached)
-          setLastNotice(i18n.t('results.budgetRaisedNone', { raised: euro(ask.raised), max: euro(ask.max) }));
-        return result.outfits.length > 0;
-      } catch {
-        if (runs.isCurrent(run)) setLastNotice(i18n.t('common.error'));
-        return false;
-      } finally {
-        runs.end(run);
-      }
-    },
-    [budgetAsk, runStylist, runs, showRaised],
   );
 
   const createOutfits = useCallback(
@@ -830,8 +738,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // wiederkehrende Entscheidungen merken (Stile, Farben aus dem Formular) – nur wenn wirklich Outfits kamen
         if (result.outfits.length) setTaste((t) => learnFromText(learnFromChoices(t, req), req.styleText ?? '', 0.2));
         if (!result.limitReached) track(result.outfits.length > 0 ? 'outfits_created' : 'outfits_failed');
-        // Budget-Frage offen → Ergebnis-Seite zeigt sie (Davin 21.12.)
-        return result.outfits.length > 0 || !!result.budgetAsk;
+        return result.outfits.length > 0;
       } catch {
         if (runs.isCurrent(run)) setLastNotice(i18n.t('common.error'));
         return false;
@@ -881,27 +788,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setChatOwnIds(ids);
         }
         const ownIds = latest.current.chatOwnIds;
-        // Antwort auf die Budget-Frage im Chat (Davin 21.12.): „Ja“ = einmal mit bis zu 10 % mehr suchen, „Nein“ = Budget bleibt
-        const ask = askRef.current;
-        const askTexts = ask ? budgetAskTexts(latest.current.locale, ask) : null;
-        if (ask && askTexts && opts.text.trim() === askTexts.no) {
-          askRef.current = null;
-          setBudgetAsk(null);
-          const kept = i18n.t('results.budgetKept', { max: euroText(ask.max, latest.current.locale) });
-          setMessages((prev) => [...prev, { id: newId('msg'), role: 'assistant', text: kept, createdAt: Date.now() }]);
-          return;
-        }
-        const raise = !!ask && !!askTexts && opts.text.trim() === askTexts.yes;
-        if (raise) track('budget_raised');
-        if (raise && ask!.outfits.length) {
-          const list = showRaised(ask!);
-          const text = i18n.t('chat.budgetRaised', { raised: euroText(ask!.raised, latest.current.locale) });
-          setMessages((prev) => [
-            ...prev,
-            { id: newId('msg'), role: 'assistant', text, outfitIds: list.map((o) => o.id), createdAt: Date.now() },
-          ]);
-          return;
-        }
         const result = await runStylist({
           request: base,
           message: opts.text,
@@ -910,7 +796,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           history,
           ownIds: ownIds.length ? ownIds : base.ownItemIds,
           askFirst: opts.askFirst,
-          ...(raise ? { request: { ...ask!.request, maxBudget: ask!.raised }, budgetRaised: true, message: undefined } : {}),
         });
         if (!result) return;
         setChatRequest(result.request);
@@ -933,7 +818,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         runs.end(run);
       }
     },
-    [runStylist, runs, showRaised],
+    [runStylist, runs],
   );
 
   const sendChat = useCallback(
@@ -947,7 +832,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       track('chat_message');
       // „Danke“ oder „Hallo“ ist kein Wunsch: sofort antworten, die Outfits bleiben. „Ok“ auf eine Frage ist eine Antwort.
       const last = latest.current.messages.at(-1);
-      const talk = newImages?.length || askRef.current || runs.current() ? null : smallTalk(text);
+      const talk = newImages?.length || runs.current() ? null : smallTalk(text);
       if (talk && !(talk === 'ok' && last?.text.includes('?'))) {
         const answer = talk === 'hello' ? welcomeMessage().text : i18n.t('chat.thanksReply');
         setMessages((prev) => [
@@ -972,8 +857,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const newChat = useCallback(() => {
     resetChatState();
-    // die Budget-Frage gehört zum alten Chat: sonst startet ein „Hallo“ im neuen eine Runde
-    askRef.current = null;
     setLastNotice(null);
   }, [resetChatState]);
 
@@ -1023,8 +906,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           closetShown.current = [...idsOf(res.outfits), ...avoid].slice(0, 24);
           setOutfits(res.outfits);
           setLastNotice(null);
-          askRef.current = null;
-          setBudgetAsk(null);
           const { request: from } = res.outfits[0];
           lastRound.current = from ? { request: from, images: latest.current.formRefs } : null;
           track('closet_outfits');
@@ -1115,8 +996,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const result = await runStylist({ request: req, images: latest.current.formRefs, wishItems: [product] });
         if (!result) return false;
         if (result.outfits.length) track('wish_outfits');
-        // Budget-Frage offen → die Ergebnis-Seite zeigt sie
-        return result.outfits.length > 0 || !!result.budgetAsk;
+        return result.outfits.length > 0;
       } catch {
         if (runs.isCurrent(run)) setLastNotice(i18n.t('common.error'));
         return false;
@@ -1362,8 +1242,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       tryOnReady,
       lastNotice,
       pendingLooks,
-      budgetAsk,
-      answerBudgetAsk,
       preferences,
       onboarded,
       formRefs,
@@ -1440,8 +1318,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       tryOnReady,
       lastNotice,
       pendingLooks,
-      budgetAsk,
-      answerBudgetAsk,
       preferences,
       onboarded,
       formRefs,

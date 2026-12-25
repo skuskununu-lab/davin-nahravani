@@ -321,24 +321,6 @@ export function budgetMiss(
   };
 }
 
-/** Davin 21.12.: höchstens so viel mehr Budget, und nur nach seinem „Ja“ */
-export const BUDGET_RAISE = 0.1;
-
-/** neues Budget nach „Ja, um bis zu 10 % erhöhen“ (auf ganze Euro abgerundet, damit es nie mehr als 10 % sind) */
-export function raisedBudget(max: number): number {
-  return Math.floor(max * (1 + BUDGET_RAISE));
-}
-
-/** Outfits über dem Budget, die mit +10 % passen würden (günstigste zuerst) */
-export function withinRaised<T extends { budget?: BudgetCheck; items: Product[] }>(outfits: T[], max: number): T[] {
-  const limit = raisedBudget(max);
-  return outfits
-    .map((o) => ({ o, total: o.budget?.total ?? outfitTotal(o.items) }))
-    .filter((x) => x.total <= limit)
-    .sort((a, b) => a.total - b.total)
-    .map((x) => x.o);
-}
-
 /** Euro-Betrag ohne „,00“ (wie auf der Startseite), z. B. „150 €“ */
 export function euroText(v: number, locale: 'de' | 'en'): string {
   try {

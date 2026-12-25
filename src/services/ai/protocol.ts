@@ -46,8 +46,6 @@ export interface StylistRequestBody {
   stream?: boolean;
   /** letzte Stil-Recherchen (benutzt wird nur eine zu genau diesen Fotos/Worten); ältere Apps schicken nur eine */
   research?: StyleResearch | StyleResearch[];
-  /** Budget wurde schon mit „Ja“ um bis zu 10 % erhöht → nicht noch einmal fragen */
-  budgetRaised?: boolean;
 }
 
 /**
@@ -106,15 +104,4 @@ export interface StylistResponseBody {
   quota?: QuotaState;
   /** Anfrage lief nicht, weil das Tageslimit erreicht ist */
   limitReached?: boolean;
-  /**
-   * Kein Outfit passt ins Budget (Davin 21.12.): die App fragt „Darf ich dein Budget um bis zu 10 % erhöhen?“.
-   * outfits = schon gefundene Outfits bis höchstens `raised` (nach „Ja“ sofort da, ohne neue Kosten); leer = neu suchen.
-   */
-  budgetAsk?: BudgetAsk;
-}
-
-export interface BudgetAsk {
-  max: number;
-  raised: number;
-  outfits: Outfit[];
 }

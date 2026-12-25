@@ -1,6 +1,6 @@
 /** Phase 3 (Davin 22.12.): nie zwei bezahlte Runden, kein altes Ergebnis, kein verlorener Tausch */
 import { createRunGuard } from '@/state/runGuard';
-import { keepEdits, withRaisedBudget } from '@/state/looks';
+import { keepEdits } from '@/state/looks';
 import type { Outfit } from '@/services/types';
 
 const look = (id: string, items: string[], extra: Partial<Outfit> = {}) =>
@@ -39,10 +39,4 @@ test('getauschtes Teil in Look 1 bleibt, wenn Look 2 und 3 dazukommen', () => {
   expect(keepEdits(first, first, done)[0].title).toBe('neu');
   // ganz andere Outfits auf dem Schirm (Outfit des Tages) → fertiger Stand
   expect(keepEdits([look('z', ['q'])], first, done)).toEqual(done);
-});
-
-test('Budget +10 %: schon gefundene Outfits bekommen den neuen Höchstbetrag', () => {
-  const [o] = withRaisedBudget([look('a', ['x'], { budget: { max: 100, total: 108, ok: false } })], 110);
-  expect(o.request.maxBudget).toBe(110);
-  expect(o.budget).toEqual({ max: 110, total: 108, ok: true });
 });

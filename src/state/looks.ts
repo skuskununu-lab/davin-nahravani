@@ -20,12 +20,3 @@ export function keepEdits(shown: Outfit[], first: Outfit[], done: Outfit[]): Out
     return before && now && ids(before) !== ids(now) ? now : o;
   });
 }
-
-/** „Ja, bis zu 10 % mehr“: schon gefundene Outfits mit dem neuen Höchstbetrag */
-export function withRaisedBudget(outfits: Outfit[], raised: number): Outfit[] {
-  return outfits.map((o) => ({
-    ...o,
-    request: { ...o.request, maxBudget: raised },
-    budget: o.budget ? { ...o.budget, max: raised, ok: o.budget.total <= raised } : o.budget,
-  }));
-}

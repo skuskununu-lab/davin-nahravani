@@ -223,7 +223,6 @@ const de = {
     welcome:
       'Hi! Ich bin dein Modeberater. Erzähl mir, wofür du ein Outfit brauchst, oder schick mir bis zu 5 Fotos von Looks, die du magst.',
     thinking: 'Ich schaue mir das an',
-    budgetRaised: 'Gern, hier sind deine Looks bis {{raised}}.',
     thanksReply: 'Gern! Wenn du etwas ändern möchtest, schreib es mir einfach.',
     showOutfits: 'Outfits ansehen',
     suggestions: {
@@ -308,12 +307,6 @@ const de = {
     budgetMissNone: 'Ich habe in diesem Budget kein ganzes Outfit gefunden.',
     budgetMissRetry: 'Mit {{n}} neu suchen',
     budgetLow: 'Näher an {{max}} habe ich gerade nichts gefunden, das gut zusammenpasst. Dieses Outfit kostet {{total}}.',
-    budgetAskText:
-      'Leider konnte ich kein passendes Outfit innerhalb deines Budgets von {{max}} finden. Darf ich dein Budget um bis zu 10\u00A0% erhöhen?',
-    budgetAskYes: 'Ja, bis {{raised}}',
-    budgetAskNo: 'Nein, Budget bleibt',
-    budgetKept: 'Okay, dein Budget bleibt bei {{max}}. Probier andere Wünsche, dann suche ich neu.',
-    budgetRaisedNone: 'Auch mit {{raised}} habe ich kein ganzes Outfit gefunden. Dein Budget bleibt bei {{max}}.',
     pickSize: 'Größe {{size}} wählen',
     sizeGone: 'Größe {{size}} ist gerade ausverkauft',
     adTitle: 'Passend dazu',

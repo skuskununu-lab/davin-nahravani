@@ -9,7 +9,7 @@ import { buildSystemPrompt, buildUserText, finishPlan, guideFor } from '@/servic
 import { demoProvider } from '@/services/products';
 import { believablePrice, budgetSplit } from '@/services/products/budget';
 import { toProduct } from '@/services/products/channel3.server';
-import { fulfillPlans, normalizePieces, shapeFound } from '@/services/products/fulfill';
+import { fulfillOrNext, fulfillPlans, normalizePieces, shapeFound } from '@/services/products/fulfill';
 import { plainText, shorterText } from '@/services/products/shopText';
 import { byStyle } from '@/services/products/styleScore';
 import type { ProductQuery } from '@/services/products/types';
@@ -23,7 +23,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 jest.mock('@/services/products/fulfill', () => {
   const real = jest.requireActual('@/services/products/fulfill');
-  return { ...real, fulfillPlans: jest.fn(real.fulfillPlans) };
+  return { ...real, fulfillOrNext: jest.fn(real.fulfillOrNext) };
 });
 
 const request = { ...defaultRequest(), gender: 'men' as const, temperature: null };
@@ -106,7 +106,7 @@ describe('Suchtexte', () => {
     global.fetch = (async () =>
       Response.json({ ...answer, request: body.request, deferred: { plans: [], usePlanText: true } })) as typeof fetch;
     await askStylist(body).finally(() => (global.fetch = realFetch));
-    expect(jest.mocked(fulfillPlans).mock.lastCall![1]).toMatchObject({ ownStyle: true, exactStyle });
+    expect(jest.mocked(fulfillOrNext).mock.lastCall![1]).toMatchObject({ ownStyle: true, exactStyle });
   });
 });
 

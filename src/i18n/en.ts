@@ -223,7 +223,6 @@ const en: Translation = {
     consentNo: 'Cancel',
     welcome: "Hi! I'm your fashion advisor. Tell me what you need an outfit for, or send me up to 5 photos of looks you like.",
     thinking: 'Let me take a look',
-    budgetRaised: 'Sure, here are your looks up to {{raised}}.',
     thanksReply: 'You’re welcome! If you want to change anything, just tell me.',
     showOutfits: 'View outfits',
     suggestions: {
@@ -308,12 +307,6 @@ const en: Translation = {
     budgetMissNone: 'I could not find a complete outfit within this budget.',
     budgetMissRetry: 'Search again with {{n}}',
     budgetLow: 'I found nothing closer to {{max}} right now that goes well together. This outfit costs {{total}}.',
-    budgetAskText:
-      'Sorry, I could not find a fitting outfit within your budget of {{max}}. May I raise your budget by up to 10 %?',
-    budgetAskYes: 'Yes, up to {{raised}}',
-    budgetAskNo: 'No, keep my budget',
-    budgetKept: 'Okay, your budget stays at {{max}}. Try other wishes and I will search again.',
-    budgetRaisedNone: 'Even with {{raised}} I could not find a complete outfit. Your budget stays at {{max}}.',
     pickSize: 'Pick size {{size}}',
     sizeGone: 'Size {{size}} is sold out right now',
     adTitle: 'Goes well with it',

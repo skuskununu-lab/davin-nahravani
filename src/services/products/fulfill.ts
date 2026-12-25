@@ -215,8 +215,12 @@ export interface FulfillContext {
   taste?: TasteProfile | null;
   /** wird gefüllt: woran es lag, wenn kein Outfit herauskommt (für eine ehrliche Meldung) */
   diag?: FulfillDiag;
-  /** wird gefüllt mit den Outfits, die über dem Budget lagen (nie anzeigen – nur nach „Budget +10 %?“) */
+  /** wird gefüllt mit den Outfits, die über dem Budget lagen (s. fulfillOrNext) */
   overBudget?: Outfit[];
+  /** im Budget gab es kein Outfit: so viel Mal teurer darf ein Teil jetzt sein (s. fulfillOrNext) */
+  wider?: number;
+  /** danach wird noch teurer gesucht: gibt es ein Pflicht-Teil gar nicht zu diesem Preis, gleich aufhören */
+  quitEarly?: boolean;
   /** Server: fehlgeschlagene Suchen DIESER Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
   searchErrors?: string[];
   /** App: Zeitmessung dieser Outfit-Anfrage (timing.ts) – ändert am Ergebnis nichts */
@@ -255,7 +259,7 @@ function planTextFits(text: string | undefined, items: Product[]): boolean {
 /** Plan aufräumen: ein Teil pro Bereich, eigene Teile erzwingen, Preise begrenzen. */
 export function normalizePieces(
   plan: OutfitPlan,
-  ctx: Pick<FulfillContext, 'request' | 'ownItems' | 'wardrobe' | 'exactStyle'>,
+  ctx: Pick<FulfillContext, 'request' | 'ownItems' | 'wardrobe' | 'exactStyle' | 'wider'>,
 ): PlanPiece[] {
   const own = [...(ctx.ownItems ?? [])];
   // fest gewählte Teile gehen vor, je Bereich höchstens eins aus dem Schrank
@@ -273,7 +277,10 @@ export function normalizePieces(
     bySlot.set(slot, { ...piece, slot, ownItemId: null });
   });
   const buySlots = [...bySlot.keys()];
-  const hard = hardItemCap(ctx.request);
+  const wider = ctx.wider ?? 1;
+  const wide = (cap: number | null) => cap && cap * wider;
+  // die Grenze pro Teil gilt auch dann, wenn für das ganze Outfit teurer gesucht wird
+  const hard = wider > 1 ? ctx.request.maxItemPrice : hardItemCap(ctx.request);
   const max = ctx.request.maxBudget;
   // trägt das Accessoire den großen Teil des Budgets (Uhr, Schmuck), teilen sich nur die anderen Teile den Rest;
   // auch bei kleineren Budgets kostet eine Uhr selbst viel, dann bleibt weniger für den Mantel (Mac-Prüfung 25.12.)
@@ -285,8 +292,8 @@ export function normalizePieces(
     const lowest = classFloor(piece.slot, ctx.request);
     const caps = [
       // die Grenze der KI zählt nicht, wenn sie unter der Preisklasse des Outfits liegt
-      lowest && piece.maxPrice && piece.maxPrice <= lowest ? null : piece.maxPrice,
-      big ? big.max : watch ? watchCap(ctx.request) : slotCap(piece.slot, buySlots, ctx.request, carried),
+      wider > 1 || (lowest && piece.maxPrice && piece.maxPrice <= lowest) ? null : piece.maxPrice,
+      big ? big.max : watch ? watchCap(ctx.request) : wide(slotCap(piece.slot, buySlots, ctx.request, carried)),
       hard,
     ].filter((v): v is number => typeof v === 'number' && v > 0);
     const maxPrice = caps.length ? Math.floor(Math.min(...caps)) : null;
@@ -646,7 +653,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         env.extraShoes = clean(extraShoes, true);
         const titles = new Set(usedTitles);
         const [outfit] = assemble([look], env, [...used], titles);
-        if (!outfit || (outfit.budget && !outfit.budget.ok)) return;
+        if (!outfit || (outfit.budget && !outfit.budget.ok && !ctx.wider)) return;
         // Farben beißen sich und es werden noch Teile geprüft: lieber kurz auf ein besseres Teil warten
         // (genauso, wenn es noch weit unter dem Budget liegt)
         const better = isBroken(outfit) || styleBreaks(outfit.items, plannedOf(look.pieces)).includes('farbe') || outfit.budget?.low;
@@ -924,6 +931,17 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // schlägt eine Suche fehl (z. B. Guthaben leer), bricht die Anfrage ab – die frühen Prüfungen nicht unbehandelt lassen
     work.forEach((w) => w.catch(() => {}));
     await searchesDone();
+    // (Schuhe nicht: für sie gibt es noch die Zusatz-Suchen)
+    const nothingFor = (slot: Slot) => {
+      const keys = [...unique.keys()].filter((k) => slotOf(k) === slot);
+      return keys.length > 0 && !keys.some((k) => results.get(k)?.length);
+    };
+    if (ctx.quitEarly && required.some((slot) => slot !== 'shoes' && nothingFor(slot))) {
+      // die laufenden Foto-Runden fangen damit nichts Neues mehr an
+      searchFailed = true;
+      if (ctx.diag) ctx.diag.tooDear = true;
+      return [];
+    }
     await Promise.race([Promise.all(work), complete]);
     // Nichts kommt doppelt (Davin 24.12.), deshalb fehlt manchmal noch ein Outfit: für jedes fehlende je Bereich das nächste
     // freie Teil ansehen, bis es steht. Vorher wurde es einfach nicht gezeigt
@@ -1191,8 +1209,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const outfits = [...shown.map((o) => o.outfit), ...looks.flatMap((l) => l.outfit ?? [])];
   ctx.trace?.steps.push({ step: 'assembly', ms: Date.now() - assembleStart, ok: true });
 
-  // Budget ist hart (Davin 21.12.: nie überschreiten): Outfits über dem Budget werden nie gezeigt.
-  // Passt keins, merkt sich die App die günstigsten für die Frage „Budget um bis zu 10 % erhöhen?“
+  // Budget ist hart (Davin 21.12.: nie überschreiten): Outfits über dem Budget kommen nur, wenn gar keins passt (fulfillOrNext).
   // Weit unter dem Budget (unter 70 %) ist genauso falsch (Davin 22.12.: „für 400.000 € kein Outfit für 10.000 €“)
   // Gibt es nur schlechte Kombinationen, ist die beste davon besser als gar kein Outfit
   const within = outfits.some(fits)
@@ -1216,6 +1233,34 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           normalized.filter((l) => l.pieces.some((p) => p.slot === slot && !p.ownItemId)).length,
       );
   }
-  if (ctx.overBudget) ctx.overBudget.splice(0, ctx.overBudget.length, ...outfits.filter((o) => o.budget && !o.budget.ok));
+  const dear = outfits.filter((o) => o.budget && !o.budget.ok);
+  const good = dear.filter((o) => !isBroken(o));
+  ctx.overBudget?.splice(0, ctx.overBudget.length, ...(good.length ? good : dear.slice(0, 1)));
   return within.slice(0, 3);
+}
+
+/** Im Budget gibt es kein Outfit: so viel Mal teurer dürfen die Teile dann sein, erst das eine, dann das andere */
+const WIDER = [2, 5];
+
+/**
+ * Es wird immer etwas gefunden (Davin 25.12.: „wenn jemand eingibt 100 €, dann wird das nächstgünstigste Outfit
+ * vorgeschlagen“). Passt keins ins Budget, kommen die günstigsten darüber, mit `budget.ok = false`: die App schreibt dazu,
+ * dass sie über dem Budget liegen. Der Plan bleibt derselbe, es gibt keinen neuen KI-Aufruf dafür.
+ */
+export async function fulfillOrNext(plans: OutfitPlan[], context: FulfillContext): Promise<Outfit[]> {
+  const over: Outfit[] = [];
+  const diag = context.diag ?? emptyDiag();
+  const ctx = { ...context, diag, overBudget: over };
+  let outfits = await fulfillPlans(plans, { ...ctx, quitEarly: !!ctx.request.maxBudget });
+  // Suche oder Foto-Prüfung nicht erreichbar, oder alles zu billig: am Budget liegt es dann nicht
+  const reason = emptyReason(diag);
+  const down = reason === 'search' || (reason === 'photos' && !diag.tooDear);
+  if (!ctx.request.maxBudget || diag.tooCheap || down) return outfits;
+  // (danach nicht mehr sortieren: die nächsten Durchgänge zeigen fertige Outfits sofort, ihre Reihenfolge bleibt)
+  over.sort((a, b) => a.budget!.total - b.budget!.total);
+  for (const wider of WIDER) {
+    if (outfits.length || over.length) break;
+    outfits = await fulfillPlans(plans, { ...ctx, wider, quitEarly: wider !== WIDER.at(-1) });
+  }
+  return outfits.length ? outfits : over.slice(0, 3);
 }

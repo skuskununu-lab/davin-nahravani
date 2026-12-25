@@ -2,8 +2,8 @@
  * Auftrag „Outfit-Suche optimieren“ (Davin 21.12. abends): No-Go-Farben hart, Stoffe verbindlich,
  * Budget nie überschreiten (Frage „+10 %?“). Alles mit Ersatz-Daten, ohne echte Suche und ohne KI-Kosten.
  */
-import { fulfillPlans, shoeKinds } from '@/services/products/fulfill';
-import { budgetFloor, classFloor, fitToBudget, raisedBudget, slotFloor, withinRaised } from '@/services/products/budget';
+import { fulfillOrNext, fulfillPlans, shoeKinds } from '@/services/products/fulfill';
+import { budgetFloor, classFloor, fitToBudget, slotFloor } from '@/services/products/budget';
 import { channel3Provider, fabricsFrom, toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 import { ProductSourceError, type ProductProvider, type ProductQuery } from '@/services/products/types';
@@ -116,12 +116,7 @@ describe('Stoffe verbindlich', () => {
 });
 
 describe('Budget nie überschreiten', () => {
-  it('+10 % höchstens, abgerundet', () => {
-    expect(raisedBudget(150)).toBe(165);
-    expect(raisedBudget(99)).toBe(108);
-  });
-
-  it('über dem Budget: nie anzeigen, aber für die Frage merken (nur bis +10 %)', async () => {
+  it('passt keins, kommt das nächstgünstige und steht als „über dem Budget“ da', async () => {
     const provider: ProductProvider = {
       id: 'channel3',
       async search(query) {
@@ -142,22 +137,17 @@ describe('Budget nie überschreiten', () => {
         ],
       },
     ];
-    const overBudget: Outfit[] = [];
-    // 3 × 60 € = 180 €, Budget 170 € → zu teuer, aber mit +10 % (187 €) passend
-    const request = { ...defaultRequest(), gender: 'men' as const, maxBudget: 170 };
-    const outfits = await fulfillPlans(plans, {
-      request,
-      provider,
-      locale: 'de',
-      generatedBy: 'demo',
-      extraShoes: false,
-      overBudget,
-    });
-    expect(outfits).toHaveLength(0);
-    expect(overBudget).toHaveLength(1);
-    expect(withinRaised(overBudget, 170)).toHaveLength(1);
-    // bei 150 € wären es 165 € → 180 € passt auch mit +10 % nicht
-    expect(withinRaised(overBudget, 150)).toHaveLength(0);
+    // 3 × 60 € = 180 €
+    const ctx = { provider, locale: 'de' as const, generatedBy: 'demo' as const, extraShoes: false };
+    const request = (maxBudget: number) => ({ ...defaultRequest(), gender: 'men' as const, maxBudget });
+    expect(await fulfillPlans(plans, { ...ctx, request: request(170) })).toHaveLength(0);
+    // … auch wenn die Teile für das Budget gar nicht erst gesucht würden (80 €)
+    for (const max of [170, 80]) {
+      const outfits = await fulfillOrNext(plans, { ...ctx, request: request(max) });
+      expect(outfits.map((o) => o.budget)).toEqual([expect.objectContaining({ max, total: 180, ok: false })]);
+    }
+    const [inside] = await fulfillOrNext(plans, { ...ctx, request: request(200) });
+    expect(inside.budget!.ok).toBe(true);
   });
 });
 
