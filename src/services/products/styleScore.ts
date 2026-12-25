@@ -142,7 +142,7 @@ function sportBreak(a: PairFeatures, b: PairFeatures): boolean {
 /** genau diese zwei verschiedenen Farben hat die KI zusammen geplant */
 const plannedColors = (a: PairFeatures, b: PairFeatures) => !!a.color && !!b.color && a.color !== b.color;
 
-/** harte Stilbrüche zwischen zwei Teilen: ein Outfit mit einem davon wird nicht gezeigt (s. isBroken in fulfill.ts) */
+/** harte Stilbrüche zwischen zwei Teilen: ein Outfit mit zwei davon wird nicht gezeigt (s. isBroken in fulfill.ts) */
 function pairBreaks(a: Product, b: Product, fa: PairFeatures, fb: PairFeatures): string[] {
   // zwei eigene Teile hat die Person selbst so gewählt
   if (a.source === 'own' && b.source === 'own') return [];

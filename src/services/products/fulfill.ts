@@ -74,8 +74,8 @@ const SAME_AGAIN = 0.8;
 /** Abzug für ein Teil, das in dieser Art und Farbe schon im Schrank hängt: so viel wie eine falsche Farbe */
 const ALREADY_OWNED = 1.5;
 const sameLook = (a: Product, b: Product) => a.type === b.type && colorIdsOf(a)[0] === colorIdsOf(b)[0];
-/** schlechtere Outfits (s. lookGrade) werden nicht gezeigt: im Schnitt ist jedes Teil anders als geplant */
-const MIN_GRADE = -2;
+/** schlechtere Outfits (s. lookGrade) werden nicht gezeigt: im Schnitt ist jedes Teil anders als geplant, und mehr als das */
+const MIN_GRADE = -2.5;
 /**
  * Schuhe zuerst prüfen (Davin 21.12. abends, S1): 16 Schuhe aus den Schuh-Suchen des Plans, gebraucht werden 3 Paare.
  * Seit 23.12. 16 statt 8: die neue Foto-KI ist günstiger, lehnt aber mehr schräge Paare ab (Davins Ja 23.12.).
@@ -1017,10 +1017,11 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
 
   /**
    * Schlechte Kombination: wird nicht gezeigt (Davin 25.12.: „Lieber keine künstlich erzwungene dritte Kombination als ein
-   * schlechtes Outfit“). Was die KI selbst so geplant hat, ist nie ein Fehler.
+   * schlechtes Outfit“). Was die KI selbst so geplant hat, ist nie ein Fehler. Ein einzelner Bruch reicht nicht: bestCombo
+   * nimmt ihn nur, wenn es nichts Besseres gibt, und das Warten darauf kostete Zeit, ohne bessere Outfits zu bringen.
    */
   function isBroken(o: Outfit): boolean {
-    return styleBreaks(o.items, o.plan).length > 0 || gradeOf(o) < MIN_GRADE;
+    return styleBreaks(o.items, o.plan).length > 1 || gradeOf(o) < MIN_GRADE;
   }
 
   /** Outfits aus den Plänen zusammenstellen (gleiche Regeln für „sofort zeigen“ und den Rest) */
