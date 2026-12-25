@@ -201,6 +201,8 @@ export interface FulfillContext {
   wardrobe?: Product[];
   /** nur im Chat: Outfits, über die gesprochen wird. Teile daraus kann der Plan behalten (ownItemId, s. shown.ts) */
   shown?: Outfit[];
+  /** diese gezeigten Outfits bleiben stehen (s. nowFitting): die Pläne sind für weitere, ohne Teile daraus */
+  keep?: Outfit[];
   locale: Locale;
   generatedBy: 'claude' | 'gemini' | 'demo';
   /** Beschreibung aus dem Plan übernehmen (Claude) oder neu bauen (Demo) */
@@ -401,7 +403,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     plan,
     pieces: normalizePieces(plan, ctx),
   }));
-  const talked = itemsOf(ctx.shown);
+  const talked = [...itemsOf(ctx.shown), ...itemsOf(ctx.keep)];
   /** Shop-Teil aus dem Outfit, über das gesprochen wird: die KI hat es behalten */
   const isKept = (p: Product) => p.source !== 'own' && talked.includes(p);
   /** neu Gesuchtes soll auch neu sein („andere Schuhe“), außer es gibt sonst nichts */
@@ -652,8 +654,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
    */
   const shown: { index: number; outfit: Outfit }[] = [];
   /** gekaufte Teile der gezeigten Outfits: nichts davon kommt in ein zweites (Davin 24.12.) */
-  const used: Product[] = [];
-  const usedTitles = new Set<string>();
+  const used: Product[] = itemsOf(ctx.keep).filter((p) => p.source !== 'own');
+  const usedTitles = new Set((ctx.keep ?? []).map((o) => o.title));
   /**
    * alle Outfits stehen schon (Davin 23.12., Kosten): was jetzt noch geprüft würde, käme in keins mehr hinein
    * → keine weitere Suche oder Foto-Prüfung anfangen und nicht auf laufende warten
@@ -1260,7 +1262,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const missing = looks.filter((l) => !fits(l.outfit));
   if (missing.length) {
     // Notlösung (Davin 24.12.: „Ja, nur als Notlösung“): fehlt sonst ein Outfit, dürfen auch stark gedrehte Paare hinein
-    const good = [...shown.map((o) => o.outfit), ...looks.flatMap((l) => (fits(l.outfit) ? l.outfit : []))];
+    const good = [...(ctx.keep ?? []), ...shown.map((o) => o.outfit), ...looks.flatMap((l) => (fits(l.outfit) ? l.outfit : []))];
     const photoOf = (p: Product) => provider.turnedPhoto!(p)!;
     turnedPairs.sort((a, b) => turnOf(photoOf(a)) - turnOf(photoOf(b)));
     const last = await inStock(otherPieces(turnedPairs, boughtIn(good)).slice(0, SHOE_ROUND));
@@ -1339,7 +1341,8 @@ export async function fulfillOrNext(plans: OutfitPlan[], context: FulfillContext
   // Suche oder Foto-Prüfung nicht erreichbar, oder alles zu billig: am Budget und am Wunsch liegt es dann nicht
   const reason = emptyReason(diag);
   const down = reason === 'search' || (reason === 'photos' && !diag.tooDear);
-  if (diag.tooCheap || down) return outfits;
+  // (steht schon ein gezeigtes Outfit im Budget, kommt nichts über dem Budget dazu)
+  if (diag.tooCheap || down || context.keep?.length) return outfits;
   // (danach nicht mehr sortieren: die nächsten Durchgänge zeigen fertige Outfits sofort, ihre Reihenfolge bleibt)
   over.sort((a, b) => a.budget!.total - b.budget!.total);
   for (const step of steps) {

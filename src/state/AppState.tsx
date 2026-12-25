@@ -43,7 +43,7 @@ import { ADD_ITEM_ID } from '@/services/products/types';
 import { clearAdminCode } from '@/services/admin';
 import { addFavourite, favouritesToStore, findFavourite } from '@/services/favourites';
 import { forgetTryOns, pinTryOns, tryOnKey } from '@/services/tryon/tryonCache';
-import { restBudget, restoreOwnAndWished, toggleWishList, withBudget, wishPayload, type WishItem } from '@/services/wishlist';
+import { nowFitting, restBudget, restoreOwnAndWished, toggleWishList, withBudget, wishPayload, type WishItem } from '@/services/wishlist';
 import {
   learnFromChoices,
   learnFromLooks,
@@ -179,7 +179,8 @@ interface AppState {
   updateDaily(before: Outfit | null, outfit: Outfit): void;
   /** vor dem Öffnen der zuletzt erstellten Outfits: eine alte Meldung verdeckt sie nicht */
   showLastLooks(): void;
-  sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
+  /** newBudget: die Nachricht ändert nur das Budget (Regler); gezeigte Outfits, die jetzt passen, bleiben */
+  sendChat(text: string, newImages?: ReferenceImage[], newBudget?: number): Promise<void>;
   removeChatRef(uri: string): void;
   /** im Chat über genau dieses Outfit sprechen; null = nicht mehr */
   discussOutfit(outfit: Outfit | null): void;
@@ -604,6 +605,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (
       opts: Round & {
         askFirst?: boolean;
+        /** nur das Budget ist neu: gezeigte Outfits, die jetzt passen, bleiben stehen (nowFitting) */
+        newBudget?: number;
         /** Outfit 1 zuerst zeigen (Formular, Neu mischen); wird aufgerufen, sobald es mit allen Bildern da ist */
         onFirst?: () => void;
       },
@@ -619,6 +622,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           mimeType: i.mimeType ?? 'image/jpeg',
         }));
       const ownIds = opts.ownIds ?? opts.request.ownItemIds ?? [];
+      const keep = opts.newBudget ? nowFitting(opts.shown ?? latest.current.outfits, opts.newBudget) : [];
+      if (keep.length) setOutfits((list) => list.map((o) => keep.find((k) => k.id === o.id) ?? o));
+      // dann plant die KI wirklich neue Outfits und keine Varianten des gezeigten
+      const shown = keep.length ? undefined : opts.shown;
       const ownItems = wr.filter((w) => ownIds.includes(w.id));
       const wishItems = opts.wishItems ?? [];
       const fromWardrobe = wardrobeFor({ ...opts.request, ownItemIds: ownIds, preferences: prefs }, wr, tst);
@@ -632,7 +639,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let coming = 0;
       let opening: Promise<void> | null = null;
       const put = () => {
-        const before = early;
+        const before = early.length ? early : keep;
         const list = ready;
         early = list;
         const shownIds = before.map((o) => o.id);
@@ -674,7 +681,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // Schalter „Meinen Kleiderschrank einbeziehen“: nur Text, die Fotos bleiben auf dem Handy
           ...(fromWardrobe.length && { wardrobe: fromWardrobe.map((w) => ({ ...toPayload(w), imageBase64: undefined })) }),
           askFirst: opts.askFirst,
-          ...(opts.shown?.length && { shown: toShown(opts.shown) }),
+          ...(shown?.length && { shown: toShown(shown) }),
           taste: tst,
           seed: Date.now(),
         },
@@ -687,7 +694,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         latest.current.outfits
           .flatMap((o) => [...(o.options?.shoes ?? []), ...o.items])
           .filter((p) => p.slot === 'shoes' && p.source === 'channel3' && p.photoOk),
-        opts.shown,
+        shown,
+        keep,
       )
         .catch((error) => {
           progress.stop();
@@ -757,6 +765,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...round,
           request: normalizeRequest({ ...round.request, ...(maxBudget && { maxBudget }) }),
           onFirst: onFirst ?? (() => {}),
+          newBudget: maxBudget,
         });
         return !!result && result.outfits.length > 0;
       } catch {
@@ -779,7 +788,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...override,
         });
         // Referenzfotos von der Startseite gehen mit (die echte KI sucht dann im selben Stil)
-        const result = await runStylist({ request: req, images: latest.current.formRefs, onFirst });
+        const result = await runStylist({ request: req, images: latest.current.formRefs, onFirst, newBudget: override?.maxBudget ?? undefined });
         if (!result) return false;
         // wiederkehrende Entscheidungen merken (Stile, Farben aus dem Formular) – nur wenn wirklich Outfits kamen
         if (result.outfits.length) setTaste((t) => learnFromText(learnFromChoices(t, req), req.styleText ?? '', 0.2));
@@ -802,6 +811,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       request?: OutfitRequest;
       askFirst?: boolean;
       shownImages?: string[];
+      newBudget?: number;
     }) => {
       const run = runs.begin();
       if (!run) return;
@@ -850,6 +860,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ownIds: ownIds.length ? ownIds : base.ownItemIds,
           askFirst: opts.askFirst,
           shown: opts.askFirst ? undefined : look ? [look] : talkedAbout(made, before),
+          newBudget: opts.newBudget,
         });
         if (!result) return;
         setChatRequest(result.request);
@@ -878,7 +889,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const sendChat = useCallback(
-    async (text: string, newImages?: ReferenceImage[]) => {
+    async (text: string, newImages?: ReferenceImage[], newBudget?: number) => {
       let refs = latest.current.chatRefs;
       if (newImages?.length) {
         refs = [...newImages, ...refs].slice(0, MAX_CHAT_PHOTOS);
@@ -902,6 +913,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         text,
         images: refs,
         shownImages: newImages?.map((i) => i.uri),
+        newBudget,
       });
     },
     [chatTurn, runs],

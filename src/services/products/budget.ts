@@ -25,7 +25,7 @@ export const OPTIONAL_SLOTS: Slot[] = ['head', 'accessory'];
  */
 const BUDGET_AIM = 0.92;
 const BUDGET_GOOD = 0.85;
-const BUDGET_LOWEST = 0.7;
+export const BUDGET_LOWEST = 0.7;
 
 /**
  * So viel kosten Kleidung und Schuhe eines Luxus-Outfits ungefähr (Mantel 6.000–20.000 €, Schuhe 1.500–3.000 €).

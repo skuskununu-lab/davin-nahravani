@@ -106,3 +106,40 @@ test('nach dem Outfit des Tages findet der Chat seine Outfits noch', async () =>
   await act(async () => app.showDaily(day));
   expect(app.findOutfit('b')).toBeTruthy();
 });
+
+describe('„Mit 111 € neu suchen“ (Mac-Prüfung 25.12.)', () => {
+  const piece = { slot: 'top', type: 'shirt', source: 'channel3', colorHex: '#ffffff', colorName: {}, fabrics: [] };
+  const dear = (id: string, price: number) =>
+    ({
+      ...look(id),
+      createdAt: Date.now(),
+      items: [{ ...piece, id: `top-${id}`, name: { de: id, en: id }, brand: id, price }],
+      request: { gender: 'men', maxBudget: 100 },
+      budget: { max: 100, total: price, ok: false },
+    }) as unknown as Outfit;
+  const answer = (outfits: Outfit[]) =>
+    jest.mocked(askStylist).mockImplementationOnce(
+      async (body) => ({ mode: 'gemini', products: 'channel3', reply: '', request: body.request, outfits }) as never,
+    );
+  const last = () => jest.mocked(askStylist).mock.calls.at(-1)!;
+
+  test.each(['Formular', 'Chat'])('%s: das passende Outfit bleibt, die KI plant wirklich neue', async (way) => {
+    answer([dear('x', 110.56), dear('y', 163.77)]);
+    await act(async () => void (await app.createOutfits({ maxBudget: 100 })));
+    answer([]);
+    await act(async () => void (await (way === 'Chat' ? app.sendChat('Mit 111 € Budget', undefined, 111) : app.createOutfits({ maxBudget: 111 }))));
+    const [body, , , , shown, keep] = last();
+    expect([body.shown, shown, keep!.map((o) => o.id)]).toEqual([undefined, undefined, ['x']]);
+    // auch wenn danach nichts Neues kommt, steht es als „im Budget“ da
+    expect(app.outfits.find((o) => o.id === 'x')!.budget).toMatchObject({ max: 111, ok: true });
+  });
+
+  test('andere Nachricht mit Budget: wie bisher, nichts wird festgehalten', async () => {
+    answer([dear('x', 110.56)]);
+    await act(async () => void (await app.createOutfits({ maxBudget: 100 })));
+    answer([]);
+    await act(async () => void (await app.sendChat('andere Schuhe, Budget 111 €')));
+    const [body, , , , , keep] = last();
+    expect([body.shown!.length, keep]).toEqual([1, []]);
+  });
+});

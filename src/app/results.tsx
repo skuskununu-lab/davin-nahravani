@@ -98,7 +98,7 @@ export default function ResultsScreen() {
                     onPress={() => {
                       // Outfits aus dem Chat: dort weiter, sonst gingen die Wünsche aus dem Gespräch verloren
                       if (messages.some((m) => m.outfitIds?.includes(outfit.id))) {
-                        void sendChat(t('chat.budgetMessage', { n: euro(miss.suggest!) }));
+                        void sendChat(t('chat.budgetMessage', { n: euro(miss.suggest!) }), undefined, miss.suggest!);
                         return;
                       }
                       updateRequest({ maxBudget: miss.suggest });
