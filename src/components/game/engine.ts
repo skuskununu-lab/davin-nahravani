@@ -169,12 +169,13 @@ function fill(w: World, to: number) {
   }
 }
 
-function put(w: World, kind: Kind, at: number, y = w.level * RISE) {
+// kein `y = w.level * RISE` in der Klammer: dort kennt ein Worklet RISE auf dem Handy noch nicht, und die App stürzt ab
+function put(w: World, kind: Kind, at: number, y?: number) {
   'worklet';
   const item = w.items.find((i) => i.kind === kind && i.at === FREE);
   if (!item) return;
   item.at = at;
-  item.y = y;
+  item.y = y ?? w.level * RISE;
   item.done = false;
 }
 
