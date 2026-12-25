@@ -52,11 +52,13 @@ async function run(photoCheckUp: boolean) {
     }
     if (url.startsWith('https://api.trychannel3.com/')) {
       channel3Calls += 1;
+      // wie im echten Shop: die Treffer passen zur Suche (Teile ganz ohne Farbe wären für jedes Outfit falsch)
+      const { query } = JSON.parse(String(init?.body)) as { query: string };
       return new Response(
         JSON.stringify({
           products: [0, 1, 2].map((i) => ({
             id: `p${n++}`,
-            title: 'Herren Teil',
+            title: query,
             // eigene Marke und eigenes Foto, sonst gelten alle Paare als dasselbe (samePiece.ts)
             brands: [{ id: 'b', name: `Marke${'abcdefghij'[n % 10]}${'abcdefghij'[Math.floor(n / 10) % 10]}x` }],
             images: [{ url: `https://x/${n}.jpg`, is_main_image: true, shot_type: 'hero' }],

@@ -71,6 +71,9 @@ const EXTRA_SHOE_SEARCHES = 2;
 const SHOE_OPTIONS = 150;
 /** Abzug für ein Teil, das es in dieser Art und Farbe schon in einem anderen Outfit gibt: weniger als eine falsche Farbe */
 const SAME_AGAIN = 0.8;
+/** Abzug für ein Teil, das in dieser Art und Farbe schon im Schrank hängt: so viel wie eine falsche Farbe */
+const ALREADY_OWNED = 1.5;
+const sameLook = (a: Product, b: Product) => a.type === b.type && colorIdsOf(a)[0] === colorIdsOf(b)[0];
 /** schlechtere Outfits (s. lookGrade) werden nicht gezeigt: im Schnitt ist jedes Teil anders als geplant */
 const MIN_GRADE = -2;
 /**
@@ -187,6 +190,8 @@ export interface FulfillContext {
   request: OutfitRequest;
   provider: ProductProvider;
   ownItems?: Product[];
+  /** Teile aus dem Schrank, die ein Plan nennen darf (Schalter „Meinen Kleiderschrank einbeziehen“) */
+  wardrobe?: Product[];
   locale: Locale;
   generatedBy: 'claude' | 'gemini' | 'demo';
   /** Beschreibung aus dem Plan übernehmen (Claude) oder neu bauen (Demo) */
@@ -245,8 +250,16 @@ function planTextFits(text: string | undefined, items: Product[]): boolean {
 }
 
 /** Plan aufräumen: ein Teil pro Bereich, eigene Teile erzwingen, Preise begrenzen. */
-export function normalizePieces(plan: OutfitPlan, ctx: Pick<FulfillContext, 'request' | 'ownItems' | 'exactStyle'>): PlanPiece[] {
-  const own = ctx.ownItems ?? [];
+export function normalizePieces(
+  plan: OutfitPlan,
+  ctx: Pick<FulfillContext, 'request' | 'ownItems' | 'wardrobe' | 'exactStyle'>,
+): PlanPiece[] {
+  const own = [...(ctx.ownItems ?? [])];
+  // fest gewählte Teile gehen vor, je Bereich höchstens eins aus dem Schrank
+  plan.pieces.forEach((piece) => {
+    const p = piece?.ownItemId && ctx.wardrobe?.find((w) => w.id === piece.ownItemId);
+    if (p && !own.some((o) => o.slot === p.slot)) own.push(p);
+  });
   const ownSlots = new Set(own.map((p) => p.slot));
   const bySlot = new Map<Slot, PlanPiece>();
   plan.pieces.forEach((piece) => {
@@ -311,7 +324,7 @@ const queryFor = (piece: PlanPiece, text: string, request: OutfitRequest): Produ
 });
 
 /** die Suchen, die fulfillPlans für dieses Outfit braucht (Schuhe zuerst: ihre Fotos zu prüfen dauert am längsten) */
-export function searchesFor(plan: OutfitPlan, ctx: Pick<FulfillContext, 'request' | 'ownItems'>): ProductQuery[] {
+export function searchesFor(plan: OutfitPlan, ctx: Pick<FulfillContext, 'request' | 'ownItems' | 'wardrobe'>): ProductQuery[] {
   return normalizePieces(plan, ctx)
     .filter((p) => !p.ownItemId)
     .sort((a, b) => Number(b.slot === 'shoes') - Number(a.slot === 'shoes'))
@@ -349,7 +362,7 @@ async function runPooled(tasks: (() => Promise<void>)[], size: number): Promise<
 
 export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Promise<Outfit[]> {
   const { request, provider, locale } = ctx;
-  const ownById = new Map((ctx.ownItems ?? []).map((p) => [p.id, p]));
+  const ownById = new Map([...(ctx.wardrobe ?? []), ...(ctx.ownItems ?? [])].map((p) => [p.id, p]));
   const normalized = plans.map((plan) => ({
     plan,
     pieces: normalizePieces(plan, ctx),
@@ -986,7 +999,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
    */
   function tooCheap(o: Outfit): boolean {
     if (!o.budget?.low) return false;
-    const own = ctx.ownItems ?? [];
+    const own = o.items.filter((p) => p.source === 'own');
     if (o.budget.max > CLOTHES_MAX) return !own.some((p) => p.slot === 'accessory');
     return !own.length && !request.slots?.length;
   }
@@ -1047,7 +1060,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           points:
             pieceScore(p, piece, request, ctx.taste) -
             // drei verschiedene Looks (Davin 25.12.): nicht schon wieder dieselbe Art in derselben Farbe
-            (used.some((q) => q.type === p.type && colorIdsOf(q)[0] === colorIdsOf(p)[0]) ? SAME_AGAIN : 0) -
+            (used.some((q) => sameLook(p, q)) ? SAME_AGAIN : 0) -
+            // schon im Schrank: nicht unnötig noch einmal empfehlen
+            (ctx.wardrobe?.some((q) => sameLook(p, q)) ? ALREADY_OWNED : 0) -
             // Kleidung: Reihenfolge des Shops (passt zum Suchtext der KI); Schuhe: je weiter von vorne, desto besser (Regel 6l)
             (shoes ? Math.min(rank, 5) * 0.1 + (turn.get(p.id) ?? 0) * 0.05 : rank * 0.3),
         }));

@@ -1,43 +1,24 @@
 /**
- * Outfits aus dem eigenen Schrank (Davin 17.12.: „Outfits aus deinem Schrank, die Sinn ergeben“ + Kaufempfehlungen).
+ * Outfits aus dem eigenen Schrank (Davin 17.12.: „Outfits aus deinem Schrank, die Sinn ergeben“). Seit 25.12. (Phase 7)
+ * nur noch eigene Teile, ohne Kaufempfehlungen: neue Teile gibt es in der Shopping-Suche.
  *
  * Ablauf:
- *  1. Die App baut selbst sinnvolle Kombinationen (Farben, Formalität, Wetter, Anlass) – läuft immer, auch offline.
- *  2. Ist die KI erreichbar, stellt sie die 3 Outfits wie eine Stylistin zusammen (nur Text, keine Fotos → sehr günstig)
- *     und schlägt pro Outfit 2–3 Teile zum Kaufen vor, die es ergänzen. Ungültige KI-Antworten ersetzt Schritt 1.
- *  3. Die Kaufempfehlungen werden erst beim Anschauen als echte Shop-Teile gesucht (siehe closetBuys.ts).
+ *  1. Die App baut selbst sinnvolle Kombinationen (Farben, Schnitte, Formalität, Wetter, Anlass) – läuft immer, auch offline.
+ *  2. Ist die KI erreichbar, stellt sie die 3 Outfits wie eine Stylistin zusammen (nur Text, keine Fotos → sehr günstig).
+ *     Ungültige oder unstimmige KI-Antworten ersetzt Schritt 1.
  */
-import { COLORS, NEUTRALS, colorIdFromHex } from '@/data/catalog';
-import { GARMENTS } from '@/data/garments';
-import {
-  allowedForWeather,
-  newId,
-  pairScore,
-  scoreProduct,
-  seededRandom,
-  sortItems,
-  targetFormality,
-} from '@/services/ai/engine';
+import { colorIdFromHex } from '@/data/catalog';
+import { allowedForWeather, newId, scoreProduct, seededRandom, sortItems, targetFormality } from '@/services/ai/engine';
 import { postApi } from '@/services/api';
+import { cutOfFit, isNoGo } from '@/services/ownPieces';
+import { fitsWith, styleBreaks } from '@/services/products/styleScore';
 import { currentQuota, quotaFromResponse, readQuota, setQuota, usedUp } from '@/services/quota';
-import { slotCap } from '@/services/products/budget';
-import { plainText } from '@/services/products/shopText';
-import type {
-  BuyIdea,
-  GarmentType,
-  Locale,
-  Outfit,
-  OutfitRequest,
-  Product,
-  Slot,
-  TasteProfile,
-  WardrobeItem,
-} from '@/services/types';
+import { topPreferences } from '@/services/taste';
+import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot, TasteProfile, WardrobeItem } from '@/services/types';
 import { harmonyScore } from '@/utils/colorHarmony';
 
 const COUNT = 3;
 const AI_TIMEOUT_MS = 30_000;
-const MAX_IDEAS = 3;
 const SLOT_ORDER: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
 
 /** Eigene Teile für ein Outfit wählen */
@@ -61,13 +42,15 @@ function needsOuter(req: OutfitRequest): boolean {
   return (t !== null && t < 17) || req.rain || (t === null && targetFormality(req) >= 4);
 }
 
-/** Punktzahl eines ganzen Outfits: jedes Teil zur Anfrage + alle Paare untereinander + Farbharmonie */
+/** Punktzahl eines ganzen Outfits: jedes Teil zur Anfrage + alle Paare (gleiche Regeln wie beim Shopping) + Farbharmonie */
 export function closetScore(items: Product[], req: OutfitRequest, taste?: TasteProfile): number {
-  let s = items.reduce((sum, p) => sum + scoreProduct(p, req, taste) * 0.5, 0);
-  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) s += pairScore(items[i], items[j]) * 1.5;
+  let s = items.reduce((sum, p, i) => sum + scoreProduct(p, req, taste) * 0.5 + fitsWith(p, items.slice(0, i)) * 1.5, 0);
   s += harmonyScore(items.map((p) => p.colorHex)) * 2;
   return s;
 }
+
+/** Stilbrüche; hier hat die App die eigenen Teile kombiniert, nicht die Person (sonst zählen eigene Teile dort nicht) */
+const closetBreaks = (items: Product[]) => styleBreaks(items.map((p) => ({ ...p, source: 'demo' as const })));
 
 /** bestes Teil eines Bereichs zu den schon gewählten Teilen (null, wenn keins passt) */
 function bestAddition(pool: Product[], chosen: Product[], req: OutfitRequest, taste?: TasteProfile, minGain = -Infinity) {
@@ -132,18 +115,10 @@ export function localClosetOutfits(
   });
 
   // 3 Outfits, die sich unterscheiden: dasselbe Oberteil oder dieselbe Hose kostet Punkte
-  const seen = (opts.avoid ?? []).map((ids) => [...ids].sort().join('|'));
+  const seen = (opts.avoid ?? []).map(keyOf);
   const picked: Product[][] = [];
   const used = new Map<string, number>();
-  const pool = looks.filter(
-    (l) =>
-      !seen.includes(
-        l.items
-          .map((p) => p.id)
-          .sort()
-          .join('|'),
-      ),
-  );
+  const pool = looks.filter((l) => !seen.includes(keyOf(l.items.map((p) => p.id))));
   const candidates = pool.length ? pool : looks;
   while (picked.length < COUNT) {
     let best: { items: Product[]; s: number } | null = null;
@@ -182,94 +157,6 @@ export function localClosetOutfits(
 }
 
 // ---------------------------------------------------------------------------
-// Kaufempfehlungen ohne KI: was fehlt, was rundet das Outfit ab
-// ---------------------------------------------------------------------------
-
-function ideaType(slot: Slot, req: OutfitRequest): GarmentType {
-  const f = targetFormality(req);
-  const cold = req.temperature !== null && req.temperature < 8;
-  switch (slot) {
-    case 'shoes':
-      if (req.rain || cold) return 'boots';
-      if (f >= 4) return req.gender === 'women' ? 'heels' : 'loafers';
-      if (f >= 3.3) return 'loafers';
-      return 'sneakers';
-    case 'outer':
-      if (cold || req.rain) return 'coat';
-      return f >= 3.5 ? 'blazer' : 'jacket';
-    case 'head':
-      return req.temperature !== null && req.temperature < 12 ? 'beanie' : 'cap';
-    case 'accessory':
-      return cold ? 'scarf' : 'bag';
-    case 'top':
-      return f >= 3.5 ? 'shirt' : 'tshirt';
-    default:
-      return f >= 3.5 ? 'trousers' : 'jeans';
-  }
-}
-
-/** Farbe, die am besten zum Outfit passt (Schuhe, Taschen, Jacken: neutrale Töne) */
-function ideaColor(slot: Slot, type: GarmentType, items: Product[]): string {
-  const options = slot === 'shoes' || slot === 'accessory' || slot === 'outer' ? NEUTRALS : Object.keys(COLORS);
-  let best = options[0];
-  let bestScore = -Infinity;
-  options.forEach((id, rank) => {
-    const probe = { ...items[0], id: `probe-${id}`, slot, type, colorHex: COLORS[id].hex, source: 'demo' } as Product;
-    const s =
-      items.reduce((sum, p) => sum + pairScore(probe, p), 0) +
-      harmonyScore([...items.map((p) => p.colorHex), probe.colorHex]) * 2 -
-      rank * 0.05 -
-      (items.some((p) => colorIdFromHex(p.colorHex) === id) ? 0.4 : 0);
-    if (s > bestScore) {
-      bestScore = s;
-      best = id;
-    }
-  });
-  return best;
-}
-
-export function searchText(type: GarmentType, colorId: string, req: OutfitRequest): string {
-  return `${plainText(req.gender, type)} ${COLORS[colorId]?.name.en.toLowerCase() ?? ''}`.trim();
-}
-
-const REASONS: Record<'missing' | 'warm' | 'finish' | 'layer' | 'shoes', Record<Locale, string>> = {
-  missing: { de: 'Fehlt in deinem Schrank für dieses Outfit.', en: 'Missing from your wardrobe for this outfit.' },
-  warm: { de: 'Hält dich bei dem Wetter warm und passt farblich.', en: 'Keeps you warm in this weather and matches.' },
-  finish: { de: 'Rundet das Outfit ab.', en: 'Finishes the outfit.' },
-  layer: { de: 'Macht den Look eine Stufe edler.', en: 'Lifts the look a notch.' },
-  shoes: {
-    de: 'Ein zweites Paar, das genauso gut zu diesem Outfit passt.',
-    en: 'A second pair that works just as well with this outfit.',
-  },
-};
-
-/** andere Schuh-Art als die eigene (z. B. Loafer statt Sneaker) – als zweites Paar zum Outfit */
-function otherShoeType(owned: GarmentType, req: OutfitRequest): GarmentType {
-  const wanted = ideaType('shoes', req);
-  if (wanted !== owned) return wanted;
-  const order: GarmentType[] = owned === 'sneakers' ? ['loafers', 'boots'] : ['sneakers', 'boots', 'loafers'];
-  return order.find((t) => t !== owned && GARMENTS[t].audiences.includes(req.gender)) ?? 'sneakers';
-}
-
-export function localBuyIdeas(items: Product[], req: OutfitRequest): BuyIdea[] {
-  const have = new Set(items.map((p) => p.slot));
-  const plan: { slot: Slot; why: keyof typeof REASONS }[] = [];
-  if (!have.has('shoes')) plan.push({ slot: 'shoes', why: 'missing' });
-  if (!have.has('outer') && needsOuter(req)) plan.push({ slot: 'outer', why: 'warm' });
-  if (!have.has('accessory')) plan.push({ slot: 'accessory', why: 'finish' });
-  if (!have.has('outer') && !needsOuter(req)) plan.push({ slot: 'outer', why: 'layer' });
-  if (!have.has('head') && req.temperature !== null && req.temperature < 12) plan.push({ slot: 'head', why: 'warm' });
-  // Outfit schon komplett? Dann ein zweites Paar Schuhe einer anderen Art (mind. 2 Empfehlungen)
-  const ownShoe = items.find((p) => p.slot === 'shoes');
-  if (plan.length < 2 && ownShoe) plan.push({ slot: 'shoes', why: 'shoes' });
-  return plan.slice(0, MAX_IDEAS).map(({ slot, why }) => {
-    const type = why === 'shoes' && ownShoe ? otherShoeType(ownShoe.type, req) : ideaType(slot, req);
-    const color = ideaColor(slot, type, items);
-    return { slot, type, color, query: searchText(type, color, req), why: REASONS[why] };
-  });
-}
-
-// ---------------------------------------------------------------------------
 // KI (Server, nur Text): stellt die Outfits wie eine Stylistin zusammen
 // ---------------------------------------------------------------------------
 
@@ -290,15 +177,19 @@ export interface ClosetAiOutfit {
   itemIds: string[];
   title: string;
   why: string;
-  buy: { slot: Slot; type: GarmentType; color: string; search: string; why: string }[];
 }
+
+/** aus dem gelernten Stil-Profil: Stile, Schnitte/Stoffe/Muster und Farben, die der Person gefallen */
+export type ClosetTaste = Pick<ReturnType<typeof topPreferences>, 'looks' | 'traits' | 'colors' | 'avoidColors'>;
 
 export interface ClosetAiBody {
   items: ClosetAiItem[];
   request: Pick<
     OutfitRequest,
-    'gender' | 'age' | 'occasion' | 'styles' | 'temperature' | 'rain' | 'maxBudget' | 'maxItemPrice' | 'note' | 'colors'
+    'gender' | 'age' | 'occasion' | 'styles' | 'styleText' | 'temperature' | 'rain' | 'note' | 'colors'
   >;
+  /** fehlt, wenn die Person ihren Stil selbst beschreibt (dann zählt nur der) */
+  taste?: ClosetTaste;
   locale: Locale;
   /** schon gezeigte Kombinationen (kurze IDs) */
   avoid: string[][];
@@ -337,29 +228,7 @@ export function validAiItems(ids: string[], byId: Map<string, Product>): Product
   return sortItems(items);
 }
 
-export function validAiIdeas(buy: ClosetAiOutfit['buy'], items: Product[], req: OutfitRequest): BuyIdea[] {
-  const have = new Set(items.map((p) => p.slot));
-  const ideas: BuyIdea[] = [];
-  let swaps = 0;
-  (buy ?? []).forEach((b) => {
-    const g = GARMENTS[b.type];
-    if (!g || g.slot !== b.slot || ideas.some((i) => i.slot === b.slot)) return;
-    // höchstens EINE Alternative zu einem Teil, das das Outfit schon hat – und dann eine andere Art (Loafer statt Sneaker)
-    if (have.has(b.slot)) {
-      if (swaps >= 1 || items.some((p) => p.slot === b.slot && p.type === b.type)) return;
-      swaps++;
-    }
-    if (!g.audiences.includes(req.gender)) return;
-    const color = COLORS[b.color] ? b.color : ideaColor(b.slot, b.type, items);
-    const query =
-      typeof b.search === 'string' && b.search.trim().length > 2 ? b.search.trim().slice(0, 80) : searchText(b.type, color, req);
-    const why = (b.why ?? '').trim().slice(0, 140);
-    ideas.push({ slot: b.slot, type: b.type, color, query, why: { de: why, en: why } });
-  });
-  return ideas.slice(0, MAX_IDEAS);
-}
-
-function toOutfit(items: Product[], req: OutfitRequest, ideas: BuyIdea[], text: { title: string; why: string }): Outfit {
+function toOutfit(items: Product[], req: OutfitRequest, text: { title: string; why: string }): Outfit {
   return {
     id: newId('closet'),
     title: text.title,
@@ -368,7 +237,7 @@ function toOutfit(items: Product[], req: OutfitRequest, ideas: BuyIdea[], text: 
     createdAt: Date.now(),
     request: req,
     generatedBy: 'demo',
-    closet: { ideas },
+    closet: { ideas: [] },
   };
 }
 
@@ -388,26 +257,36 @@ export interface ClosetResult {
   ai: boolean;
 }
 
-/** Hauptfunktion: 3 Outfits aus dem Schrank, mit Kaufideen. `previous`: gerade gezeigte Schrank-Outfits */
+const keyOf = (ids: string[]) => [...ids].sort().join('|');
+
+/** Hauptfunktion: 3 Outfits aus dem Schrank. `avoid`: zuletzt gezeigte Kombinationen (Teile-IDs), die neuesten zuerst */
 export async function buildClosetOutfits(
   wardrobe: WardrobeItem[],
   req: OutfitRequest,
-  opts: { locale: Locale; taste?: TasteProfile; previous?: Outfit[]; seed?: number; useAi?: boolean },
+  opts: { locale: Locale; taste?: TasteProfile; avoid?: string[][]; seed?: number; useAi?: boolean },
 ): Promise<ClosetResult> {
   const missing = closetMissing(wardrobe);
   if (missing.length) return { outfits: [], missing, ai: false };
   const { locale } = opts;
-  const avoid = (opts.previous ?? []).filter((o) => o.closet).map((o) => o.items.map((p) => p.id));
-  const local = localClosetOutfits(wardrobe, req, { seed: opts.seed, taste: opts.taste, avoid });
+  // No-Go-Farben und „trage ich nie“ gelten auch hier, solange der Schrank dann noch ein ganzes Outfit hergibt
+  const allowed = wardrobe.filter((p) => !isNoGo(p, req));
+  const complete =
+    !closetMissing(allowed).length && allowed.some((p) => p.slot === 'shoes') === wardrobe.some((p) => p.slot === 'shoes');
+  const pieces = (complete ? allowed : wardrobe).map((p) => ({ ...p, seen: cutOfFit(p.fit) }));
+  // ein kleiner Schrank hat nur wenige Kombinationen: dann darf sich etwas wiederholen
+  const count = (slot: Slot) => pieces.filter((p) => p.slot === slot).length;
+  const avoid = (opts.avoid ?? []).slice(0, Math.max(0, count('top') * count('bottom') - COUNT));
+  const local = localClosetOutfits(pieces, req, { seed: opts.seed, taste: opts.taste, avoid });
 
   // kurze IDs sparen KI-Kosten
-  const shortId = new Map(wardrobe.map((p, i) => [p.id, `i${i + 1}`]));
-  const byShort = new Map<string, Product>(wardrobe.map((p, i) => [`i${i + 1}`, p]));
+  const shortId = new Map(pieces.map((p, i) => [p.id, `i${i + 1}`]));
+  const byShort = new Map<string, Product>(pieces.map((p, i) => [`i${i + 1}`, p]));
+  const ownStyle = !!req.styleText?.trim();
   const plans =
     opts.useAi === false
       ? null
       : await askAi({
-          items: wardrobe.map((p) => ({
+          items: pieces.map((p) => ({
             id: shortId.get(p.id)!,
             name: p.name[locale],
             type: p.type,
@@ -423,66 +302,46 @@ export async function buildClosetOutfits(
             gender: req.gender,
             age: req.age ?? null,
             occasion: req.occasion,
-            styles: req.styles,
+            styles: ownStyle ? [] : req.styles,
+            styleText: req.styleText,
             temperature: req.temperature,
             rain: req.rain,
-            maxBudget: req.maxBudget,
-            maxItemPrice: req.maxItemPrice,
-            note: [req.styleText && `Style: ${req.styleText}.`, req.note].filter(Boolean).join(' ') || undefined,
+            note: [req.note, req.preferences?.notes].filter(Boolean).join('. ') || undefined,
             colors: req.colors,
           },
+          ...(opts.taste && !ownStyle && { taste: topPreferences(opts.taste) }),
           locale,
-          avoid: avoid.map((ids) => ids.map((id) => shortId.get(id) ?? id)),
+          avoid: avoid
+            .slice(0, 12)
+            .flatMap((ids) => (ids.every((id) => shortId.has(id)) ? [ids.map((id) => shortId.get(id)!)] : [])),
         });
 
-  const outfits: Outfit[] = [];
-  const taken = new Set<string>();
-  const keyOf = (items: Product[]) =>
-    items
-      .map((p) => p.id)
-      .sort()
-      .join('|');
-  (plans ?? []).slice(0, COUNT + 2).forEach((plan) => {
-    if (outfits.length >= COUNT) return;
+  const fromAi = (plans ?? []).slice(0, COUNT + 2).flatMap((plan) => {
     let items = validAiItems(Array.isArray(plan.itemIds) ? plan.itemIds : [], byShort);
     // ein Outfit ohne Schuhe ist kein Outfit (Regel 6i): hat der Schrank Schuhe, kommen die passendsten dazu
     if (items && !items.some((p) => p.slot === 'shoes')) {
       const shoe = bestAddition(
-        wardrobe.filter((p) => p.slot === 'shoes'),
+        pieces.filter((p) => p.slot === 'shoes'),
         items,
         req,
         opts.taste,
       );
       if (shoe) items = sortItems([...items, shoe]);
     }
-    if (!items || taken.has(keyOf(items))) return;
-    taken.add(keyOf(items));
-    const ideas = validAiIdeas(plan.buy, items, req);
-    const title = (plan.title ?? '').trim().slice(0, 60);
-    const why = (plan.why ?? '').trim().slice(0, 220);
+    if (!items) return [];
     const fallback = localText(items, locale);
-    outfits.push(
-      toOutfit(items, req, ideas.length ? ideas : localBuyIdeas(items, req), {
-        title: title || fallback.title,
-        why: why || fallback.why,
-      }),
-    );
+    const title = (plan.title ?? '').trim().slice(0, 60) || fallback.title;
+    const why = (plan.why ?? '').trim().slice(0, 220) || fallback.why;
+    // selbst beschriebene Stile dürfen Regeln brechen (Muster-Mix, Farbblöcke), sonst zählt ein Stilbruch als Fehler;
+    // Hoodie zur Stoffhose („schick“ zu lässig) kann die KI dagegen so gewollt haben
+    return [{ items, title, why, ai: true, good: ownStyle || closetBreaks(items).every((b) => b === 'schick') }];
   });
-  const ai = outfits.length > 0;
-  // fehlende Outfits (KI nicht erreichbar oder Antwort unbrauchbar) mit den eigenen ergänzen
-  local.forEach((items) => {
-    if (outfits.length >= COUNT || taken.has(keyOf(items))) return;
-    taken.add(keyOf(items));
-    outfits.push(toOutfit(items, req, localBuyIdeas(items, req), localText(items, locale)));
-  });
-  return { outfits, missing: [], ai };
-}
+  const fromApp = local.map((items) => ({ items, ...localText(items, locale), ai: false, good: !closetBreaks(items).length }));
 
-/** Höchstpreis je Kaufempfehlung: das Budget wird auf die Empfehlungen verteilt (wie bei normalen Outfits) */
-export function ideaCap(idea: BuyIdea, ideas: BuyIdea[], req: OutfitRequest): number | null {
-  return slotCap(
-    idea.slot,
-    ideas.map((i) => i.slot),
-    req,
-  );
+  // stimmige zuerst: die der KI, dann die der App; unstimmige nur, wenn der Schrank nichts Besseres hergibt
+  const all = [...fromAi, ...fromApp];
+  const picked = [...all.filter((l) => l.good), ...all.filter((l) => !l.good)]
+    .filter((l, i, list) => list.findIndex((o) => keyOf(o.items.map((p) => p.id)) === keyOf(l.items.map((p) => p.id))) === i)
+    .slice(0, COUNT);
+  return { outfits: picked.map((l) => toOutfit(l.items, req, l)), missing: [], ai: picked.some((l) => l.ai) };
 }

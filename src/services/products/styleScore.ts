@@ -17,7 +17,7 @@ import { colorIdsOf, colorMatch, colorsInText, showsColor } from './userRules';
 const DRESSY =
   /anzug|\bsuit|tailor|smoking|tuxedo|business|bügelfrei|non.?iron|bundfalte|plissiert|pleated|seide|\bsilk|satin|kaschmir|cashmere|merino|lackleder|patent|doppelreih|double.?breasted|chesterfield/i;
 const CASUAL =
-  /jogg|sweat(?!er)|cargo|destroyed|distressed|ripped|zerrissen|graphic|slogan|logo|hoodie|kapuze|fleece|utility|baggy|parachute|running|\blauf|trail|track|training|\bgym|sport|\bcamo|nylon|trucker|chunky|platform|plateau|tactical|\btrek|wander|hiking|outdoor|regenjacke|\brain ?jacket|wasserdicht|waterproof|softshell|hardshell|funktions(?:jacke|hose)|kordelzug|tunnelzug|drawstring|gummibund|elasticated|schlupfhose/i;
+  /jogg|sweat(?!er)|cargo|chino|destroyed|distressed|ripped|zerrissen|graphic|slogan|logo|hoodie|kapuze|fleece|utility|baggy|parachute|running|\blauf|trail|track|training|\bgym|sport|\bcamo|nylon|trucker|chunky|platform|plateau|tactical|\btrek|wander|hiking|outdoor|regenjacke|\brain ?jacket|wasserdicht|waterproof|softshell|hardshell|funktions(?:jacke|hose)|kordelzug|tunnelzug|drawstring|gummibund|elasticated|schlupfhose/i;
 const PATTERN =
   /karo|kariert|\bcheck|plaid|tartan|gestreift|streifen|strip(?:e|ed)|geblümt|blumen|floral|muster|pattern|print\b|bedruckt|leopard|zebra|animal|paisley|fair.?isle|argyle|hahnentritt|houndstooth|\bcamo|batik|tie.?dye|gepunktet|polka/i;
 const LOUD = /graphic|slogan|logo|statement|all.?over|neon|metallic|pailletten|sequin|glitzer|glitter/i;
@@ -109,6 +109,11 @@ type PairFeatures = StyleFeatures & { color?: string; plan?: StyleFeatures; calm
  */
 function pairFeatures(p: Product, planned?: Planned): PairFeatures {
   const f = styleFeatures(p);
+  // ein eigenes Teil ist genau so geplant, wie es ist: die KI hat das Outfit darum herum gebaut
+  if (p.source === 'own' && planned) {
+    const calm = Object.values(planned).some((w) => w.calm);
+    return { ...f, plan: f, calm, color: calm ? undefined : colorIdsOf(p)[0] };
+  }
   const wanted = planned?.[p.slot];
   if (!wanted) return f;
   const plan = featuresOf(wanted.type, wanted.query);
@@ -142,8 +147,8 @@ function pairBreaks(a: Product, b: Product, fa: PairFeatures, fb: PairFeatures):
   const out: string[] = [];
   if (!together && colorsClash(a.colorHex, b.colorHex)) out.push('farbe');
   if (!together && fa.leather && fb.leather && fa.leather !== fb.leather) out.push('leder');
-  if (formalityBreak(fa, fb) >= 3) out.push('schick');
-  else if (sportBreak(fa, fb)) out.push('sport');
+  if (sportBreak(fa, fb)) out.push('sport');
+  else if (formalityBreak(fa, fb) >= 3) out.push('schick');
   if (fa.pattern && fb.pattern) out.push('muster');
   if (fa.loud && fb.loud) out.push('laut');
   return out;

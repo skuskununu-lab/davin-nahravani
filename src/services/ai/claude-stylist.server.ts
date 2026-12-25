@@ -35,7 +35,7 @@ import { aiReply, ownProducts } from './demo-stylist';
 import { scope } from '@/services/requestScope.server';
 import { neededSlots } from './engine';
 import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
-import type { OutfitPlan } from './plan';
+import { withWardrobe, type OutfitPlan } from './plan';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import { cachedResearch, researchKey, type StyleResearch } from './research';
 
@@ -234,6 +234,7 @@ export function buildUserText(body: StylistRequestBody, request: OutfitRequest):
   const prefs = body.taste ? topPreferences(body.taste) : null;
   // Mit Style-Fotos zählt nur deren Style – Style-Chips und gelernte Styles würden ihn verwässern
   const photoStyle = (body.images?.length ?? 0) > 0;
+  const wardrobe = body.askFirst ? [] : (body.wardrobe ?? []);
   // Stil in eigenen Worten (Davin 22.12.) zählt genauso: Chips und gelernte Stile würden ihn verwässern
   const ownStyle = photoStyle ? 'reference photos' : request.styleText ? "user's own style words" : null;
   // auf Fotos erkannte Stile zuerst, zusammen höchstens drei Namen wie bisher
@@ -340,6 +341,14 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
     accessory,
     tasteText,
     own ? `The user's own pieces (must be in every outfit):\n${own}` : '',
+    wardrobe.length
+      ? `The user's wardrobe (optional pieces; the other pieces are bought to go with them). Use up to 2 of them in an outfit, only where one truly fits its style, colours, cut and weather, and each in one outfit only; an outfit without any is fine. For such a piece the search text is only its number, e.g. "w3", and maxPrice is null. Never plan to buy what they already own (same kind in the same colour), use theirs instead or plan something else.\n${wardrobe
+          .map(
+            (p, i) =>
+              `w${i + 1}: ${(p.name.en || p.name.de).slice(0, 60)} | ${p.type} | ${p.colorName.en}${p.fabrics.length ? ` | ${p.fabrics.join('/')}` : ''}${p.fit && p.fit !== 'regular' ? ` | ${p.fit}` : ''}`,
+          )
+          .join('\n')}`
+      : '',
     history ? `Conversation so far:\n${history}` : '',
     body.message?.trim()
       ? `Newest message from the user: ${body.message.trim()}${
@@ -573,7 +582,8 @@ export async function finishPlan(
     request.styleText,
     ...(body.history ?? []).filter((m) => m.role === 'user').map((m) => m.text),
   ];
-  const plans = withBigPiece(planned, request, [...said, message].filter(Boolean).join('\n'));
+  const wardrobe = ownProducts(body.wardrobe);
+  const plans = withBigPiece(withWardrobe(planned, wardrobe, request), request, [...said, message].filter(Boolean).join('\n'));
   if (provider.defer) {
     // je Foto höchstens ein Stil: weitere Namen im Text beschreiben meist nur einzelne Teile
     const seenStyles = styleNamesIn(styleNames, body.images?.length ?? 0);
@@ -594,6 +604,7 @@ export async function finishPlan(
     request,
     provider,
     ownItems: ownProducts(body.ownItems),
+    wardrobe,
     locale,
     generatedBy: mode,
     usePlanText: true,

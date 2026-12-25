@@ -99,6 +99,7 @@ export async function askStylist(
   let emptyRound = false;
   const show = onFirst && ((...look: Parameters<FirstOutfit>) => ((emptyRound = false), onFirst(...look)));
   const ownItems = ownProducts(body.ownItems);
+  const wardrobe = ownProducts(body.wardrobe);
   // sehr hohes Budget: die Outfits teilen sich dort Suchen, das steht erst mit dem ganzen Plan fest
   const stream = !body.askFirst && !((body.request.maxBudget ?? 0) > CLOTHES_MAX);
   try {
@@ -115,7 +116,7 @@ export async function askStylist(
       return limitAnswer(body);
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await readAnswer(res, ({ look, request }) => early.start(searchesFor(look, { request, ownItems })));
+    const data = await readAnswer(res, ({ look, request }) => early.start(searchesFor(look, { request, ownItems, wardrobe })));
     const q = readQuota(data.quota);
     if (q) setQuota(q);
     emptyRound = !!q && !!data.deferred?.plans.length;
@@ -201,6 +202,7 @@ async function completeDeferred(
   const ctx = {
     request,
     ownItems: ownProducts(body.ownItems),
+    wardrobe: ownProducts(body.wardrobe),
     locale,
     generatedBy: data.mode,
     usePlanText,

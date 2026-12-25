@@ -11,7 +11,7 @@ import { router, useIsFocused } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -233,6 +233,7 @@ export default function HomeScreen() {
     preferences.avoidColors.length
       ? t('home.moreNoGo', { colors: preferences.avoidColors.map((c) => COLORS[c]?.name[locale] ?? c).join(', ') })
       : null,
+    request.useWardrobe && wardrobe.length ? t('home.moreWardrobe') : null,
     ownIds.length ? t('home.moreOwn', { count: ownIds.length }) : null,
   ]
     .filter(Boolean)
@@ -765,6 +766,20 @@ export default function HomeScreen() {
                 <Section label={t('home.own')}>
                   {wardrobe.length ? (
                     <>
+                      <View style={styles.switchRow}>
+                        <View style={{ flex: 1 }}>
+                          <T variant="heading" style={{ fontSize: 16 }}>
+                            {t('home.ownSwitch')}
+                          </T>
+                          <T variant="small">{t('home.ownSwitchHint')}</T>
+                        </View>
+                        <Switch
+                          value={!!request.useWardrobe}
+                          onValueChange={(v) => updateRequest({ useWardrobe: v })}
+                          trackColor={{ true: colors.accent, false: colors.line }}
+                          accessibilityLabel={t('home.ownSwitch')}
+                        />
+                      </View>
                       <T variant="small">{t('home.ownHint')}</T>
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ownRow}>
                         {wardrobe.map((item) => {
@@ -989,6 +1004,7 @@ const useStyles = makeStyles((colors) =>
       gap: spacing.md,
       flexWrap: 'wrap',
     },
+    switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
     ownRow: { gap: spacing.sm, paddingVertical: 2 },
     ownTile: {
       width: 72,

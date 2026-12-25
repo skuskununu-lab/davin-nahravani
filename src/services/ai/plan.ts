@@ -10,6 +10,9 @@ import { FABRICS, fabricsForSlot, type FabricId } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
 import type { StyleHint } from '@/data/traits';
 import { slotCap } from '@/services/products/budget';
+import { plainText } from '@/services/products/shopText';
+import { pieceScore } from '@/services/products/styleScore';
+import { colorMatch, colorsInText } from '@/services/products/userRules';
 import type { Audience, GarmentType, Locale, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 
 import { OCCASION_STYLES, trendPieces } from '@/data/trends';
@@ -164,5 +167,54 @@ export function trendPlan(
       });
     });
     return { title: `${STYLE_TITLES[style][opts.locale]} Look`, description: '', pieces };
+  });
+}
+
+/** höchstens so viele Teile aus dem Schrank je Outfit: es bleibt eine Shopping-Suche */
+const MAX_FROM_WARDROBE = 2;
+/** die KI schreibt für ein eigenes Teil nur seine Nummer („w3“), s. buildUserText */
+const OWN_REF = /^\W*w(\d+)\W*$/i;
+
+/**
+ * Schalter „Meinen Kleiderschrank einbeziehen“ (Davin 25.12., Phase 7): die Nummern der KI werden zu eigenen Teilen.
+ * Plant sie etwas zu kaufen, das es im Schrank schon genau so gibt, kommt das eigene Teil hinein statt noch einmal gekauft.
+ * noAi = Plan ohne KI: hier wählt die App je Outfit ein passendes eigenes Teil.
+ */
+export function withWardrobe(plans: OutfitPlan[], wardrobe: Product[], request: OutfitRequest, noAi = false): OutfitPlan[] {
+  if (!wardrobe.length) return plans;
+  const points = (p: Product, piece: PlanPiece) => pieceScore(p, piece, { temperature: request.temperature });
+  const already = (piece: PlanPiece) => {
+    const colors = colorsInText(piece.query);
+    if (!colors.length) return undefined;
+    return wardrobe.find((p) => p.type === piece.type && colorMatch(p, colors) === 2 && points(p, piece) >= -0.3);
+  };
+  const taken = new Set<string>();
+  return plans.map((plan) => {
+    let left = Math.min(MAX_FROM_WARDROBE, plan.pieces.length - 1);
+    const put = (piece: PlanPiece, p: Product): PlanPiece => {
+      left--;
+      taken.add(p.id);
+      return { ...piece, slot: p.slot, type: p.type, query: '', maxPrice: null, ownItemId: p.id };
+    };
+    const pieces = plan.pieces.map((piece) => {
+      if (piece.ownItemId) return piece;
+      const ref = piece.query.match(OWN_REF);
+      const own = ref ? wardrobe[Number(ref[1]) - 1] : already(piece);
+      if (own && left > 0) return put(piece, own);
+      if (!ref) return piece;
+      // Nummer, die es nicht gibt, oder zu viele eigene Teile: dann eben kaufen
+      return { ...piece, query: own ? queryFor(own, request.gender, 'en').toLowerCase() : plainText(request.gender, piece.type) };
+    });
+    if (!noAi || pieces.some((p) => p.ownItemId)) return { ...plan, pieces };
+    const best = pieces
+      .flatMap((piece) =>
+        wardrobe.filter((p) => p.type === piece.type && !taken.has(p.id)).map((p) => ({ piece, p, s: points(p, piece) })),
+      )
+      .sort((a, b) => b.s - a.s)
+      .at(0);
+    return {
+      ...plan,
+      pieces: best && left > 0 ? pieces.map((piece) => (piece === best.piece ? put(piece, best.p) : piece)) : pieces,
+    };
   });
 }

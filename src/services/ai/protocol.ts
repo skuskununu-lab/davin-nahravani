@@ -31,6 +31,8 @@ export interface StylistRequestBody {
   images?: { base64: string; mimeType: string }[];
   /** eigene Teile, die in die Outfits sollen */
   ownItems?: OwnItemPayload[];
+  /** Schalter „Meinen Kleiderschrank einbeziehen“: Teile, aus denen die KI wählen darf (ohne Fotos, s. ownPieces.ts) */
+  wardrobe?: OwnItemPayload[];
   /** erst Rückfragen stellen statt sofort Outfits zu bauen (z. B. beim eigenen Teil) */
   askFirst?: boolean;
   taste?: TasteProfile;

@@ -2,19 +2,21 @@
  * Demo-Stylist: antwortet ohne echte KI. Läuft in der App und auf dem Server.
  */
 import { GARMENTS } from '@/data/garments';
+import { cutOfFit } from '@/services/ownPieces';
 import { budgetMiss } from '@/services/products/budget';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 import { normalizeRequest, type Locale, type Outfit, type OutfitRequest, type Product } from '@/services/types';
 
 import { applyChatMessage, generateOutfits } from './engine';
-import { demoPlan, trendPlan } from './plan';
+import { demoPlan, trendPlan, withWardrobe } from './plan';
 import type { OwnItemPayload, StylistRequestBody, StylistResponseBody } from './protocol';
 
 /** Eigene Teile aus der Anfrage in Produkte umwandeln (ohne Foto-Daten). */
 export function ownProducts(items?: OwnItemPayload[]): Product[] {
-  return (items ?? []).map(({ imageBase64: _img, fit: _fit, note: _note, ...p }) => ({
+  return (items ?? []).map(({ imageBase64: _img, fit, note: _note, ...p }) => ({
     ...p,
+    seen: [...(p.seen ?? []), ...cutOfFit(fit)],
     source: 'own' as const,
   }));
 }
@@ -157,9 +159,11 @@ export async function demoStylistWithProvider(
   // Echte Produktsuche: Teile aus dem Stilwissen (immer andere, aktuelle Produkte).
   // Nur Demo-Katalog: aus dem Katalog planen.
   const live = provider.id !== 'demo';
-  const plans = live
+  const wardrobe = ownProducts(body.wardrobe);
+  const planned = live
     ? trendPlan(request, { locale, seed: body.seed, ownItems: own })
     : demoPlan(request, { locale, taste: body.taste, seed: body.seed, ownItems: own });
+  const plans = withWardrobe(planned, wardrobe, request, true);
   if (provider.defer) {
     return {
       mode: 'demo',
@@ -174,6 +178,7 @@ export async function demoStylistWithProvider(
     request,
     provider,
     ownItems: own,
+    wardrobe,
     locale,
     generatedBy: 'demo',
     usePlanText: live,

@@ -24,7 +24,6 @@ import type { Locale, Outfit, Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
-import { ClosetBuys } from './ClosetBuys';
 import { OutfitBoard } from './OutfitBoard';
 import { PieceList } from './PieceList';
 import { ShareSheet } from './ShareSheet';
@@ -392,7 +391,6 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
           {pieceMessage}
         </T>
       )}
-      {outfit.closet && <ClosetBuys outfit={outfit} />}
 
       {onRefine && (
         <Button

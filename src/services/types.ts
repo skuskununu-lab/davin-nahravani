@@ -150,6 +150,8 @@ export interface OutfitRequest {
   styleText?: string | null;
   /** Eigene Teile aus dem Schrank, die in jedes Outfit sollen */
   ownItemIds?: string[];
+  /** Schalter „Meinen Kleiderschrank einbeziehen“: die KI darf eigene Teile mit neuen kombinieren */
+  useWardrobe?: boolean;
   /** Welche Teile die Person braucht (leer = passend zu Wetter und Anlass) */
   slots?: Slot[];
   /** Eigene Vorlieben aus den Einstellungen (gelten immer) */
@@ -209,20 +211,8 @@ export interface Outfit {
   budget?: BudgetCheck;
   /** So hat die KI es geplant (Art + Suchtext): danach richten sich auch die Teile zum Tauschen */
   plan?: Partial<Record<Slot, { type: GarmentType; query: string }>>;
-  /** Outfit nur aus dem eigenen Schrank, mit Ideen, was man dazu kaufen könnte */
-  closet?: { ideas: BuyIdea[] };
-}
-
-/** Kaufempfehlung zu einem Schrank-Outfit: wird beim Anschauen als echtes Shop-Teil gesucht */
-export interface BuyIdea {
-  slot: Slot;
-  type: GarmentType;
-  /** Farb-ID aus dem Katalog */
-  color: string;
-  /** Suchtext für die Shops, z. B. "men's brown Chelsea boots" */
-  query: string;
-  /** warum es passt (in der Sprache der App) */
-  why: Localized;
+  /** Outfit nur aus dem eigenen Schrank (ideas: früher Kaufideen, bleibt leer, damit ältere App-Stände es noch lesen) */
+  closet?: { ideas: unknown[] };
 }
 
 export interface ChatMessage {

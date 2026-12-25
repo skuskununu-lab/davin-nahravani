@@ -17,7 +17,7 @@ export function useShopLink(product: Product) {
   const [busy, setBusy] = useState(false);
   /** schon einmal geöffnet → „Link geht nicht?“ zeigen; searched = kein anderer Shop, Internet-Suche geöffnet */
   const [state, setState] = useState<'new' | 'opened' | 'searched'>('new');
-  /** beim Antippen als ausverkauft erkannt (Kaufideen stehen nicht im Outfit, dort ändert updateProduct nichts) */
+  /** beim Antippen als ausverkauft erkannt (Teile der Merkliste stehen nicht im Outfit, dort ändert updateProduct nichts) */
   const [gone, setGone] = useState<string | null>(null);
 
   const open = async () => {

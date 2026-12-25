@@ -35,6 +35,8 @@ interface Props {
 
 export function PieceList({ items, wish, onSwap, saving, onSave }: Props) {
   const styles = useStyles();
+  // eigene und neue Teile in einem Outfit: klar kennzeichnen (Davin 25.12., Phase 7)
+  const mixed = items.some((p) => p.source === 'own') && items.some((p) => p.source !== 'own');
   return (
     <View style={styles.list}>
       {sortHeadToToe(items).map((p) => {
@@ -43,6 +45,7 @@ export function PieceList({ items, wish, onSwap, saving, onSave }: Props) {
           <PieceRow
             key={p.id}
             product={p}
+            isNew={mixed}
             wish={wish}
             onSwap={onSwap ? () => onSwap(p) : undefined}
             twin={twin}
@@ -56,12 +59,15 @@ export function PieceList({ items, wish, onSwap, saving, onSave }: Props) {
 
 function PieceRow({
   product,
+  isNew,
   wish,
   onSwap,
   twin,
   onTwin,
 }: {
   product: Product;
+  /** neben eigenen Teilen: neue Teile bekommen „Neu“ */
+  isNew: boolean;
   wish: SizeWish;
   onSwap?: () => void;
   twin?: Product | null;
@@ -108,6 +114,7 @@ function PieceRow({
           <T variant="label" style={{ fontSize: 11, flexShrink: 1 }} numberOfLines={1}>
             {own ? t('results.ownItem') : product.brand}
           </T>
+          {!own && isNew && <Badge label={t('results.newItem')} tone="muted" />}
           {!own && product.tier === 'luxury' && <Badge label={t('tiers.luxury')} tone="gold" />}
           {/* Merkliste (Davin 20.12.): Teil merken, später wiederfinden und Outfits damit bauen */}
           {!own && (

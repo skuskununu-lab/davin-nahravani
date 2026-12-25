@@ -29,7 +29,7 @@ import { clearSessionToken } from '@/services/account/token';
 import { appleCodeForDeletion } from '@/services/auth';
 import { ownedTypes } from '@/services/ai/intent';
 import { buildClosetOutfits } from '@/services/closet';
-import { forgetBuys } from '@/services/closetBuys';
+import { wardrobeFor } from '@/services/ownPieces';
 import { localDay, rememberForDaily } from '@/services/daily';
 import { withStyleWords } from '@/services/niches';
 import { smallTalk } from '@/services/smallTalk';
@@ -180,7 +180,7 @@ interface AppState {
   removeChatRef(uri: string): void;
   newChat(): void;
   startWardrobeChat(itemIds: string[]): Promise<void>;
-  /** Outfits nur aus dem eigenen Schrank (mit Kaufempfehlungen); `previous` = gerade gezeigte (für „Neu mischen“) */
+  /** Outfits nur aus dem eigenen Schrank; `previous` = gerade gezeigte (für „Neu mischen“) */
   createClosetOutfits(previous?: Outfit[]): Promise<{ ok: boolean; missing: Slot[] }>;
   removeChatOwnItem(id: string): void;
   saveOutfit(outfit: Outfit): void;
@@ -588,6 +588,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const ownIds = opts.ownIds ?? opts.request.ownItemIds ?? [];
       const ownItems = wr.filter((w) => ownIds.includes(w.id));
       const wishItems = opts.wishItems ?? [];
+      const fromWardrobe = wardrobeFor({ ...opts.request, ownItemIds: ownIds, preferences: prefs }, wr, tst);
       const restore = (list: Outfit[]) =>
         restoreOwnAndWished(list, wr, wishItems, wishItems.length ? opts.request.maxBudget : undefined);
       // Outfit 1 zuerst (Davin 21.12. abends): Look 2 und 3 stehen als „kommt gleich“ da. Gezeigt wird erst, wenn die
@@ -640,6 +641,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           history: opts.history,
           images,
           ownItems: [...ownItems.map(toPayload), ...wishItems.map(wishPayload)],
+          // Schalter „Meinen Kleiderschrank einbeziehen“: nur Text, die Fotos bleiben auf dem Handy
+          ...(fromWardrobe.length && { wardrobe: fromWardrobe.map((w) => ({ ...toPayload(w), imageBase64: undefined })) }),
           askFirst: opts.askFirst,
           taste: tst,
           seed: Date.now(),
@@ -999,6 +1002,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [chatTurn, runs],
   );
 
+  /** zuletzt gezeigte Schrank-Kombinationen (Teile-IDs, neueste zuerst): „Neu mischen“ soll wirklich etwas Neues bringen */
+  const closetShown = useRef<string[][]>([]);
   const createClosetOutfits = useCallback(
     async (previous?: Outfit[]) => {
       const { wardrobe: wr, request: form, preferences: prefs, taste: tst, locale: loc } = latest.current;
@@ -1007,9 +1012,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         // Anlass, Style, Wetter und Budget kommen von der Startseite
         const req = normalizeRequest({ ...form, ownItemIds: [], preferences: prefs });
-        const res = await buildClosetOutfits(wr, req, { locale: loc, taste: tst, previous });
+        const idsOf = (list: Outfit[]) => list.filter((o) => o.closet).map((o) => o.items.map((p) => p.id));
+        const avoid = [...closetShown.current, ...(closetShown.current.length ? [] : idsOf(previous ?? []))];
+        const res = await buildClosetOutfits(wr, req, { locale: loc, taste: tst, avoid });
         if (!runs.isCurrent(run)) return { ok: false, missing: [] };
         if (res.outfits.length) {
+          closetShown.current = [...idsOf(res.outfits), ...avoid].slice(0, 24);
           setOutfits(res.outfits);
           setLastNotice(null);
           askRef.current = null;
@@ -1280,14 +1288,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const deleteAllData = useCallback(async () => {
-    // Davin 17.12. (F4): wirklich alles – auch Am-Model-Fotos, Foto-Prüfungen, Outfit des Tages, Kaufideen
+    // Davin 17.12. (F4): wirklich alles – auch Am-Model-Fotos, Foto-Prüfungen, Outfit des Tages
     await signOut();
     await removeAllAppData();
     await clearAdminCode();
     forgetTryOns();
     forgetBadLinks();
     forgetVerdicts();
-    forgetBuys();
   }, [signOut]);
 
   // Konto: Änderungen nach kurzer Pause in die Cloud sichern

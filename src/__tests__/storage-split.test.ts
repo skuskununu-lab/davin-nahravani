@@ -54,7 +54,7 @@ test('Alle Daten löschen: alles weg, nur die Geräte-Nummer bleibt', async () =
   await saveJson('ob.tryon.v2.img.x', 'bild');
   await saveJson('ob.photoVerdicts.v1', [['k', null]]);
   await saveJson('ob.daily.v3.2026-12-17.men', {});
-  await saveJson('ob.closetBuys.v1', []);
+  await saveJson('ob.closetBuys.v1', []); // alter Speicher, gibt es seit 25.12. nicht mehr
   await AsyncStorage.setItem('ob.device.v1', 'd-abc-123');
   await AsyncStorage.setItem('other.app', 'x');
   await removeAllAppData();

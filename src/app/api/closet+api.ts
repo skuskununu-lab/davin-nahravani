@@ -1,4 +1,4 @@
-/** POST /api/closet – KI stellt Outfits aus dem eigenen Schrank zusammen (+ Kaufideen). Nur Text, keine Fotos. */
+/** POST /api/closet – KI stellt Outfits aus dem eigenen Schrank zusammen. Nur Text, keine Fotos. */
 import { closetPlanGemini } from '@/services/ai/closet.server';
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import type { ClosetAiBody } from '@/services/closet';
@@ -34,7 +34,8 @@ async function handlePOST(request: Request): Promise<Response> {
       items: body.items.slice(0, MAX_ITEMS),
       request: { ...body.request, styles: Array.isArray(body.request.styles) ? body.request.styles : [] },
       locale: body.locale === 'en' ? 'en' : 'de',
-      avoid: Array.isArray(body.avoid) ? body.avoid.slice(0, 9) : [],
+      taste: body.taste && typeof body.taste === 'object' ? body.taste : undefined,
+      avoid: Array.isArray(body.avoid) ? body.avoid.slice(0, 12) : [],
     });
     return Response.json({ available: true, outfits, quota: ticket.state });
   } catch (error) {

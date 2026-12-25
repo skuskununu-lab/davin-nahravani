@@ -1,7 +1,7 @@
 /**
  * Mein Schrank: eigene Kleidung. Teile antippen (max. 3) → "Outfit damit bauen".
  * Dann stellt die KI im Chat ein paar Fragen und baut Outfits um die Teile herum.
- * "Outfits aus meinem Schrank": 3 Outfits nur aus eigenen Teilen, mit Kaufempfehlungen (siehe services/closet.ts).
+ * "Outfits aus meinem Schrank": 3 Outfits nur aus eigenen Teilen (siehe services/closet.ts).
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
