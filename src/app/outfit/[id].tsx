@@ -15,7 +15,7 @@ export default function OutfitScreen() {
   const styles = useStyles();
   const { t } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { findOutfit } = useApp();
+  const { findOutfit, discussOutfit } = useApp();
   const found = id ? findOutfit(id) : undefined;
   // Herz weggenommen: das Outfit bleibt hier offen (und lässt sich gleich wieder speichern), statt einer leeren Seite
   const [last, setLast] = useState(found);
@@ -28,7 +28,17 @@ export default function OutfitScreen() {
       {outfit ? (
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.inner}>
-            <OutfitView outfit={outfit} onRefine={outfit.closet ? undefined : () => router.push('/chat')} />
+            <OutfitView
+              outfit={outfit}
+              onRefine={
+                outfit.closet
+                  ? undefined
+                  : () => {
+                      discussOutfit(outfit);
+                      router.push('/chat');
+                    }
+              }
+            />
           </View>
         </ScrollView>
       ) : (

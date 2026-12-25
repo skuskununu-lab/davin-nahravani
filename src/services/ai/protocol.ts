@@ -7,6 +7,7 @@ import type { Fit, Locale, Outfit, OutfitRequest, Product, TasteProfile } from '
 
 import type { OutfitPlan } from './plan';
 import type { StyleResearch } from './research';
+import type { ShownLook } from './shown';
 
 /** Ein eigenes Teil, wie es an den Server geht (Foto als kleines JPEG in Base64). */
 export type OwnItemPayload = Omit<Product, 'imageUrl'> & {
@@ -33,6 +34,8 @@ export interface StylistRequestBody {
   ownItems?: OwnItemPayload[];
   /** Schalter „Meinen Kleiderschrank einbeziehen“: Teile, aus denen die KI wählen darf (ohne Fotos, s. ownPieces.ts) */
   wardrobe?: OwnItemPayload[];
+  /** nur im Chat: die Outfits, über die gerade gesprochen wird (nur Text, s. shown.ts) */
+  shown?: ShownLook[];
   /** erst Rückfragen stellen statt sofort Outfits zu bauen (z. B. beim eigenen Teil) */
   askFirst?: boolean;
   taste?: TasteProfile;

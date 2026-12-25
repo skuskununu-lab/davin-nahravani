@@ -207,6 +207,7 @@ const en: Translation = {
     new: 'New',
     refsActive: 'Reference photos – sent with every message',
     ownActive: 'Your piece is in every outfit',
+    lookActive: 'We are talking about this outfit',
     ownAdded: 'I put your piece in your wardrobe: {{names}}. It is now part of every outfit.',
     wardrobeMessage: 'Build me an outfit with my piece: {{names}}',
     photoError: 'The photo could not be loaded.',

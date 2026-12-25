@@ -26,6 +26,7 @@ import { adoptGuestData, deleteAccountRemote, mergeById, pushAccount, syncAccoun
 import { clearSessionToken } from '@/services/account/token';
 import { appleCodeForDeletion } from '@/services/auth';
 import { ownedTypes } from '@/services/ai/intent';
+import { toShown } from '@/services/ai/shown';
 import { buildClosetOutfits } from '@/services/closet';
 import { wardrobeFor } from '@/services/ownPieces';
 import { localDay, rememberForDaily } from '@/services/daily';
@@ -99,6 +100,8 @@ interface Round {
   ownIds?: string[];
   /** Teil von der Merkliste, um das die Outfits gebaut werden */
   wishItems?: Product[];
+  /** nur im Chat: die Outfits, über die gesprochen wird */
+  shown?: Outfit[];
 }
 
 /** Meldungen des Ablaufs → Schritt im Fortschritts-Balken */
@@ -139,6 +142,8 @@ interface AppState {
   chatRefs: ReferenceImage[];
   /** eigene Teile, um die der Chat gerade Outfits baut */
   chatOwnIds: string[];
+  /** „Im Chat verfeinern“: über dieses Outfit wird gerade gesprochen */
+  chatLook: Outfit | null;
   taste: TasteProfile;
   busy: boolean;
   aiMode: AiMode;
@@ -173,6 +178,8 @@ interface AppState {
   showLastLooks(): void;
   sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
   removeChatRef(uri: string): void;
+  /** im Chat über genau dieses Outfit sprechen; null = nicht mehr */
+  discussOutfit(outfit: Outfit | null): void;
   newChat(): void;
   startWardrobeChat(itemIds: string[]): Promise<void>;
   /** Outfits nur aus dem eigenen Schrank; `previous` = gerade gezeigte (für „Neu mischen“) */
@@ -243,6 +250,15 @@ function assistantMessage(result: StylistResponseBody): ChatMessage {
   };
 }
 
+/** so lange weiß der Chat noch, welche Outfits zuletzt gemacht wurden (Formular, Neu mischen) */
+const TALK_MS = 60 * 60 * 1000;
+
+/** Outfits, die man im Chat meint, wenn man „das zweite“ sagt: die aus dem Chat oder gerade eben gemachte */
+function talkedAbout(outfits: Outfit[], messages: ChatMessage[]): Outfit[] {
+  const inChat = messages.flatMap((m) => m.outfitIds ?? []);
+  return outfits.filter((o) => !o.closet && (inChat.includes(o.id) || Date.now() - o.createdAt < TALK_MS));
+}
+
 /** Eigene Teile aus einer Chat-Nachricht mit Foto ("mit meinen Schuhen" + Foto). */
 function ownFromChat(text: string, images: ReferenceImage[], wardrobe: WardrobeItem[], ownIds: string[]): WardrobeItem[] {
   const photos = images.filter((i) => i.base64);
@@ -306,6 +322,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
   const [chatRefs, setChatRefs] = useState<ReferenceImage[]>([]);
   const [chatOwnIds, setChatOwnIds] = useState<string[]>([]);
+  const [discussed, setDiscussed] = useState<Outfit | null>(null);
   const [taste, setTaste] = useState<TasteProfile>(emptyTaste());
   const [busy, setBusy] = useState(false);
   // immer nur eine KI-Anfrage gleichzeitig; nach Abmelden/Löschen zählt ihr Ergebnis nicht mehr
@@ -327,6 +344,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     userRef.current = user;
   }, [user]);
 
+  // immer der neueste Stand (z. B. nach einem Tausch); das Outfit des Tages steht nicht in den Listen
+  const chatLook = useMemo(() => {
+    if (!discussed) return null;
+    const live = [...outfits, ...saved, ...(today ? [today] : [])].find((o) => o.id === discussed.id) ?? discussed;
+    return { ...live, request: discussed.request };
+  }, [discussed, outfits, saved, today]);
+
   // Immer die aktuellen Werte in async-Funktionen benutzen
   /** Runde der gezeigten Outfits (nach einem Neustart nur die Wünsche) */
   const lastRound = useRef<Round | null>(null);
@@ -344,6 +368,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     preferences,
     formRefs,
     outfits,
+    chatLook,
   });
   useEffect(() => {
     latest.current = {
@@ -358,8 +383,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       preferences,
       formRefs,
       outfits,
+      chatLook,
     };
-  }, [request, chatRequest, messages, taste, locale, wardrobe, chatRefs, chatOwnIds, preferences, formRefs, outfits]);
+  }, [
+    request,
+    chatRequest,
+    messages,
+    taste,
+    locale,
+    wardrobe,
+    chatRefs,
+    chatOwnIds,
+    preferences,
+    formRefs,
+    outfits,
+    chatLook,
+  ]);
 
   // ---- Start: gespeicherte Daten laden ----
   useEffect(() => {
@@ -497,6 +536,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setChatRequest(null);
     setChatRefs([]);
     setChatOwnIds([]);
+    setDiscussed(null);
   }, []);
 
   const signIn = useCallback(async (u: User) => {
@@ -630,6 +670,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // Schalter „Meinen Kleiderschrank einbeziehen“: nur Text, die Fotos bleiben auf dem Handy
           ...(fromWardrobe.length && { wardrobe: fromWardrobe.map((w) => ({ ...toPayload(w), imageBase64: undefined })) }),
           askFirst: opts.askFirst,
+          ...(opts.shown?.length && { shown: toShown(opts.shown) }),
           taste: tst,
           seed: Date.now(),
         },
@@ -642,6 +683,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         latest.current.outfits
           .flatMap((o) => [...(o.options?.shoes ?? []), ...o.items])
           .filter((p) => p.slot === 'shoes' && p.source === 'channel3' && p.photoOk),
+        opts.shown,
       )
         .catch((error) => {
           progress.stop();
@@ -665,8 +707,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!early.length) progress.stop();
       prepareRest(withOwnPhotos);
       if (withOwnPhotos.length) {
-        const { request: wished, message, images: photos, history, ownIds: mine } = opts;
-        lastRound.current = { request: wished, message, images: photos, history, ownIds: mine, wishItems };
+        const { request: wished, message, images: photos, history, ownIds: mine, shown } = opts;
+        lastRound.current = { request: wished, message, images: photos, history, ownIds: mine, wishItems, shown };
         // auf neuen Fotos erkannter Stil: nur Namen und Merkmale kommen ins Stil-Profil, nie das Foto
         if (result.seenLook) setTaste((t) => learnFromLooks(t, result.seenLook!));
         // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden
@@ -770,12 +812,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Nischen-Stile aus der Nachricht lernen („was im Gorpcore-Stil“), kostet nichts
       setTaste((t) => learnFromText(t, opts.text));
       try {
-        const { request: form, chatRequest: chatReq, messages: before } = latest.current;
+        const { request: form, chatRequest: chatReq, messages: before, chatLook: look, outfits: made } = latest.current;
         // was im Chat steht, gilt nur im Chat: im Formular zählen Fotos und Knöpfe (alte Chat-Wünsche verwässerten den Stil)
         const history = before.filter((m) => m.id !== 'welcome').map((m) => ({ role: m.role, text: m.text }));
         // Es gilt das zuletzt Gesagte: was seit der letzten Chat-Nachricht im Formular geändert wurde
         // (z. B. Damen → Herren), kommt zu den Wünschen aus dem Chat dazu
-        const base = opts.request ?? (chatReq ? { ...chatReq, ...changedSince(formAtChat.current, form) } : form);
+        // „Im Chat verfeinern“: es gelten die Wünsche, mit denen dieses Outfit entstanden ist
+        const base =
+          opts.request ??
+          (look
+            ? normalizeRequest({ ...form, ...look.request, ownItemIds: [] })
+            : chatReq
+              ? { ...chatReq, ...changedSince(formAtChat.current, form) }
+              : form);
         formAtChat.current = form;
         // "Outfit mit meinen Schuhen" + Foto → das Foto ist ein eigenes Teil:
         // kommt in den Schrank und in jedes Outfit, es werden keine zweiten Schuhe vorgeschlagen.
@@ -796,9 +845,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           history,
           ownIds: ownIds.length ? ownIds : base.ownItemIds,
           askFirst: opts.askFirst,
+          shown: opts.askFirst ? undefined : look ? [look] : talkedAbout(made, before),
         });
         if (!result) return;
         setChatRequest(result.request);
+        // neue Outfits: ab jetzt geht es um die. Nur eine Antwort: es geht weiter um dasselbe Outfit
+        setDiscussed((d) => (d?.id !== look?.id ? d : result.outfits.length ? null : d && { ...d, request: result.request }));
         const reply = assistantMessage(result);
         if (added.length)
           reply.text = `${i18n.t('chat.ownAdded', { names: added.map((a) => a.name[latest.current.locale]).join(', ') })}\n\n${reply.text}`;
@@ -855,6 +907,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setChatRefs((prev) => prev.filter((r) => r.uri !== uri));
   }, []);
 
+  const discussOutfit = useCallback((outfit: Outfit | null) => setDiscussed(outfit), []);
+
   const newChat = useCallback(() => {
     resetChatState();
     setLastNotice(null);
@@ -868,6 +922,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const loc = latest.current.locale;
       setMessages([welcomeMessage()]);
       setChatRefs([]);
+      setDiscussed(null);
       setChatOwnIds(items.map((i) => i.id));
       latest.current.chatOwnIds = items.map((i) => i.id);
       latest.current.messages = [welcomeMessage()];
@@ -1235,6 +1290,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       wardrobe,
       chatRefs,
       chatOwnIds,
+      chatLook,
       taste,
       busy,
       aiMode,
@@ -1259,6 +1315,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       showLastLooks,
       sendChat,
       removeChatRef,
+      discussOutfit,
       newChat,
       startWardrobeChat,
       createClosetOutfits,
@@ -1311,6 +1368,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       wardrobe,
       chatRefs,
       chatOwnIds,
+      chatLook,
       taste,
       busy,
       aiMode,
@@ -1335,6 +1393,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       showLastLooks,
       sendChat,
       removeChatRef,
+      discussOutfit,
       newChat,
       startWardrobeChat,
       createClosetOutfits,

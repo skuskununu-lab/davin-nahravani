@@ -86,6 +86,8 @@ export async function askStylist(
   onProgress?: StylistProgress,
   /** Schuhe der letzten Runde (siehe FulfillContext) */
   earlierShoes?: Product[],
+  /** im Chat: die Outfits, über die gesprochen wird (body.shown ist der Text dazu) */
+  shown?: Outfit[],
 ): Promise<StylistResponseBody> {
   // Limit schon erreicht → gar nicht erst fragen (spart Anfragen); der Server prüft trotzdem selbst
   if (!body.askFirst && blockedByQuota('outfits')) return limitAnswer(body);
@@ -125,7 +127,7 @@ export async function askStylist(
     serverSteps(trace, data, Date.now() - askStart);
     onProgress?.({ stage: 'plan' });
     const result = withoutDemo(
-      data.deferred ? await completeDeferred(body, data, early.provider, show, trace, onProgress, earlierShoes) : data,
+      data.deferred ? await completeDeferred(body, data, early.provider, show, trace, onProgress, earlierShoes, shown) : data,
       body.locale,
     );
     if (result.outfits.length) {
@@ -193,8 +195,11 @@ async function completeDeferred(
   trace?: Trace,
   onProgress?: StylistProgress,
   earlierShoes?: Product[],
+  shown?: Outfit[],
 ): Promise<StylistResponseBody> {
   const { plans, usePlanText, replyBase, understood } = data.deferred!;
+  // nur eine Frage zum gezeigten Outfit: die Antwort der KI genügt, die Outfits bleiben stehen
+  if (!plans.length && replyBase?.trim()) return { ...data, reply: replyBase, deferred: undefined };
   const locale = body.locale ?? 'de';
   const request = data.request;
   const diag = emptyDiag();
@@ -202,6 +207,7 @@ async function completeDeferred(
     request,
     ownItems: ownProducts(body.ownItems),
     wardrobe: ownProducts(body.wardrobe),
+    shown,
     locale,
     generatedBy: data.mode,
     usePlanText,

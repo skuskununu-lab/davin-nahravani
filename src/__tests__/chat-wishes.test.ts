@@ -3,16 +3,31 @@
  * abbrechen“ und „die KI sieht es nicht, wenn man ein Outfit mit ihm bespricht“. Ohne KI-Aufruf.
  * @jest-environment node
  */
-import { finishPlan } from '@/services/ai/claude-stylist.server';
+import { askStylist } from '@/services/ai';
+import { buildUserText, finishPlan } from '@/services/ai/claude-stylist.server';
 import { aiReply } from '@/services/ai/demo-stylist';
+import type { OutfitPlan } from '@/services/ai/plan';
+import { toShown } from '@/services/ai/shown';
 import { meets, wishesIn } from '@/services/ai/wishes';
 import { demoProvider } from '@/services/products';
+import { outfitTotal } from '@/services/products/budget';
 import { fulfillOrNext } from '@/services/products/fulfill';
 import type { ProductProvider, ProductQuery } from '@/services/products/types';
 import { COLORS } from '@/data/catalog';
 import { fabricsInText } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
-import { defaultRequest, normalizeRequest, type GarmentType, type OutfitRequest, type Product } from '@/services/types';
+import {
+  defaultRequest,
+  normalizeRequest,
+  type GarmentType,
+  type Outfit,
+  type OutfitRequest,
+  type Product,
+} from '@/services/types';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 
 /** kurz: „outer jacket/biker leather black“ */
 const read = (...said: string[]) =>
@@ -227,5 +242,123 @@ describe('Der Chat bricht nie ab', () => {
     const text = aiReply('Klar.', looks, request, 'de', plans);
     expect(text).toContain('Genau so habe ich „schwarze Lederjacke“ gerade nicht gefunden.');
     expect(text.includes('Kunstleder')).toBe(looks.some((o) => o.items.some((p) => p.fabrics.includes('fauxleather'))));
+  });
+});
+
+describe('Die KI kennt das Outfit, über das gesprochen wird', () => {
+  const tee = item('tshirt', 'Navy Cotton T-Shirt', 40, 'navy', 'Alpha');
+  const jeans = item('jeans', 'Grey Straight Jeans', 90, 'grey', 'Beta');
+  const loafers = item('loafers', 'Brown Suede Loafers', 120, 'brown', 'Gamma');
+  const wool = item('jacket', 'Black Wool Jacket', 150, 'black', 'Delta');
+  const look = (items: Product[], over: Partial<Outfit> = {}): Outfit => ({
+    id: 'gezeigt',
+    title: 'Ruhiger Look',
+    description: '',
+    items,
+    createdAt: 1,
+    generatedBy: 'gemini',
+    request: base(),
+    ...over,
+  });
+  const talked = look([tee, jeans, loafers], { options: { bottom: [item('jeans', 'Other Jeans', 80, 'blue')] } });
+  type Asked = { type: GarmentType; query: string; maxPrice: number | null };
+  const keep = (n: number, p: Product): Asked => ({ type: p.type, query: `s${n}`, maxPrice: null });
+  const sneakers = (color: string): Asked => ({ type: 'sneakers', query: `men's ${color} sneakers`, maxPrice: null });
+  async function ask(message: string, outfits: Asked[][], shown = [talked], over = {}, history: string[] = []) {
+    const request = base(over);
+    const said = history.map((text) => ({ role: 'user' as const, text }));
+    const body = { locale: 'de' as const, request, message, history: said, shown: toShown(shown) };
+    const out = { ...answer, outfits: outfits.map((list, i) => ({ title: `Look ${i}`, description: '', pieces: list })) };
+    const res = await finishPlan(out as never, body, request, { ...demoProvider, defer: true }, 'gemini');
+    return { plans: res.deferred!.plans, request: res.request, text: buildUserText(body, request) };
+  }
+  const others = ['white', 'black', 'blue'].map((c) => [keep(1, tee), keep(2, jeans), sneakers(c)]);
+
+  it('im Auftrag stehen alle Teile mit Nummer, Farbe und Preis, aber keine Links oder Fotos', async () => {
+    const { text } = await ask('Passt das zu einer Hochzeit?', []);
+    expect(text).toContain('Look 1 "Ruhiger Look", 250 € together:');
+    expect(text).toMatch(/s3: Brown Suede Loafers \| loafers \| .+ \| suede \| 120 €/);
+    expect(text).not.toMatch(/https?:/);
+  });
+
+  it('ohne gezeigtes Outfit bleibt der Auftrag wie bisher', () => {
+    const request = base();
+    const body = { locale: 'de' as const, request, message: 'etwas wärmer' };
+    expect(buildUserText({ ...body, shown: [] }, request)).toBe(buildUserText(body, request));
+    expect(buildUserText(body, request)).toContain('Plan exactly 3 outfits now.');
+  });
+
+  it('„andere Schuhe“: Oberteil und Hose bleiben genau diese, die Schuhe sind in jedem Outfit neu', async () => {
+    const { plans, request } = await ask('andere Schuhe bitte', others);
+    const { provider, asked } = shop([
+      loafers,
+      ...three('sneakers', 'White Sneakers', 60, 'white'),
+      ...three('sneakers', 'Black Sneakers', 60, 'black'),
+      ...three('sneakers', 'Blue Sneakers', 60, 'blue'),
+    ]);
+    const looks = await fulfillOrNext(plans, { ...ctx, request, provider, shown: [talked] });
+    expect(looks).toHaveLength(3);
+    for (const o of looks) {
+      expect(o.items).toEqual(expect.arrayContaining([tee, jeans]));
+      expect(o.items.filter((p) => p.slot === 'shoes').map((p) => p.type)).toEqual(['sneakers']);
+      // die Tausch-Liste der behaltenen Hose geht mit
+      expect(o.options?.bottom).toEqual(talked.options!.bottom);
+    }
+    expect(new Set(looks.map((o) => o.items.find((p) => p.slot === 'shoes')!.id)).size).toBe(3);
+    // für Behaltenes wird nicht gesucht
+    expect(new Set(asked.map((q) => q.slot))).toEqual(new Set(['shoes']));
+  });
+
+  it('„andere Schuhe“ derselben Art: das gezeigte Paar kommt nicht noch einmal, außer es gibt nur das', async () => {
+    const pair = (stock: Product[]) =>
+      ask('andere Schuhe bitte', [
+        [keep(1, tee), keep(2, jeans), { type: 'loafers', query: "men's brown loafers", maxPrice: null }],
+      ])
+        .then(({ plans, request }) => fulfillOrNext(plans, { ...ctx, request, provider: shop(stock).provider, shown: [talked] }))
+        .then((looks) => looks[0]?.items.find((p) => p.slot === 'shoes')?.id);
+    const other = item('loafers', 'Brown Leather Loafers', 130, 'brown', 'Epsilon');
+    expect(await pair([loafers, other])).toBe(other.id);
+    expect(await pair([loafers])).toBe(loafers.id);
+  });
+
+  it('das Budget gilt für das ganze Outfit: neue Teile bekommen, was die behaltenen übrig lassen', async () => {
+    const { plans, request } = await ask('andere Schuhe bitte', others, [talked], { maxBudget: 200 });
+    const { provider } = shop([...three('sneakers', 'White Sneakers', 60, 'white'), ...three('sneakers', 'Black Sneakers', 110)]);
+    const looks = await fulfillOrNext(plans, { ...ctx, request, provider, shown: [talked] });
+    expect(looks.length).toBeGreaterThan(0);
+    for (const o of looks) expect(outfitTotal(o.items)).toBeLessThanOrEqual(200);
+  });
+
+  it('neuer Wunsch ersetzt das behaltene Teil, ein alter nicht', async () => {
+    const shown = [look([wool, tee, jeans, loafers])];
+    const outfits = others.map((list) => [keep(1, wool), keep(2, tee), keep(3, jeans), list[2]]);
+    const outer = (plans: OutfitPlan[]) => plans.map((p) => p.pieces.find((x) => x.slot === 'outer')!);
+    const now = await ask('lieber mit Lederjacke', outfits, shown);
+    expect(outer(now.plans).every((p) => !p.ownItemId && /leather/.test(p.query))).toBe(true);
+    const later = await ask('andere Schuhe', outfits, shown, {}, ['Lederjacke']);
+    expect(outer(later.plans).every((p) => p.ownItemId === wool.id)).toBe(true);
+  });
+
+  it('ausverkauft oder eine Nummer, die es nicht gibt: wird neu gesucht', async () => {
+    const gone = [look([{ ...tee, soldOut: true }, jeans, loafers])];
+    const { plans } = await ask('andere Schuhe', [[keep(1, tee), keep(9, jeans), sneakers('white')]], gone);
+    expect(plans[0].pieces.slice(0, 2).every((p) => !p.ownItemId && p.query.length > 3 && !/^s\d/.test(p.query))).toBe(true);
+  });
+
+  it('nur eine Frage: die Antwort der KI steht da, ohne „nichts gefunden“', async () => {
+    const reply = 'Ja, das passt zu einer Hochzeit im Sommer.';
+    const request = base();
+    const data = { mode: 'gemini', products: 'channel3', reply, request, outfits: [], suggestions: [] };
+    const realFetch = global.fetch;
+    global.fetch = (async () =>
+      Response.json({ ...data, deferred: { plans: [], usePlanText: true, replyBase: reply } })) as typeof fetch;
+    const body = { locale: 'de' as const, request, message: 'Passt das zu einer Hochzeit?', shown: toShown([talked]) };
+    const res = await askStylist(body, undefined, undefined, undefined, [talked]).finally(() => (global.fetch = realFetch));
+    expect([res.reply, res.notice, res.outfits]).toEqual([reply, undefined, []]);
+  });
+
+  it('nur etwas weglassen: dasselbe Outfit kommt einmal, nicht dreimal', async () => {
+    const same = [1, 2, 3].map(() => [keep(1, tee), keep(2, jeans), keep(3, loafers)]);
+    expect((await ask('ohne Schal', same)).plans).toHaveLength(1);
   });
 });

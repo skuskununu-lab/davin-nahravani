@@ -180,8 +180,20 @@ function ChatScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();
-  const { messages, sendChat, busy, chatRefs, removeChatRef, newChat, wardrobe, chatOwnIds, removeChatOwnItem, aiMode } =
-    useApp();
+  const {
+    messages,
+    sendChat,
+    busy,
+    chatRefs,
+    removeChatRef,
+    chatLook,
+    discussOutfit,
+    newChat,
+    wardrobe,
+    chatOwnIds,
+    removeChatOwnItem,
+    aiMode,
+  } = useApp();
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState<ReferenceImage[]>([]);
   const [preparing, setPreparing] = useState(false);
@@ -255,7 +267,7 @@ function ChatScreen() {
   const below = Math.max(spacing.md, useWindowDimensions().height * 0.33 - useSafeAreaInsets().top - 76);
   const quickChips = replySuggestions.length
     ? replySuggestions
-    : fresh
+    : fresh && !chatLook
       ? []
       : (['warmer', 'cheaper', 'elegant', 'casual'] as const).map((k) => t(`chat.suggestions.${k}`));
   const starters = [
@@ -326,6 +338,26 @@ function ChatScreen() {
         </ScrollView>
 
         <View style={styles.composer}>
+          {chatLook && (
+            <View style={styles.contextRow}>
+              <T variant="small" style={styles.contextLabel}>
+                {t('chat.lookActive')}
+              </T>
+              <View>
+                <MiniLook items={chatLook.items} width={48} height={62} max={6} />
+                <Pressable
+                  style={styles.photoRemove}
+                  onPress={() => discussOutfit(null)}
+                  disabled={busy}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('wardrobe.remove')}
+                >
+                  <Ionicons name="close" size={11} color={colors.onInk} />
+                </Pressable>
+              </View>
+            </View>
+          )}
           {ownItems.length > 0 && (
             <View style={styles.contextRow}>
               <T variant="small" style={styles.contextLabel}>

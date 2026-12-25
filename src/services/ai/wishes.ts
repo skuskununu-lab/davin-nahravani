@@ -25,6 +25,8 @@ export interface Wish {
   traits: TraitId[];
   /** Worte der Person, z. B. „schwarze Lederjacke“ */
   said: string;
+  /** neu oder geändert in der neuesten Nachricht */
+  now?: boolean;
 }
 
 /** ein Wort, das ein Teil nennt (auch zusammengesetzt: „Glattlederjacke“); das erste passende zählt */
@@ -324,9 +326,14 @@ export function wishesIn(said: string[]): Wish[] {
 /** Wünsche aus dem ganzen Chat, die zu dieser Anfrage passen. No-Go-Farben gehen immer vor. */
 export function chatWishes(body: Pick<StylistRequestBody, 'message' | 'history'>, request: OutfitRequest): Wish[] {
   const said = (body.history ?? []).filter((m) => m.role === 'user').map((m) => m.text);
+  const before = wishesIn(said).map((w) => JSON.stringify(w));
   return wishesIn([...said, body.message ?? ''])
     .filter((w) => !w.type || GARMENTS[w.type].audiences.includes(request.gender))
-    .map((w) => ({ ...w, colors: w.colors.filter((c) => !request.preferences?.avoidColors?.includes(c)) }));
+    .map((w) => ({
+      ...w,
+      ...(!before.includes(JSON.stringify(w)) && { now: true }),
+      colors: w.colors.filter((c) => !request.preferences?.avoidColors?.includes(c)),
+    }));
 }
 
 /** neue Angaben zu einem Wunsch: sie ersetzen die alten, mit „auch“ kommen sie dazu */
@@ -421,7 +428,14 @@ export const wishesOf = (plans: OutfitPlan[]): Wish[] =>
     .filter((w, i, all) => all.findIndex((x) => x.slot === w.slot) === i);
 
 /** Jedes gewünschte Teil kommt in jedes Outfit, auch wenn die KI es vergessen oder anders geplant hat */
-export function withWishes(plans: OutfitPlan[], wishes: Wish[], request: OutfitRequest, wardrobe: Product[] = []): OutfitPlan[] {
+export function withWishes(
+  plans: OutfitPlan[],
+  wishes: Wish[],
+  request: OutfitRequest,
+  wardrobe: Product[] = [],
+  /** Teile der Outfits, über die gesprochen wird: was die KI davon behält, bleibt, außer der Wunsch ist neu */
+  shown: Product[] = [],
+): OutfitPlan[] {
   if (!wishes.length) return plans;
   return plans.map((plan) => {
     const pieces = [...plan.pieces];
@@ -430,10 +444,12 @@ export function withWishes(plans: OutfitPlan[], wishes: Wish[], request: OutfitR
       const old = pieces[at];
       const own = old?.ownItemId && wardrobe.find((p) => p.id === old.ownItemId);
       if (own && meets(own, must)) return;
+      const kept = old?.ownItemId && shown.find((p) => p.id === old.ownItemId);
+      if (kept && (!must.now || meets(kept, must))) return;
       // „weiße Schuhe“ ohne Art: die Art aus dem Plan bleibt
       const type = must.type ?? old?.type;
       if (!type) return;
-      const right = old && !own && plannedRight(old, must);
+      const right = old && !old.ownItemId && plannedRight(old, must);
       const piece: PlanPiece = {
         ...(right ? old : { slot: must.slot, type, query: wishText(must, request.gender, type) }),
         maxPrice: null,

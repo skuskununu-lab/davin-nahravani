@@ -206,6 +206,7 @@ const de = {
     new: 'Neu',
     refsActive: 'Referenzfotos – gehen bei jeder Nachricht mit',
     ownActive: 'Dein Teil ist in jedem Outfit',
+    lookActive: 'Wir sprechen über dieses Outfit',
     ownAdded: 'Ich habe dein Teil in deinen Schrank gelegt: {{names}}. Es ist jetzt in jedem Outfit.',
     wardrobeMessage: 'Bau mir ein Outfit mit meinem Teil: {{names}}',
     photoError: 'Das Foto konnte nicht geladen werden.',

@@ -38,6 +38,7 @@ import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
 import { withWardrobe, type OutfitPlan } from './plan';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import { cachedResearch, researchKey, type StyleResearch } from './research';
+import { isShownRef, shownPieces, shownText, withShown } from './shown';
 import { chatWishes, wishText, withWishes } from './wishes';
 
 const MODEL = 'claude-opus-5-5';
@@ -84,7 +85,7 @@ export const StylistPlan = z.object({
         ),
       }),
     )
-    .describe('Exactly 3 different outfits – or an empty list when you ask questions first'),
+    .describe('Exactly 3 different outfits – or an empty list when you ask first or only answer a question'),
 });
 
 export type StylistPlanOutput = z.infer<typeof StylistPlan>;
@@ -360,13 +361,18 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
           .join('\n')}`
       : '',
     history ? `Conversation so far:\n${history}` : '',
+    body.askFirst ? '' : shownText(body.shown),
     wishRule(body, request),
     body.message?.trim()
       ? `Newest message from the user: ${body.message.trim()}${
           photoStyle ? '\n(It adjusts the style of the photos: more, less or none of something they show.)' : ''
         }`
       : 'The user tapped "create outfits".',
-    body.askFirst ? 'Ask first: do not plan outfits yet, ask your questions.' : 'Plan exactly 3 outfits now.',
+    body.askFirst
+      ? 'Ask first: do not plan outfits yet, ask your questions.'
+      : body.shown?.length
+        ? 'Plan exactly 3 outfits now (none for a mere question about what they see).'
+        : 'Plan exactly 3 outfits now.',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -581,7 +587,10 @@ export async function finishPlan(
       description: o.description,
       // Uhr nur, wenn sie für diese Anfrage erlaubt ist (egal was die KI meint)
       pieces: o.pieces
-        .filter((p) => p.type !== 'watch' || watchAllowed(request, message) || wishes.some((w) => w.type === 'watch'))
+        .filter(
+          (p) =>
+            p.type !== 'watch' || watchAllowed(request, message) || wishes.some((w) => w.type === 'watch') || isShownRef(p.query),
+        )
         .map((p) => ({
           slot: GARMENTS[p.type].slot,
           type: p.type,
@@ -597,8 +606,9 @@ export async function finishPlan(
     ...(body.history ?? []).filter((m) => m.role === 'user').map((m) => m.text),
   ];
   const wardrobe = ownProducts(body.wardrobe);
-  const complete = withBigPiece(withWardrobe(planned, wardrobe, request), request, [...said, message].filter(Boolean).join('\n'));
-  const plans = withWishes(complete, wishes, request, wardrobe);
+  const kept = withShown(planned, body.shown, request);
+  const complete = withBigPiece(withWardrobe(kept, wardrobe, request), request, [...said, message].filter(Boolean).join('\n'));
+  const plans = withWishes(complete, wishes, request, wardrobe, shownPieces(body.shown));
   if (provider.defer) {
     // je Foto höchstens ein Stil: weitere Namen im Text beschreiben meist nur einzelne Teile
     const seenStyles = styleNamesIn(styleNames, body.images?.length ?? 0);

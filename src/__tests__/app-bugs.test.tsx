@@ -243,3 +243,67 @@ test('„Neu mischen“ nimmt die Fotos und Worte der gezeigten Outfits, nicht d
   expect(asked[3].images).toEqual([{ base64: 'HOME', mimeType: 'image/jpeg' }]);
   expect(asked[3].message).toBeUndefined();
 });
+
+describe('Chat über ein Outfit (Davin 25.12.: „er hat auch keinen Kontext“)', () => {
+  const [ONE, TWO] = [look('eins', [TOP, PANTS, BOOTS]), look('zwei', [piece('c3-t2', 'top', 'Hemd'), piece('c3-h2', 'bottom', 'Jeans'), LOAFERS].map((p) => ({ ...p, brand: 'C' })))];
+  const titles = (i: number) => asked[i].shown?.map((o) => o.title);
+
+  test('nach dem Formular kennt der Chat die gerade gemachten Outfits', async () => {
+    await start();
+    answer({ outfits: [ONE, TWO].map((o) => ({ ...o, createdAt: Date.now() })) });
+    await act(async () => void (await app.createOutfits()));
+    expect(titles(0)).toBeUndefined();
+    answer({ outfits: [] });
+    await act(async () => app.sendChat('Passt das zweite zu einer Hochzeit?'));
+    expect(titles(1)).toEqual(['eins', 'zwei']);
+  });
+
+  test('alte Outfits von gestern gehen nicht mit, die aus dem Chat schon', async () => {
+    await AsyncStorage.setItem('ob.looks.demo', JSON.stringify([ONE]));
+    await start();
+    answer({ outfits: [TWO] });
+    await act(async () => app.sendChat('Ein Outfit fürs Büro'));
+    expect(titles(0)).toBeUndefined();
+    answer({ outfits: [] });
+    await act(async () => app.sendChat('Ist das warm genug?'));
+    expect(titles(1)).toEqual(['zwei']);
+  });
+
+  test('„Im Chat verfeinern“: genau dieses Outfit mit seinen Wünschen, nach einer Frage geht es weiter darum', async () => {
+    const other = look('gemerkt', [TOP, PANTS, BOOTS], { gender: 'women', maxBudget: 300, ownItemIds: ['c3-top'] });
+    await AsyncStorage.setItem('ob.saved.demo', JSON.stringify([other]));
+    await AsyncStorage.setItem('ob.looks.demo', JSON.stringify([ONE]));
+    await start();
+    await act(async () => app.discussOutfit(app.findOutfit('gemerkt')!));
+    expect(app.chatLook?.id).toBe('gemerkt');
+    answer((r) => ({ reply: 'Ja, das passt gut.', request: { ...r, maxBudget: 250 }, outfits: [] }));
+    await act(async () => app.sendChat('Steht mir das? Ich habe nur 250 €'));
+    expect([titles(0), asked[0].request.gender, asked[0].request.maxBudget, asked[0].request.ownItemIds]).toEqual([
+      ['gemerkt'],
+      'women',
+      300,
+      [],
+    ]);
+    expect(app.messages.at(-1)!.text).toBe('Ja, das passt gut.');
+    expect(app.outfits.map((o) => o.id)).toEqual(['eins']);
+    // zweite Nachricht: immer noch dieses Outfit, das neue Budget gilt; danach geht es um die neuen Outfits
+    answer({ outfits: [TWO] });
+    await act(async () => app.sendChat('andere Schuhe'));
+    expect([titles(1), asked[1].request.maxBudget]).toEqual([['gemerkt'], 250]);
+    expect(app.chatLook).toBeNull();
+    answer({ outfits: [] });
+    await act(async () => app.sendChat('und ohne Schal'));
+    expect(titles(2)).toEqual(['zwei']);
+  });
+
+  test('„Neu mischen“ nach dem Chat: dasselbe Outfit bleibt Grundlage', async () => {
+    await AsyncStorage.setItem('ob.looks.demo', JSON.stringify([ONE]));
+    await start();
+    await act(async () => app.discussOutfit(ONE));
+    answer({ outfits: [TWO] });
+    await act(async () => app.sendChat('andere Schuhe'));
+    answer({ outfits: [TWO] });
+    await act(async () => void (await app.shuffleOutfits()));
+    expect([titles(1), asked[1].message]).toEqual([['eins'], 'andere Schuhe']);
+  });
+});

@@ -32,6 +32,7 @@ export default function ResultsScreen() {
     createOutfits,
     updateRequest,
     createClosetOutfits,
+    discussOutfit,
     pendingLooks,
   } = useApp();
   const daily = params.today ? today : null;
@@ -138,7 +139,14 @@ export default function ResultsScreen() {
               key={outfit.id}
               outfit={outfit}
               // Schrank-Outfits: neu mischen = andere Kombis aus dem Schrank (nicht im Shop suchen)
-              onRefine={outfit.closet ? undefined : () => router.push('/chat')}
+              onRefine={
+                outfit.closet
+                  ? undefined
+                  : () => {
+                      discussOutfit(outfit);
+                      router.push('/chat');
+                    }
+              }
               shuffling={busy}
               onShuffle={async () => {
                 // aus dem Outfit des Tages werden neue Looks: dann zeigt die Seite die Looks
