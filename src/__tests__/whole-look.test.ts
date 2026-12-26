@@ -532,6 +532,9 @@ it('Jeansjacke, Jeanshemd und Band-Shirts sind keine Hosen und keine Röcke (Fun
   ['Slim Fit Jeans', 'Jeans Hose', 'Jeansrock', 'Minirock', 'Rock Plissee', 'Midi Skirt', 'Jeanshemd', 'Umhängetasche'].forEach(
     (n) => expect([n, wrong('outer', 'jacket', n)]).toEqual([n, true]),
   );
+  // Fund vom 26.12. in den Shopify-Shops
+  ['COZY KNIT PANT', 'WAFFLE OVERSIZED LONG SLEEVE TOP'].forEach((n) => expect([n, wrong('outer', 'coat', n)]).toEqual([n, true]));
+  expect(wrong('outer', 'jacket', 'Long Sleeve Quilted Jacket')).toBe(false);
   ['Slim Fit Jeans', 'Baggy Jeans blau', 'Faltenrock', 'Rock schwarz', 'Jeansjacke', 'Lederjacke'].forEach((n) =>
     expect([n, wrong('top', 'shirt', n)]).toEqual([n, true]),
   );

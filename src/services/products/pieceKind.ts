@@ -32,11 +32,11 @@ const WRONG_KIND: Partial<Record<Slot, RegExp>> = {
   shoes: NOT_SHOES,
   // deutsche Wörter auch am Wortende (z. B. „Chinohose“, „Strickjacke“, „Minirock“)
   outer: new RegExp(
-    `hosen?\\b|trousers|\\bpants\\b|${JEANS.source}|shorts|${SKIRT}|t-?shirt|(?<!über)hemd\\b|pullover|socke|\\bsocks?\\b|mütze|tasche(?!n?[ -]?(?:weste|jacke))|\\bbag\\b|gürtel|\\bbelt\\b`,
+    `hosen?\\b|trousers|\\bpants?\\b|${JEANS.source}|shorts|${SKIRT}|t-?shirt|\\btop\\b|long.?sleeve(?!.*(?:jacket|coat))|(?<!über)hemd\\b|pullover|socke|\\bsocks?\\b|mütze|tasche(?!n?[ -]?(?:weste|jacke))|\\bbag\\b|gürtel|\\bbelt\\b`,
     'i',
   ),
   top: new RegExp(
-    `hosen?\\b|trousers|\\bpants\\b|${JEANS.source}|shorts|${SKIRT}|mantel\\b|\\bcoat\\b|blazer|parka|trench|(leder|daunen|stepp|bomber|regen|winter|jeans[ -]?)jacke\\b|socke|\\bsocks?\\b|tasche|\\bbag\\b|gürtel|\\bbelt\\b`,
+    `hosen?\\b|trousers|\\bpants?\\b|${JEANS.source}|shorts|${SKIRT}|mantel\\b|\\bcoat\\b|blazer|parka|trench|(leder|daunen|stepp|bomber|regen|winter|jeans[ -]?)jacke\\b|socke|\\bsocks?\\b|tasche|\\bbag\\b|gürtel|\\bbelt\\b`,
     'i',
   ),
   bottom:

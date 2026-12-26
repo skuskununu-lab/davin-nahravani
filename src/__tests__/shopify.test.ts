@@ -116,6 +116,18 @@ describe('Suche', () => {
     expect(s.calls.catalog).toHaveLength(2);
   });
 
+  it('sucht nur in der gesuchten Art und Farbe; bei wenigen Treffern noch einmal ohne Farbe', async () => {
+    const coat: ProductQuery = { slot: 'outer', type: 'coat', gender: 'women', text: "women's camel wool coat" } as ProductQuery;
+    const camel = item({ title: 'Wool Coat' });
+    const s = shopify((_t, c) => ({ products: c.filters.attributes.length > 1 ? [camel] : [camel, item({ title: 'Wool Coat' }, { id: 'gid://shopify/ProductVariant/222' })] }));
+    expect(await shopifyProvider(s.config).search(coat)).toHaveLength(2);
+    const [first, second] = s.calls.catalog.map((c) => c.catalog.filters);
+    const gender = { name: 'Target gender', values: ['Female'] };
+    expect(first.categories).toEqual(['gid://shopify/TaxonomyCategory/aa-1-10-2']);
+    expect(first.attributes).toEqual([gender, { name: 'Color', values: ['Beige', 'Brown'] }]);
+    expect(second).toEqual({ ...first, attributes: [gender] });
+  });
+
   it('zu viele Anfragen: versucht es noch einmal', async () => {
     let n = 0;
     const s = shopify(() => (n++ < 2 ? 429 : { products: [item()] }));

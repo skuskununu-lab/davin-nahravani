@@ -6,7 +6,7 @@
  * Schlüssel: SHOPIFY_CLIENT_ID und SHOPIFY_CLIENT_SECRET („Agent Identity“ auf dev.shopify.com, siehe README).
  */
 import { takeSubrequest } from '@/services/subrequests.server';
-import type { Product } from '@/services/types';
+import type { GarmentType, Product } from '@/services/types';
 
 import { isKidsItem, isProductUrl, toProduct, usableImage, type C3Product, type FreshState } from './channel3.server';
 import { SHOPS } from './shopifyShops.server';
@@ -328,6 +328,68 @@ function directFirst(list: Product[]): Product[] {
 const SHOE_SHOPS = Object.keys(SHOPS).filter((id) => SHOPS[id].shoes.length);
 const OTHER_SHOPS = Object.keys(SHOPS).filter((id) => SHOPS[id].clothes.length);
 
+/**
+ * Zweige im Kategorien-Baum von Shopify (Unter-Zweige zählen mit). Ohne sie kam bei „women's camel wool coat“ zuerst eine
+ * Strickhose (26.12.). https://shopify.github.io/product-taxonomy
+ */
+const CATEGORIES: Record<GarmentType, string[]> = {
+  cap: ['aa-2-17-1', 'aa-2-17-10', 'aa-2-17-14'],
+  beanie: ['aa-2-17-2', 'aa-2-17-16'],
+  bucket: ['aa-2-17-5'],
+  tshirt: ['aa-1-13-8', 'aa-1-13-9', 'aa-1-13-2', 'aa-1-13-6'],
+  shirt: ['aa-1-13-7', 'aa-1-13-1', 'aa-1-13-5', 'aa-1-13-6', 'aa-1-13-11'],
+  sweater: ['aa-1-13-12', 'aa-1-13-3', 'aa-1-13-14'],
+  hoodie: ['aa-1-13-13', 'aa-1-13-14', 'aa-1-1-7'],
+  blazer: ['aa-1-10-2-18'],
+  jacket: ['aa-1-10-2', 'aa-1-10-6', 'aa-1-13-5', 'aa-1-1-8'],
+  coat: ['aa-1-10-2'],
+  trousers: ['aa-1-12', 'aa-1-1-1'],
+  jeans: ['aa-1-12-4'],
+  shorts: ['aa-1-14'],
+  skirt: ['aa-1-15', 'aa-1-16'],
+  sneakers: ['aa-8-8', 'aa-8-1'],
+  boots: ['aa-8-3'],
+  loafers: ['aa-8-9'],
+  heels: ['aa-8-10'],
+  bag: ['aa-5-4', 'lb'],
+  scarf: ['aa-2-26'],
+  watch: ['aa-6-11'],
+  belt: ['aa-2-6'],
+  sunglasses: ['aa-2-27'],
+  jewelry: ['aa-6-1', 'aa-6-3', 'aa-6-5', 'aa-6-6', 'aa-6-7', 'aa-6-8', 'aa-6-9'],
+};
+
+/** unsere Farben (userRules.ts) in den Grundfarben von Shopify; benachbarte sind dabei, die genaue Reihenfolge macht die App */
+const COLORS: Record<string, string[]> = {
+  black: ['Black'],
+  white: ['White'],
+  cream: ['White', 'Beige'],
+  camel: ['Beige', 'Brown'],
+  navy: ['Navy', 'Blue'],
+  grey: ['Gray'],
+  charcoal: ['Gray', 'Black'],
+  olive: ['Green'],
+  brown: ['Brown'],
+  burgundy: ['Red'],
+  sage: ['Green'],
+  sky: ['Blue'],
+  denim: ['Blue'],
+  coral: ['Orange', 'Pink', 'Red'],
+  rose: ['Pink'],
+  khaki: ['Green', 'Beige'],
+  red: ['Red'],
+  orange: ['Orange'],
+  yellow: ['Yellow'],
+  green: ['Green'],
+  teal: ['Blue', 'Green'],
+  blue: ['Blue', 'Navy'],
+  purple: ['Purple'],
+  pink: ['Pink'],
+  beige: ['Beige'],
+};
+/** weniger Treffer in der gesuchten Farbe: noch einmal ohne Farbe suchen */
+const FEW_HITS = 10;
+
 const searches = new Map<string, { at: number; products: ShopifyProduct[] }>();
 const SEARCHES_MAX = 100;
 
@@ -342,6 +404,13 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
       const shoes = query.slot === 'shoes';
       const max = query.maxPrice && query.maxPrice > 0 ? priceStep(query.maxPrice) : null;
       const min = query.minPrice && query.minPrice > 0 ? priceFloorStep(query.minPrice) : null;
+      const colors = [...new Set(colorsInText(query.text ?? '').flatMap((c) => COLORS[c] ?? []))];
+      const attributes = [
+        ...(query.slot !== 'accessory' && query.slot !== 'head'
+          ? [{ name: 'Target gender', values: [query.gender === 'men' ? 'Male' : 'Female'] }]
+          : []),
+        ...(colors.length ? [{ name: 'Color', values: colors }] : []),
+      ];
       const catalog = {
         query: query.text || query.type || query.slot,
         view: 'compact',
@@ -352,9 +421,8 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
           condition: ['new'],
           shops: (shoes ? SHOE_SHOPS : OTHER_SHOPS).map((id) => `gid://shopify/Shop/${id}`),
           ...(max || min ? { price: { ...(min ? { min: min * 100 } : {}), ...(max ? { max: max * 100 } : {}) } } : {}),
-          ...(query.slot !== 'accessory' && query.slot !== 'head'
-            ? { attributes: [{ name: 'Target gender', values: [query.gender === 'men' ? 'Male' : 'Female'] }] }
-            : {}),
+          ...(query.type ? { categories: CATEGORIES[query.type].map((id) => `gid://shopify/TaxonomyCategory/${id}`) } : {}),
+          ...(attributes.length ? { attributes } : {}),
         },
       };
       const key = JSON.stringify(catalog);
@@ -364,9 +432,12 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
         const found = await catalogCall<Page>(config, 'search_catalog', catalog);
         hit = { at: Date.now(), products: found.products ?? [] };
         const cursor = !config.key && found.pagination?.cursor;
-        if (cursor) {
-          // ohne Schlüssel kommen nur 10 auf einmal; klappt die zweite Seite nicht, reicht die erste
-          const next = { ...catalog, pagination: { ...catalog.pagination, cursor } };
+        const few = colors.length > 0 && hit.products.length < FEW_HITS;
+        if (cursor || few) {
+          // ohne Schlüssel kommen nur 10 auf einmal; klappt die zweite Abfrage nicht, reicht die erste
+          const next = few
+            ? { ...catalog, filters: { ...catalog.filters, attributes: attributes.filter((a) => a.name !== 'Color') } }
+            : { ...catalog, pagination: { ...catalog.pagination, cursor } };
           const more = await catalogCall<Page>(config, 'search_catalog', next).catch((): Page => ({}));
           hit.products = [...hit.products, ...(more.products ?? [])];
         }
