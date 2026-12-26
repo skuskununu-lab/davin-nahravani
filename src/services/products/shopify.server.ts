@@ -351,7 +351,7 @@ const CATEGORIES: Record<GarmentType, string[]> = {
   boots: ['aa-8-3'],
   loafers: ['aa-8-9'],
   heels: ['aa-8-10'],
-  bag: ['aa-5-4', 'lb'],
+  bag: ['aa-5-4', 'lb-1', 'lb-2', 'lb-7', 'lb-10', 'lb-13'],
   scarf: ['aa-2-26'],
   watch: ['aa-6-11'],
   belt: ['aa-2-6'],
