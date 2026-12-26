@@ -361,6 +361,8 @@ const MAX_COMBOS = 3000;
 const DROP_POINTS = -1.2;
 /** ein harter Stilbruch wiegt so viel wie „über dem Budget“: beides wird nicht gezeigt */
 const BREAK_POINTS = 3;
+/** Davin 26.12., „das gesamte Outfit bewerten“: jedes Teil, das zum gewünschten Stil fehlt (s. styledPieces) */
+const STYLE_MISSING = 2;
 
 /**
  * Preisklasse (Davin 24.12.: „nicht irgendwelche Billigsachen in ultra teuren Outfits“): wievielmal so teuer das teuerste
@@ -375,6 +377,18 @@ export function priceSpread(items: Product[]): number {
 function accents(items: Product[], features: Map<Product, PairFeatures>): number {
   const strong = items.filter((p) => !isNeutralHex(p.colorHex) && !features.get(p)?.color);
   return strong.filter((p, i) => strong.findIndex((o) => colorsTonal(o.colorHex, p.colorHex)) === i).length;
+}
+
+/** zeigt das Teil etwas Typisches vom gewünschten Stil (bei Goth Spitze, Samt, Leder …)? */
+function showsStyle(p: Product, planned?: Planned): boolean {
+  const style = Object.values(planned ?? {}).find((w) => w.style)?.style;
+  return !!style && (style.brands.includes(brandKey(p.brand)) || traitsOf(p).some((t) => style.typical.includes(t)));
+}
+
+/** So viele Teile sollen den Stil zeigen: zwei, oder so viele, wie die KI so geplant hat */
+function styledPieces(planned?: Planned): number {
+  const wanted = Object.values(planned ?? {}).filter((w) => traitsIn(w.query).some((t) => w.style?.typical.includes(t)));
+  return Math.min(2, wanted.length);
 }
 
 /**
@@ -395,6 +409,7 @@ export function bestCombo(
   }
   const all = [...fixed, ...lists.flatMap((s) => s.list.map((c) => c.p))];
   const features = new Map(all.map((p) => [p, pairFeatures(p, planned)]));
+  const wantStyled = styledPieces(planned);
   const pairs = new Map<Product, Map<Product, number>>();
   const breakPoints = (a: Product, b: Product) => BREAK_POINTS * pairBreaks(a, b, features.get(a)!, features.get(b)!).length;
   const pair = (a: Product, b: Product) => {
@@ -404,6 +419,7 @@ export function bestCombo(
     if (v === undefined) row.set(b, (v = pairPoints(a, b, features.get(a)!, features.get(b)!) - breakPoints(a, b)));
     return v;
   };
+  const styled = new Map(all.map((p) => [p, showsStyle(p, planned)]));
   let best: { items: Product[]; points: number } = { items: [], points: -Infinity };
   const walk = (i: number, items: Product[], points: number, price: number) => {
     if (i === lists.length) {
@@ -413,6 +429,7 @@ export function bestCombo(
       // bis zum Vierfachen ist es dieselbe Preisklasse, jede weitere Verdopplung zählt so viel wie ein kleiner Stilfehler
       total -= 3 * Math.max(0, Math.log2(priceSpread(items)) - 2);
       total -= 1.5 * Math.max(0, accents(items, features) - 2);
+      total -= STYLE_MISSING * Math.max(0, wantStyled - items.filter((p) => styled.get(p)).length);
       if (total > best.points) best = { items: items.slice(fixed.length), points: total };
       return;
     }

@@ -1,5 +1,5 @@
 import { emptyDiag, emptyReason } from '@/services/products/fulfill';
-import { bestCombo, byStyle, formalityOf, pieceScore, styleBreaks, type ComboSlot } from '@/services/products/styleScore';
+import { bestCombo, byStyle, formalityOf, pieceScore, styleBreaks, type ComboSlot, type Planned, type Wanted } from '@/services/products/styleScore';
 import type { GarmentType, Product, Slot } from '@/services/types';
 
 let n = 0;
@@ -141,6 +141,39 @@ describe('Stil-Regeln für echte Teile', () => {
     const liked = pieceScore(p, wanted, { temperature: null }, taste(10));
     expect(liked).toBeGreaterThan(plain);
     expect(liked - plain).toBeLessThan(0.8);
+  });
+});
+
+describe('das ganze Outfit zählt (Davin 26.12., Phase 8)', () => {
+  const style = { typical: ['studded', 'leather'], brands: [], avoid: [] } as unknown as NonNullable<Wanted['style']>;
+  const planned: Planned = {
+    top: { type: 'tshirt', query: "men's t-shirt black", style },
+    bottom: { type: 'trousers', query: "men's leather trousers black", style },
+    shoes: { type: 'boots', query: "men's studded boots black", style },
+  };
+  const tee = item('top', 'tshirt', 'T-Shirt', BLACK);
+  const plainPants = item('bottom', 'trousers', 'Trousers', BLACK);
+  const leatherPants = item('bottom', 'trousers', 'Leather Trousers', BLACK);
+  const plainBoots = item('shoes', 'boots', 'Boots', BLACK);
+  const studded = item('shoes', 'boots', 'Studded Boots', BLACK);
+  /** das schlichte Teil liegt für sich allein etwas vorne */
+  const ahead = (s: Slot, first: Product, second: Product, by = 1): ComboSlot => ({
+    ...slot(s, []),
+    list: [
+      { p: first, points: by },
+      { p: second, points: 0 },
+    ],
+  });
+
+  it('zwei Teile zeigen den gewünschten Stil, auch wenn schlichte Teile einzeln knapp vorne liegen', () => {
+    const slots = [slot('top', [tee]), ahead('bottom', plainPants, leatherPants), ahead('shoes', plainBoots, studded)];
+    expect(bestCombo(slots, []).items).toEqual([tee, plainPants, plainBoots]);
+    expect(bestCombo(slots, [], {}, planned).items).toEqual([tee, leatherPants, studded]);
+  });
+
+  it('dafür wird aber nie ein deutlich schlechteres Teil genommen', () => {
+    const slots = [slot('top', [tee]), ahead('bottom', plainPants, leatherPants, 4), slot('shoes', [studded])];
+    expect(bestCombo(slots, [], {}, planned).items).toEqual([tee, plainPants, studded]);
   });
 });
 
