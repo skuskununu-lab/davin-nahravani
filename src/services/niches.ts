@@ -60,11 +60,13 @@ export function stylesInText(text: string): StyleId[] {
 }
 
 /**
- * Angetippte Richtungen und eigene Worte zusammen (Davin 22.12.): „Streetwear“ + „mit viel Silber“ → „Streetwear, mit viel Silber“.
- * So bekommt die KI beides in einem Satz, ohne zusätzlichen Aufruf.
+ * Angetippte Richtungen, Stile aus „Weitere Stile“ und eigene Worte zusammen (Davin 22.12.): „Streetwear“ + „mit viel
+ * Silber“ → „Streetwear, mit viel Silber“. So bekommt die KI alles in einem Satz, ohne zusätzlichen Aufruf.
  */
 export function withStyleWords(request: OutfitRequest, name: (style: StyleId) => string): OutfitRequest {
-  const text = request.styleText?.trim();
+  const own = request.styleText?.trim() ?? '';
+  const looks = (request.looks ?? []).filter((look) => !own.toLowerCase().includes(look.toLowerCase()));
+  const text = [...looks, own].filter(Boolean).join(', ');
   if (!text) return request;
   const inText = stylesInText(text);
   const picked = request.styles.filter((s) => !inText.includes(s));

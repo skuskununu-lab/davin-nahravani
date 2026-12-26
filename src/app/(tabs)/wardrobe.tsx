@@ -37,7 +37,7 @@ export default function WardrobeScreen() {
   const colors = useColors();
   const { t, i18n } = useTranslation();
   const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { wardrobe, removeWardrobeItem, startWardrobeChat, createClosetOutfits, busy } = useApp();
+  const { wardrobe, removeWardrobeItem, startWardrobeChat, createClosetOutfits, busy, preferences } = useApp();
   const [selected, setSelected] = useState<string[]>([]);
   const [closetNote, setClosetNote] = useState<string | null>(null);
   const [closetBusy, setClosetBusy] = useState(false);
@@ -82,7 +82,14 @@ export default function WardrobeScreen() {
       const res = await createClosetOutfits();
       if (res.ok) router.navigate('/results');
       else if (res.missing.length)
-        setClosetNote(t('closet.missing', { slots: res.missing.map((s) => t(`slots.${s}`)).join(', ') }));
+        setClosetNote(
+          [
+            t('closet.missing', { slots: res.missing.map((s) => t(`slots.${s}`)).join(', ') }),
+            preferences.avoidColors.length > 0 && t('closet.missingNoGo'),
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
       else setClosetNote(t('closet.failed'));
     } catch {
       setClosetNote(t('closet.failed'));

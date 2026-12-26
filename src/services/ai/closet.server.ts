@@ -62,7 +62,7 @@ export function closetPrompt(body: ClosetAiBody): string {
   const lines = [
     `You are a professional personal stylist. Build exactly 3 outfits ONLY from the user's own wardrobe listed below. Never suggest anything to buy.`,
     ``,
-    `USER: ${r.gender === 'men' ? 'man' : 'woman'}${r.age ? `, ${r.age} years` : ''}. Occasion: ${r.occasion ?? 'everyday'}. Style: ${r.styles.join(', ') || 'open'}. Weather: ${r.temperature === null ? 'unknown' : `${r.temperature} °C`}${r.rain ? ', rain' : ''}.${r.colors?.length ? ` Likes colours: ${r.colors.join(', ')}.` : ''}${r.note ? ` Wish: ${r.note.slice(0, 200)}` : ''}`,
+    `USER: ${r.gender === 'men' ? 'man' : 'woman'}${r.age ? `, ${r.age} years` : ''}. Occasion: ${r.occasion ?? 'everyday'}. Style: ${r.styles.join(', ') || 'open'}. Weather: ${r.temperature === null ? 'unknown' : `${r.temperature} °C`}${r.rain ? ', rain' : ''}.${r.colors?.length ? ` Likes colours: ${r.colors.join(', ')}.` : ''}${r.note ? ` Wish: ${r.note.slice(0, 400)}` : ''}`,
     ...(r.styleText
       ? [
           `STYLE in the user's own words: ${JSON.stringify(r.styleText.slice(0, 200))}. It decides everything: get as close to it as this wardrobe allows.`,

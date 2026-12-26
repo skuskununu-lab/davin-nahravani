@@ -12,6 +12,7 @@ import { CATALOG, COLORS, NEUTRALS } from '@/data/catalog';
 import { fabricMatch } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
+import { closedSlots, isExcluded } from '@/services/exclude';
 import { fitsWith, formalityOf, pieceScore, styleBreaks, type Wanted } from '@/services/products/styleScore';
 import { wrongKind } from '@/services/products/pieceKind';
 import { inSize } from '@/services/products/sizes';
@@ -185,8 +186,6 @@ export function scoreProduct(p: Product, req: OutfitRequest, taste?: TasteProfil
 
 /** Welche Teile braucht das Outfit? */
 export function neededSlots(req: OutfitRequest): Slot[] {
-  // Selbst ausgewählte Teile gehen vor ("Welche Teile brauchst du?")
-  if (req.slots?.length) return SLOT_ORDER.filter((s) => req.slots!.includes(s));
   const t = req.temperature;
   const formality = targetFormality(req);
   const slots: Slot[] = [];
@@ -199,7 +198,9 @@ export function neededSlots(req: OutfitRequest): Slot[] {
   const wantsAccessory =
     (t !== null && t < 5) || ['office', 'date', 'wedding', 'party', 'travel', 'interview'].includes(req.occasion ?? '');
   if (wantsAccessory) slots.push('accessory');
-  return slots;
+  // ganz ausgeschlossene Bereiche fallen weg („ohne Jacken“)
+  const closed = closedSlots(req);
+  return slots.filter((s) => !closed.includes(s));
 }
 
 /** Teile, die bei bestimmten Temperaturen keinen Sinn ergeben. */
@@ -226,8 +227,8 @@ export function candidatesFor(
     (p) => p.slot === slot && fitsAudience(p, req.gender) && allowedForWeather(p, req) && (!cap || p.price <= cap),
   );
   // Was jemand ausdrücklich nicht will (z. B. "keine Röcke"), fliegt raus – solange es Alternativen gibt.
-  const avoided = [...avoidedTypes(req.preferences?.notes ?? ''), ...(req.preferences?.avoidTypes ?? [])];
-  const wanted = fitting.filter((p) => !avoided.includes(p.type));
+  const avoided = avoidedTypes(req.preferences?.notes ?? '');
+  const wanted = fitting.filter((p) => !avoided.includes(p.type) && !isExcluded(p.type, req));
   return (wanted.length ? wanted : fitting)
     .map((p) => ({ p, s: scoreProduct(p, req, taste, slots) }))
     .sort((a, b) => b.s - a.s)
@@ -445,8 +446,8 @@ export function alternativesFor(
     .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= maxPrice)
     // nichts Ausverkauftes und kein Schuh in der Pullover-Liste (ältere Outfits haben solche Teile noch gespeichert)
     .filter((p) => !p.soldOut && inSize(p, req) !== false && (p.source === 'own' || !wrongKind(p)))
-    // No-Go-Farben gelten auch beim Tauschen (Davin 21.12.)
-    .filter((p) => !hitsNoGoColor(p, req.preferences?.avoidColors))
+    // No-Go-Farben gelten auch beim Tauschen (Davin 21.12.), Ausgeschlossenes genauso
+    .filter((p) => !hitsNoGoColor(p, req.preferences?.avoidColors) && (p.type === product.type || !isExcluded(p.type, req)))
     .filter((p) => styleBreaks([...others, p], outfit.plan).length <= breaks)
     .map((p, rank) => ({
       p,

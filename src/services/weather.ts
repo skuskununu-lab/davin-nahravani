@@ -8,6 +8,7 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 
+import type { OutfitRequest } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 
 export type WeatherKind = 'dry' | 'rain' | 'snow';
@@ -24,7 +25,7 @@ export interface LocalWeather {
   at: number;
 }
 
-interface BrightSkyHour {
+export interface BrightSkyHour {
   timestamp: string;
   temperature: number | null;
   precipitation: number | null;
@@ -35,6 +36,9 @@ interface BrightSkyHour {
 const CACHE_KEY = 'ob.weather.v1';
 const CACHE_MS = 3 * 60 * 60 * 1000;
 const WET = new Set(['rain', 'sleet', 'hail', 'thunderstorm']);
+
+export const isWet = (h: BrightSkyHour) =>
+  WET.has(h.condition ?? '') || (h.precipitation ?? 0) >= 0.3 || (h.precipitation_probability ?? 0) >= 50;
 
 /** Stunde (0–23) aus einem Zeitstempel wie „2026-12-20T14:00:00+01:00“ (Ortszeit der Abfrage) */
 function hourOf(ts: string): number {
@@ -55,9 +59,7 @@ export function summarizeWeather(hours: BrightSkyHour[], nowHour: number, at = D
   const temps = day.map((h) => h.temperature as number);
   const avg = temps.reduce((a, b) => a + b, 0) / temps.length;
   const snowy = day.filter((h) => h.condition === 'snow').length;
-  const wetHours = day.filter(
-    (h) => WET.has(h.condition ?? '') || (h.precipitation ?? 0) >= 0.3 || (h.precipitation_probability ?? 0) >= 50,
-  ).length;
+  const wetHours = day.filter(isWet).length;
   const kind: WeatherKind = snowy >= 2 ? 'snow' : wetHours >= 2 ? 'rain' : 'dry';
   return {
     temperature: Math.round(avg),
@@ -79,6 +81,17 @@ export async function locationState(): Promise<'granted' | 'ask' | 'denied'> {
   }
 }
 
+/**
+ * Wetter grundsätzlich automatisch (Davin 26.12.): selbst eingestellt geht vor, dann die Reise, sonst hier und heute.
+ * Wartet nie lange darauf (die Startseite hat das Wetter meist schon geholt), fragt nie nach dem Standort.
+ */
+export async function withWeather(req: OutfitRequest): Promise<OutfitRequest> {
+  if (req.temperature !== null) return req;
+  if (req.trip) return { ...req, temperature: req.trip.temperature, rain: req.trip.rain };
+  const now = await withTimeout(localWeather(), QUICK_MS);
+  return now ? { ...req, temperature: now.temperature, rain: req.rain || now.kind !== 'dry' } : req;
+}
+
 /** Datum in Ortszeit (nicht UTC – sonst wäre zwischen 0 und 1 Uhr nachts noch „gestern“) */
 function today(at: number) {
   const d = new Date(at);
@@ -86,10 +99,11 @@ function today(at: number) {
 }
 
 /** Nie ewig warten (z. B. kein GPS im Keller, langsames Netz): nach `ms` aufgeben */
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 }
 const STEP_MS = 8000;
+const QUICK_MS = 1500;
 
 /**
  * Wetter am Ort. ask = true fragt nach der Erlaubnis (nur nach einem Tipp des Nutzers).

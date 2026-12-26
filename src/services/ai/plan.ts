@@ -7,8 +7,9 @@
  */
 import { COLORS } from '@/data/catalog';
 import { FABRICS, fabricsForSlot, type FabricId } from '@/data/fabrics';
-import { GARMENTS } from '@/data/garments';
+import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import type { StyleHint } from '@/data/traits';
+import { isExcluded } from '@/services/exclude';
 import { slotCap } from '@/services/products/budget';
 import { plainText } from '@/services/products/shopText';
 import { pieceScore } from '@/services/products/styleScore';
@@ -129,7 +130,7 @@ export function trendPlan(
   const slots = neededSlots(req).filter((s) => !ownSlots.includes(s));
   const styles = req.styles.length ? req.styles : (OCCASION_STYLES[req.occasion ?? 'none'] ?? OCCASION_STYLES.none);
   const start = Math.floor(rand() * styles.length);
-  const avoid = [...avoidedTypes(req.preferences?.notes ?? ''), ...(req.preferences?.avoidTypes ?? [])];
+  const avoid = GARMENT_TYPES.filter((type) => isExcluded(type, req)).concat(avoidedTypes(req.preferences?.notes ?? ''));
   const like = req.preferences?.likeTypes ?? [];
   const t = req.temperature;
   const weatherOk = (type: GarmentType) => {

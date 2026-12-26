@@ -5,6 +5,7 @@
  */
 import { avoidedTypes } from '@/services/ai/intent';
 import type { OutfitPlan } from '@/services/ai/plan';
+import { isExcluded } from '@/services/exclude';
 import type { GarmentType, OutfitRequest } from '@/services/types';
 
 import { bigPiece, CLOTHES_MAX } from './budget';
@@ -22,12 +23,14 @@ const WATCH_WISH =
 
 const wished = (message: string) => WATCH_WISH.test(message.replace(CLOCK_TIME, ' '));
 
-type WatchRequest = Pick<OutfitRequest, 'maxBudget' | 'maxItemPrice' | 'budget' | 'slots' | 'preferences'>;
+type WatchRequest = Pick<
+  OutfitRequest,
+  'gender' | 'temperature' | 'maxBudget' | 'maxItemPrice' | 'budget' | 'exclude' | 'preferences'
+>;
 
 export function watchAllowed(req: WatchRequest, message = ''): boolean {
-  if (req.slots?.length && !req.slots.includes('accessory')) return false;
   if (wished(message)) return !avoidedTypes(message).includes('watch');
-  if (req.preferences?.avoidTypes?.includes('watch') || avoidedTypes(req.preferences?.notes).includes('watch')) return false;
+  if (isExcluded('watch', req) || avoidedTypes(req.preferences?.notes).includes('watch')) return false;
   return req.maxBudget ? req.maxBudget >= WATCH_BUDGET : req.budget === 'luxury';
 }
 
@@ -76,12 +79,12 @@ const BIG_KINDS: Record<BigType, { hint: string; search: string }> = {
 /** was bei einem sehr hohen Budget den Rest tragen darf, ohne einen Wunsch zu brechen (beste Wahl zuerst) */
 function bigTypes(req: WatchRequest, message: string): BigType[] {
   const big = bigPiece('watch', req.maxBudget);
-  if (!big || (req.slots?.length && !req.slots.includes('accessory'))) return [];
-  const never = [...(req.preferences?.avoidTypes ?? []), ...avoidedTypes(req.preferences?.notes), ...avoidedTypes(message)];
+  if (!big) return [];
+  const never = [...avoidedTypes(req.preferences?.notes), ...avoidedTypes(message)];
   const allowed = {
     watch: watchAllowed(req, message),
-    jewelry: !never.includes('jewelry'),
-    bag: !never.includes('bag') && big.aim <= 40_000,
+    jewelry: !never.includes('jewelry') && !isExcluded('jewelry', req),
+    bag: !never.includes('bag') && !isExcluded('bag', req) && big.aim <= 40_000,
   };
   return (Object.keys(BIG_KINDS) as BigType[]).filter((type) => allowed[type]);
 }
@@ -115,7 +118,7 @@ function namedAccessories(said: string): { declined: GarmentType[]; wished: Garm
  * einziges Outfit nah genug ans Budget). Nie gegen einen Wunsch: Schreibt die Person selbst etwas zu Accessoires
  * (`said`: Nachricht, Verlauf, Notizen), gilt der Plan der KI, und ein gewünschter Schal wird nie zur Uhr.
  */
-export function withBigPiece(plans: OutfitPlan[], req: WatchRequest & Pick<OutfitRequest, 'gender'>, said: string): OutfitPlan[] {
+export function withBigPiece(plans: OutfitPlan[], req: WatchRequest, said: string): OutfitPlan[] {
   if (!bigPiece('watch', req.maxBudget)) return plans;
   const { declined, wished } = namedAccessories(said);
   if (plans.some((plan) => plan.pieces.some((p) => bigPiece(p.type, req.maxBudget))))

@@ -323,9 +323,9 @@ export function wishesIn(said: string[]): Wish[] {
   return wishes;
 }
 
-/** Wünsche aus dem ganzen Chat, die zu dieser Anfrage passen. No-Go-Farben gehen immer vor. */
+/** Wünsche aus „Weitere Wünsche“ und dem ganzen Chat, die zu dieser Anfrage passen. No-Go-Farben gehen immer vor. */
 export function chatWishes(body: Pick<StylistRequestBody, 'message' | 'history'>, request: OutfitRequest): Wish[] {
-  const said = (body.history ?? []).filter((m) => m.role === 'user').map((m) => m.text);
+  const said = [request.extra ?? '', ...(body.history ?? []).filter((m) => m.role === 'user').map((m) => m.text)];
   const before = wishesIn(said).map((w) => JSON.stringify(w));
   return wishesIn([...said, body.message ?? ''])
     .filter((w) => !w.type || GARMENTS[w.type].audiences.includes(request.gender))

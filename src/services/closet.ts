@@ -10,7 +10,9 @@
 import { colorIdFromHex } from '@/data/catalog';
 import { allowedForWeather, newId, scoreProduct, seededRandom, sortItems, targetFormality } from '@/services/ai/engine';
 import { postApi } from '@/services/api';
-import { cutOfFit, isNoGo } from '@/services/ownPieces';
+import { closedSlots, isExcluded } from '@/services/exclude';
+import { cutOfFit } from '@/services/ownPieces';
+import { hitsNoGoColor } from '@/services/products/userRules';
 import { fitsWith, styleBreaks } from '@/services/products/styleScore';
 import { currentQuota, quotaFromResponse, readQuota, setQuota, usedUp } from '@/services/quota';
 import { topPreferences } from '@/services/taste';
@@ -265,14 +267,16 @@ export async function buildClosetOutfits(
   req: OutfitRequest,
   opts: { locale: Locale; taste?: TasteProfile; avoid?: string[][]; seed?: number; useAi?: boolean },
 ): Promise<ClosetResult> {
-  const missing = closetMissing(wardrobe);
+  // No-Go-Farben gelten immer (Davin 26.12.), auch wenn es dann kein Outfit gibt
+  const colored = wardrobe.filter((p) => !hitsNoGoColor({ ...p, source: 'demo' }, req.preferences?.avoidColors));
+  const missing = closetMissing(colored);
   if (missing.length) return { outfits: [], missing, ai: false };
   const { locale } = opts;
-  // No-Go-Farben und „trage ich nie“ gelten auch hier, solange der Schrank dann noch ein ganzes Outfit hergibt
-  const allowed = wardrobe.filter((p) => !isNoGo(p, req));
-  const complete =
-    !closetMissing(allowed).length && allowed.some((p) => p.slot === 'shoes') === wardrobe.some((p) => p.slot === 'shoes');
-  const pieces = (complete ? allowed : wardrobe).map((p) => ({ ...p, seen: cutOfFit(p.fit) }));
+  // ausgeschlossene Teile und „trage ich nie“, solange der Schrank dann noch ein ganzes Outfit hergibt
+  const allowed = colored.filter((p) => !isExcluded(p.type, req));
+  const shoes = (list: Product[]) => list.some((p) => p.slot === 'shoes');
+  const complete = !closetMissing(allowed).length && (shoes(allowed) === shoes(colored) || closedSlots(req).includes('shoes'));
+  const pieces = (complete ? allowed : colored).map((p) => ({ ...p, seen: cutOfFit(p.fit) }));
   // ein kleiner Schrank hat nur wenige Kombinationen: dann darf sich etwas wiederholen
   const count = (slot: Slot) => pieces.filter((p) => p.slot === slot).length;
   const avoid = (opts.avoid ?? []).slice(0, Math.max(0, count('top') * count('bottom') - COUNT));
@@ -306,7 +310,7 @@ export async function buildClosetOutfits(
             styleText: req.styleText,
             temperature: req.temperature,
             rain: req.rain,
-            note: [req.note, req.preferences?.notes].filter(Boolean).join('. ') || undefined,
+            note: [req.extra, req.note, req.preferences?.notes].filter(Boolean).join('. ') || undefined,
             colors: req.colors,
           },
           ...(opts.taste && !ownStyle && { taste: topPreferences(opts.taste) }),

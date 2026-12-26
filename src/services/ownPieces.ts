@@ -5,6 +5,7 @@
 import type { TraitId } from '@/data/traits';
 import { allowedForWeather, scoreProduct } from '@/services/ai/engine';
 import { fitsAudience } from '@/services/ai/intent';
+import { isExcluded } from '@/services/exclude';
 import { hitsNoGoColor } from '@/services/products/userRules';
 import type { Fit, OutfitRequest, Product, TasteProfile, WardrobeItem } from '@/services/types';
 
@@ -16,18 +17,17 @@ const CUT: Record<Fit, TraitId[]> = { slim: ['slim'], regular: [], relaxed: ['ov
 /** Die Passform hat die Person selbst angegeben: sie zählt beim Kombinieren wie der Schnitt eines Shop-Teils */
 export const cutOfFit = (fit?: Fit): TraitId[] => (fit ? (CUT[fit] ?? []) : []);
 
-/** eigenes Teil verstößt gegen eine feste Vorgabe aus den Einstellungen (No-Go-Farbe, „trage ich nie“) */
+/** eigenes Teil verstößt gegen eine feste Vorgabe (No-Go-Farbe, ausgeschlossen, „trage ich nie“) */
 export function isNoGo(p: Product, req: OutfitRequest): boolean {
-  const prefs = req.preferences;
   // für fest gewählte eigene Teile gilt die No-Go-Farbe nicht, hier wählt aber die App
-  return !!prefs?.avoidTypes?.includes(p.type) || hitsNoGoColor({ ...p, source: 'demo' }, prefs?.avoidColors);
+  return isExcluded(p.type, req) || hitsNoGoColor({ ...p, source: 'demo' }, req.preferences?.avoidColors);
 }
 
 /** Eigene Teile, die für diese Shopping-Suche infrage kommen: passend zu Wetter und Vorgaben, die besten zuerst */
 export function wardrobeFor(req: OutfitRequest, wardrobe: WardrobeItem[], taste?: TasteProfile): WardrobeItem[] {
   if (!req.useWardrobe) return [];
   return wardrobe
-    .filter((p) => !req.ownItemIds?.includes(p.id) && (!req.slots?.length || req.slots.includes(p.slot)))
+    .filter((p) => !req.ownItemIds?.includes(p.id))
     .filter((p) => fitsAudience(p, req.gender) && allowedForWeather(p, req) && !isNoGo(p, req))
     .map((p) => ({ p, s: scoreProduct(p, req, taste) }))
     .sort((a, b) => b.s - a.s)

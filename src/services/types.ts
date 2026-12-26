@@ -4,6 +4,7 @@
  */
 
 import type { FabricId } from '@/data/fabrics';
+import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import type { TraitId } from '@/data/traits';
 
 export type Locale = 'de' | 'en';
@@ -117,6 +118,15 @@ export interface AppSizes {
   out: string[];
 }
 
+/** Wetter für eine Reise (Davin 26.12.), beim Einstellen einmal nachgesehen */
+export interface Trip {
+  place: string;
+  /** 1 bis 12; null = in den nächsten Tagen */
+  month: number | null;
+  temperature: number;
+  rain: boolean;
+}
+
 /** Was die Person auf der Startseite einstellt. */
 export type ClothingSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL' | '3XL';
 /** Schuhgrößen (EU), die man einstellen kann */
@@ -152,8 +162,18 @@ export interface OutfitRequest {
   ownItemIds?: string[];
   /** Schalter „Meinen Kleiderschrank einbeziehen“: die KI darf eigene Teile mit neuen kombinieren */
   useWardrobe?: boolean;
-  /** Welche Teile die Person braucht (leer = passend zu Wetter und Anlass) */
+  /** Arten, die in keinem Outfit vorkommen sollen (Davin 26.12., statt der Auswahl „Welche Teile“), s. exclude.ts */
+  exclude?: GarmentType[];
+  /** nur noch aus älteren Fassungen: die gewählten Bereiche; normalizeRequest macht daraus `exclude` */
   slots?: Slot[];
+  /** Stile aus der Sammlung (Namen aus data/moreStyles.ts), z. B. „Y2K“; zählen wie `styles` */
+  looks?: string[];
+  /** „Kein Limit“ bewusst gewählt; ohne das und ohne `maxBudget` ist das Budget noch offen */
+  noLimit?: boolean;
+  /** „Weitere Wünsche“ im Formular, eigene Worte */
+  extra?: string | null;
+  /** Reise: das Wetter gilt für diesen Ort und Zeitraum statt für hier und heute */
+  trip?: Trip | null;
   /** Eigene Vorlieben aus den Einstellungen (gelten immer) */
   preferences?: Preferences | null;
 }
@@ -290,6 +310,9 @@ export const emptyTaste = (): TasteProfile => ({
 
 /** so lang darf der Stil in eigenen Worten sein */
 export const STYLE_TEXT_MAX = 200;
+export const EXTRA_MAX = 300;
+/** so viele Stile lassen sich mischen */
+export const MAX_STYLES = 3;
 
 export const defaultRequest = (): OutfitRequest => ({
   gender: 'women',
@@ -305,7 +328,16 @@ export const defaultRequest = (): OutfitRequest => ({
   rain: false,
   fabrics: [],
   ownItemIds: [],
+  exclude: [],
+  looks: [],
 });
+
+/** Pflichtangaben auf der Startseite, die noch fehlen (Davin 26.12.): Stil (angetippt, beschrieben, als Foto) und Budget */
+export function missingFields(r: OutfitRequest, hasPhotos: boolean): ('style' | 'budget')[] {
+  const style = hasPhotos || !!r.styles.length || !!r.looks?.length || !!r.styleText?.trim();
+  const budget = r.maxBudget !== null || !!r.noLimit;
+  return [...(style ? [] : ['style' as const]), ...(budget ? [] : ['budget' as const])];
+}
 
 /** Ältere gespeicherte Anfragen (z. B. mit "unisex") in die aktuelle Form bringen. */
 export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): OutfitRequest {
@@ -321,8 +353,12 @@ export function normalizeRequest(r: Partial<OutfitRequest> | null | undefined): 
   merged.fabrics = merged.fabrics ?? [];
   merged.styleText = merged.styleText?.trim().slice(0, STYLE_TEXT_MAX) || null;
   merged.ownItemIds = merged.ownItemIds ?? [];
-  const allSlots: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
-  merged.slots = Array.isArray(merged.slots) ? allSlots.filter((s) => merged.slots!.includes(s)) : [];
+  const chosen = Array.isArray(r?.slots) ? r.slots : [];
+  merged.exclude = Array.isArray(r?.exclude)
+    ? GARMENT_TYPES.filter((t) => r.exclude!.includes(t))
+    : GARMENT_TYPES.filter((t) => chosen.length && !chosen.includes(GARMENTS[t].slot));
+  merged.looks = Array.isArray(merged.looks) ? merged.looks.map(String).slice(0, MAX_STYLES) : [];
+  merged.extra = merged.extra?.trim().slice(0, EXTRA_MAX) || null;
   const p = merged.preferences;
   merged.preferences =
     p &&

@@ -105,13 +105,13 @@ export const REQUIRED: Slot[] = ['top', 'bottom', 'shoes'];
 
 /**
  * Vollständiges Outfit: genau ein Paar Schuhe, ein Oberteil, ein Unterteil, und kein Teil auf dem falschen Platz.
- * wanted = nur diese Bereiche hat die Person bestellt. Eigene Teile aus dem Schrank sind immer richtig
+ * closed = diese Bereiche hat die Person ausgeschlossen (exclude.ts). Eigene Teile aus dem Schrank sind immer richtig
  * (auch zwei eigene Oberteile übereinander).
  */
-export function completeLook(items: Product[], wanted: Slot[] = []): boolean {
+export function completeLook(items: Product[], closed: Slot[] = []): boolean {
   const own = (p: Product) => p.source === 'own';
   return (
-    REQUIRED.filter((s) => !wanted.length || wanted.includes(s)).every((s) => {
+    REQUIRED.filter((s) => !closed.includes(s)).every((s) => {
       const there = items.filter((p) => p.slot === s);
       return there.length === 1 || (there.length > 1 && there.every(own));
     }) && !items.some((p) => !own(p) && wrongKind(p))

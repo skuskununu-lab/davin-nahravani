@@ -13,7 +13,15 @@ import { holdDone, tap } from './ui';
 
 export const HOLD_MS = 1000;
 
-export function HoldButton({ title, hint, onHold }: { title: string; hint: string; onHold: () => void }) {
+interface Props {
+  title: string;
+  hint: string;
+  onHold: () => void;
+  /** fehlt noch etwas, füllt sich der Knopf gar nicht erst */
+  canStart?: () => boolean;
+}
+
+export function HoldButton({ title, hint, onHold, canStart = () => true }: Props) {
   const styles = useStyles();
   const fill = useSharedValue(0);
   const [holding, setHolding] = useState(false);
@@ -26,6 +34,7 @@ export function HoldButton({ title, hint, onHold }: { title: string; hint: strin
   };
   const start = () => {
     tap();
+    if (!canStart()) return;
     setHolding(true);
     fill.set(
       // „Bewegung reduzieren“ würde die Füllung überspringen, dann löste schon eine Berührung aus
@@ -51,7 +60,7 @@ export function HoldButton({ title, hint, onHold }: { title: string; hint: strin
         accessibilityLabel={title}
         // Vorlese-Funktion: dort geht Halten nicht, ein Doppeltipp genügt
         accessibilityActions={[{ name: 'activate' }]}
-        onAccessibilityAction={onHold}
+        onAccessibilityAction={() => canStart() && onHold()}
         style={styles.button}
       >
         <Animated.View style={[styles.fill, fillStyle]} />

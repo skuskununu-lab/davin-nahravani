@@ -28,7 +28,9 @@ import { appleCodeForDeletion } from '@/services/auth';
 import { ownedTypes } from '@/services/ai/intent';
 import { toShown } from '@/services/ai/shown';
 import { buildClosetOutfits } from '@/services/closet';
+import { closedSlots } from '@/services/exclude';
 import { wardrobeFor } from '@/services/ownPieces';
+import { withWeather } from '@/services/weather';
 import { localDay, rememberForDaily } from '@/services/daily';
 import { withStyleWords } from '@/services/niches';
 import { smallTalk } from '@/services/smallTalk';
@@ -462,7 +464,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saved: savedOutfits,
       // unvollständige Outfits aus älteren Fassungen (z. B. zwei Paar Schuhe) nicht mehr zeigen; Gespeichertes bleibt unberührt
       looks: (await loadJsonSplit<Outfit[]>(keys.looks(u.id), [])).filter(
-        (o) => o.items.every((p) => p.source === 'own') || completeLook(o.items, o.request.slots),
+        (o) => o.items.every((p) => p.source === 'own') || completeLook(o.items, closedSlots(normalizeRequest(o.request))),
       ),
       wishlist: await loadJson<WishItem[]>(keys.wishlist(u.id), []),
       ratings: await loadJson<Record<string, Rating>>(keys.ratings(u.id), {}),
@@ -473,10 +475,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       formRefs: (await loadJsonSplit<ReferenceImage[]>(keys.formRefs(u.id), [])).map((r) =>
         r.base64 ? { ...r, uri: `data:${r.mimeType ?? 'image/jpeg'};base64,${r.base64}` } : r,
       ),
-      // „Budget pro Teil“ gibt es im Formular nicht mehr
+      // „Budget pro Teil“ gibt es im Formular nicht mehr; selbst eingestelltes Wetter galt nur für damals
       request: normalizeRequest({
         ...(await loadJson<Partial<OutfitRequest> | null>(keys.form(u.id), null)),
         maxItemPrice: null,
+        temperature: null,
+        rain: false,
       }),
       // Wer schon Outfits gespeichert hat, ist kein neuer Nutzer → kein Quiz mehr
       onboarded: (await loadJson<boolean | null>(keys.onboarded(u.id), null)) ?? savedOutfits.length > 0,
@@ -603,7 +607,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   /** gemeinsamer Weg für Formular und Chat */
   const runStylist = useCallback(
     async (
-      opts: Round & {
+      asked: Round & {
         askFirst?: boolean;
         /** nur das Budget ist neu: gezeigte Outfits, die jetzt passen, bleiben stehen (nowFitting) */
         newBudget?: number;
@@ -614,7 +618,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // null = Anfrage zählt nicht mehr (z. B. inzwischen abgemeldet)
       const run = runs.current();
       const progress = startProgress();
+      const fresh = await withWeather(asked.request);
       const { taste: tst, locale: loc, wardrobe: wr, preferences: prefs } = latest.current;
+      // was fest dabei sein soll, ist damit nicht mehr ausgeschlossen
+      const fixed = [
+        ...wr.filter((w) => (asked.ownIds ?? fresh.ownItemIds)?.includes(w.id)),
+        ...(asked.wishItems ?? []),
+      ].map((p) => p.type);
+      const opts = { ...asked, request: { ...fresh, exclude: fresh.exclude?.filter((type) => !fixed.includes(type)) } };
       const images = (opts.images ?? [])
         .filter((i) => i.base64)
         .map((i) => ({
@@ -968,7 +979,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!run) return { ok: false, missing: [] };
       try {
         // Anlass, Style, Wetter und Budget kommen von der Startseite
-        const req = normalizeRequest({ ...form, ownItemIds: [], preferences: prefs });
+        const req = await withWeather(normalizeRequest({ ...form, ownItemIds: [], preferences: prefs }));
         const idsOf = (list: Outfit[]) => list.filter((o) => o.closet).map((o) => o.items.map((p) => p.id));
         const avoid = [...closetShown.current, ...(closetShown.current.length ? [] : idsOf(previous ?? []))];
         const res = await buildClosetOutfits(wr, req, { locale: loc, taste: tst, avoid });
@@ -1063,7 +1074,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           gender: genders[0] ?? base.gender,
           // nur diese Teile fest; Rest wie im Formular
           ownItemIds: [],
-          slots: [],
         });
         // Oberteil, Hose oder Rock und Schuhe selbst gewählt: das ist schon ein ganzes Outfit
         if (completeLook(products)) {

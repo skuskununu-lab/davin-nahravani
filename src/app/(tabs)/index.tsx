@@ -2,7 +2,8 @@
  * Startseite (Davin 22.12. abends: Aufbau und Farben vom ersten Design, dazu alles Neue, etwas ruhiger):
  *  - Hero-Karte mit Begrüßung und einem ruhigen Kleidungsbild
  *  - Anlass: ein Tipp auf eine Kachel wählt nur aus, noch ein Tipp nimmt die Wahl zurück; erstellt wird mit dem Knopf unten
- *  - Formular (Stil zum Antippen oder in eigenen Worten, Stil-Beispiele, Budget-Regler, Wetter; der Rest unter „Mehr Wünsche“)
+ *  - Schalter „Meinen Kleiderschrank einbeziehen“ gleich darunter (Davin 26.12.)
+ *  - Formular: Stil und Budget sind Pflicht, Stil-Beispiele freiwillig, Wetter von selbst; der Rest unter „Weitere Optionen“
  *  - Knopf "Outfits erstellen" bleibt unten immer sichtbar
  * Der KI-Chat hat einen eigenen Tab.
  */
@@ -11,34 +12,37 @@ import { router, useIsFocused } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { AppState, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AlienGame } from '@/components/game/AlienGame';
-import { ColorSwatches } from '@/components/ColorSwatches';
+import { ClosetCard } from '@/components/ClosetCard';
+import { ColorSwatches, type ColorMode } from '@/components/ColorSwatches';
+import { ExcludePicker } from '@/components/ExcludePicker';
 import { HoldButton } from '@/components/HoldButton';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Logo } from '@/components/Logo';
-import { ProductImage } from '@/components/ProductImage';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { MiniLook } from '@/components/MiniLook';
 import { RefPhotos } from '@/components/RefPhotos';
-import { AGE_STOPS, BUDGET_STOPS, budgetFineStep, HOME_STYLES, SHOE_STOPS, SIZE_STOPS } from '@/data/options';
+import { AGE_STOPS, BUDGET_STOPS, budgetFineStep, SHOE_STOPS, SIZE_STOPS } from '@/data/options';
 import { StepSlider } from '@/components/StepSlider';
-import { Stepper } from '@/components/Stepper';
+import { StylePicker } from '@/components/StylePicker';
+import { WeatherPicker, weatherMode } from '@/components/WeatherPicker';
 import { Badge, Button, Card, Chip, ChipRow, Field, T, formatPrice, tap } from '@/components/ui';
 import { CLOTHING_SIZES } from '@/data/age';
 import { COLORS } from '@/data/catalog';
 import { FABRICS, findFabrics } from '@/data/fabrics';
+import { homeStyles, isPicked, styleLabel, togglePick } from '@/data/moreStyles';
 import { MOOD_PHOTOS, OCCASION_PHOTOS } from '@/data/photos';
-import { toggleOwn } from '@/services/closet';
+import { pieceGroups } from '@/data/pieceGroups';
 import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import { withStyleWords } from '@/services/niches';
-import { STYLE_TEXT_MAX, type Audience, type OccasionId, type Outfit, type Slot } from '@/services/types';
+import { EXTRA_MAX, missingFields, STYLE_TEXT_MAX, type Audience, type OccasionId, type Outfit } from '@/services/types';
 import { localWeather, locationState, type LocalWeather } from '@/services/weather';
 import { quotaHit, useQuota } from '@/services/quota';
 import { track } from '@/services/stats';
@@ -73,17 +77,26 @@ const QUICK: {
   { occasion: 'interview', bg: '#E6E3DA' },
 ];
 
-const PIECE_SLOTS: Slot[] = ['head', 'outer', 'top', 'bottom', 'shoes', 'accessory'];
+const toggle = <T,>(list: T[], value: T): T[] =>
+  list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
-function toggle<T>(list: T[], value: T, max = 99): T[] {
-  if (list.includes(value)) return list.filter((v) => v !== value);
-  return [...list, value].slice(-max);
+interface SectionProps {
+  label: string;
+  /** Pflichtangabe: dezenter Stern */
+  required?: boolean;
+  /** Pflichtangabe, die beim Erstellen noch gefehlt hat */
+  missing?: boolean;
+  children: React.ReactNode;
 }
 
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
+function Section({ label, required, missing, children }: SectionProps) {
+  const colors = useColors();
   return (
     <View style={{ gap: spacing.md }}>
-      <T variant="label">{label}</T>
+      <T variant="label" style={missing && { color: colors.danger }}>
+        {label}
+        {required && ' *'}
+      </T>
       {children}
     </View>
   );
@@ -124,7 +137,6 @@ export default function HomeScreen() {
     busy,
     aiMode,
     productMode,
-    wardrobe,
     lastNotice,
     formRefs,
     addFormRefs,
@@ -137,9 +149,20 @@ export default function HomeScreen() {
   const [failed, setFailed] = useState(false);
   const outfitsQuota = useQuota().quota?.outfits;
   const [more, setMore] = useState(false);
-  const ownIds = request.ownItemIds ?? [];
-  // dazu die, die man im Einstieg gewählt hat
-  const styleList = [...HOME_STYLES, ...request.styles.filter((s) => !HOME_STYLES.includes(s))];
+  const [picking, setPicking] = useState(false);
+  const [colorMode, setColorMode] = useState<ColorMode>('like');
+  const needs = missingFields(request, formRefs.length > 0);
+  const [asked, setAsked] = useState(false);
+  const shown = asked ? needs : [];
+  const page = useRef<KeyboardAwareScrollViewRef>(null);
+  const tops = useRef({ page: 0, form: 0, style: 0, budget: 0 });
+  const canStart = () => {
+    setAsked(needs.length > 0);
+    if (!needs.length) return true;
+    const { page: top, form, [needs[0]]: field } = tops.current;
+    page.current?.scrollTo({ y: Math.max(0, top + form + field - 60), animated: true });
+    return false;
+  };
   const [fabricQuery, setFabricQuery] = useState('');
   const [allFabrics, setAllFabrics] = useState(false);
   const foundFabrics = findFabrics(fabricQuery);
@@ -223,18 +246,18 @@ export default function HomeScreen() {
   const dayPart = hour >= 5 && hour < 11 ? 'morning' : hour >= 17 && hour < 23 ? 'evening' : 'day';
   const locale = i18n.language === 'en' ? 'en' : 'de';
 
-  // Kurze Zeile unter „Mehr Wünsche“: was dort gerade eingestellt ist
+  // Kurze Zeile unter „Weitere Optionen“: was dort gerade eingestellt ist
+  const excluded = pieceGroups(request.gender).filter((g) => g.types.every((type) => request.exclude?.includes(type)));
   const moreSummary = [
+    excluded.length ? t('home.moreNoGo', { colors: excluded.map((g) => t(g.label)).join(', ') }) : null,
     request.age ? t('home.years', { n: request.age }) : null,
     request.size ?? null,
     request.shoeSize ? t('home.shoes', { n: request.shoeSize }) : null,
-    (request.slots ?? []).length ? t('home.morePieces', { count: (request.slots ?? []).length }) : null,
     ...request.fabrics.map((f) => FABRICS[f]?.name[locale]),
     preferences.avoidColors.length
       ? t('home.moreNoGo', { colors: preferences.avoidColors.map((c) => COLORS[c]?.name[locale] ?? c).join(', ') })
       : null,
-    request.useWardrobe && wardrobe.length ? t('home.moreWardrobe') : null,
-    ownIds.length ? t('home.moreOwn', { count: ownIds.length }) : null,
+    request.extra?.trim() || null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -295,15 +318,13 @@ export default function HomeScreen() {
       clearTimeout(fallback);
     };
   }, [now]);
-  const askLocation = async (fillForm = false) => {
+  const askLocation = async () => {
     tap();
     const w = await localWeather(true);
     const state = await locationState();
     setLocState(state);
     setNoWeather(!w && state === 'granted');
-    if (!w) return;
-    setWeather(w);
-    if (fillForm) updateRequest({ temperature: w.temperature, rain: w.kind !== 'dry' });
+    if (w) setWeather(w);
   };
   const dailyTemperature = weather ? weather.temperature : request.temperature;
   const dailyRain = weather ? weather.kind !== 'dry' : request.rain;
@@ -325,7 +346,9 @@ export default function HomeScreen() {
         maxItemPrice: null,
         fabrics: [],
         ownItemIds: [],
-        slots: [],
+        exclude: [],
+        extra: null,
+        trip: null,
       },
       locale,
       today,
@@ -354,9 +377,25 @@ export default function HomeScreen() {
         .filter(Boolean)
         .join(' · ')
     : null;
+  // Womit die KI rechnet: selbst eingestellt, Reise oder das Wetter hier und heute
+  const weatherBy = weatherMode(request);
+  const canAsk = weatherBy === 'auto' && !weather && locState === 'ask';
+  const degrees = (temperature: number, rain: boolean) => `${temperature} °C${rain ? `, ${t('home.rain')}` : ''}`;
+  const weatherText = canAsk
+    ? t('home.useLocation')
+    : weatherBy === 'manual'
+      ? t('weather.manualLine', { weather: degrees(request.temperature!, request.rain) })
+      : request.trip
+        ? [
+            request.trip.place,
+            t(request.trip.month ? `weather.month_${request.trip.month}` : 'weather.soon'),
+            degrees(request.trip.temperature, request.trip.rain),
+          ].join(' · ')
+        : (weatherLine ?? t('weather.autoNone'));
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <KeyboardAwareScrollView
+        ref={page}
         contentContainerStyle={[styles.scroll, game && styles.scrollGame]}
         keyboardShouldPersistTaps="handled"
         bottomOffset={24}
@@ -441,6 +480,8 @@ export default function HomeScreen() {
             ))}
           </View>
 
+          <ClosetCard />
+
           <View style={styles.quickHead}>
             <T variant="title" style={styles.headTitle}>
               {t('home.occasion')}
@@ -503,7 +544,7 @@ export default function HomeScreen() {
           })}
         </ScrollView>
 
-        <View style={styles.inner}>
+        <View style={styles.inner} onLayout={(e) => (tops.current.page = e.nativeEvent.layout.y)}>
           {daily && (
             <Animated.View entering={FadeInDown.delay(150).duration(400)} style={[styles.daily, shadowStrong]}>
               <Pressable
@@ -557,30 +598,38 @@ export default function HomeScreen() {
             </T>
           </View>
 
+          <View onLayout={(e) => (tops.current.form = e.nativeEvent.layout.y)}>
           <Card style={[styles.form, shadowStrong]}>
-            {/* Davin 22.12.: 5 Richtungen zum Antippen, dazu auf Wunsch eigene Worte oder Bilder */}
-            <Section label={t('home.style')}>
-              <ChipRow>
-                {styleList.map((s) => (
+            {/* Davin 26.12.: nur Stil und Budget müssen sein, alles andere entscheidet sonst die KI */}
+            <View onLayout={(e) => (tops.current.style = e.nativeEvent.layout.y)}>
+              <Section label={t('home.style')} required missing={shown.includes('style')}>
+                <ChipRow>
+                  {homeStyles(request).map((style) => (
+                    <Chip
+                      key={style.name}
+                      label={styleLabel(style, locale)}
+                      selected={isPicked(request, style)}
+                      onPress={() => updateRequest(togglePick(request, style))}
+                    />
+                  ))}
                   <Chip
-                    key={s}
-                    label={t(`styles.${s}`)}
-                    selected={request.styles.includes(s)}
-                    onPress={() => updateRequest({ styles: toggle(request.styles, s, 3) })}
+                    label={t('home.moreStyles')}
+                    onPress={() => setPicking(true)}
+                    leading={<Ionicons name="search" size={15} color={colors.inkSoft} />}
                   />
-                ))}
-              </ChipRow>
-              <Field
-                value={request.styleText ?? ''}
-                onChangeText={(text) => updateRequest({ styleText: text })}
-                placeholder={t('home.stylePlaceholder')}
-                accessibilityLabel={t('home.style')}
-                maxLength={STYLE_TEXT_MAX - 40} // Platz für die angetippten Richtungen
-                multiline
-                submitBehavior="blurAndSubmit"
-                returnKeyType="done"
-              />
-            </Section>
+                </ChipRow>
+                <Field
+                  value={request.styleText ?? ''}
+                  onChangeText={(text) => updateRequest({ styleText: text })}
+                  placeholder={t('home.stylePlaceholder')}
+                  accessibilityLabel={t('home.styleOwn')}
+                  maxLength={STYLE_TEXT_MAX - 60} // Platz für die angetippten Richtungen
+                  multiline
+                  submitBehavior="blurAndSubmit"
+                  returnKeyType="done"
+                />
+              </Section>
+            </View>
 
             {/* Davin 21.12. abends: eins der wichtigsten Felder → direkt sichtbar, nicht eingeklappt */}
             <Section label={t('home.looks')}>
@@ -588,56 +637,46 @@ export default function HomeScreen() {
               <T variant="small">{isRealAi(aiMode) ? t('refs.hintClaude') : t('refs.hintDemo')}</T>
             </Section>
 
-            <Section label={t('home.budget')}>
-              <StepSlider
-                onSlidingChange={setSliding}
-                stops={BUDGET_STOPS}
-                fineStep={budgetFineStep}
-                value={request.maxBudget}
-                onChange={(v) => updateRequest({ maxBudget: v, maxItemPrice: null })}
-                format={money}
-                accessibilityLabel={t('home.budgetOutfitLabel')}
+            <View onLayout={(e) => (tops.current.budget = e.nativeEvent.layout.y)}>
+              <Section label={t('home.budget')} required missing={shown.includes('budget')}>
+                <StepSlider
+                  onSlidingChange={setSliding}
+                  stops={BUDGET_STOPS}
+                  fineStep={budgetFineStep}
+                  value={request.maxBudget}
+                  unset={needs.includes('budget') ? { label: t('home.budgetChoose'), start: 150 } : undefined}
+                  onChange={(v) => updateRequest({ maxBudget: v, noLimit: v === null, maxItemPrice: null })}
+                  format={money}
+                  accessibilityLabel={t('home.budgetOutfitLabel')}
+                />
+              </Section>
+            </View>
+
+            {/* Wetter kommt von selbst; ändern lässt es sich unter „Weitere Optionen“ */}
+            <Pressable
+              onPress={() => {
+                if (canAsk) void askLocation();
+                else {
+                  tap();
+                  setMore(true);
+                }
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('home.weather')}: ${weatherText}`}
+              hitSlop={6}
+              style={({ pressed }) => [styles.weatherRow, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons
+                name={weatherBy === 'trip' ? 'airplane-outline' : canAsk ? 'location-outline' : 'partly-sunny-outline'}
+                size={18}
+                color={canAsk ? colors.accent : colors.inkSoft}
               />
-            </Section>
+              <T variant="small" style={[{ flex: 1 }, canAsk && styles.link]}>
+                {weatherText}
+              </T>
+            </Pressable>
 
-            <Section label={t('home.weather')}>
-              <View style={styles.weatherRow}>
-                <Stepper
-                  value={request.temperature}
-                  onChange={(v) => updateRequest({ temperature: v })}
-                  step={() => 1}
-                  min={-30}
-                  max={45}
-                  start={15}
-                  unit="°C"
-                  allowNegative
-                  accessibilityLabel={t('home.temperature')}
-                  decreaseLabel={t('home.colder')}
-                  increaseLabel={t('home.warmer')}
-                  inputWidth={44}
-                />
-                {locState !== 'denied' && locState !== 'unknown' && (
-                  <Chip
-                    label={t('home.weatherHere')}
-                    selected={
-                      !!weather && request.temperature === weather.temperature && request.rain === (weather.kind !== 'dry')
-                    }
-                    onPress={() => askLocation(true)}
-                    leading={<Ionicons name="location-outline" size={15} color={colors.inkSoft} />}
-                  />
-                )}
-                <Chip
-                  label={t('home.rain')}
-                  selected={request.rain}
-                  onPress={() => updateRequest({ rain: !request.rain })}
-                  leading={<Ionicons name="rainy-outline" size={15} color={request.rain ? colors.onInk : colors.inkSoft} />}
-                />
-              </View>
-              {noWeather && <T variant="small">{t('home.weatherNone')}</T>}
-            </Section>
-
-            {/* Davin 20.12.: Formular ruhiger – Anlass, Stil, Budget und Wetter sofort sichtbar,
-                alles andere unter „Mehr Wünsche“ (nichts entfernt, nur eingeklappt). */}
+            {/* Davin 20.12.: Formular ruhiger – alles Freiwillige steht eingeklappt darunter */}
             <Pressable
               onPress={() => {
                 tap();
@@ -649,17 +688,28 @@ export default function HomeScreen() {
             >
               <View style={{ flex: 1, gap: 2 }}>
                 <T style={styles.moreTitle}>{t('home.more')}</T>
-                {!!moreSummary && (
-                  <T variant="small" numberOfLines={2}>
-                    {moreSummary}
-                  </T>
-                )}
+                <T variant="small" numberOfLines={2}>
+                  {moreSummary || t('home.moreHint')}
+                </T>
               </View>
               <Ionicons name={more ? 'chevron-up' : 'chevron-down'} size={20} color={colors.inkSoft} />
             </Pressable>
 
             {more && (
               <Animated.View entering={FadeInDown.duration(220)} style={styles.moreBody}>
+                <Section label={t('home.exclude')}>
+                  <ExcludePicker
+                    gender={request.gender}
+                    exclude={request.exclude ?? []}
+                    never={preferences.avoidTypes ?? []}
+                    onChange={(exclude) => updateRequest({ exclude })}
+                  />
+                </Section>
+
+                <Section label={t('home.weather')}>
+                  <WeatherPicker value={request} onChange={updateRequest} autoText={weatherLine ?? t('weather.autoNone')} />
+                </Section>
+
                 <Section label={t('home.aboutYou')}>
                   <View style={styles.budgetItem}>
                     <T variant="small" style={styles.budgetLabel}>
@@ -707,19 +757,6 @@ export default function HomeScreen() {
                   </View>
                 </Section>
 
-                <Section label={t('home.pieces')}>
-                  <ChipRow>
-                    {PIECE_SLOTS.map((s) => (
-                      <Chip
-                        key={s}
-                        label={t(s === 'bottom' && request.gender === 'men' ? 'pieceChoice.bottom_men' : `pieceChoice.${s}`)}
-                        selected={(request.slots ?? []).includes(s)}
-                        onPress={() => updateRequest({ slots: toggle(request.slots ?? [], s) })}
-                      />
-                    ))}
-                  </ChipRow>
-                </Section>
-
                 {/* Davin 22.12.: alle Stoffe, mit Suche */}
                 <Section label={t('home.fabrics')}>
                   <Field
@@ -757,74 +794,67 @@ export default function HomeScreen() {
                   )}
                 </Section>
 
-                {/* Davin 25.12.: No-Go-Farben direkt im Formular, gleiche Auswahl wie in den Einstellungen */}
-                <Section label={t('settings.avoidColors')}>
-                  <T variant="small">{t('settings.avoidHint')}</T>
-                  <ColorSwatches mode="avoid" onlyAvoid />
+                {/* Davin 25./26.12.: gleiche Auswahl wie in den Einstellungen; Wunsch und Verbot klar getrennt */}
+                <Section label={t('settings.colors')}>
+                  <ChipRow>
+                    {(['like', 'avoid'] as ColorMode[]).map((mode) => (
+                      <Chip
+                        key={mode}
+                        label={t(`settings.${mode}Colors`)}
+                        selected={colorMode === mode}
+                        onPress={() => setColorMode(mode)}
+                        leading={
+                          <Ionicons
+                            name={mode === 'like' ? 'heart' : 'close'}
+                            size={15}
+                            color={colorMode === mode ? colors.onInk : mode === 'like' ? colors.success : colors.danger}
+                          />
+                        }
+                      />
+                    ))}
+                  </ChipRow>
+                  <T variant="small">{t(`settings.${colorMode}Hint`)}</T>
+                  <ColorSwatches mode={colorMode} />
                 </Section>
 
-                <Section label={t('home.own')}>
-                  {wardrobe.length ? (
-                    <>
-                      <View style={styles.switchRow}>
-                        <View style={{ flex: 1 }}>
-                          <T variant="heading" style={{ fontSize: 16 }}>
-                            {t('home.ownSwitch')}
-                          </T>
-                          <T variant="small">{t('home.ownSwitchHint')}</T>
-                        </View>
-                        <Switch
-                          value={!!request.useWardrobe}
-                          onValueChange={(v) => updateRequest({ useWardrobe: v })}
-                          trackColor={{ true: colors.accent, false: colors.line }}
-                          accessibilityLabel={t('home.ownSwitch')}
-                        />
-                      </View>
-                      <T variant="small">{t('home.ownHint')}</T>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ownRow}>
-                        {wardrobe.map((item) => {
-                          const selected = ownIds.includes(item.id);
-                          return (
-                            <Pressable
-                              key={item.id}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected }}
-                              accessibilityLabel={item.name[locale]}
-                              onPress={() => updateRequest({ ownItemIds: toggleOwn(ownIds, item, wardrobe) })}
-                              style={[styles.ownTile, selected && styles.ownTileSelected]}
-                            >
-                              <ProductImage product={item} artSize={40} style={StyleSheet.absoluteFill} cutout />
-                              {selected && (
-                                <View style={styles.ownCheck}>
-                                  <Ionicons name="checkmark" size={14} color={colors.onInk} />
-                                </View>
-                              )}
-                            </Pressable>
-                          );
-                        })}
-                      </ScrollView>
-                    </>
-                  ) : (
-                    <Pressable onPress={() => router.navigate('/wardrobe')} accessibilityRole="link" style={styles.ownEmpty}>
-                      <T variant="small">{t('home.ownEmpty')}</T>
-                      <T style={styles.link}>{t('home.ownOpen')}</T>
-                    </Pressable>
-                  )}
+                <Section label={t('home.extra')}>
+                  <Field
+                    value={request.extra ?? ''}
+                    onChangeText={(text) => updateRequest({ extra: text })}
+                    placeholder={t('home.extraPlaceholder')}
+                    accessibilityLabel={t('home.extra')}
+                    maxLength={EXTRA_MAX}
+                    multiline
+                    submitBehavior="blurAndSubmit"
+                    returnKeyType="done"
+                  />
                 </Section>
               </Animated.View>
             )}
 
+            <T variant="small">{t('home.required')}</T>
             <Button
               title={t('home.reset')}
               variant="ghost"
               small
               onPress={() => {
                 resetRequest();
+                setAsked(false);
               }}
             />
           </Card>
+          </View>
         </View>
       </KeyboardAwareScrollView>
+      <StylePicker
+        visible={picking}
+        picks={request}
+        onChange={updateRequest}
+        onOwnWords={(text) =>
+          updateRequest({ styleText: [request.styleText?.trim(), text].filter(Boolean).join(', ').slice(0, STYLE_TEXT_MAX - 60) })
+        }
+        onClose={() => setPicking(false)}
+      />
 
       <View style={styles.ctaBar} pointerEvents="box-none">
         <LinearGradient
@@ -842,6 +872,13 @@ export default function HomeScreen() {
                 {lastNotice ?? t('home.nothingFound')}
               </T>
             </Pressable>
+          </Animated.View>
+        )}
+        {shown.length > 0 && !busy && (
+          <Animated.View entering={FadeInDown.duration(250)} style={[styles.notice, shadowStrong]}>
+            <T variant="small" style={{ color: colors.ink }} accessibilityLiveRegion="polite">
+              {t(`home.missing_${shown.length > 1 ? 'both' : shown[0]}`)}
+            </T>
           </Animated.View>
         )}
         {game ? (
@@ -886,7 +923,7 @@ export default function HomeScreen() {
           {busy || opening ? (
             <ProgressBar variant="pill" />
           ) : (
-            <HoldButton title={t('home.create')} hint={t('home.holding')} onHold={() => onCreate()} />
+            <HoldButton title={t('home.create')} hint={t('home.holding')} canStart={canStart} onHold={() => onCreate()} />
           )}
         </View>
       </View>
@@ -998,36 +1035,8 @@ const useStyles = makeStyles((colors) =>
     moreBody: { gap: spacing.xl },
     budgetLabel: { color: colors.inkSoft },
     budgetItem: { gap: 2 },
-    weatherRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      flexWrap: 'wrap',
-    },
-    switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    ownRow: { gap: spacing.sm, paddingVertical: 2 },
-    ownTile: {
-      width: 72,
-      height: 88,
-      borderRadius: radius.sm,
-      overflow: 'hidden',
-      borderWidth: 2,
-      borderColor: 'transparent',
-    },
-    ownTileSelected: { borderColor: colors.ink },
-    ownCheck: {
-      position: 'absolute',
-      top: 4,
-      right: 4,
-      width: 22,
-      height: 22,
-      borderRadius: 11,
-      backgroundColor: colors.ink,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
+    weatherRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     fabricAll: { alignSelf: 'flex-start' },
-    ownEmpty: { gap: spacing.xs, alignItems: 'flex-start' },
     link: { color: colors.accent, fontWeight: '600', fontSize: 14 },
     ctaBar: {
       position: 'absolute',

@@ -75,7 +75,7 @@ describe('was mitgeht', () => {
     expect(ids(req({ ownItemIds: ['meine-jeans'] }))).not.toContain('meine-jeans');
     expect(ids(req({ temperature: 26 }))).not.toContain('mein-mantel');
     expect(ids(req({ preferences: { ...emptyPreferences(), avoidColors: ['black'] } }))).not.toContain('meine-jeans');
-    expect(ids(req({ slots: ['shoes'] }))).toEqual(['meine-sneaker']);
+    expect(ids(req({ exclude: ['coat', 'jeans'] }))).toEqual(['meine-sneaker']);
   });
 
   it('die KI bekommt die Liste nur mit Schalter, nie bei Rückfragen', () => {

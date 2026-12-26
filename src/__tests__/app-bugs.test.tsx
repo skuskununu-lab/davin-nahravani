@@ -8,6 +8,7 @@ import { AppState } from 'react-native';
 import { createRoot } from 'test-renderer';
 
 import { typedNumber } from '@/components/Stepper';
+import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { askStylist, fetchServerStatus } from '@/services/ai';
 import { forgetFresh } from '@/services/products/fresh';
 import { ADD_ITEM_ID } from '@/services/products/types';
@@ -62,6 +63,7 @@ const look = (id: string, items: Product[], request: Partial<OutfitRequest> = {}
 });
 const TOP = piece('c3-top', 'top', 'Merino Pullover');
 const PANTS = piece('c3-hose', 'bottom', 'Bundfaltenhose');
+const SHOES = GARMENT_TYPES.filter((type) => GARMENTS[type].slot === 'shoes');
 const [BOOTS, LOAFERS] = [piece('c3-boots', 'shoes', 'Chelsea Boots'), piece('c3-loafer', 'shoes', 'Loafer')];
 
 let app: ReturnType<typeof useApp>;
@@ -108,7 +110,7 @@ beforeEach(async () => {
 afterEach(() => act(async () => root.unmount()));
 
 test('„Schuhe dazu“ doppelt angetippt: es bleibt bei einem Paar Schuhe', async () => {
-  await AsyncStorage.setItem('ob.looks.demo', JSON.stringify([look('a', [TOP, PANTS], { slots: ['top', 'bottom'] })]));
+  await AsyncStorage.setItem('ob.looks.demo', JSON.stringify([look('a', [TOP, PANTS], { exclude: SHOES })]));
   await start();
   const add = { ...BOOTS, id: ADD_ITEM_ID };
   await act(async () => void (await Promise.all([app.swapItem({ id: 'a', request: defaultRequest() }, add, BOOTS), app.swapItem({ id: 'a', request: defaultRequest() }, add, LOAFERS)])));

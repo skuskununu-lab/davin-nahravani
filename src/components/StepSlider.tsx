@@ -22,6 +22,8 @@ interface Props {
   onSlidingChange?(sliding: boolean): void;
   /** Schrittweite für die −/+ Knöpfe (z. B. 1 € oder 1 Jahr), auf Wunsch je nach Wert */
   fineStep?: number | ((value: number | null, dir: 1 | -1) => number);
+  /** noch nichts gewählt: dieser Text steht statt eines Wertes da, der Regler wartet blass bei `start` */
+  unset?: { label: string; start: number };
 }
 
 /** Nächster Wert für −/+; `null` steht am Anfang ("egal") oder am Ende ("kein Limit"). */
@@ -61,13 +63,15 @@ export function nearestStop(stops: (number | null)[], value: number | null): num
   return best;
 }
 
-export function StepSlider({ stops, value, onChange, format, accessibilityLabel, onSlidingChange, fineStep }: Props) {
+export function StepSlider({ stops, value, onChange, format, accessibilityLabel, onSlidingChange, fineStep, unset }: Props) {
   const styles = useStyles();
   const colors = useColors();
   const valueRef = useRef(value);
+  const startAt = useRef(unset?.start);
   useEffect(() => {
     valueRef.current = value;
-  }, [value]);
+    startAt.current = unset?.start;
+  }, [value, unset?.start]);
   const repeat = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopRepeat = () => {
     if (repeat.current) clearTimeout(repeat.current);
@@ -81,9 +85,10 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel,
     const stepOnce = () => {
       const big = count > 20 && stops.length > 100;
       const step = typeof fineStep === 'function' ? fineStep(valueRef.current, dir) : fineStep;
-      const next = stepValue(stops, valueRef.current, dir * step * (big ? 10 : 1));
+      const next = startAt.current ?? stepValue(stops, valueRef.current, dir * step * (big ? 10 : 1));
       if (next !== valueRef.current) {
         valueRef.current = next;
+        startAt.current = undefined;
         if (count === 0) tap();
         onChange(next);
       }
@@ -93,11 +98,13 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel,
     stepOnce();
   };
   const [width, setWidth] = useState(0);
-  const index = nearestStop(stops, value);
-  const indexRef = useRef(index);
+  const index = nearestStop(stops, unset ? unset.start : value);
+  // noch nichts gewählt: jede Berührung zählt, auch die auf dem wartenden Knopf
+  const chosen = unset ? -1 : index;
+  const indexRef = useRef(chosen);
   useEffect(() => {
-    indexRef.current = index;
-  }, [index]);
+    indexRef.current = chosen;
+  }, [chosen]);
   const startX = useRef(0);
   const startPageX = useRef(0);
 
@@ -133,9 +140,9 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel,
   };
 
   const thumbX = xFor(index);
-  const label = format(value);
+  const label = unset ? unset.label : format(value);
   const showTicks = stops.length <= 24;
-  const bubbleWidth = 92;
+  const bubbleWidth = 110;
   const bubbleLeft = Math.max(0, Math.min(width - bubbleWidth, thumbX - bubbleWidth / 2));
 
   const slider = (
@@ -147,7 +154,9 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel,
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={{ text: label }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={(e) => setIndex(indexRef.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
+      onAccessibilityAction={(e) =>
+        setIndex(unset ? index : indexRef.current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))
+      }
       {...touch}
     >
       <View pointerEvents="none" style={[styles.bubble, { left: bubbleLeft, width: bubbleWidth }]}>
@@ -157,11 +166,11 @@ export function StepSlider({ stops, value, onChange, format, accessibilityLabel,
       </View>
       <View pointerEvents="none" style={styles.trackArea}>
         <View style={styles.track} />
-        <View style={[styles.fill, { width: Math.max(0, thumbX - (THUMB / 2 - 3)) }]} />
+        {!unset && <View style={[styles.fill, { width: Math.max(0, thumbX - (THUMB / 2 - 3)) }]} />}
         {width > 0 &&
           showTicks &&
           stops.map((_, i) => <View key={i} style={[styles.tick, { left: xFor(i) - 2 }, i <= index ? styles.tickOn : null]} />)}
-        {width > 0 && <View style={[styles.thumb, { left: thumbX - THUMB / 2 }]} />}
+        {width > 0 && <View style={[styles.thumb, unset && styles.thumbUnset, { left: thumbX - THUMB / 2 }]} />}
       </View>
       <View pointerEvents="none" style={styles.ends}>
         <T style={styles.endText}>{format(stops[0])}</T>
@@ -233,6 +242,7 @@ const useStyles = makeStyles((colors) =>
       shadowOffset: { width: 0, height: 2 },
       elevation: 3,
     },
+    thumbUnset: { borderColor: colors.line },
     ends: {
       flexDirection: 'row',
       justifyContent: 'space-between',

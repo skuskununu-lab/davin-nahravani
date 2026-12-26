@@ -96,9 +96,16 @@ it('nur Knöpfe getippt: die KI schreibt nur die Outfits, die Wünsche bleiben g
   expect(fields()).toEqual(['outfits']);
   expect(res.request).toMatchObject({ gender: 'men', occasion: 'office', styles: ['minimal'], maxBudget: 900, rain: true });
   expect(res.deferred?.plans).toHaveLength(1);
+  // auch mit Worten im Formular (Davin 26.12.): sie stehen dort genau, das Stil-Wissen geht trotzdem mit
+  resetSubrequests();
+  await geminiStylist({ locale: 'de', request: { ...request, styleText: 'Dark Academia', extra: 'viel Tweed' } }, { ...demoProvider, defer: true });
+  expect(fields()).toEqual(['outfits']);
+  const sent = fetchMock.mock.calls.at(-1)![1].body as string;
+  expect(sent).toContain('viel Tweed');
+  expect(sent).toMatch(/Dark academia/i);
 });
 
-it('mit Fotos, eigenen Style-Worten, Chat oder Rückfrage bleibt die ganze Antwort (auch die verstandenen Wünsche)', async () => {
+it('mit Fotos, Chat oder Rückfrage bleibt die ganze Antwort (auch die verstandenen Wünsche)', async () => {
   fetchMock.mockImplementation(async () => reply(JSON.stringify(plan)));
   const request = { ...defaultRequest(), gender: 'men' as const };
   const cases = [
@@ -106,7 +113,6 @@ it('mit Fotos, eigenen Style-Worten, Chat oder Rückfrage bleibt die ganze Antwo
     { request, message: 'so in der Art', images: [{ base64: 'AAAA', mimeType: 'image/png' }] },
     { request, askFirst: true },
     { request, history: [{ role: 'user' as const, text: 'bis 200 €' }] },
-    { request: { ...request, styleText: 'Dark Academia' } },
   ];
   for (const body of cases) {
     resetSubrequests();

@@ -10,6 +10,7 @@ import { describeOutfit, newId, sortItems } from '@/services/ai/engine';
 import { fitsAudience } from '@/services/ai/intent';
 import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
 import { closest, meets, wishText, type Wish } from '@/services/ai/wishes';
+import { closedSlots, isExcluded } from '@/services/exclude';
 import type { Trace } from '@/services/timing';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 
@@ -570,7 +571,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const planned = shoePieces.map((p) => p.query.trim().toLowerCase());
   const shoeWish = shoePieces.find((p) => p.must)?.must;
   const general = shoeKinds(request)
-    .filter(([type]) => !shoeWish?.type || shoeWish.type === type)
+    .filter(([type]) => (shoeWish?.type ? shoeWish.type === type : !isExcluded(type, request)))
     .map(([type, text]): [GarmentType, string] => [type, shopText(request.gender, text)]);
   const isNew = ([, text]: [GarmentType, string], i: number, all: [GarmentType, string][]) =>
     !planned.includes(text.toLowerCase()) && all.findIndex((k) => k[1] === text) === i;
@@ -627,12 +628,13 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   // erreichbar, gibt es lieber weniger Teile als falsche Fotos (die Shop-Markierung „flach“ ist unzuverlässig).
   // In der Tausch-Liste dürfen ungeprüfte Teile stehen; sie werden beim Tauschen geprüft.
   const strict = provider.id === 'channel3';
-  // Hat die Person selbst gewählt, welche Teile sie braucht, sind nur diese Pflicht.
+  // Bereiche, die die Person ganz ausgeschlossen hat, sind keine Pflicht.
   // Jedes Outfit ist vollständig, mit Schuhen als geprüftem Paar (Davin 21.12. abends: nie ein Outfit ohne Schuhe,
   // nie etwas Unpassendes auffüllen – dann lieber weniger Outfits)
+  const closed = closedSlots(request);
   const wishedSlots = [...new Set(normalized.flatMap(({ pieces }) => pieces.filter((p) => p.must).map((p) => p.slot)))];
   const required = [
-    ...REQUIRED.filter((s) => !request.slots?.length || request.slots.includes(s)),
+    ...REQUIRED.filter((s) => !closed.includes(s)),
     // … und was die Person im Chat verlangt hat
     ...wishedSlots.filter((s) => !REQUIRED.includes(s)),
   ];
@@ -1084,14 +1086,14 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
 
   /**
    * Unter 70 % vom Budget wird ein Outfit nicht gezeigt. Ausnahme: Es wird nur ein Teil des Outfits gekauft
-   * (eigene Teile aus dem Schrank oder nur ausgewählte Bereiche), dann sagt der Preis nichts über das ganze Outfit.
+   * (eigene Teile aus dem Schrank oder ohne die ausgeschlossenen Bereiche), dann sagt der Preis nichts über das ganze Outfit.
    */
   function tooCheap(o: Outfit): boolean {
     if (!o.budget?.low) return false;
     // (oder die Person behält Teile und ändert nur eins)
     const own = o.items.filter((p) => p.source === 'own' || isKept(p));
     if (o.budget.max > CLOTHES_MAX) return !own.some((p) => p.slot === 'accessory');
-    return !own.length && !request.slots?.length;
+    return !own.length && !closed.some((s) => s === 'outer' || REQUIRED.includes(s));
   }
 
   function plannedOf(pieces: PlanPiece[]): Planned {
@@ -1167,8 +1169,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         const best = (shoes && [...byView(sameKind), ...byView(candidates)].find((l) => l.length)) || candidates;
         const ranked = best.sort((a, b) => b.points - a.points).slice(0, 5);
         if (ranked.length) {
-          const wished = request.slots?.includes(piece.slot) || !!piece.must;
-          const optional = OPTIONAL_SLOTS.includes(piece.slot) && !wished && !isBig(piece);
+          const optional = OPTIONAL_SLOTS.includes(piece.slot) && !piece.must && !isBig(piece);
           slotsToFill.push({ slot: piece.slot, list: ranked, optional });
         } else {
           if (required.includes(piece.slot)) missingRequired = true;
@@ -1207,7 +1208,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       });
       const fitted = fitToBudget(items, pools, request, [...wishedSlots, ...own.map((p) => p.slot)]);
       const finalItems = sortItems(fitted.items);
-      if (!completeLook(finalItems, request.slots)) continue;
+      if (!completeLook(finalItems, closed)) continue;
       used.push(...finalItems.filter((p) => p.source !== 'own' && !isKept(p)));
       // Alternativen ohne die gewählten Teile (Teile mit geprüftem Foto zuerst)
       (Object.keys(pools) as Slot[]).forEach((slot) => {

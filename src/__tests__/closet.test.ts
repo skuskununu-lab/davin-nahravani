@@ -273,7 +273,7 @@ describe('mit KI (Server nachgebaut)', () => {
     expect(wild.outfits[0].title).toBe('Zufall');
   });
 
-  it('No-Go-Farben gelten auch im Schrank, solange es ohne sie ein Outfit gibt', async () => {
+  it('No-Go-Farben gelten auch im Schrank immer, „trage ich nie“ nur, solange noch ein Outfit bleibt', async () => {
     const preferences = { ...emptyPreferences(), avoidColors: ['black', 'olive'] };
     const res = await buildClosetOutfits(wardrobe, req({ temperature: 20, preferences }), {
       locale: 'de',
@@ -290,6 +290,13 @@ describe('mit KI (Server nachgebaut)', () => {
       { locale: 'de', seed: 1, useAi: false },
     );
     expect(all.outfits).toHaveLength(3);
+
+    // No-Go-Farben gelten auch dann, wenn deshalb kein Outfit mehr geht (Davin 26.12.)
+    const only = wardrobe
+      .filter((p) => p.slot !== 'bottom')
+      .concat({ ...wardrobe.find((p) => p.slot === 'bottom')!, colorHex: '#111111' });
+    const none = await buildClosetOutfits(only, req({ temperature: 20, preferences }), { locale: 'de', useAi: false });
+    expect(none).toMatchObject({ outfits: [], missing: ['bottom'] });
   });
 
   it('zuletzt gezeigte Kombinationen kommen nicht gleich wieder', async () => {

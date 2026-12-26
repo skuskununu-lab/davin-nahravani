@@ -2,6 +2,7 @@
  * Channel3-Anbindung (echte Produkte) – mit simulierter Antwort, ohne Internet.
  * @jest-environment node
  */
+import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { fabricMatch } from '@/data/fabrics';
 import { resetSubrequests, takeSubrequest } from '@/services/subrequests.server';
 import { fitsAudience } from '@/services/ai/intent';
@@ -937,7 +938,8 @@ describe('Farb-Harmonie beim Zusammenstellen', () => {
       },
     };
     // nur Oberteil + Hose gewünscht (Schuhe sind sonst Pflicht)
-    const request = { ...defaultRequest(), gender: 'men' as const, slots: ['top' as const, 'bottom' as const] };
+    const exclude = GARMENT_TYPES.filter((type) => !['top', 'bottom'].includes(GARMENTS[type].slot));
+    const request = { ...defaultRequest(), gender: 'men' as const, exclude };
     const outfits = await fulfillPlans(plans, { request, provider, locale: 'de', generatedBy: 'demo' });
     const bottom = outfits[0].items.find((p) => p.slot === 'bottom');
     expect(bottom?.colorHex).toBe('#1F2A44');

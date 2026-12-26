@@ -26,6 +26,7 @@ import { budgetFloor, budgetSplit, CLOTHES_MAX } from '@/services/products/budge
 import { watchAllowed, watchHint, withBigPiece } from '@/services/products/watches';
 import { fulfillPlans } from '@/services/products/fulfill';
 import type { ProductProvider } from '@/services/products/types';
+import { closedSlots, withoutExcluded } from '@/services/exclude';
 import { NICHES, type NicheId } from '@/services/niches';
 import { smallTalk } from '@/services/smallTalk';
 import { topPreferences } from '@/services/taste';
@@ -91,8 +92,8 @@ export const StylistPlan = z.object({
 export type StylistPlanOutput = z.infer<typeof StylistPlan>;
 
 /**
- * Nur Knöpfe getippt (keine Nachricht, keine Fotos, keine eigenen Style-Worte, keine Rückfrage): die Wünsche stehen
- * genau im Formular und eine Chat-Antwort zeigt niemand an → die KI schreibt nur die Outfits (Davin 22.12., Tempo).
+ * Nur das Formular ausgefüllt (keine Nachricht, keine Fotos, keine Rückfrage): die Wünsche stehen
+ * genau dort und eine Chat-Antwort zeigt niemand an → die KI schreibt nur die Outfits (Davin 22.12., Tempo).
  */
 export const OutfitsPlan = StylistPlan.pick({ outfits: true });
 /**
@@ -109,23 +110,42 @@ export const PhotoChatPlan = z.object({ style: seen, ...StylistPlan.shape });
 export type AnyPlan = z.infer<typeof OutfitsPlan> & Partial<StylistPlanOutput> & { style?: string };
 export function formOnly(body: StylistRequestBody): boolean {
   return (
-    !body.askFirst && !body.message?.trim() && !body.images?.length && !body.history?.length && !body.request.styleText?.trim()
+    !body.askFirst && !body.message?.trim() && !body.images?.length && !body.history?.length
   );
 }
 
-/** nur Fotos und Knöpfe im Formular, keine Worte */
+/** nur Fotos und Formular, keine Nachricht */
 export function photosOnly(body: StylistRequestBody): boolean {
   return !!body.images?.length && formOnly({ ...body, images: [] });
 }
 
 /** Stil-Wissen für Fotos und genannte Stile (nur die passenden Stile, s. styleLibrary.ts); null = allgemeines Wissen */
 export function guideFor(body: StylistRequestBody, request: OutfitRequest, research?: string): string | null {
-  if (formOnly(body) || body.askFirst) return null;
+  if (body.askFirst || (formOnly(body) && !request.styleText)) return null;
   const photos = !!body.images?.length;
   // die Recherche hat Fotos und Worte schon zu einem Stil-Namen gemacht; ohne sie zählen die Worte
   const words = researchedStyle(research) || request.styleText || (photos ? '' : styleMessage(body));
   return styleGuideFor(words ?? '', photos, !!research);
 }
+
+/** was die Person zu dieser Anfrage selbst geschrieben hat: „Weitere Wünsche“ im Formular und die Nachricht */
+const wordsOf = (body: StylistRequestBody, request: OutfitRequest) =>
+  [request.extra, body.message].filter(Boolean).join('\n');
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 export function hasClaudeCredentials(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
@@ -171,7 +191,7 @@ Strict rules – never break them:
 3. Women-only garment types (heels, skirt) never appear in a men's outfit.
 4. If the user has own pieces, they are part of every outfit – do not plan another piece for their body area; plan the rest around them (colour, fit, occasion).
 ${guide ? PHOTO_RULE : STYLE_RULE}
-6. If the form lists onlyThesePieces (body areas: head, outer, top, bottom, shoes, accessory), plan exactly those areas and nothing else – the user does not need the others.
+6. excludedPieces in the form: garment types the user does not want or need. Never plan one of them, unless the newest message asks for it. Is every type of a body area excluded, leave that area out completely, also outerwear, shoes, top or bottom; otherwise plan another type for it.
 
 If you get a "Style research" note, it describes the style of the photos and what is popular in it right now – follow it closely (palette, cuts, fit, materials, how the pieces are combined).
 If brands were seen on the photos, put a seen brand into the search text of the matching piece (e.g. "men's Stone Island olive overshirt"), and use the similar cheaper brands for other pieces or when the budget is tight – the EUR budget always wins over a brand.
@@ -292,8 +312,7 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
     rain: request.rain,
     fabrics: request.fabrics.map((f) => FABRICS[f]?.name.en.toLowerCase() ?? f),
     colors: request.colors ?? [],
-    // Nur diese Bereiche planen (leer = selbst passend zu Wetter und Anlass wählen)
-    onlyThesePieces: request.slots?.length ? request.slots : 'decide yourself',
+    excludedPieces: request.exclude?.filter((t) => GARMENTS[t].audiences.includes(request.gender)),
   };
   // Nah am Budget, nie darüber (Davin 22.12. abends) – für jedes Budget
   const max = body.askFirst ? null : request.maxBudget;
@@ -303,10 +322,10 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
     : ownStyle
       ? ` Stay exactly in the style of the ${ownStyle}, only in luxury quality: the finest version of its typical pieces, from luxury houses that really make them (loud and dark styles e.g. Saint Laurent, Balmain, Dolce & Gabbana, Versace, Gucci, Balenciaga, Rick Owens, Amiri, Alexander McQueen; calm styles e.g. Loro Piana, Brunello Cucinelli, The Row, Zegna, Brioni), and write the brand into the search text.`
       : ' Plan a tasteful, calm luxury outfit around fit, fabric and craftsmanship: the finest materials (cashmere, vicuña, silk, fine leather, suede) from luxury houses that fit the style (e.g. Loro Piana, Brunello Cucinelli, Hermès, Kiton, Brioni, Zegna, Tom Ford, The Row, Saint Laurent, Bottega Veneta, Max Mara, Khaite, Berluti, John Lobb, Edward Green), and write the brand into the search text. Mix the houses so the pieces belong together, no logo show.';
-  const accessory = body.askFirst ? '' : watchHint(request, body.message);
+  const accessory = body.askFirst ? '' : watchHint(request, wordsOf(body, request));
   // ohne Uhr und Schmuck trägt der Mantel das Budget (Davin 25.12.: „15.000 bis 30.000 €, auch ohne Schmuck“)
   const coat =
-    max && !accessory && (!request.slots?.length || request.slots.includes('outer'))
+    max && !accessory && !closedSlots(request).includes('outer')
       ? ` No expensive accessory here, so the coat or jacket carries the budget: plan one in every outfit, a light one on warm days, for about ${budgetSplit(['outer', 'top', 'bottom', 'shoes'], max).outer} €. Only rare materials and handwork cost that much: fur, shearling, python, vicuña, embroidery (never one the user avoids), from houses that really make them (e.g. Fendi, Louis Vuitton, Prada, Dolce & Gabbana, Saint Laurent, Burberry, Givenchy, Kiton, Loro Piana, Brioni, Tom Ford; women also Max Mara, Alaïa, Chanel). Name material and house in its search text. Shoes and trousers cost at most about 2500 €, tops up to 5000 €.`
       : '';
   const split = !max
@@ -346,6 +365,14 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
           .join(
             ', ',
           )}. Never plan a piece in these colours – not as main colour, not as a second colour of a multicolour piece. Never write them into a search text.`
+      : '',
+    request.trip
+      ? `The outfits are for a trip to ${request.trip.place} ${
+          request.trip.month ? `in ${MONTHS[request.trip.month - 1]}` : 'in the next days'
+        }; temperature and rain in the form are the weather there. Think of the place and of walking a lot, but the style stays the one chosen.`
+      : '',
+    request.extra
+      ? `Further wishes from the form in the user's own words (follow them in all 3 outfits; budget, excluded pieces and no-go colours still win): ${JSON.stringify(request.extra)}`
       : '',
     fabricRule(request.fabrics),
     split,
@@ -540,6 +567,7 @@ export async function finishPlan(
 
   // Feste Regeln aus der neuesten Nachricht gelten immer – egal was die KI meint.
   const message = body.message ?? '';
+  const words = wordsOf(body, request);
   const audience = detectAudience(message);
   if (audience) request.gender = audience;
   const statedAge = parseAge(message);
@@ -578,6 +606,10 @@ export async function finishPlan(
   };
   const styleOf = (title: string) => hintFor({ ...sources, title }) ?? hintFromNote(research);
   const wishes = chatWishes(body, request);
+  // im Chat ausdrücklich verlangt: dann gilt der Ausschluss aus dem Formular dafür nicht mehr
+  request.exclude = request.exclude?.filter(
+    (t) => !wishes.some((w) => (w.type ? w.type === t : w.slot === GARMENTS[t].slot)),
+  );
   // „Lederjacke“ heißt nicht, dass auch Hose und Oberteil aus Leder sein müssen
   request.fabrics = request.fabrics.filter((f) => baseRequest.fabrics.includes(f) || !wishes.some((w) => w.fabrics.includes(f)));
   const planned: OutfitPlan[] = out.outfits.map((o) => {
@@ -589,7 +621,7 @@ export async function finishPlan(
       pieces: o.pieces
         .filter(
           (p) =>
-            p.type !== 'watch' || watchAllowed(request, message) || wishes.some((w) => w.type === 'watch') || isShownRef(p.query),
+            p.type !== 'watch' || watchAllowed(request, words) || wishes.some((w) => w.type === 'watch') || isShownRef(p.query),
         )
         .map((p) => ({
           slot: GARMENTS[p.type].slot,
@@ -607,7 +639,8 @@ export async function finishPlan(
   ];
   const wardrobe = ownProducts(body.wardrobe);
   const kept = withShown(planned, body.shown, request);
-  const complete = withBigPiece(withWardrobe(kept, wardrobe, request), request, [...said, message].filter(Boolean).join('\n'));
+  const allowed = withoutExcluded(withWardrobe(kept, wardrobe, request), request);
+  const complete = withBigPiece(allowed, request, [...said, words].filter(Boolean).join('\n'));
   const plans = withWishes(complete, wishes, request, wardrobe, shownPieces(body.shown));
   if (provider.defer) {
     // je Foto höchstens ein Stil: weitere Namen im Text beschreiben meist nur einzelne Teile

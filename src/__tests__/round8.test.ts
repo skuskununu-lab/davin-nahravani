@@ -1,16 +1,18 @@
 import { CATALOG } from '@/data/catalog';
+import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { demoStylistWithProvider } from '@/services/ai/demo-stylist';
 import { cheaperTwin, generateOutfits, neededSlots } from '@/services/ai/engine';
 import { trendPlan } from '@/services/ai/plan';
 import type { ProductProvider } from '@/services/products/types';
-import { defaultRequest, emptyPreferences, type OutfitRequest } from '@/services/types';
+import { defaultRequest, emptyPreferences, type OutfitRequest, type Slot } from '@/services/types';
 
 const req = (patch: Partial<OutfitRequest> = {}): OutfitRequest => ({ ...defaultRequest(), ...patch });
 
 describe('Runde 8', () => {
   it('plant nur die Teile, die man braucht', () => {
-    expect(neededSlots(req({ slots: ['shoes', 'top'] }))).toEqual(['top', 'shoes']);
-    const outfits = generateOutfits(req({ slots: ['shoes'] }), { seed: 2 });
+    const only = (...slots: Slot[]) => GARMENT_TYPES.filter((type) => !slots.includes(GARMENTS[type].slot));
+    expect(neededSlots(req({ exclude: only('shoes', 'top') }))).toEqual(['top', 'shoes']);
+    const outfits = generateOutfits(req({ exclude: only('shoes') }), { seed: 2 });
     outfits.forEach((o) => expect(o.items.map((p) => p.slot)).toEqual(['shoes']));
   });
 
