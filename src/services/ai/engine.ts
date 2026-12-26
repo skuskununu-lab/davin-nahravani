@@ -443,13 +443,17 @@ export function alternativesFor(
   const goal = outfit.plan?.[product.slot] ?? { type: product.type, query: adding ? '' : product.name.en };
   const wanted: Wanted = { ...goal, exactStyle: true, aimPrice };
   const breaks = styleBreaks(others, outfit.plan).length;
-  return pool
+  const breaksWith = (p: Product) => styleBreaks([...others, p], outfit.plan).length;
+  const allowed = pool
     .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= maxPrice)
     // nichts Ausverkauftes und kein Schuh in der Pullover-Liste (ältere Outfits haben solche Teile noch gespeichert)
     .filter((p) => !p.soldOut && inSize(p, req) !== false && (p.source === 'own' || !wrongKind(p)))
     // No-Go-Farben gelten auch beim Tauschen (Davin 21.12.), Ausgeschlossenes genauso
-    .filter((p) => !hitsNoGoColor(p, req.preferences?.avoidColors) && (p.type === product.type || !isExcluded(p.type, req)))
-    .filter((p) => styleBreaks([...others, p], outfit.plan).length <= breaks)
+    .filter((p) => !hitsNoGoColor(p, req.preferences?.avoidColors) && (p.type === product.type || !isExcluded(p.type, req)));
+  const clean = allowed.filter((p) => breaksWith(p) <= breaks);
+  // Verträgt sich schon das jetzige Teil nicht ganz mit dem Rest, bliebe oft gar nichts übrig: dann nichts Schlechteres als jetzt
+  const now = clean.length || adding ? breaks : breaksWith(product);
+  return (now > breaks ? allowed.filter((p) => breaksWith(p) <= now) : clean)
     .map((p, rank) => ({
       p,
       s: pieceScore(p, wanted, req, taste) + fitsWith(p, others, outfit.plan) - Math.min(rank, 10) * 0.1,

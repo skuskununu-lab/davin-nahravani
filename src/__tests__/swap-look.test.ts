@@ -9,6 +9,10 @@ import { searchSwapOptions } from '@/services/swapOptions';
 import { learnFromSave, learnFromSwap, topPreferences } from '@/services/taste';
 import { defaultRequest, emptyTaste, type GarmentType, type Outfit, type OutfitRequest, type Product } from '@/services/types';
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 const COLOR: Record<string, string> = {
   black: '#111111',
   grey: '#8A8A8A',
@@ -116,7 +120,10 @@ describe('Tauschen mit Blick auf das ganze Outfit', () => {
     const asked: ProductQuery[] = [];
     const provider = {
       id: 'channel3',
-      search: async (q: ProductQuery) => (asked.push(q), [piece('loafers', 'black', 'suede loafers')]),
+      search: async (q: ProductQuery) => (
+        asked.push(q),
+        ['one', 'two', 'three', 'four'].map((n) => piece('loafers', 'black', `suede loafers ${n}`))
+      ),
     };
     const outfit = look([knit, chinos, loafers], [loafers], PLAN);
     await searchSwapOptions(outfit, loafers, provider as unknown as ProductProvider);

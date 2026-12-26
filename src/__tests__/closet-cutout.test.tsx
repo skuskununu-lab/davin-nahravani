@@ -41,6 +41,7 @@ jest.mock('react-native-webview', () => ({
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+jest.mock('@/components/ClosetMatch', () => ({ ClosetMatchLine: () => null }));
 jest.mock('@/components/CutoutMaker', () => ({
   CutoutMaker: (props: CutoutMakerProps) => {
     mockMaker = props;
@@ -48,7 +49,13 @@ jest.mock('@/components/CutoutMaker', () => ({
   },
 }));
 jest.mock('@/state/AppState', () => ({
-  useApp: () => ({ addWardrobeItem: mockAdd, updateWardrobeItem: mockUpdate, wardrobe: [{}, {}], request: { gender: 'men' } }),
+  useApp: () => ({
+    addWardrobeItem: mockAdd,
+    updateWardrobeItem: mockUpdate,
+    wardrobe: [{}, {}],
+    request: { gender: 'men' },
+    preferences: { avoidColors: [] },
+  }),
 }));
 jest.mock('@/utils/photoConsent', () => ({ askPhotoConsent: async () => true }));
 jest.mock('@/services/api', () => ({

@@ -240,8 +240,8 @@ export function shapeFound(
   type: GarmentType,
   request: OutfitRequest,
   maxPrice: number | null,
+  minPrice = classFloor(slot, request) ?? 0,
 ): Product[] {
-  const minPrice = classFloor(slot, request) ?? 0;
   const shaped = found
     .map((p) => ({ ...p, slot, type, forGender: request.gender }))
     .filter((p) => fitsAudience(p, request.gender) && p.price >= minPrice && (!maxPrice || p.price <= maxPrice))

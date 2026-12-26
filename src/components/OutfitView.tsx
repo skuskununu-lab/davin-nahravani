@@ -8,10 +8,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { alternativesFor } from '@/services/ai/engine';
 import { similarCheaper } from '@/services/cheaper';
 import { keepDailyChanges } from '@/services/daily';
-import { needsSwapOptions, searchSwapOptions } from '@/services/swapOptions';
+import { needsSwapOptions, searchSwapOptions, swapChoices } from '@/services/swapOptions';
 import { outfitTotal } from '@/services/products/budget';
 import { findMoreOptions } from '@/services/products/moreOptions';
 import { checkedVersion, deviceVerdicts, knownVerdict, turnedPhoto, viewRank } from '@/services/products/photoVerdicts';
@@ -92,18 +91,16 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
     setSwapNote(null);
     setSwapTarget(p);
     const k = `${outfit.id}|${p.slot}`;
-    if (!needsSwapOptions(outfit, p) || searched.current.has(k)) return;
+    if (!needsSwapOptions(outfit, p, taste, rejected) || searched.current.has(k)) return;
     searched.current.add(k);
     setSearching(true);
-    void searchSwapOptions(outfit, p, remoteProvider()).then(async (found) => {
+    void searchSwapOptions(outfit, p, remoteProvider(), taste, rejected).then(async (found) => {
       addSwapOptions(outfit.id, p.slot, found);
       setSearching(false);
-      // nichts gefunden oder kein Netz: beim nächsten Tippen noch einmal suchen
-      if (!found.length) searched.current.delete(k);
-      const open = found.filter((q) => knownVerdict(q) === undefined);
-      // ohne Tippen nur 1 Prüf-Paket (ca. 0,5 ct)
-      if (open.length) await checkMore(open, p, 4);
-      else setVerdictTick((n) => n + 1);
+      // steht beim nächsten Tippen immer noch nichts zur Wahl (kein Netz, alle Fotos abgelehnt), wird noch einmal gesucht
+      searched.current.delete(k);
+      // die passendsten zuerst; ohne Tippen nur 1 Prüf-Paket (ca. 0,5 ct), und keins, wenn genug schon geprüft sind
+      if (found.length) await checkMore(found, p, 4);
     });
   };
   // Outfit ohne Schuhe (kein Paar-Foto gefunden): Schuhe aus der geprüften Auswahl hinzufügen (Regel 6i)
@@ -126,7 +123,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const pool = useMemo(
     () =>
       swapTarget
-        ? alternativesFor(swapTarget, outfit, taste)
+        ? swapChoices(swapTarget, outfit, taste, rejected)
             .map((p) => offered(p) ?? lastResort(p))
             .filter((p): p is Product => !!p)
         : [],

@@ -111,8 +111,9 @@ export async function wholeOutfit(
 ): Promise<Outfit | null> {
   if (!completeLook(o.items)) return null;
   const [stock, seen] = await Promise.all([remoteProvider().stock!(needsRefresh(o.items), wish), Promise.all(o.items.map(showable))]);
-  const { size, shoeSize } = wish;
-  let look: Outfit = { ...o, request: { ...o.request, size, shoeSize }, items: o.items.map((p) => stock.get(p.id) ?? p) };
+  // Größen, No-Go-Farben und „trage ich nie“ gelten so, wie sie jetzt eingestellt sind, auch später beim Tauschen
+  const { size, shoeSize, preferences = o.request.preferences } = wish;
+  let look: Outfit = { ...o, request: { ...o.request, size, shoeSize, preferences }, items: o.items.map((p) => stock.get(p.id) ?? p) };
   const gone = (p: Product) => stock.get(p.id) === null || p.soldOut || inSize(p, wish) === false;
   const bad = look.items.filter((p, i) => gone(p) || (strict ? !seen[i] : seen[i] === false));
   for (const p of bad) {
