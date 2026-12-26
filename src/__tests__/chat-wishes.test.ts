@@ -11,8 +11,7 @@ import { toShown } from '@/services/ai/shown';
 import { meets, wishesIn } from '@/services/ai/wishes';
 import { demoProvider } from '@/services/products';
 import { outfitTotal } from '@/services/products/budget';
-import { emptyDiag, fulfillOrNext } from '@/services/products/fulfill';
-import { boughtIn, samePiece } from '@/services/products/samePiece';
+import { emptyDiag, emptyReason, fulfillInBudget } from '@/services/products/fulfill';
 import type { ProductProvider, ProductQuery } from '@/services/products/types';
 import { COLORS } from '@/data/catalog';
 import { fabricsInText } from '@/data/fabrics';
@@ -25,7 +24,6 @@ import {
   type OutfitRequest,
   type Product,
 } from '@/services/types';
-import { nowFitting } from '@/services/wishlist';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -197,7 +195,7 @@ describe('Gewünschtes Teil steckt in jedem Outfit', () => {
   it('im Outfit: nur echte Lederjacken, keine aus Nylon oder Kunstleder', async () => {
     const { plans, request } = await plan('Ich möchte eine schwarze Lederjacke', { maxBudget: 280 });
     const { provider } = shop([...basics(), ...three('jacket', 'Black Leather Jacket', 150)]);
-    const looks = await fulfillOrNext(plans, { ...ctx, request, provider });
+    const looks = await fulfillInBudget(plans, { ...ctx, request, provider });
     expect(looks).toHaveLength(3);
     looks.forEach((o) => expect(o.items.find((p) => p.slot === 'outer')!.name.en).toMatch(/ Black Leather Jacket$/));
   });
@@ -222,24 +220,22 @@ describe('Was als Lederjacke zählt', () => {
 });
 
 describe('Der Chat bricht nie ab', () => {
-  it('Budget zu klein: das günstigste Outfit mit Lederjacke, als „über dem Budget“', async () => {
-    const { plans, request } = await plan('Ich möchte eine schwarze Lederjacke', { maxBudget: 100 });
-    const cheap = three('jacket', 'Black Leather Jacket', 150);
-    const { provider } = shop([...basics(), ...cheap, item('jacket', 'Black Leather Jacket Couture', 3000)]);
-    const looks = await fulfillOrNext(plans, { ...ctx, request, provider });
-    expect(looks.length).toBeGreaterThan(0);
-    looks.forEach((o) => {
-      expect(cheap.map((p) => p.id)).toContain(o.items.find((p) => p.slot === 'outer')!.id);
-      expect(o.budget).toMatchObject({ max: 100, ok: false });
-    });
-    const text = aiReply('Klar.', looks, request, 'de', plans);
-    expect(text).toMatch(/^Klar\. Ein ganzes Outfit mit „schwarze Lederjacke“ für 100 € gibt es leider nicht\. Das günstigste/);
+  it('Budget zu klein für die Lederjacke: kein Outfit, sondern der Preis des günstigsten', async () => {
+    const { plans, request } = await plan('Ich möchte eine schwarze Lederjacke', { maxBudget: 150 });
+    const { provider } = shop([...basics(), ...three('jacket', 'Black Leather Jacket', 88)]);
+    const diag = emptyDiag();
+    expect(await fulfillInBudget(plans, { ...ctx, request, provider, diag })).toEqual([]);
+    expect(emptyReason(diag)).toBe('tooDear');
+    expect(diag.cheapest).toBeGreaterThan(150);
+    expect(aiReply('Klar.', [], request, 'de', plans)).toBe(
+      'Ein ganzes Outfit mit „schwarze Lederjacke“ habe ich für 150 € leider nicht gefunden.',
+    );
   });
 
   it('gibt es genau das nicht, kommt das ähnlichste, und das steht ehrlich dabei', async () => {
     const { plans, request } = await plan('Ich möchte eine schwarze Lederjacke');
     const { provider } = shop(basics());
-    const looks = await fulfillOrNext(plans, { ...ctx, request, provider });
+    const looks = await fulfillInBudget(plans, { ...ctx, request, provider });
     expect(looks.length).toBeGreaterThan(0);
     const text = aiReply('Klar.', looks, request, 'de', plans);
     expect(text).toContain('Genau so habe ich „schwarze Lederjacke“ gerade nicht gefunden.');
@@ -252,12 +248,11 @@ describe('Der Chat bricht nie ab', () => {
       ...basics().filter((p) => p.slot !== 'top'),
       ...three('jacket', 'Black Leather Jacket', 40),
     ]);
-    expect(await fulfillOrNext(plans, { ...ctx, request, provider })).toEqual([]);
+    expect(await fulfillInBudget(plans, { ...ctx, request, provider })).toEqual([]);
     expect(new Set(asked.map((q) => JSON.stringify(q))).size).toBe(asked.length);
     expect(asked.length).toBeLessThanOrEqual(40);
-    // teurer gesucht wird nur das fehlende Oberteil
-    const dear = asked.filter((q) => (q.maxPrice ?? 0) > 100);
-    expect(new Set(dear.map((q) => q.slot))).toEqual(new Set(['top']));
+    // über dem Budget wird gar nicht erst gesucht
+    expect(asked.filter((q) => !q.maxPrice || q.maxPrice > 100)).toEqual([]);
   });
 });
 
@@ -312,7 +307,7 @@ describe('Die KI kennt das Outfit, über das gesprochen wird', () => {
       ...three('sneakers', 'Black Sneakers', 60, 'black'),
       ...three('sneakers', 'Blue Sneakers', 60, 'blue'),
     ]);
-    const looks = await fulfillOrNext(plans, { ...ctx, request, provider, shown: [talked] });
+    const looks = await fulfillInBudget(plans, { ...ctx, request, provider, shown: [talked] });
     expect(looks).toHaveLength(3);
     for (const o of looks) {
       expect(o.items).toEqual(expect.arrayContaining([tee, jeans]));
@@ -330,7 +325,7 @@ describe('Die KI kennt das Outfit, über das gesprochen wird', () => {
       ask('andere Schuhe bitte', [
         [keep(1, tee), keep(2, jeans), { type: 'loafers', query: "men's brown loafers", maxPrice: null }],
       ])
-        .then(({ plans, request }) => fulfillOrNext(plans, { ...ctx, request, provider: shop(stock).provider, shown: [talked] }))
+        .then(({ plans, request }) => fulfillInBudget(plans, { ...ctx, request, provider: shop(stock).provider, shown: [talked] }))
         .then((looks) => looks[0]?.items.find((p) => p.slot === 'shoes')?.id);
     const other = item('loafers', 'Brown Leather Loafers', 130, 'brown', 'Epsilon');
     expect(await pair([loafers, other])).toBe(other.id);
@@ -341,14 +336,14 @@ describe('Die KI kennt das Outfit, über das gesprochen wird', () => {
     const newTop = { type: 'shirt' as const, query: "men's blue linen shirt", maxPrice: null };
     const { plans, request } = await ask('anderes Oberteil', [[newTop, keep(2, jeans), keep(3, loafers)]]);
     const diag = emptyDiag();
-    const looks = await fulfillOrNext(plans, { ...ctx, request, provider: shop(basics()).provider, shown: [talked], diag });
+    const looks = await fulfillInBudget(plans, { ...ctx, request, provider: shop(basics()).provider, shown: [talked], diag });
     expect([looks, diag.missing]).toEqual([[], ['top']]);
   });
 
   it('das Budget gilt für das ganze Outfit: neue Teile bekommen, was die behaltenen übrig lassen', async () => {
     const { plans, request } = await ask('andere Schuhe bitte', others, [talked], { maxBudget: 200 });
     const { provider } = shop([...three('sneakers', 'White Sneakers', 60, 'white'), ...three('sneakers', 'Black Sneakers', 110)]);
-    const looks = await fulfillOrNext(plans, { ...ctx, request, provider, shown: [talked] });
+    const looks = await fulfillInBudget(plans, { ...ctx, request, provider, shown: [talked] });
     expect(looks.length).toBeGreaterThan(0);
     for (const o of looks) expect(outfitTotal(o.items)).toBeLessThanOrEqual(200);
   });
@@ -388,7 +383,7 @@ describe('Die KI kennt das Outfit, über das gesprochen wird', () => {
 });
 
 describe('Budget reicht nicht: im Chat geht es weiter', () => {
-  async function round(stock: Product[], maxBudget = 100, keep?: Outfit[]) {
+  async function round(stock: Product[], maxBudget: number | null = 100) {
     const request = base({ maxBudget });
     const { plans } = await plan('Ich möchte eine schwarze Lederjacke');
     const { provider } = shop(stock);
@@ -410,70 +405,18 @@ describe('Budget reicht nicht: im Chat geht es weiter', () => {
         return Response.json({ results: Object.fromEntries(body.products.map((p: Product) => [p.id, p.imageUrl])) });
       return new Response('', { status: 404 });
     }) as typeof fetch;
-    const body = { locale: 'de' as const, request, message: 'Ich möchte eine schwarze Lederjacke' };
-    return askStylist(body, undefined, undefined, undefined, undefined, keep).finally(() => (global.fetch = realFetch));
+    return askStylist({ locale: 'de', request: data.request, message: 'Ich möchte eine schwarze Lederjacke' }).finally(
+      () => (global.fetch = realFetch),
+    );
   }
 
-  it('das nächstgünstige Outfit kommt, der Regler steht auf seinem Preis', async () => {
-    const res = await round([...basics(), ...three('jacket', 'Black Leather Jacket', 150)]);
-    const totals = res.outfits.map((o) => outfitTotal(o.items));
-    expect(totals.length).toBeGreaterThan(0);
-    expect(Math.min(...totals)).toBeGreaterThan(100);
-    expect(res.tryBudget).toBe(Math.ceil(Math.min(...totals)));
-    expect(res.reply).toMatch(/„schwarze Lederjacke“ für 100 € gibt es leider nicht/);
-  });
-
-  it('mit mehr Budget neu gesucht: das gezeigte Outfit bleibt, wenn es jetzt passt, und nichts liegt darüber', async () => {
-    const stock = [...basics(), ...three('jacket', 'Black Leather Jacket', 150)];
-    const { outfits: shown, tryBudget } = await round(stock);
-    const cheapest = shown.reduce((a, b) => (outfitTotal(b.items) < outfitTotal(a.items) ? b : a));
-    const again = await round(stock, tryBudget, nowFitting(shown, tryBudget!));
-    expect(again.outfits[0]).toMatchObject({ id: cheapest.id, items: cheapest.items, budget: { max: tryBudget, ok: true } });
-    expect(again.outfits.every((o) => o.budget!.ok)).toBe(true);
-    // mehr gibt es für das Geld nicht: das steht ehrlich dabei, ohne „für … gibt es kein Outfit“
-    expect(again.outfits).toHaveLength(1);
-    expect([again.reply, again.tryBudget]).toEqual(['', undefined]);
-    expect(again.notice).toContain('nur 1 Outfit');
-  });
-
-  it('… und es kommen neue dazu, ohne ein Teil doppelt', async () => {
-    const stock = [...basics(), ...three('jacket', 'Black Leather Jacket', 150)];
-    const { outfits: shown } = await round(stock);
-    const { outfits, notice } = await round(stock, 260, nowFitting(shown, 260));
-    expect(nowFitting(shown, 260)).toHaveLength(2);
-    expect(outfits.map((o) => o.id).slice(0, 2)).toEqual(shown.map((o) => o.id).slice(0, 2));
-    expect(outfits).toHaveLength(3);
-    expect(notice).toBeUndefined();
-    const all = boughtIn(outfits);
-    expect(all.filter((p, i) => all.some((q, j) => j < i && samePiece(p, q)))).toEqual([]);
-  });
-
-  it('nichts Neues, weil die Suche nicht erreichbar ist: das Outfit bleibt, und genau das steht da', async () => {
-    const { outfits: shown } = await round([...basics(), ...three('jacket', 'Black Leather Jacket', 150)]);
-    const realFetch = global.fetch;
-    const kept = nowFitting(shown, 260).slice(0, 1);
-    const { plans } = await plan('Ich möchte eine schwarze Lederjacke');
-    global.fetch = (async (url: string) =>
-      String(url).includes('stylist')
-        ? Response.json({
-            mode: 'gemini',
-            products: 'channel3',
-            reply: '',
-            outfits: [],
-            request: base({ maxBudget: 260 }),
-            deferred: { plans },
-          })
-        : new Response('', { status: 502 })) as typeof fetch;
-    const res = await askStylist(
-      { locale: 'de', request: base({ maxBudget: 260 }) },
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      kept,
-    ).finally(() => (global.fetch = realFetch));
-    expect(res.outfits).toEqual(kept);
-    expect(res.notice).toContain('nicht erreichbar');
+  it('nur über dem Budget: kein Outfit, der Regler steht auf dem Preis des günstigsten', async () => {
+    const res = await round([...basics(), ...three('jacket', 'Black Leather Jacket', 55)]);
+    expect(res.outfits).toEqual([]);
+    expect(res.tryBudget).toBeGreaterThan(100);
+    expect(res.notice).toMatch(/^Dein Budget von 100\s€ reicht für kein passendes Outfit\. Das günstigste/);
+    expect(res.notice).toMatch(new RegExp(`kostet ${res.tryBudget}\\s€`));
+    expect(res.suggestions).toEqual(['Nochmal versuchen', 'Wärmer']);
   });
 
   it('gar nichts gefunden: nochmal versuchen, keine Sackgasse', async () => {
@@ -482,13 +425,12 @@ describe('Budget reicht nicht: im Chat geht es weiter', () => {
     expect(res.suggestions).toEqual(['Nochmal versuchen', 'Wärmer']);
   });
 
-  it('ein Teil fehlt: genau das steht da, kein „höheres Budget“', async () => {
-    const jackets = three('jacket', 'Black Leather Jacket', 30);
-    const noTop = await round([...basics().filter((p) => p.slot !== 'top'), ...jackets]);
-    const noJacket = await round(basics().filter((p) => p.slot !== 'outer'));
-    expect(noTop.notice).toContain('gefehlt: Oberteil.');
-    expect(noJacket.notice).toContain('gefehlt: „schwarze Lederjacke“.');
-    for (const res of [noTop, noJacket]) expect([res.outfits, res.reply, res.tryBudget]).toEqual([[], '', undefined]);
-    expect(`${noTop.notice}${noJacket.notice}`).not.toContain('Budget');
+  it('ein Teil fehlt: genau das steht da, vom Budget ist nur mit Budget die Rede', async () => {
+    const stock = [...basics().filter((p) => p.slot !== 'top'), ...three('jacket', 'Black Leather Jacket', 30)];
+    const [small, open] = [await round(stock), await round(stock, null)];
+    expect(small.notice).toMatch(/es fehlt noch: Oberteil\. Das Budget reicht dafür wahrscheinlich nicht/);
+    expect(open.notice).toContain('gefehlt: Oberteil.');
+    expect(open.notice).not.toContain('Budget');
+    expect([small, open].map((r) => [r.outfits, r.reply, r.tryBudget])).toEqual([[[], '', 100], [[], '', undefined]]);
   });
 });

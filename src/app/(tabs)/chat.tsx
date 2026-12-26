@@ -172,7 +172,7 @@ function Message({ message, showOutfits, reveal }: { message: ChatMessage; showO
 }
 
 /** Budget hat nicht gereicht: gleich hier ändern und neu suchen (Davin 25.12.) */
-function BudgetAsk({ start, onAsk, onSliding }: { start: number; onAsk(text: string, budget?: number): void; onSliding(on: boolean): void }) {
+function BudgetAsk({ start, onAsk, onSliding }: { start: number; onAsk(text: string): void; onSliding(on: boolean): void }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const locale = i18n.language === 'en' ? 'en' : 'de';
@@ -191,7 +191,7 @@ function BudgetAsk({ start, onAsk, onSliding }: { start: number; onAsk(text: str
         onSlidingChange={onSliding}
       />
       <Pressable
-        onPress={() => onAsk(value === null ? t('chat.budgetMessageNone') : t('chat.budgetMessage', { n }), value ?? undefined)}
+        onPress={() => onAsk(value === null ? t('chat.budgetMessageNone') : t('chat.budgetMessage', { n }))}
         hitSlop={8}
         accessibilityRole="button"
         style={styles.previewCta}
@@ -288,7 +288,7 @@ function ChatScreen() {
     }
   };
 
-  const send = async (override?: string, newBudget?: number) => {
+  const send = async (override?: string) => {
     const typed = (override ?? text).trim();
     if ((!typed && !photos.length) || busy || preparing) return;
     const message = typed || t('chat.photosOnly');
@@ -296,7 +296,7 @@ function ChatScreen() {
     const images = photos;
     if (!override) setText('');
     setPhotos([]);
-    await sendChat(message, images, newBudget);
+    await sendChat(message, images);
   };
 
   const canSend = !busy && !preparing && (!!text.trim() || photos.length > 0);

@@ -7,7 +7,7 @@ import i18n from '@/i18n';
 import { demoStylist } from '@/services/ai/demo-stylist';
 import { applyChatMessage, generateOutfits } from '@/services/ai/engine';
 import { ownedTypes, avoidedTypes, detectAudience, fitsAudience, parseAge, parseBudget, parseSize } from '@/services/ai/intent';
-import { budgetMiss, euroText, fitToBudget, outfitTotal } from '@/services/products/budget';
+import { euroText, fitToBudget, outfitTotal } from '@/services/products/budget';
 import { defaultRequest, normalizeRequest, type OutfitRequest, type Product } from '@/services/types';
 
 describe('parseBudget', () => {
@@ -271,20 +271,15 @@ describe('Budget reicht nicht', () => {
   it('sagt klar, wenn es für 50 € kein ganzes Outfit gibt', () => {
     const req = normalizeRequest({ ...defaultRequest(), gender: 'women', maxBudget: 50 });
     const outfits = generateOutfits(req, { seed: 1 });
-    const miss = budgetMiss(outfits, req.maxBudget);
-    expect(miss).not.toBeNull();
-    expect(miss!.max).toBe(50);
-    expect(miss!.cheapest).toBeGreaterThan(50);
-    expect(Number.isInteger(miss!.suggest!)).toBe(true);
-    expect(miss!.suggest!).toBeGreaterThanOrEqual(miss!.cheapest!);
+    expect(outfits).toEqual([]);
     const res = demoStylist({ request: req, locale: 'de', seed: 1 });
-    expect(res.reply).toMatch(/Ein ganzes Outfit für 50 € gibt es leider nicht/);
+    expect(res.reply).toMatch(/Ein ganzes Outfit habe ich für 50 € leider nicht gefunden/);
   });
 
   it('meldet nichts, wenn das Budget reicht – und zeigt dann nur Outfits im Budget', () => {
     const req = normalizeRequest({ ...defaultRequest(), gender: 'men', maxBudget: 600 });
     const outfits = generateOutfits(req, { seed: 2 });
-    expect(budgetMiss(outfits, req.maxBudget)).toBeNull();
+    expect(outfits.length).toBeGreaterThan(0);
     outfits.forEach((o) => expect(outfitTotal(o.items)).toBeLessThanOrEqual(600));
   });
 });

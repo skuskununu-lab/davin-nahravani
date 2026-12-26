@@ -45,7 +45,7 @@ import { ADD_ITEM_ID } from '@/services/products/types';
 import { clearAdminCode } from '@/services/admin';
 import { addFavourite, favouritesToStore, findFavourite } from '@/services/favourites';
 import { forgetTryOns, pinTryOns, tryOnKey } from '@/services/tryon/tryonCache';
-import { nowFitting, restBudget, restoreOwnAndWished, toggleWishList, withBudget, wishPayload, type WishItem } from '@/services/wishlist';
+import { MIN_REST_BUDGET, restBudget, restoreOwnAndWished, toggleWishList, withBudget, wishPayload, type WishItem } from '@/services/wishlist';
 import {
   learnFromChoices,
   learnFromLooks,
@@ -181,8 +181,7 @@ interface AppState {
   updateDaily(before: Outfit | null, outfit: Outfit): void;
   /** vor dem Öffnen der zuletzt erstellten Outfits: eine alte Meldung verdeckt sie nicht */
   showLastLooks(): void;
-  /** newBudget: die Nachricht ändert nur das Budget (Regler); gezeigte Outfits, die jetzt passen, bleiben */
-  sendChat(text: string, newImages?: ReferenceImage[], newBudget?: number): Promise<void>;
+  sendChat(text: string, newImages?: ReferenceImage[]): Promise<void>;
   removeChatRef(uri: string): void;
   /** im Chat über genau dieses Outfit sprechen; null = nicht mehr */
   discussOutfit(outfit: Outfit | null): void;
@@ -609,8 +608,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (
       asked: Round & {
         askFirst?: boolean;
-        /** nur das Budget ist neu: gezeigte Outfits, die jetzt passen, bleiben stehen (nowFitting) */
-        newBudget?: number;
         /** Outfit 1 zuerst zeigen (Formular, Neu mischen); wird aufgerufen, sobald es mit allen Bildern da ist */
         onFirst?: () => void;
       },
@@ -633,15 +630,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           mimeType: i.mimeType ?? 'image/jpeg',
         }));
       const ownIds = opts.ownIds ?? opts.request.ownItemIds ?? [];
-      const keep = opts.newBudget ? nowFitting(opts.shown ?? latest.current.outfits, opts.newBudget) : [];
-      if (keep.length) setOutfits((list) => list.map((o) => keep.find((k) => k.id === o.id) ?? o));
-      // dann plant die KI wirklich neue Outfits und keine Varianten des gezeigten
-      const shown = keep.length ? undefined : opts.shown;
       const ownItems = wr.filter((w) => ownIds.includes(w.id));
       const wishItems = opts.wishItems ?? [];
       const fromWardrobe = wardrobeFor({ ...opts.request, ownItemIds: ownIds, preferences: prefs }, wr, tst);
+      // (gemerkte Teile rechnet der Stylist nur als Rest des Budgets: zur Sicherheit zählt hier noch einmal das ganze)
       const restore = (list: Outfit[]) =>
-        restoreOwnAndWished(list, wr, wishItems, wishItems.length ? opts.request.maxBudget : undefined);
+        restoreOwnAndWished(list, wr, wishItems, wishItems.length ? opts.request.maxBudget : undefined).filter(
+          (o) => !wishItems.length || o.budget?.ok !== false,
+        );
       // Outfit 1 zuerst (Davin 21.12. abends): Look 2 und 3 stehen als „kommt gleich“ da. Gezeigt wird erst, wenn die
       // Bilder von Look 1 da sind (Davin 24.12.); was in der Zeit noch fertig wird, kommt gleich mit.
       // fertige Looks: sofort zeigen; ein Tausch in der Zwischenzeit bleibt
@@ -650,7 +646,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let coming = 0;
       let opening: Promise<void> | null = null;
       const put = () => {
-        const before = early.length ? early : keep;
+        const before = early;
         const list = ready;
         early = list;
         const shownIds = before.map((o) => o.id);
@@ -692,7 +688,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // Schalter „Meinen Kleiderschrank einbeziehen“: nur Text, die Fotos bleiben auf dem Handy
           ...(fromWardrobe.length && { wardrobe: fromWardrobe.map((w) => ({ ...toPayload(w), imageBase64: undefined })) }),
           askFirst: opts.askFirst,
-          ...(shown?.length && { shown: toShown(shown) }),
+          ...(opts.shown?.length && { shown: toShown(opts.shown) }),
           taste: tst,
           seed: Date.now(),
         },
@@ -705,8 +701,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         latest.current.outfits
           .flatMap((o) => [...(o.options?.shoes ?? []), ...o.items])
           .filter((p) => p.slot === 'shoes' && p.source === 'channel3' && p.photoOk),
-        shown,
-        keep,
+        opts.shown,
       )
         .catch((error) => {
           progress.stop();
@@ -737,7 +732,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // gute Live-Outfits merken: daraus kann später kostenlos ein „Outfit des Tages“ werden
         if (result.products === 'channel3') rememberForDaily(withOwnPhotos, localDay()).catch(() => {});
       }
-      setLastNotice(result.notice ?? null);
+      // der Stylist kennt neben gewählten Teilen nur den Rest des Budgets: hier steht das ganze
+      const max = opts.request.maxBudget;
+      const tooDear =
+        !!max &&
+        wishItems.length > 0 &&
+        !withOwnPhotos.length &&
+        (result.outfits.length > 0 || (result.tryBudget ?? 0) >= restBudget(max, wishItems)!);
+      setLastNotice(tooDear ? i18n.t('results.chosenNoRest', { max: euroText(max, loc) }) : (result.notice ?? null));
       // Tageslimit: KI war gar nicht gefragt → Zustand der KI bleibt, wie er war
       if (result.limitReached) {
         track('limit_reached');
@@ -765,7 +767,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const shuffleOutfits = useCallback(
-    async (like?: Outfit | null, onFirst?: () => void, maxBudget?: number) => {
+    async (like?: Outfit | null, onFirst?: () => void) => {
       const run = runs.begin();
       if (!run) return false;
       try {
@@ -774,9 +776,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const round = like ? { request: like.request, images: photos } : (lastRound.current ?? { request: form, images: photos });
         const result = await runStylist({
           ...round,
-          request: normalizeRequest({ ...round.request, ...(maxBudget && { maxBudget }) }),
+          request: normalizeRequest(round.request),
           onFirst: onFirst ?? (() => {}),
-          newBudget: maxBudget,
         });
         return !!result && result.outfits.length > 0;
       } catch {
@@ -799,7 +800,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...override,
         });
         // Referenzfotos von der Startseite gehen mit (die echte KI sucht dann im selben Stil)
-        const result = await runStylist({ request: req, images: latest.current.formRefs, onFirst, newBudget: override?.maxBudget ?? undefined });
+        const result = await runStylist({ request: req, images: latest.current.formRefs, onFirst });
         if (!result) return false;
         // wiederkehrende Entscheidungen merken (Stile, Farben aus dem Formular) – nur wenn wirklich Outfits kamen
         if (result.outfits.length) setTaste((t) => learnFromText(learnFromChoices(t, req), req.styleText ?? '', 0.2));
@@ -822,7 +823,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       request?: OutfitRequest;
       askFirst?: boolean;
       shownImages?: string[];
-      newBudget?: number;
     }) => {
       const run = runs.begin();
       if (!run) return;
@@ -871,7 +871,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ownIds: ownIds.length ? ownIds : base.ownItemIds,
           askFirst: opts.askFirst,
           shown: opts.askFirst ? undefined : look ? [look] : talkedAbout(made, before),
-          newBudget: opts.newBudget,
         });
         if (!result) return;
         setChatRequest(result.request);
@@ -900,7 +899,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const sendChat = useCallback(
-    async (text: string, newImages?: ReferenceImage[], newBudget?: number) => {
+    async (text: string, newImages?: ReferenceImage[]) => {
       let refs = latest.current.chatRefs;
       if (newImages?.length) {
         refs = [...newImages, ...refs].slice(0, MAX_CHAT_PHOTOS);
@@ -924,7 +923,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         text,
         images: refs,
         shownImages: newImages?.map((i) => i.uri),
-        newBudget,
       });
     },
     [chatTurn, runs],
@@ -1097,6 +1095,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           lastRound.current = { request: req, images, wishItems: products };
           track('wish_outfits');
           return true;
+        }
+        // für den Rest bleibt nichts übrig: gar nicht erst suchen, das kostet nur
+        const chosen = outfitTotal(products);
+        if (req.maxBudget && req.maxBudget - chosen < MIN_REST_BUDGET) {
+          const text = { total: euroText(chosen, loc), max: euroText(req.maxBudget, loc) };
+          setLastNotice(i18n.t('results.chosenTooDear', text));
+          return false;
         }
         const result = await runStylist({ request: req, images, wishItems: products, onFirst });
         if (!result) return false;

@@ -2,7 +2,7 @@
  * Auftrag „Outfit-Suche optimieren“ (Davin 21.12. abends): No-Go-Farben hart, Stoffe verbindlich,
  * Budget nie überschreiten (Frage „+10 %?“). Alles mit Ersatz-Daten, ohne echte Suche und ohne KI-Kosten.
  */
-import { fulfillOrNext, fulfillPlans, shoeKinds } from '@/services/products/fulfill';
+import { fulfillInBudget, fulfillPlans, shoeKinds } from '@/services/products/fulfill';
 import { budgetFloor, classFloor, fitToBudget, slotFloor } from '@/services/products/budget';
 import { channel3Provider, fabricsFrom, toProduct, usableImage, type C3Product } from '@/services/products/channel3.server';
 import { resetSubrequests } from '@/services/subrequests.server';
@@ -141,12 +141,9 @@ describe('Budget nie überschreiten', () => {
     const ctx = { provider, locale: 'de' as const, generatedBy: 'demo' as const, extraShoes: false };
     const request = (maxBudget: number) => ({ ...defaultRequest(), gender: 'men' as const, maxBudget });
     expect(await fulfillPlans(plans, { ...ctx, request: request(170) })).toHaveLength(0);
-    // … auch wenn die Teile für das Budget gar nicht erst gesucht würden (80 €)
-    for (const max of [170, 80]) {
-      const outfits = await fulfillOrNext(plans, { ...ctx, request: request(max) });
-      expect(outfits.map((o) => o.budget)).toEqual([expect.objectContaining({ max, total: 180, ok: false })]);
-    }
-    const [inside] = await fulfillOrNext(plans, { ...ctx, request: request(200) });
+    // … auch nicht, wenn sonst gar nichts da ist (Davin 26.12.)
+    for (const max of [170, 80]) expect(await fulfillInBudget(plans, { ...ctx, request: request(max) })).toEqual([]);
+    const [inside] = await fulfillInBudget(plans, { ...ctx, request: request(200) });
     expect(inside.budget!.ok).toBe(true);
   });
 });

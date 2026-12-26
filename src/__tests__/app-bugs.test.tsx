@@ -128,18 +128,26 @@ test('Chat nach Umstellung Damen/Herren: die neue Wahl gilt, die Wünsche aus de
   expect([asked[1].request.gender, asked[1].request.maxBudget]).toEqual(['men', 200]);
 });
 
-test('gemerktes Teil, nichts im Budget: das nächstgünstige Outfit kommt, gemessen am ganzen Budget', async () => {
+test('gemerktes Teil: ein Outfit über dem ganzen Budget wird nie gezeigt, die Meldung nennt das echte Budget', async () => {
   await start();
   await act(async () => app.updateRequest({ gender: 'men', maxBudget: 200 }));
   // für den Rest bleiben 100 €
   const wish = piece('c3-wunsch', 'top', 'Kaschmir Pullover', 100);
   const dear = look('teurer', [wish, piece('c3-h', 'bottom', 'Hose', 60), { ...BOOTS, price: 50 }]);
   answer((r) => ({ request: r, outfits: [{ ...dear, budget: { max: 100, total: 110, ok: false } }] }));
-  let ok = false;
+  let ok = true;
   await act(async () => void (ok = await app.outfitsWithPieces([wish])));
-  expect(ok).toBe(true);
-  expect(app.outfits[0].budget).toMatchObject({ max: 200, total: 210, ok: false });
-  expect(app.outfits[0].items.map((p) => p.id)).toContain(wish.id);
+  expect([ok, app.outfits]).toEqual([false, []]);
+  expect(app.lastNotice).toMatch(/^With the pieces you picked, your budget of €200 is not enough/);
+});
+
+test('die gewählten Teile brauchen fast das ganze Budget: gleich eine Erklärung, die KI wird nicht gefragt', async () => {
+  await start();
+  await act(async () => app.updateRequest({ gender: 'men', maxBudget: 200 }));
+  let ok = true;
+  await act(async () => void (ok = await app.outfitsWithPieces([piece('c3-wunsch', 'top', 'Kaschmir Pullover', 190)])));
+  expect([ok, asked]).toEqual([false, []]);
+  expect(app.lastNotice).toMatch(/cost €190 together, your budget is €200/);
 });
 
 test('ohne Netz gestartet: beim Zurückkommen in die App fragt sie den Server noch einmal', async () => {
@@ -320,11 +328,11 @@ describe('Mehrere Lieblingsteile zusammen (Davin 25.12.)', () => {
     expect(asked[0].ownItems?.map((p) => p.id)).toEqual([TOP.id, BOOTS.id]);
     // Herrenteile: das Outfit wird eins für Herren; das Budget bleibt für den Rest
     expect([asked[0].request.gender, asked[0].request.maxBudget]).toEqual(['men', 300 - TOP.price - BOOTS.price]);
-    // nach „mit mehr Budget suchen“ sind die Teile noch dabei
+    // nach „Neu mischen“ sind die Teile noch dabei
     answer({ outfits: [look('b', [TOP, PANTS, BOOTS])] });
-    await act(async () => void (await app.shuffleOutfits(null, undefined, 500)));
+    await act(async () => void (await app.shuffleOutfits()));
     expect(asked[1].ownItems?.map((p) => p.id)).toEqual([TOP.id, BOOTS.id]);
-    expect(asked[1].request.maxBudget).toBe(500 - TOP.price - BOOTS.price);
+    expect(asked[1].request.maxBudget).toBe(300 - TOP.price - BOOTS.price);
   });
 
   test('ein ganzes Outfit gewählt: genau diese Teile, sofort und ohne KI', async () => {

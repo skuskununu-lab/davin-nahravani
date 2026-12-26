@@ -57,13 +57,13 @@ export function earlySearches(provider: ProductProvider): {
 }
 
 /**
- * Passt nichts, wird mehrmals gesucht (fulfillOrNext). Damit das nicht mehr Suchen kostet (Mac-Prüfung 25.12.): dieselbe
+ * Passt nichts, wird mehrmals gesucht (fulfillInBudget). Damit das nicht mehr Suchen kostet (Mac-Prüfung 25.12.): dieselbe
  * Frage geht nur einmal raus, ab dem zweiten Mal nur für die Bereiche in `missing`, und nach `most` Suchen ist Schluss.
  */
 export function sparingSearches(
   provider: ProductProvider,
   most: number,
-): { provider: ProductProvider; left: () => number; only: (missing: Slot[] | null) => void } {
+): { provider: ProductProvider; only: (missing: Slot[] | null) => void } {
   const asked = new Map<string, Promise<Product[]>>();
   /** letzte Antwort zu diesem Text, egal zu welchem Preis */
   const latest = new Map<string, Promise<Product[]>>();
@@ -85,5 +85,5 @@ export function sparingSearches(
     });
     return found;
   };
-  return { provider: { ...provider, search }, left: () => most - count, only: (slots) => (missing = slots) };
+  return { provider: { ...provider, search }, only: (slots) => (missing = slots) };
 }

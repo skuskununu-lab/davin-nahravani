@@ -5,14 +5,11 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Ionicons } from '@expo/vector-icons';
-
 import { MiniLook } from '@/components/MiniLook';
 import { OutfitView } from '@/components/OutfitView';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { ProgressBar } from '@/components/ProgressBar';
-import { Button, T, formatPrice, tap } from '@/components/ui';
-import { budgetMiss } from '@/services/products/budget';
+import { T, formatPrice, tap } from '@/components/ui';
 import { useCropped, useSubstitute } from '@/components/useSubstitute';
 import { useApp } from '@/state/AppState';
 import { useProgress } from '@/state/progress';
@@ -29,12 +26,8 @@ export default function ResultsScreen() {
     lastNotice,
     shuffleOutfits,
     busy,
-    createOutfits,
-    updateRequest,
     createClosetOutfits,
     discussOutfit,
-    messages,
-    sendChat,
     pendingLooks,
   } = useApp();
   const daily = params.today ? today : null;
@@ -50,8 +43,6 @@ export default function ResultsScreen() {
     outfits.findIndex((o) => o.id === selected),
   );
   const outfit = daily ?? outfits[index];
-  // Reicht das Budget für kein ganzes Outfit? Dann sagen wir das klar.
-  const miss = daily ? null : budgetMiss(outfits, outfit?.request?.maxBudget);
   // weit unter dem Budget, weil nichts Passendes näher dran ist: ehrlich dazusagen (Davin 22.12.)
   const low = !daily && outfit?.budget?.low && !outfit.items.some((p) => p.source === 'own') ? outfit.budget : null;
   const euro = (v: number) => formatPrice(v, locale).replace(/[.,]00(?!\d)/, '');
@@ -76,40 +67,6 @@ export default function ResultsScreen() {
               </View>
             )}
             {low && <T variant="small">{t('results.budgetLow', { max: euro(low.max), total: euro(low.total) })}</T>}
-            {miss && (
-              <View style={styles.miss}>
-                <View style={styles.missHead}>
-                  <Ionicons name="alert-circle" size={20} color={colors.accent} />
-                  <T variant="heading" style={{ flex: 1 }}>
-                    {t('results.budgetMissTitle', { max: formatPrice(miss.max, locale) })}
-                  </T>
-                </View>
-                <T variant="small">
-                  {miss.cheapest
-                    ? t('results.budgetMissText', { cheapest: formatPrice(miss.cheapest, locale) })
-                    : t('results.budgetMissNone')}
-                </T>
-                {miss.suggest && (
-                  <Button
-                    small
-                    variant="accent"
-                    title={t('results.budgetMissRetry', { n: formatPrice(miss.suggest, locale) })}
-                    loading={busy}
-                    onPress={() => {
-                      // Outfits aus dem Chat: dort weiter, sonst gingen die Wünsche aus dem Gespräch verloren
-                      if (messages.some((m) => m.outfitIds?.includes(outfit.id))) {
-                        void sendChat(t('chat.budgetMessage', { n: euro(miss.suggest!) }), undefined, miss.suggest!);
-                        return;
-                      }
-                      updateRequest({ maxBudget: miss.suggest });
-                      // um gewählte Teile herum gebaut: die bleiben drin
-                      if (outfit.request.ownItemIds?.length) return void shuffleOutfits(null, undefined, miss.suggest!);
-                      void createOutfits({ maxBudget: miss.suggest });
-                    }}
-                  />
-                )}
-              </View>
-            )}
             {progress.active && <ProgressBar variant="line" />}
             {/* Nur ein Look (z. B. Outfit des Tages): keine Auswahl-Leiste (Davin 20.12.) */}
             {!daily && outfits.length + pendingLooks > 1 && (
@@ -193,13 +150,6 @@ const useStyles = makeStyles((colors) =>
       padding: spacing.md,
     },
     looks: { flexDirection: 'row', gap: spacing.sm },
-    miss: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
-      padding: spacing.lg,
-      gap: spacing.sm,
-    },
-    missHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     look: {
       flex: 1,
       alignItems: 'center',

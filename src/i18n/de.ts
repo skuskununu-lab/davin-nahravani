@@ -365,10 +365,6 @@ const de = {
   results: {
     cutting: 'Teile werden freigestellt …',
     notInPicture: '„{{name}}“ fehlt nur im Bild, weil sich das Shop-Foto gerade nicht freistellen lässt. Das Teil gehört dazu und steht unten in der Liste.',
-    budgetMissTitle: 'Ein ganzes Outfit für {{max}} gibt es leider nicht',
-    budgetMissText:
-      'Das günstigste ganze Outfit, das ich finden konnte, kostet {{cheapest}}. Die Vorschläge unten liegen deshalb über deinem Budget.',
-    budgetMissNone: 'Ich habe in diesem Budget kein ganzes Outfit gefunden.',
     budgetMissRetry: 'Mit {{n}} neu suchen',
     budgetLow: 'Näher an {{max}} habe ich gerade nichts gefunden, das gut zusammenpasst. Dieses Outfit kostet {{total}}.',
     pickSize: 'Größe {{size}} wählen',
@@ -432,6 +428,10 @@ const de = {
       'Diesmal ist es nur {{count}} Outfit. Für mehr habe ich nicht genug verschiedene passende Teile mit gutem Foto gefunden, und nichts kommt doppelt vor.',
     fewPieces_other:
       'Diesmal sind es nur {{count}} Outfits. Für mehr habe ich nicht genug verschiedene passende Teile mit gutem Foto gefunden, und nichts kommt doppelt vor.',
+    chosenTooDear:
+      'Deine gewählten Teile kosten zusammen {{total}}, dein Budget liegt bei {{max}}. Für den Rest des Outfits reicht das nicht. Erhöhe das Budget oder wähle ein Teil weniger.',
+    chosenNoRest:
+      'Dein Budget von {{max}} reicht mit den gewählten Teilen nicht für ein ganzes Outfit. Erhöhe das Budget oder wähle ein Teil weniger.',
     none: {
       search: 'Die Produktsuche ist gerade nicht erreichbar. Deine letzten Outfits bleiben stehen. Bitte gleich nochmal versuchen.',
       nothing: 'Zu deinen Wünschen habe ich gerade keine passenden Teile gefunden. Ändere am besten die Stoffe, die Farben oder einen anderen Wunsch.',
@@ -441,7 +441,9 @@ const de = {
       missing:
         'Für ein ganzes Outfit hat noch etwas gefehlt: {{piece}}. Dafür habe ich gerade nichts Lieferbares mit einem guten, geprüften Foto gefunden. Versuche es nochmal oder ändere einen Wunsch.',
       tooDear:
-        'Ich habe passende Teile gefunden, aber zusammen kosten sie mehr als {{max}}. Erhöhe das Budget oder ändere einen Wunsch.',
+        'Für {{max}} habe ich kein ganzes Outfit gefunden, es fehlt noch: {{piece}}. Das Budget reicht dafür wahrscheinlich nicht. Erhöhe es oder ändere einen Wunsch.',
+      tooDearFrom:
+        'Dein Budget von {{max}} reicht für kein passendes Outfit. Das günstigste, das ich gefunden habe, kostet {{total}}. Erhöhe das Budget oder ändere einen Wunsch.',
       few: 'Ich habe Teile gefunden, aber daraus ist kein ganzes Outfit geworden, das zu deinen Wünschen passt. Versuche es nochmal oder ändere einen Wunsch.',
     },
     swapSoldOut: 'Dieses Teil ist gerade ausverkauft oder nicht in deiner Größe da – nimm bitte ein anderes.',

@@ -25,7 +25,7 @@ export const OPTIONAL_SLOTS: Slot[] = ['head', 'accessory'];
  */
 const BUDGET_AIM = 0.92;
 const BUDGET_GOOD = 0.85;
-export const BUDGET_LOWEST = 0.7;
+const BUDGET_LOWEST = 0.7;
 
 /**
  * So viel kosten Kleidung und Schuhe eines Luxus-Outfits ungefähr (Mantel 6.000–20.000 €, Schuhe 1.500–3.000 €).
@@ -290,41 +290,6 @@ export function fitToBudget(
       ok: total <= max + 0.001,
       ...(total < max * BUDGET_LOWEST ? { low: true } : {}),
     },
-  };
-}
-
-/**
- * Hält mindestens ein Outfit das Gesamtbudget ein, fliegen die anderen raus
- * (das Budget ist eine harte Grenze). Hält keins es ein, bleiben alle –
- * dann zeigt die App klar „Für X € gibt es kein ganzes Outfit“.
- */
-export function keepWithinBudget<T extends { budget?: BudgetCheck }>(outfits: T[]): T[] {
-  const ok = outfits.filter((o) => !o.budget || o.budget.ok);
-  return ok.length ? ok : outfits;
-}
-
-export interface BudgetMiss {
-  /** eingestelltes Budget */
-  max: number;
-  /** günstigstes ganzes Outfit, das gefunden wurde (null = gar keins) */
-  cheapest: number | null;
-  /** Vorschlag zum Neu-Suchen: auf 50 € aufgerundet */
-  suggest: number | null;
-}
-
-/** Nichts passt ins Gesamtbudget? Dann sagen wir das deutlich. */
-export function budgetMiss(
-  outfits: { budget?: BudgetCheck; items: Product[] }[],
-  maxBudget: number | null | undefined,
-): BudgetMiss | null {
-  if (!maxBudget || maxBudget <= 0) return null;
-  if (outfits.some((o) => (o.budget ? o.budget.ok : outfitTotal(o.items) <= maxBudget))) return null;
-  const totals = outfits.map((o) => o.budget?.total ?? outfitTotal(o.items));
-  const cheapest = totals.length ? Math.min(...totals) : null;
-  return {
-    max: maxBudget,
-    cheapest,
-    suggest: cheapest ? Math.ceil(cheapest) : null,
   };
 }
 

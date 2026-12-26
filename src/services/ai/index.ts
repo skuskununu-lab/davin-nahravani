@@ -8,11 +8,11 @@ import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice, quot
 import { postApi } from '@/services/api';
 import { blockedByQuota, giveBackRound, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
 import { earlySearches } from '@/services/products/early';
-import { emptyDiag, emptyReason, fulfillOrNext, searchesFor, type FulfillProgress } from '@/services/products/fulfill';
+import { emptyDiag, emptyReason, fulfillInBudget, searchesFor, type FulfillProgress } from '@/services/products/fulfill';
 import { loadPhotoData } from '@/services/products/photoData';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import i18n from '@/i18n';
-import { budgetMiss, CLOTHES_MAX, euroText } from '@/services/products/budget';
+import { CLOTHES_MAX, euroText } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
 import { currentPhoto, photoVerdictKey, ProductSourceError, strictPhoto, withoutMark, type ProductProvider } from '@/services/products/types';
@@ -89,8 +89,6 @@ export async function askStylist(
   earlierShoes?: Product[],
   /** im Chat: die Outfits, über die gesprochen wird (body.shown ist der Text dazu) */
   shown?: Outfit[],
-  /** mehr Budget: diese gezeigten Outfits passen jetzt und bleiben stehen (nowFitting), es kommen nur weitere dazu */
-  keep: Outfit[] = [],
 ): Promise<StylistResponseBody> {
   // Limit schon erreicht → gar nicht erst fragen (spart Anfragen); der Server prüft trotzdem selbst
   if (!body.askFirst && blockedByQuota('outfits')) return limitAnswer(body);
@@ -130,10 +128,10 @@ export async function askStylist(
     serverSteps(trace, data, Date.now() - askStart);
     onProgress?.({ stage: 'plan' });
     const result = withoutDemo(
-      data.deferred ? await completeDeferred(body, data, early.provider, show, trace, onProgress, earlierShoes, shown, keep) : data,
+      data.deferred ? await completeDeferred(body, data, early.provider, show, trace, onProgress, earlierShoes, shown) : data,
       body.locale,
     );
-    if (result.outfits.length > keep.length) {
+    if (result.outfits.length) {
       markSince(trace, 'all');
       emptyRound = false;
     }
@@ -199,10 +197,8 @@ async function completeDeferred(
   onProgress?: StylistProgress,
   earlierShoes?: Product[],
   shown?: Outfit[],
-  keep: Outfit[] = [],
 ): Promise<StylistResponseBody> {
-  const { usePlanText, replyBase, understood } = data.deferred!;
-  const plans = keep.length ? data.deferred!.plans.slice(0, 3 - keep.length) : data.deferred!.plans;
+  const { plans, usePlanText, replyBase, understood } = data.deferred!;
   // nur eine Frage zum gezeigten Outfit: die Antwort der KI genügt, die Outfits bleiben stehen
   if (!plans.length && replyBase?.trim()) return { ...data, reply: replyBase, deferred: undefined };
   const locale = body.locale ?? 'de';
@@ -213,14 +209,13 @@ async function completeDeferred(
     ownItems: ownProducts(body.ownItems),
     wardrobe: ownProducts(body.wardrobe),
     shown,
-    keep,
     locale,
     generatedBy: data.mode,
     usePlanText,
     onOutfit: onFirst
       ? (first: Outfit[]) => {
           markSince(trace, 'look1');
-          onFirst([...keep, ...first], Math.max(0, Math.min(3, plans.length) - first.length));
+          onFirst(first, Math.max(0, Math.min(3, plans.length) - first.length));
         }
       : undefined,
     onProgress,
@@ -232,31 +227,28 @@ async function completeDeferred(
     diag,
     trace,
   };
-  let found: Outfit[];
+  let outfits: Outfit[];
   let notice = data.notice;
   let products = data.products;
   try {
-    found = await fulfillOrNext(plans, { ...ctx, provider });
+    outfits = await fulfillInBudget(plans, { ...ctx, provider });
   } catch (error) {
     // Schlüssel falsch / Guthaben leer → keine Demo-Teile (Davin 17.12.), nur die Meldung
     if (!(error instanceof ProductSourceError)) throw error;
-    found = [];
+    outfits = [];
     notice = productSourceNotice(error, locale);
     products = 'demo';
   }
-  const outfits = [...keep, ...found];
-  const max = request.maxBudget;
-  let tryBudget = budgetMiss(outfits, max)?.suggest ?? undefined;
+  let tryBudget: number | undefined;
   let suggestions = data.suggestions;
   // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – bleibt die Liste leer, steht der echte Grund da
-  const reason = found.length || products === 'demo' ? null : emptyReason(diag);
-  // ein gezeigtes Outfit bleibt stehen: dann fehlen nur weitere, außer es war gerade etwas nicht erreichbar
-  const onlyFewer = !!keep.length && reason !== 'search' && reason !== 'photos';
-  if (reason && !onlyFewer) {
-    notice = i18n.t(`results.none.${reason}`, {
+  const reason = outfits.length || products === 'demo' ? null : emptyReason(diag);
+  if (reason) {
+    const why = reason === 'tooDear' && diag.cheapest ? 'tooDearFrom' : reason;
+    notice = i18n.t(`results.none.${why}`, {
       lng: locale,
       max: euroText(request.maxBudget ?? 0, locale),
-      total: euroText(diag.tooCheap ?? 0, locale),
+      total: euroText(diag.tooCheap || diag.cheapest || 0, locale),
       piece: (diag.missing ?? [])
         .map((slot) => {
           const wish = wishesOf(plans).find((w) => w.slot === slot);
@@ -265,13 +257,14 @@ async function completeDeferred(
         .join(', '),
     });
     // im Chat geht es immer weiter (Davin 25.12.): noch einmal versuchen, oder das Budget gleich einstellen, wenn es
-    // daran liegt (mehr Budget hilft nicht: weit darüber wurde schon gesucht, s. fulfillOrNext)
-    if (diag.tooCheap) tryBudget = Math.ceil(diag.tooCheap);
+    // daran liegt; der Regler startet beim günstigsten gefundenen Outfit, sonst beim jetzigen Budget
+    if (diag.tooCheap || reason === 'tooDear')
+      tryBudget = Math.ceil(diag.tooCheap || diag.cheapest || request.maxBudget || 0) || undefined;
     suggestions = [i18n.t('chat.retry', { lng: locale }), ...(suggestions ?? [])];
   }
   // weniger als drei Outfits, weil nichts doppelt kommt (Davin 24.12.): das steht ehrlich dabei
   // (liegen sie über dem Budget, steht schon das da)
-  if (outfits.length && (diag.fewPieces || (reason && onlyFewer)) && outfits[0].budget?.ok !== false)
+  if (outfits.length && diag.fewPieces && outfits[0].budget?.ok !== false)
     notice ??= i18n.t('results.fewPieces', { lng: locale, count: outfits.length });
   const said = understood
     ? demoReply(body, understood, outfits, request, plans)

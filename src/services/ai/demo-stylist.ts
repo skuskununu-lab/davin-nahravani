@@ -3,7 +3,6 @@
  */
 import { GARMENTS } from '@/data/garments';
 import { cutOfFit } from '@/services/ownPieces';
-import { budgetMiss } from '@/services/products/budget';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 import { normalizeRequest, type Locale, type Outfit, type OutfitRequest, type Product } from '@/services/types';
@@ -50,31 +49,19 @@ export function askFirstReply(locale: Locale, own: Product[]): { reply: string; 
 export function budgetNote(outfits: Outfit[], request: OutfitRequest, locale: Locale, wishes: Wish[] = []): string {
   // „mit „schwarze Lederjacke““: so weiß die Person, woran es liegt
   const wished = wishes.length ? `${locale === 'de' ? ' mit' : ' with'} ${quoted(wishes, locale)}` : '';
-  const missed = outfits.filter((o) => o.budget && !o.budget.ok);
-  if (!outfits.length) {
-    return locale === 'de'
-      ? ` Ich habe leider nichts Passendes${wished} gefunden.`
-      : ` I couldn't find anything that fits${wished}.`;
-  }
-  const miss = budgetMiss(outfits, request.maxBudget);
-  if (miss) {
-    const c = miss.cheapest ? Math.round(miss.cheapest) : null;
-    return locale === 'de'
-      ? ` Ein ganzes Outfit${wished} für ${miss.max} € gibt es leider nicht.${c ? ` Das günstigste, das ich finden konnte, kostet ${c} €.` : ''}`
-      : ` There is no complete outfit${wished} for €${miss.max}.${c ? ` The cheapest one I found costs €${c}.` : ''}`;
-  }
-  if (missed.length && request.maxBudget) {
-    return locale === 'de'
-      ? ` Achtung: ${missed.length === 1 ? 'Ein Outfit liegt' : `${missed.length} Outfits liegen`} über ${request.maxBudget} €.`
-      : ` Note: ${missed.length} outfit(s) are above €${request.maxBudget}.`;
-  }
-  return '';
+  if (outfits.length) return '';
+  const max = request.maxBudget;
+  if (locale === 'de')
+    return max
+      ? ` Ein ganzes Outfit${wished} habe ich für ${max} € leider nicht gefunden.`
+      : ` Ich habe leider nichts Passendes${wished} gefunden.`;
+  return max ? ` I couldn't find a complete outfit${wished} for €${max}.` : ` I couldn't find anything that fits${wished}.`;
 }
 
 export const quoted = (wishes: Wish[], locale: Locale) =>
   wishes.map((w) => (locale === 'de' ? `„${w.said}“` : `“${w.said}”`)).join(locale === 'de' ? ' und ' : ' and ');
 
-/** Ein verlangtes Teil gab es gerade nicht genau so (s. fulfillOrNext): das steht ehrlich dabei, Kunstleder heißt auch so */
+/** Ein verlangtes Teil gab es gerade nicht genau so (s. fulfillInBudget): das steht ehrlich dabei, Kunstleder heißt auch so */
 export function wishNote(outfits: Outfit[], wishes: Wish[], locale: Locale): string {
   const inLooks = (w: Wish) => outfits.map((o) => o.items.find((p) => p.slot === w.slot));
   const missed = wishes.filter((w) => inLooks(w).some((p) => p && p.source !== 'own' && !meets(p, w)));

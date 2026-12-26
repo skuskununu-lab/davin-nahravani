@@ -365,10 +365,6 @@ const en: Translation = {
   results: {
     cutting: 'Cutting out the pieces …',
     notInPicture: '“{{name}}” is only missing in the picture because the shop photo cannot be cut out right now. It belongs to the outfit and is in the list below.',
-    budgetMissTitle: 'There is no complete outfit for {{max}}',
-    budgetMissText:
-      'The cheapest complete outfit I could find costs {{cheapest}}. The suggestions below are therefore above your budget.',
-    budgetMissNone: 'I could not find a complete outfit within this budget.',
     budgetMissRetry: 'Search again with {{n}}',
     budgetLow: 'I found nothing closer to {{max}} right now that goes well together. This outfit costs {{total}}.',
     pickSize: 'Pick size {{size}}',
@@ -432,6 +428,10 @@ const en: Translation = {
       'Only {{count}} outfit this time. I did not find enough different matching pieces with a good photo, and nothing appears twice.',
     fewPieces_other:
       'Only {{count}} outfits this time. I did not find enough different matching pieces with a good photo, and nothing appears twice.',
+    chosenTooDear:
+      'The pieces you picked cost {{total}} together, your budget is {{max}}. That is not enough for the rest of the outfit. Raise the budget or pick one piece less.',
+    chosenNoRest:
+      'With the pieces you picked, your budget of {{max}} is not enough for a complete outfit. Raise the budget or pick one piece less.',
     none: {
       search: 'The product search is not reachable right now. Your last outfits stay. Please try again in a moment.',
       nothing: 'I found no pieces that fit your wishes right now. Try changing the fabrics, the colours or another wish.',
@@ -440,7 +440,10 @@ const en: Translation = {
         'I could not find an outfit for {{max}} that gets close enough to your budget right now. The most expensive one would be {{total}}. Choose a lower budget or change one wish.',
       missing:
         'One thing was missing for a whole outfit: {{piece}}. I could not find anything for it that is in stock and has a good, checked photo. Try again or change one wish.',
-      tooDear: 'I found pieces that fit, but together they cost more than {{max}}. Raise the budget or change one wish.',
+      tooDear:
+        'I could not find a complete outfit for {{max}}, still missing: {{piece}}. The budget is probably not enough for it. Raise it or change a wish.',
+      tooDearFrom:
+        'Your budget of {{max}} is not enough for a matching outfit. The cheapest one I found costs {{total}}. Raise the budget or change a wish.',
       few: 'I found pieces, but they did not make a whole outfit that fits your wishes. Try again or change one wish.',
     },
     swapSoldOut: 'This piece is sold out or not available in your size right now – please pick another one.',

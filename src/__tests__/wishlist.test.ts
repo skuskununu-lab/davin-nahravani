@@ -5,7 +5,6 @@ import type { Outfit, Product } from '@/services/types';
 import { defaultRequest } from '@/services/types';
 import {
   MIN_REST_BUDGET,
-  nowFitting,
   restBudget,
   restoreOwnAndWished,
   togglePick,
@@ -134,31 +133,4 @@ it('zeigt danach wieder das echte Budget aus dem Formular, nicht den Rest', () =
   const [o] = restoreOwnAndWished([outfit], [], [wished], 300);
   expect(o.request.maxBudget).toBe(300);
   expect(o.budget).toEqual({ max: 300, total: 280, ok: true });
-});
-
-describe('mehr Budget: welche gezeigten Outfits bleiben (Mac-Prüfung 25.12.)', () => {
-  const over = (id: string, price: number, max = 100): Outfit =>
-    ({
-      id,
-      items: [product(id, 'top', price)],
-      request: { ...defaultRequest(), maxBudget: max },
-      budget: { max, total: price, ok: price <= max },
-    }) as unknown as Outfit;
-
-  it('nur die, die jetzt ins Budget passen, mit dem neuen Budget', () => {
-    const [kept, ...more] = nowFitting([over('a', 163.77), over('b', 110.56)], 111);
-    expect(more).toEqual([]);
-    expect([kept.id, kept.budget, kept.request.maxBudget]).toEqual(['b', { max: 111, total: 110.56, ok: true }, 111]);
-  });
-
-  it('weit unter dem neuen Budget, vorher schon im Budget oder mehr als zwei: neu suchen', () => {
-    expect(nowFitting([over('a', 110)], 400)).toEqual([]);
-    expect(nowFitting([over('a', 90)], 111)).toEqual([]);
-    expect(
-      nowFitting(
-        ['a', 'b', 'c'].map((id) => over(id, 110)),
-        120,
-      ).map((o) => o.id),
-    ).toEqual(['a', 'b']);
-  });
 });

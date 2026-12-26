@@ -17,7 +17,7 @@ import { fitsWith, formalityOf, pieceScore, styleBreaks, type Wanted } from '@/s
 import { wrongKind } from '@/services/products/pieceKind';
 import { inSize } from '@/services/products/sizes';
 import { ADD_ITEM_ID } from '@/services/products/types';
-import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, keepWithinBudget, outfitTotal, slotCap } from '@/services/products/budget';
+import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, outfitTotal, slotCap } from '@/services/products/budget';
 import { normalizeRequest } from '@/services/types';
 import { colorsClash, colorsTonal } from '@/utils/colorHarmony';
 import type {
@@ -412,7 +412,8 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
       budget: fitted.budget,
     });
   }
-  return keepWithinBudget(outfits);
+  // das Budget wird nie überschritten (Davin 26.12.)
+  return outfits.filter((o) => !o.budget || o.budget.ok);
 }
 
 /**

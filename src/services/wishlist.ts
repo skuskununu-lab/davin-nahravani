@@ -4,7 +4,6 @@
  * und setzt es danach wieder als echtes Shop-Teil ein (Foto, Link, Preis).
  */
 import type { OwnItemPayload } from '@/services/ai/protocol';
-import { BUDGET_LOWEST } from '@/services/products/budget';
 import type { Outfit, Product } from '@/services/types';
 
 /** Teil auf der Merkliste: das ganze Produkt (Foto, Shop-Link, Preis) + wann gemerkt */
@@ -51,21 +50,6 @@ export function restBudget(max: number | null | undefined, wished: Product[]): n
 export function withBudget(o: Outfit): Outfit {
   const total = o.items.filter((p) => p.source !== 'own').reduce((sum, p) => sum + p.price, 0);
   return o.request.maxBudget ? { ...o, budget: { max: o.request.maxBudget, total, ok: total <= o.request.maxBudget } } : o;
-}
-
-/** so viele Outfits bleiben beim Neu-Suchen höchstens stehen: gefragt war nach neuen, also kommt mindestens eins dazu */
-const MOST_KEPT = 2;
-
-/**
- * „Mit 111 € neu suchen“ (Mac-Prüfung 25.12.): Lag ein gezeigtes Outfit über dem alten Budget und passt es ins neue,
- * bleibt es stehen. Vorher war es weg, und das neue kostete manchmal mehr.
- */
-export function nowFitting(outfits: Outfit[], maxBudget: number): Outfit[] {
-  return outfits
-    .filter((o) => o.budget && !o.budget.ok)
-    .map((o) => withBudget({ ...o, request: { ...o.request, maxBudget } }))
-    .filter(({ budget }) => budget!.ok && budget!.total >= maxBudget * BUDGET_LOWEST)
-    .slice(0, MOST_KEPT);
 }
 
 /**
