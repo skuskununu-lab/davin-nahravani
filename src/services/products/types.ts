@@ -159,3 +159,7 @@ export function priceStep(max: number): number | null {
 export function priceFloorStep(min: number): number | null {
   return [...PRICE_STEPS].reverse().find((s) => s <= min) ?? null;
 }
+
+export const isShopify = (id: string) => id.startsWith('sh-');
+/** Teil, das der Shopify-Katalog nachsieht: erst er nennt alle Fotos, und er erlaubt nur wenige Abfragen. Mit Punkt = der Shop selbst. */
+export const fromCatalog = (id: string) => isShopify(id) && !id.includes('.');

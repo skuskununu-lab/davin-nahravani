@@ -11,7 +11,7 @@ import type { Product } from '@/services/types';
 import { isKidsItem, isProductUrl, toProduct, usableImage, type C3Product, type FreshState } from './channel3.server';
 import { SHOPS } from './shopifyShops.server';
 import { kidsSizes, shopSizes } from './sizes';
-import { priceFloorStep, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import { fromCatalog, priceFloorStep, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
 import { colorsInText } from './userRules';
 
 const ENDPOINT = 'https://catalog.shopify.com/api/ucp/mcp';
@@ -20,12 +20,15 @@ const TOKEN_ENDPOINT = 'https://api.shopify.com/auth/access_token';
 const TOKEN_MS = 50 * 60 * 1000;
 /** mehr geht nicht: 10 Abrufe je Server-Anfrage, für Suchen 6 (subrequests.server.ts) */
 const RETRIES = 4;
-/** sagt Shopify, welche Funktionen die App nutzt (public/ucp/profile.json) */
-const PROFILE = 'https://outfitbuilder.expo.app/ucp/profile.json';
+/**
+ * Sagt Shopify, welche Funktionen die App nutzt (public/ucp/profile.json). Shopify ruft die Adresse ab und antwortet sonst
+ * nicht: SHOPIFY_PROFILE hilft beim Prüfen, solange die Datei noch nicht online ist.
+ */
+const PROFILE = process.env.SHOPIFY_PROFILE || 'https://outfitbuilder.expo.app/ucp/profile.json';
 
 export interface ShopifyConfig {
-  clientId: string;
-  clientSecret: string;
+  /** null = ohne Schlüssel (SHOPIFY_KEYLESS): laut Shopify nur zum Testen, höchstens 20 Treffer je Suche */
+  key: { clientId: string; clientSecret: string } | null;
   fetchImpl?: typeof fetch;
   /** Wartezeit vor jedem neuen Versuch bei „zu viele Anfragen“ */
   retryDelayMs?: number;
@@ -34,7 +37,8 @@ export interface ShopifyConfig {
 export function shopifyConfig(): ShopifyConfig | null {
   const clientId = process.env.SHOPIFY_CLIENT_ID;
   const clientSecret = process.env.SHOPIFY_CLIENT_SECRET;
-  return clientId && clientSecret ? { clientId, clientSecret } : null;
+  if (clientId && clientSecret) return { key: { clientId, clientSecret } };
+  return process.env.SHOPIFY_KEYLESS === '1' ? { key: null } : null;
 }
 
 let token: { value: Promise<string>; at: number; clientId: string } | null = null;
@@ -58,24 +62,33 @@ async function send(config: ShopifyConfig, url: string, kind: 'search' | 'lookup
 }
 
 /** mehrere Abfragen gleichzeitig holen den Zugang nur einmal */
-function accessToken(config: ShopifyConfig): Promise<string> {
-  if (token && token.clientId === config.clientId && Date.now() - token.at < TOKEN_MS) return token.value;
-  const value = login(config);
-  token = { value, at: Date.now(), clientId: config.clientId };
+async function accessToken(config: ShopifyConfig): Promise<string | undefined> {
+  if (!config.key) return undefined;
+  const { clientId } = config.key;
+  if (token && token.clientId === clientId && Date.now() - token.at < TOKEN_MS) return token.value;
+  const value = login(config, config.key);
+  token = { value, at: Date.now(), clientId };
   value.catch(forgetToken);
   return value;
 }
 
-async function login(config: ShopifyConfig): Promise<string> {
+async function login(config: ShopifyConfig, key: NonNullable<ShopifyConfig['key']>): Promise<string> {
   const res = await send(config, TOKEN_ENDPOINT, 'lookup', {
-    client_id: config.clientId,
-    client_secret: config.clientSecret,
+    client_id: key.clientId,
+    client_secret: key.clientSecret,
     grant_type: 'client_credentials',
   });
   const data = res.ok ? ((await res.json()) as { access_token?: string }) : null;
   if (!data?.access_token) throw new ProductSourceError('auth', `Shopify login HTTP ${res.status}`);
   return data.access_token;
 }
+
+const callBody = (tool: string, catalog: Record<string, unknown>) => ({
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'tools/call',
+  params: { name: tool, arguments: { meta: { 'ucp-agent': { profile: PROFILE } }, catalog } },
+});
 
 /** eine Katalog-Abfrage; Fehler kommen als ProductSourceError */
 export async function catalogCall<T>(
@@ -88,12 +101,7 @@ export async function catalogCall<T>(
       config,
       ENDPOINT,
       tool === 'search_catalog' ? 'search' : 'lookup',
-      {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: { name: tool, arguments: { meta: { 'ucp-agent': { profile: PROFILE } }, catalog } },
-      },
+      callBody(tool, catalog),
       await accessToken(config),
     );
   let res = await ask();
@@ -147,6 +155,7 @@ const CONTEXT = { address_country: COUNTRY, currency: CURRENCY, language: 'de' }
 /** Shopify verbietet, Preise und Bestand länger als 10 Minuten zu merken */
 const PRICE_MS = 10 * 60 * 1000;
 const PAGE = 50;
+const PAGE_KEYLESS = 10;
 /** höchstens so viele Teile eines Shops vorne, sonst füllt ein einziger Shop die ganze Auswahl */
 const PER_SHOP = 4;
 /** groß genug für die Ausgelegt-Ansicht; die Originale haben oft 4000 Pixel */
@@ -154,10 +163,14 @@ const PHOTO_WIDTH = 1000;
 const MAX_PHOTOS = 4;
 
 const VARIANT = 'gid://shopify/ProductVariant/';
-/** sh-m… und sh-w… = Schuhe für Herren und Damen (andere Fotos als bei Kleidung, andere Umrechnung der Größen) */
-export const SHOPIFY_ID = /^sh-([mw]?)(\d{1,20})$/;
+/**
+ * sh-m… und sh-w… = Schuhe für Herren und Damen (andere Fotos als bei Kleidung, andere Umrechnung der Größen).
+ * sh-<Shop>.<Teil> = diesen Shop fragen wir direkt (askShop), sein Foto aus der Suche ist schon das richtige.
+ */
+export const SHOPIFY_ID = /^sh-([mw]?)(?:(\d{1,20})\.)?(\d{1,20})$/;
 
-const shopOf = (v: Variant) => SHOPS[v.seller?.id?.replace(/^.*\//, '') ?? ''];
+const shopId = (v: Variant) => v.seller?.id?.replace(/^.*\//, '') ?? '';
+const shopOf = (v: Variant) => SHOPS[shopId(v)];
 
 const shopHost = (v: Variant): string => {
   try {
@@ -278,7 +291,8 @@ export function fromShopify(p: ShopifyProduct, query: ProductQuery): Product | n
   };
   if (isKidsItem(like)) return null;
   const product = toProduct(like, query, CURRENCY);
-  return product && { ...product, id: `sh-${shoes ? query.gender[0] : ''}${like.id}` };
+  const direct = shop.host && (shoes ? shop.shoes : shop.clothes)[0] === 1 ? `${shopId(v)}.` : '';
+  return product && { ...product, id: `sh-${shoes ? query.gender[0] : ''}${direct}${like.id}` };
 }
 
 /** erst höchstens PER_SHOP Teile je Shop, dann der Rest (Reihenfolge der Suche bleibt sonst) */
@@ -292,6 +306,18 @@ function mixShops(list: Product[]): Product[] {
     (n <= PER_SHOP ? first : rest).push(p);
   });
   return [...first, ...rest];
+}
+
+/**
+ * Zwei Teile, bei denen wir den Shop direkt fragen, dann eines, das der Katalog nachsehen muss: so wartet eine Runde kaum
+ * auf dessen 5 Abfragen pro Sekunde (nachgestellt 26.12.: 23,8 statt 25,4 Sekunden je Runde).
+ */
+function directFirst(list: Product[]): Product[] {
+  const direct = list.filter((p) => !fromCatalog(p.id));
+  const other = list.filter((p) => fromCatalog(p.id));
+  const out: Product[] = [];
+  while (direct.length || other.length) out.push(...direct.splice(0, 2), ...other.splice(0, 1));
+  return out;
 }
 
 /** alle Shops, die für diesen Bereich brauchbare Fotos haben */
@@ -316,7 +342,7 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
         query: query.text || query.type || query.slot,
         view: 'compact',
         context: CONTEXT,
-        pagination: { limit: PAGE },
+        pagination: { limit: config.key ? PAGE : PAGE_KEYLESS },
         filters: {
           ships_to: { country: COUNTRY },
           condition: ['new'],
@@ -330,31 +356,74 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
       const key = JSON.stringify(catalog);
       let hit = searches.get(key);
       if (!hit || Date.now() - hit.at > PRICE_MS) {
-        const found = await catalogCall<{ products?: ShopifyProduct[] }>(config, 'search_catalog', catalog);
+        type Page = { products?: ShopifyProduct[]; pagination?: { cursor?: string } };
+        const found = await catalogCall<Page>(config, 'search_catalog', catalog);
         hit = { at: Date.now(), products: found.products ?? [] };
+        const cursor = !config.key && found.pagination?.cursor;
+        if (cursor) {
+          // ohne Schlüssel kommen nur 10 auf einmal; klappt die zweite Seite nicht, reicht die erste
+          const next = { ...catalog, pagination: { ...catalog.pagination, cursor } };
+          const more = await catalogCall<Page>(config, 'search_catalog', next).catch((): Page => ({}));
+          hit.products = [...hit.products, ...(more.products ?? [])];
+        }
         if (searches.size >= SEARCHES_MAX) searches.delete(searches.keys().next().value!);
         searches.set(key, hit);
       }
       const products = hit.products
         .map((p) => fromShopify(p, query))
         .filter((p): p is Product => !!p && (!query.maxPrice || p.price <= query.maxPrice));
-      return mixShops(products).slice(0, query.limit ?? 30);
+      return directFirst(mixShops(products)).slice(0, query.limit ?? 30);
     },
   };
 }
 
+const lookupOf = (variant: string) => ({
+  id: VARIANT + variant,
+  view: 'compact',
+  context: CONTEXT,
+  // available: false = auch ausverkaufte Größen nennen (sonst fehlt das ganze Teil, wenn nur diese eine Größe weg ist)
+  filters: { ships_to: { country: COUNTRY }, available: false },
+});
+
+const stateOf = (id: string, p: ShopifyProduct, price: Money, shoes: string, shop: (typeof SHOPS)[string]) => {
+  const sizes = shopSizes(sizeOptions(p, !!shoes, shoes === 'w', shop.sizes));
+  const there = sizes ? sizes.some(([, ok]) => ok) : p.variants?.[0]?.availability?.available !== false;
+  if (!there || kidsSizes(sizes)) return { id, status: 'soldout' as const, checkedAt: Date.now() };
+  return { id, status: 'ok' as const, price: euro(price), currency: CURRENCY, shopCount: 1, category: [], ...(sizes ? { sizes } : {}), checkedAt: Date.now() };
+};
+
+/**
+ * Preis und Größen direkt beim Shop (https://shopify.dev/docs/agents/catalog/storefront-catalog): jeder Shop hat seine eigene
+ * Grenze. Ohne Schlüssel, denn mit Schlüssel verlangt Shopify die Internet-Adresse der Person. Er nennt weder alle Fotos
+ * noch den Link mit Herkunft: beides behält die App aus der Suche. null = keine brauchbare Antwort → Katalog fragen.
+ */
+async function askShop(id: string, config: ShopifyConfig): Promise<FreshState | null> {
+  const [, shoes, shopNumber, variant] = SHOPIFY_ID.exec(id)!;
+  const shop = SHOPS[shopNumber];
+  if (!shop?.host) return null;
+  try {
+    const res = await send(config, `https://${shop.host}.myshopify.com/api/ucp/mcp`, 'lookup', callBody('get_product', lookupOf(variant)));
+    if (!res.ok) return null;
+    const data = (await res.json()) as { result?: { structuredContent?: { product?: ShopifyProduct } } };
+    const p = data.result?.structuredContent?.product;
+    const v = p?.variants?.[0];
+    if (!v?.price || v.price.currency !== CURRENCY || v.price.amount < 100) return null;
+    const state = stateOf(id, p!, v.price, shoes, shop);
+    const old = oldPrice({ ...v, price: v.price });
+    return state.status === 'ok' && old ? { ...state, originalPrice: old } : state;
+  } catch {
+    return null;
+  }
+}
+
 /** aktueller Preis, lieferbare Größen und alle Fotos eines Teils (kostenlos) */
 async function refreshOne(id: string, config: ShopifyConfig): Promise<FreshState> {
-  const [, shoes, variant] = SHOPIFY_ID.exec(id)!;
+  const [, shoes, shopNumber, variant] = SHOPIFY_ID.exec(id)!;
+  const direct = shopNumber ? await askShop(id, config) : null;
+  if (direct) return direct;
   let p: ShopifyProduct | undefined;
   try {
-    const found = await catalogCall<{ product?: ShopifyProduct; messages?: { code?: string }[] }>(config, 'get_product', {
-      id: VARIANT + variant,
-      view: 'compact',
-      context: CONTEXT,
-      // available: false = auch ausverkaufte Größen nennen (sonst fehlt das ganze Teil, wenn nur diese eine Größe weg ist)
-      filters: { ships_to: { country: COUNTRY }, available: false },
-    });
+    const found = await catalogCall<{ product?: ShopifyProduct; messages?: { code?: string }[] }>(config, 'get_product', lookupOf(variant));
     p = found.product;
     if (!p) return found.messages?.some((m) => m.code === 'not_found') ? { id, status: 'soldout', checkedAt: Date.now() } : { id, status: 'unknown' };
   } catch {
@@ -363,22 +432,11 @@ async function refreshOne(id: string, config: ShopifyConfig): Promise<FreshState
   const v = p.variants?.[0];
   const shop = v && shopOf(v);
   if (!shop || !buyable(v)) return { id, status: 'soldout', checkedAt: Date.now() };
-  const sizes = shopSizes(sizeOptions(p, !!shoes, shoes === 'w', shop.sizes));
-  const there = sizes ? sizes.some(([, ok]) => ok) : v.availability?.available !== false;
-  if (!there || kidsSizes(sizes)) return { id, status: 'soldout', checkedAt: Date.now() };
-  const offer = { url: v.url, shop: shopHost(v), price: euro(v.price), ...(oldPrice(v) ? { originalPrice: oldPrice(v) } : {}) };
-  return {
-    id,
-    status: 'ok',
-    ...offer,
-    currency: CURRENCY,
-    shopCount: 1,
-    offers: [offer],
-    category: [],
-    ...(sizes ? { sizes } : {}),
-    photos: shopPhotos(p.media, shoes ? shop.shoes : shop.clothes),
-    checkedAt: Date.now(),
-  };
+  const state = stateOf(id, p, v.price, shoes, shop);
+  if (state.status !== 'ok') return state;
+  const offer = { url: v.url, shop: shopHost(v), price: state.price, ...(oldPrice(v) ? { originalPrice: oldPrice(v) } : {}) };
+  // viaCatalog: der Shop hat nicht selbst geantwortet, die App fragt dann wieder langsamer (fresh.ts)
+  return { ...state, ...offer, offers: [offer], ...(shopNumber ? { viaCatalog: true } : {}), photos: shopPhotos(p.media, shoes ? shop.shoes : shop.clothes) };
 }
 
 export function refreshShopify(ids: string[], config: ShopifyConfig): Promise<FreshState[]> {

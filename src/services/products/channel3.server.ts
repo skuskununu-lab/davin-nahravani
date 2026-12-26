@@ -540,17 +540,20 @@ export type FreshState =
       price: number;
       originalPrice?: number;
       currency: string;
-      url: string;
-      shop: string;
+      /** fehlt = Link und Shop aus der Suche gelten weiter */
+      url?: string;
+      shop?: string;
       shopCount: number;
       /** Angebote verschiedener Shops, günstigstes zuerst – falls ein Link nicht geht (Davin 22.12.) */
-      offers: ShopOffer[];
+      offers?: ShopOffer[];
       /** Kategorie-Pfad, damit ein Schuh nie als Oberteil gezeigt wird */
       category: string[];
       /** Größen des Shops und ob sie gerade kaufbar sind */
       sizes?: ShopSize[];
       /** alle Fotos, beste zuerst (nur Quellen, deren Suche bloß eines nennt) */
       photos?: string[];
+      /** Shopify: der Shop hat nicht selbst geantwortet */
+      viaCatalog?: boolean;
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }

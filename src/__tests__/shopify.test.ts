@@ -2,7 +2,7 @@
  * Gratis-Produktsuche über den Shopify-Katalog und die Reihenfolge der Quellen – ohne Internet.
  * @jest-environment node
  */
-import { fetchFresh, forgetFresh, needsRefresh } from '@/services/products/fresh';
+import { applyFresh, fetchFresh, forgetFresh, needsRefresh, type Fresh } from '@/services/products/fresh';
 import { postApi } from '@/services/api';
 import { remoteProvider } from '@/services/products/remote';
 import {
@@ -26,14 +26,15 @@ jest.mock('@/services/api', () => ({ postApi: jest.fn() }));
 const mockPost = postApi as jest.MockedFunction<typeof postApi>;
 
 // echte Nummern aus shopifyShops.server.ts
-const APC = '90009731459'; // Kleidung Foto 1, Schuhe Foto 3
+const PERCIVAL = '14798488'; // Kleidung nicht Foto 1 → der Katalog sieht nach
+const APC = '90009731459'; // Kleidung Foto 1 → der Shop wird direkt gefragt, Schuhe Foto 3
 const COLE_BUXTON = '5510234230'; // bloße Zahlen = britische Größen
 
 const sweater: ProductQuery = { slot: 'top', type: 'sweater', gender: 'men', text: "men's wool sweater" } as ProductQuery;
 const shoes: ProductQuery = { slot: 'shoes', type: 'sneakers', gender: 'men', text: "men's white sneakers" } as ProductQuery;
 
 const photo = (n: number | string) => `https://cdn.shopify.com/s/files/1/a/${n}.jpg?v=1`;
-const item = (over: Partial<ShopifyProduct> = {}, variant: Record<string, unknown> = {}, shop = APC): ShopifyProduct => ({
+const item = (over: Partial<ShopifyProduct> = {}, variant: Record<string, unknown> = {}, shop = PERCIVAL): ShopifyProduct => ({
   title: 'Wool Sweater',
   media: [1, 2, 3].map((n) => ({ type: 'image', url: photo(n) })),
   options: [{ name: 'Size', values: [{ label: 'M' }, { label: 'L' }] }],
@@ -52,19 +53,19 @@ const item = (over: Partial<ShopifyProduct> = {}, variant: Record<string, unknow
 });
 
 /** antwortet wie Shopify: Zugang, dann eine Antwort je Abfrage (Zahl = nur dieser Fehler-Code) */
-function shopify(answer: (tool: string, catalog: { id?: string }) => unknown) {
-  const calls = { login: 0, catalog: [] as { tool: string; catalog: Record<string, any> }[] };
-  const fetchImpl = (async (url: string, init: { body: string }) => {
+function shopify(answer: (tool: string, catalog: { id?: string }, url: string) => unknown) {
+  const calls = { login: 0, catalog: [] as { url: string; tool: string; auth: boolean; catalog: Record<string, any> }[] };
+  const fetchImpl = (async (url: string, init: { body: string; headers: Record<string, string> }) => {
     if (String(url).includes('access_token')) {
       calls.login++;
       return Response.json({ access_token: 't' });
     }
     const { name, arguments: args } = JSON.parse(init.body).params;
-    calls.catalog.push({ tool: name, catalog: args.catalog });
-    const a = answer(name, args.catalog);
+    calls.catalog.push({ url, tool: name, auth: !!init.headers.Authorization, catalog: args.catalog });
+    const a = answer(name, args.catalog, url);
     return typeof a === 'number' ? new Response('x', { status: a }) : Response.json({ result: { structuredContent: a } });
   }) as unknown as typeof fetch;
-  return { config: { clientId: 'id', clientSecret: 'secret', fetchImpl, retryDelayMs: 0 }, calls, fetchImpl };
+  return { config: { key: { clientId: 'id', clientSecret: 'secret' }, fetchImpl, retryDelayMs: 0 }, calls, fetchImpl };
 }
 
 beforeEach(() => {
@@ -80,7 +81,7 @@ afterEach(() => jest.restoreAllMocks());
 describe('ein Treffer', () => {
   it('wird ein Teil mit Preis, Direkt-Link und Farbe aus der Auswahl', () => {
     const p = fromShopify(item(), sweater)!;
-    expect(p).toMatchObject({ id: 'sh-111', brand: 'A.P.C. Paris', price: 129, source: 'channel3' });
+    expect(p).toMatchObject({ id: 'sh-111', brand: 'Percival', price: 129, source: 'channel3' });
     expect(p.url).toBe('https://shop.example/products/wool-sweater?variant=111');
     expect(p.colorName.de).toBe('Marine');
   });
@@ -107,7 +108,7 @@ describe('Suche', () => {
     expect(s.calls.login).toBe(1);
     const { filters } = s.calls.catalog[0].catalog;
     expect(filters).toMatchObject({ ships_to: { country: 'DE' }, condition: ['new'] });
-    expect(filters.shops).toContain(`gid://shopify/Shop/${APC}`);
+    expect(filters.shops).toContain(`gid://shopify/Shop/${PERCIVAL}`);
     // gleiche Suche innerhalb von 10 Minuten: keine neue Abfrage
     await provider.search(sweater);
     expect(s.calls.catalog).toHaveLength(2);
@@ -118,6 +119,53 @@ describe('Suche', () => {
     const s = shopify(() => (n++ < 2 ? 429 : { products: [item()] }));
     expect(await shopifyProvider(s.config).search(sweater)).toHaveLength(1);
     expect(n).toBe(3);
+  });
+});
+
+describe('ohne Schlüssel (nur zum Testen)', () => {
+  it('kein Zugang nötig, zwei Seiten zu je 10; ohne zweite Seite reicht die erste', async () => {
+    const other = item({}, { id: 'gid://shopify/ProductVariant/222' });
+    for (const second of [{ products: [other] }, 500]) {
+      resetSubrequests();
+      forgetSearches();
+      let page = 0;
+      const s = shopify(() => (page++ ? second : { products: [item()], pagination: { cursor: 'c' } }));
+      const found = await shopifyProvider({ ...s.config, key: null }).search(sweater);
+      expect(found).toHaveLength(second === 500 ? 1 : 2);
+      expect(s.calls.login).toBe(0);
+      expect(s.calls.catalog.map((c) => [c.auth, c.catalog.pagination])).toEqual([
+        [false, { limit: 10 }],
+        [false, { limit: 10, cursor: 'c' }],
+      ]);
+    }
+  });
+});
+
+describe('direkt beim Shop nachsehen', () => {
+  const id = `sh-${APC}.111`;
+  it('Shops mit passendem erstem Foto stehen in der Nummer, zwei davon kommen vor jedem anderen', async () => {
+    expect(fromShopify(item({}, {}, APC), sweater)?.id).toBe(id);
+    const list = [PERCIVAL, PERCIVAL, APC, APC, APC].map((shop, i) => item({}, { id: `gid://shopify/ProductVariant/${i}` }, shop));
+    const found = await shopifyProvider(shopify(() => ({ products: list })).config).search(sweater);
+    expect(found.map((p) => p.id.includes('.'))).toEqual([true, true, false, true, false]);
+  });
+
+  it('fragt den Shop ohne Schlüssel; Link und Fotos bleiben die der Suche', async () => {
+    const s = shopify(() => ({ product: item({ options: [{ name: 'Size', values: [{ label: 'M', exists: true, available: true }] }] }, { url: undefined, seller: undefined }) }));
+    const [f] = await refreshShopify([id], s.config);
+    expect(s.calls.login).toBe(0);
+    expect(s.calls.catalog).toMatchObject([{ url: 'https://apc-paris.myshopify.com/api/ucp/mcp', auth: false }]);
+    expect(f).toMatchObject({ status: 'ok', price: 129, sizes: [['M', true]] });
+    expect(f).not.toHaveProperty('photos');
+    const p = fromShopify(item({}, {}, APC), sweater)!;
+    expect(applyFresh(p, f as Fresh)).toMatchObject({ url: p.url, shop: p.shop, gallery: p.gallery, price: 129 });
+  });
+
+  it('antwortet der Shop nicht, hilft der Katalog', async () => {
+    const s = shopify((_t, _c, url) => (url.includes('myshopify') ? 403 : { product: item({}, {}, APC) }));
+    const [f] = await refreshShopify([id], s.config);
+    expect(f).toMatchObject({ status: 'ok', viaCatalog: true });
+    expect(f).toHaveProperty('photos.length', 3);
   });
 });
 
@@ -188,6 +236,9 @@ describe('Reihenfolge der Quellen', () => {
   it('ohne Schlüssel wie bisher nur Channel3; ganz ohne Schlüssel keine Quelle', () => {
     delete process.env.SHOPIFY_CLIENT_ID;
     expect(activeSources()).toEqual(['channel3']);
+    process.env.SHOPIFY_KEYLESS = '1';
+    expect(activeSources()).toEqual(['shopify', 'channel3']);
+    delete process.env.SHOPIFY_KEYLESS;
     delete process.env.CHANNEL3_API_KEY;
     expect(liveProducts()).toBeNull();
   });
@@ -204,7 +255,7 @@ describe('Reihenfolge der Quellen', () => {
 
 describe('App', () => {
   const piece = (id: string) => ({ ...fromShopify(item(), sweater)!, id }) as Product;
-  const answerAll = () =>
+  const answerAll = (extra: object = {}) =>
     mockPost.mockImplementation(async (_path, body) =>
       Response.json({
         items: (body as { ids: string[] }).ids.map((id) => ({
@@ -216,6 +267,7 @@ describe('App', () => {
           shop: 'shop.example',
           photos: [photo(9), photo(1)],
           checkedAt: Date.now(),
+          ...extra,
         })),
       }),
     );
@@ -242,6 +294,26 @@ describe('App', () => {
     }
   });
 
+  it('Teile, die der Shop selbst nachsieht, warten nicht auf den Katalog, außer die Shops schweigen', async () => {
+    jest.useFakeTimers();
+    try {
+      const direct = (from: number, n: number) => Array.from({ length: n }, (_, i) => piece(`sh-7.${from + i}`));
+      const asked = () => mockPost.mock.calls.flatMap(([, b]) => (b as { ids: string[] }).ids).length;
+      answerAll({ viaCatalog: true });
+      void fetchFresh(direct(100, 12));
+      await jest.advanceTimersByTimeAsync(100);
+      expect(asked()).toBe(12);
+      // alle kamen über den Katalog: ab jetzt gilt dessen Grenze
+      await jest.advanceTimersByTimeAsync(2000);
+      void fetchFresh(direct(200, 12));
+      await jest.advanceTimersByTimeAsync(500);
+      expect(asked()).toBe(12 + 5);
+      await jest.advanceTimersByTimeAsync(5000);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('alle Fotos kommen mit dem Nachsehen; vorsorglich wird nicht nachgesehen', async () => {
     answerAll();
     const { stock } = remoteProvider();
@@ -254,5 +326,5 @@ describe('App', () => {
 
 it('Schuhe behalten Damen oder Herren in der Nummer', () => {
   const p = fromShopify(item({ title: 'White Leather Sneakers' }), shoes);
-  expect(p?.id).toBe('sh-m111');
+  expect(p?.id).toBe('sh-m14798488.111');
 });

@@ -101,9 +101,11 @@ Auf der Startseite steht dann **„Produkte: echt (Channel3)“**.
 Sind die zwei Shopify-Schlüssel eingetragen, sucht die App zuerst im **Shopify-Katalog**: kostenlos je Suche (Stand 26.12.2026), nur in den ausgesuchten Shops aus `src/services/products/shopifyShops.server.ts`. Findet Shopify nichts oder antwortet nicht, kommt Channel3 dran.
 
 1. Kostenloses Konto auf <https://dev.shopify.com/dashboard> anlegen → **Agents** → **New identity**.
-2. **Client ID** und **Client Secret** auf <https://expo.dev> eintragen (Namen `SHOPIFY_CLIENT_ID` und `SHOPIFY_CLIENT_SECRET`, Umgebung **production**), auf dem Mac in `.env`.
+2. **Client ID** und **Client Secret** auf <https://expo.dev> eintragen (Namen `SHOPIFY_CLIENT_ID` und `SHOPIFY_CLIENT_SECRET`, Umgebung **production**, Sichtbarkeit **Sensitive**, nicht Secret), auf dem Mac in `.env`.
 
-- Grenze: 5 Abfragen pro Sekunde für alle Nutzer zusammen. **Vor dem Release** bei Shopify mehr beantragen.
+- **Testen ohne Konto:** `SHOPIFY_KEYLESS` auf `1` setzen statt der zwei Schlüssel. Laut Shopify ist das nicht für den echten Betrieb gedacht (keine zugesicherte Geschwindigkeit, höchstens 20 Treffer je Suche). **Vor dem Release** durch die Schlüssel ersetzen.
+- Preis und Größen fragt die App bei gut der Hälfte der Shops direkt beim Shop (`host` in der Shop-Liste), sonst beim Katalog.
+- Grenze des Katalogs: 5 Abfragen pro Sekunde für alle Nutzer zusammen. **Vor dem Release** bei Shopify mehr beantragen.
 - Regeln von Shopify: Preis und Bestand höchstens 10 Minuten merken, keine eigene Produkt-Datenbank.
 - Weitere Quelle anschließen: ein Eintrag in `src/services/products/sources.server.ts`.
 

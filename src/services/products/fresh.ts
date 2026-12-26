@@ -8,12 +8,11 @@ import type { Outfit, Product } from '@/services/types';
 
 import { linkIsBad } from './badLinks';
 import { appSizes, type ShopSize } from './sizes';
+import { fromCatalog, isShopify } from './types';
 
 /** so lange gilt eine Prüfung als frisch (dann nicht schon wieder fragen) */
 export const FRESH_FOR_MS = 30 * 60 * 1000;
-const PER_REQUEST = 8;
-/** Teil von Shopify: ein Foto in der Suche, nur 5 Abfragen pro Sekunde, nur 10 Minuten merken */
-export const isShopify = (id: string) => id.startsWith('sh-');
+/** Shopify: Preis und Bestand nur 10 Minuten merken */
 const freshFor = (id: string) => (isShopify(id) ? 10 * 60 * 1000 : FRESH_FOR_MS);
 const TIMEOUT_MS = 12_000;
 
@@ -24,8 +23,9 @@ export type Fresh =
       price: number;
       originalPrice?: number;
       currency: string;
-      url: string;
-      shop: string;
+      /** fehlt = Link und Shop aus der Suche gelten weiter */
+      url?: string;
+      shop?: string;
       shopCount: number;
       /** Angebote verschiedener Shops, günstigstes zuerst */
       offers?: { url: string; shop: string; price: number; originalPrice?: number }[];
@@ -35,6 +35,8 @@ export type Fresh =
       sizes?: ShopSize[];
       /** alle Fotos, beste zuerst (die Suche von Shopify nennt nur eines) */
       photos?: string[];
+      /** Shopify: der Shop hat nicht selbst geantwortet, der Katalog musste helfen */
+      viaCatalog?: boolean;
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }
@@ -56,8 +58,8 @@ export function applyFresh(p: Product, f: Fresh | undefined): Product {
     price: best.price,
     originalPrice: best.originalPrice,
     currency: f.currency,
-    url: best.url,
-    shop: best.shop,
+    url: best.url ?? p.url,
+    shop: best.shop ?? p.shop,
     shopCount: f.shopCount,
     sizes: appSizes(p, f.sizes) ?? p.sizes,
     soldOut: false,
@@ -75,18 +77,30 @@ const RETRY_MS = 2 * 60 * 1000;
 export function forgetFresh(): void {
   known.clear();
   tried.clear();
+  silent = 0;
 }
 
 /**
- * Channel3 erlaubt 10 Abfragen pro Sekunde (sonst kommt gar keine Antwort) → höchstens so viele Teile pro Sekunde fragen,
- * der Rest wartet kurz. Dasselbe Teil wird nie doppelt gefragt.
+ * So viele Teile pro Sekunde und je Anfrage, der Rest wartet kurz. Dasselbe Teil wird nie doppelt gefragt.
+ * channel3: 10 pro Sekunde erlaubt, sonst kommt gar keine Antwort.
+ * catalog: Shopify erlaubt 5 pro Sekunde, Suchen zählen mit.
+ * shop: jeder Shop hat seine eigene Grenze.
+ * Bei Shopify 4 je Anfrage, damit der Server noch neu versuchen kann (subrequests.server.ts).
  */
-const PER_SECOND = 10;
-/** Shopify erlaubt 5 pro Sekunde, Suchen zählen mit; 4 je Anfrage, damit der Server noch neu versuchen kann (subrequests) */
-const PER_SECOND_SHOPIFY = 5;
-const PER_REQUEST_SHOPIFY = 4;
+const PACE = {
+  channel3: { perSecond: 10, perRequest: 8 },
+  catalog: { perSecond: 5, perRequest: 4 },
+  shop: { perSecond: 20, perRequest: 4 },
+};
+type Lane = keyof typeof PACE;
+/** antworten die Shops dem Server nicht selbst, läuft alles über den Katalog → dann auch dessen Grenze */
+const SHOPS_SILENT = 3;
+/** so oft hintereinander hat ein Shop nicht selbst geantwortet */
+let silent = 0;
+const laneOf = (id: string): Lane =>
+  !isShopify(id) ? 'channel3' : fromCatalog(id) || silent >= SHOPS_SILENT ? 'catalog' : 'shop';
 let searchedAt: number[] = [];
-/** eine Suche geht los: die Lager-Abfragen bei Shopify lassen ihr den Vortritt */
+/** eine Suche geht los: die Lager-Abfragen beim Shopify-Katalog lassen ihr den Vortritt */
 export function noteSearch(): void {
   searchedAt.push(Date.now());
 }
@@ -96,7 +110,7 @@ export const RANK = { shoes: 0, normal: 1, reserve: 2 };
 const line: { id: string; rank: number; done: (f?: Fresh) => void }[] = [];
 let sending = false;
 /** wann die zuletzt gefragten Teile dran waren */
-let lately: number[] = [];
+const lately: Record<Lane, number[]> = { channel3: [], catalog: [], shop: [] };
 
 function queue(entry: (typeof line)[number]) {
   const place = line.findIndex((l) => l.rank > entry.rank);
@@ -119,19 +133,21 @@ function ask(id: string, rank: number): Promise<Fresh | undefined> {
 async function sendLine(): Promise<void> {
   if (sending) return;
   sending = true;
+  const recent = (list: number[]) => list.filter((at) => Date.now() - at < 1000);
   while (line.length) {
-    lately = lately.filter((at) => Date.now() - at < 1000);
-    searchedAt = searchedAt.filter((at) => Date.now() - at < 1000);
-    const free = isShopify(line[0].id)
-      ? Math.min(PER_REQUEST_SHOPIFY, PER_SECOND_SHOPIFY - lately.length - searchedAt.length)
-      : Math.min(PER_REQUEST, PER_SECOND - lately.length);
-    const chunk = line.splice(0, Math.max(0, free));
-    if (!chunk.length) {
-      await new Promise((r) => setTimeout(r, 100));
-      continue;
-    }
-    lately.push(...chunk.map(() => Date.now()));
-    void request(chunk.map((c) => c.id)).then((found) => chunk.forEach((c) => c.done(found.get(c.id))));
+    searchedAt = recent(searchedAt);
+    const chunks = (Object.keys(PACE) as Lane[]).map((lane) => {
+      lately[lane] = recent(lately[lane]);
+      const used = lately[lane].length + (lane === 'catalog' ? searchedAt.length : 0);
+      const free = Math.max(0, Math.min(PACE[lane].perRequest, PACE[lane].perSecond - used));
+      const chunk = line.filter((l) => laneOf(l.id) === lane).slice(0, free);
+      if (!chunk.length) return false;
+      chunk.forEach((c) => line.splice(line.indexOf(c), 1));
+      lately[lane].push(...chunk.map(() => Date.now()));
+      void request(chunk.map((c) => c.id)).then((found) => chunk.forEach((c) => c.done(found.get(c.id))));
+      return true;
+    });
+    if (!chunks.some(Boolean)) await new Promise((r) => setTimeout(r, 100));
   }
   sending = false;
 }
@@ -148,6 +164,7 @@ async function request(ids: string[]): Promise<Map<string, Fresh>> {
       if (!f || typeof f.id !== 'string' || !ids.includes(f.id) || !valid(f)) return;
       out.set(f.id, f);
       if (f.status === 'unknown') return;
+      if (f.status === 'ok' && isShopify(f.id) && !fromCatalog(f.id)) silent = f.viaCatalog ? silent + 1 : 0;
       if (known.size >= KNOWN_MAX) known.delete(known.keys().next().value as string);
       known.set(f.id, f);
     });
@@ -192,7 +209,7 @@ function valid(f: Fresh): boolean {
   if (f.status === 'unknown') return true;
   if (typeof f.checkedAt !== 'number') return false;
   if (f.status === 'soldout') return true;
-  return f.status === 'ok' && typeof f.price === 'number' && f.price > 0 && /^https:\/\//.test(f.url ?? '');
+  return f.status === 'ok' && typeof f.price === 'number' && f.price > 0 && (f.url === undefined || /^https:\/\//.test(f.url));
 }
 
 /** Outfit mit neuem Stand; Budget-Anzeige rechnet mit den neuen Preisen (ehrlich, auch wenn es jetzt teurer ist) */

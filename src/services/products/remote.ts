@@ -8,7 +8,7 @@ import type { AiTokens } from '@/services/ai/aiCost';
 import { addAi, measure, type Trace } from '@/services/timing';
 import type { Product } from '@/services/types';
 
-import { applyFresh, fetchFresh, isShopify, noteSearch, RANK } from './fresh';
+import { applyFresh, fetchFresh, noteSearch, RANK } from './fresh';
 import { loadPhotoData, preloadPhotos } from './photoData';
 import { deviceVerdicts, knownVerdict, rememberVerdicts, turnedPhoto } from './photoVerdicts';
 import { wrongKind } from './pieceKind';
@@ -21,6 +21,7 @@ import {
   type ProductProvider,
   type ProductQuery,
   type ShoeLook,
+  fromCatalog,
 } from './types';
 
 const SEARCH_TIMEOUT_MS = 15_000;
@@ -99,18 +100,18 @@ export function remoteProvider(trace?: Trace): ProductProvider {
     turnedPhoto,
     async stock(products, wish, reserve) {
       const now = new Map<string, Product | null>();
-      // vorsorglich nachsehen lohnt bei Shopify nicht: es bremst alle anderen, und fast nichts ist ausverkauft
-      if (reserve) products = products.filter((p) => !isShopify(p.id));
+      // vorsorglich nachsehen lohnt beim Shopify-Katalog nicht: es bremst alle anderen, und fast nichts ist ausverkauft
+      if (reserve) products = products.filter((p) => !fromCatalog(p.id));
       const shoes = products.some((p) => p.slot === 'shoes');
       const rank = reserve ? RANK.reserve : shoes ? RANK.shoes : RANK.normal;
       // nach dem Lager kommt die Foto-Prüfung: die Fotos laden schon, während die Lager-Abfrage läuft
       if (!reserve)
         void deviceVerdicts().then((known) => {
-          // Teile von Shopify: ihre Fotos stehen erst nach dem Lager-Blick fest
-          const open = products.filter((p) => !isShopify(p.id) && !known.has(photoVerdictKey(p)));
+          // Teile aus dem Shopify-Katalog: ihre Fotos stehen erst nach dem Lager-Blick fest
+          const open = products.filter((p) => !fromCatalog(p.id) && !known.has(photoVerdictKey(p)));
           preloadPhotos(open, shoes ? 'first' : undefined);
         });
-      const maxWait = products.some((p) => isShopify(p.id)) ? STOCK_TIMEOUT_SHOPIFY_MS : STOCK_TIMEOUT_MS;
+      const maxWait = products.some((p) => fromCatalog(p.id)) ? STOCK_TIMEOUT_SHOPIFY_MS : STOCK_TIMEOUT_MS;
       const look = () => fetchFresh(products, Date.now(), undefined, maxWait, rank);
       const fresh = await (reserve ? look() : measure(trace, 'stock', look));
       products.forEach((p) => {
