@@ -1,0 +1,786 @@
+[
+  {
+    "id": "goth",
+    "kind": "rare",
+    "gender": "women",
+    "photo": "Goth: black lace top with long sleeves, black velvet maxi skirt, black leather platform boots, silver cross necklace, long narrow silhouette, all black, matte with some shine",
+    "styles": ["Goth"],
+    "traits": ["lace", "velvet", "leather"],
+    "avoid": ["sporty"],
+    "request": { "maxBudget": 700, "occasion": "party" },
+    "choice": { "type": "shirt", "query": "black shirt", "good": "Black Lace Blouse", "bad": "Black Cotton Blouse" },
+    "looks": [
+      {
+        "jacket": "black leather jacket",
+        "shirt": "black lace blouse",
+        "skirt": "black velvet maxi skirt",
+        "boots": "black leather platform boots"
+      },
+      {
+        "blazer": "black velvet blazer",
+        "shirt": "black sheer blouse",
+        "trousers": "black wide trousers",
+        "boots": "black lace-up ankle boots"
+      },
+      {
+        "coat": "long black wool coat",
+        "sweater": "black fine knit turtleneck sweater",
+        "skirt": "black satin midi skirt",
+        "boots": "black leather knee high boots"
+      }
+    ]
+  },
+  {
+    "id": "romantic-goth",
+    "kind": "rare",
+    "gender": "women",
+    "photo": "Romantic goth: burgundy velvet dress jacket, black lace blouse with ruffles, long black satin skirt, pointed ankle boots, ornate dark jewellery, soft flowing silhouette, burgundy and black",
+    "styles": ["Vamp romantic"],
+    "traits": ["velvet", "lace", "satin"],
+    "avoid": ["sporty"],
+    "request": { "occasion": "date" },
+    "choice": { "type": "blazer", "query": "burgundy blazer", "good": "Burgundy Velvet Blazer", "bad": "Burgundy Cotton Blazer" },
+    "looks": [
+      {
+        "blazer": "burgundy velvet blazer",
+        "shirt": "black lace blouse",
+        "skirt": "black satin midi skirt",
+        "boots": "black leather ankle boots"
+      },
+      {
+        "coat": "long black wool coat",
+        "shirt": "burgundy satin blouse",
+        "trousers": "black slim leather trousers",
+        "heels": "black leather pumps"
+      },
+      {
+        "jacket": "black leather jacket",
+        "shirt": "black sheer blouse",
+        "skirt": "black velvet maxi skirt",
+        "boots": "black suede boots"
+      }
+    ]
+  },
+  {
+    "id": "punk",
+    "kind": "rare",
+    "gender": "men",
+    "photo": "Punk: black studded leather biker jacket, ripped band t-shirt, red tartan trousers, black lace-up combat boots, studded belt, slim, black and red, loud",
+    "styles": ["Punk"],
+    "traits": ["studded", "leather", "checked", "graphic"],
+    "avoid": [],
+    "request": { "maxBudget": 500 },
+    "choice": {
+      "type": "jacket",
+      "query": "black jacket",
+      "good": "Black Studded Leather Biker Jacket",
+      "bad": "Black Cotton Jacket"
+    },
+    "looks": [
+      {
+        "jacket": "black leather biker jacket",
+        "tshirt": "black band t-shirt",
+        "jeans": "black ripped slim jeans",
+        "boots": "black leather combat boots"
+      },
+      {
+        "jacket": "black denim jacket",
+        "tshirt": "white graphic t-shirt",
+        "trousers": "red tartan trousers",
+        "boots": "black lace-up boots"
+      },
+      {
+        "jacket": "black bomber jacket",
+        "sweater": "grey distressed knit sweater",
+        "jeans": "black skinny jeans",
+        "sneakers": "black canvas high-top sneakers"
+      }
+    ]
+  },
+  {
+    "id": "grunge",
+    "kind": "rare",
+    "gender": "men",
+    "photo": "Grunge: oversized red checked flannel shirt over washed grey band tee, ripped blue jeans, black combat boots | Grunge: brown fuzzy cardigan, striped t-shirt, loose washed jeans, canvas sneakers",
+    "styles": ["Grunge"],
+    "traits": ["checked", "ripped", "washed"],
+    "avoid": ["tailored"],
+    "request": { "maxBudget": 400 },
+    "choice": {
+      "type": "shirt",
+      "query": "red checked shirt",
+      "good": "Red Oversized Check Flannel Shirt",
+      "bad": "Red Slim Poplin Shirt"
+    },
+    "looks": [
+      {
+        "jacket": "washed blue denim jacket",
+        "shirt": "red checked flannel shirt",
+        "jeans": "blue ripped straight jeans",
+        "boots": "black leather combat boots"
+      },
+      {
+        "jacket": "black leather jacket",
+        "tshirt": "grey washed band t-shirt",
+        "jeans": "black loose jeans",
+        "sneakers": "black canvas sneakers"
+      },
+      {
+        "jacket": "olive military jacket",
+        "sweater": "brown chunky knit cardigan",
+        "jeans": "light blue washed jeans",
+        "boots": "brown leather lace-up boots"
+      }
+    ]
+  },
+  {
+    "id": "dark-academia",
+    "kind": "rare",
+    "gender": "men",
+    "photo": "Dark academia: brown herringbone tweed blazer, cream cable knit sweater, white shirt, brown pleated wool trousers, dark brown leather loafers, layered regular fit, brown, cream and dark green, matte",
+    "styles": ["Dark academia"],
+    "traits": ["tweed", "cable", "pleated"],
+    "avoid": ["logo"],
+    "request": { "occasion": "office", "temperature": 8, "maxBudget": 900 },
+    "choice": {
+      "type": "blazer",
+      "query": "brown blazer",
+      "good": "Brown Herringbone Tweed Blazer",
+      "bad": "Brown Jersey Blazer"
+    },
+    "looks": [
+      {
+        "blazer": "brown herringbone tweed blazer",
+        "sweater": "cream cable knit sweater",
+        "trousers": "brown pleated wool trousers",
+        "loafers": "brown leather loafers"
+      },
+      {
+        "coat": "brown wool overcoat",
+        "shirt": "white oxford shirt",
+        "trousers": "grey pleated trousers",
+        "boots": "brown leather lace-up boots"
+      },
+      {
+        "jacket": "olive waxed jacket",
+        "sweater": "navy turtleneck sweater",
+        "trousers": "brown corduroy trousers",
+        "boots": "brown suede Chelsea boots"
+      }
+    ]
+  },
+  {
+    "id": "techwear",
+    "kind": "rare",
+    "gender": "men",
+    "photo": "Techwear: black waterproof technical shell jacket with many zips, black tapered cargo trousers with straps, black high-top sneakers, crossbody bag, layered, all black, matte, functional",
+    "styles": ["Techwear"],
+    "traits": ["cargo"],
+    "avoid": [],
+    "request": { "temperature": 9 },
+    "choice": {
+      "type": "trousers",
+      "query": "black trousers",
+      "good": "Black Technical Cargo Trousers",
+      "bad": "Black Pleated Wool Trousers"
+    },
+    "looks": [
+      {
+        "jacket": "black waterproof technical jacket",
+        "tshirt": "black long sleeve t-shirt",
+        "trousers": "black tapered cargo trousers",
+        "sneakers": "black high-top sneakers"
+      },
+      {
+        "jacket": "black nylon bomber jacket",
+        "hoodie": "black zip hoodie",
+        "trousers": "black technical trousers",
+        "boots": "black leather combat boots"
+      },
+      {
+        "jacket": "grey hooded shell jacket",
+        "tshirt": "black t-shirt",
+        "trousers": "black wide cargo trousers",
+        "sneakers": "black running sneakers"
+      }
+    ]
+  },
+  {
+    "id": "y2k",
+    "kind": "rare",
+    "gender": "women",
+    "photo": "Y2K: pink velour zip jacket, white cropped logo top, low-rise flared light blue jeans, chunky white sneakers, shiny shoulder bag, tight top and wide leg, pink, white and silver, playful",
+    "styles": ["Y2K"],
+    "traits": ["flared", "cropped"],
+    "avoid": ["tailored"],
+    "request": { "maxBudget": 300, "occasion": "party" },
+    "choice": {
+      "type": "jeans",
+      "query": "light blue jeans",
+      "good": "Light Blue Low Rise Flared Jeans",
+      "bad": "Light Blue Straight Jeans"
+    },
+    "looks": [
+      {
+        "jacket": "pink velour zip jacket",
+        "tshirt": "white cropped t-shirt",
+        "jeans": "light blue flared jeans",
+        "sneakers": "white chunky sneakers"
+      },
+      {
+        "jacket": "blue cropped denim jacket",
+        "tshirt": "pink fitted t-shirt",
+        "skirt": "blue denim mini skirt",
+        "boots": "brown suede boots"
+      },
+      {
+        "jacket": "black cropped leather jacket",
+        "shirt": "silver metallic top",
+        "jeans": "blue low-rise wide jeans",
+        "heels": "black pointed heels"
+      }
+    ]
+  },
+  {
+    "id": "vintage-sportswear",
+    "kind": "rare",
+    "gender": "men",
+    "photo": "Vintage sportswear: green and white retro track jacket with stripes, grey crewneck sweatshirt, loose light blue jeans, white suede retro sneakers, cap, 90s football look, relaxed",
+    "styles": ["Vintage sportswear"],
+    "traits": ["sporty", "striped"],
+    "avoid": ["tailored"],
+    "request": { "maxBudget": 350, "noGo": ["black"] },
+    "choice": {
+      "type": "jacket",
+      "query": "green track jacket",
+      "good": "Green Retro Track Jacket With Stripes",
+      "bad": "Green Wool Jacket"
+    },
+    "looks": [
+      {
+        "jacket": "green retro track jacket",
+        "tshirt": "white t-shirt",
+        "jeans": "light blue loose jeans",
+        "sneakers": "white retro sneakers"
+      },
+      {
+        "jacket": "navy windbreaker track jacket",
+        "hoodie": "grey sweatshirt",
+        "trousers": "navy track pants",
+        "sneakers": "blue suede retro sneakers"
+      },
+      {
+        "jacket": "burgundy varsity jacket",
+        "shirt": "striped polo shirt",
+        "jeans": "blue straight jeans",
+        "sneakers": "white leather sneakers"
+      }
+    ]
+  },
+  {
+    "id": "tracksuit",
+    "kind": "rare",
+    "gender": "men",
+    "photo": "Tracksuit: matching navy zip track jacket and navy track trousers with white side stripes, white t-shirt, white running sneakers, cap, sporty and clean, relaxed fit",
+    "styles": ["Tracksuit"],
+    "traits": ["sporty", "striped"],
+    "avoid": ["tailored"],
+    "request": { "maxBudget": 250, "occasion": "sport" },
+    "choice": {
+      "type": "trousers",
+      "query": "navy track pants",
+      "good": "Navy Track Pants With Side Stripes",
+      "bad": "Navy Wool Trousers"
+    },
+    "looks": [
+      {
+        "jacket": "navy zip track jacket",
+        "tshirt": "white t-shirt",
+        "trousers": "navy track pants",
+        "sneakers": "white running sneakers"
+      },
+      {
+        "jacket": "black track jacket",
+        "tshirt": "grey t-shirt",
+        "trousers": "black track pants",
+        "sneakers": "black retro sneakers"
+      },
+      {
+        "jacket": "grey zip fleece jacket",
+        "hoodie": "grey hoodie",
+        "trousers": "grey joggers",
+        "sneakers": "white leather sneakers"
+      }
+    ]
+  },
+  {
+    "id": "metal",
+    "kind": "rare",
+    "gender": "men",
+    "photo": "Metal: black band t-shirt with large print, black leather jacket with studs, black slim jeans, bullet belt, white high-top sneakers, all black, loud",
+    "styles": ["Metal"],
+    "traits": ["graphic", "leather", "studded"],
+    "avoid": [],
+    "choice": {
+      "type": "tshirt",
+      "query": "black band t-shirt",
+      "good": "Black Band T-Shirt With Large Graphic Print",
+      "bad": "Black Plain T-Shirt"
+    },
+    "looks": [
+      {
+        "jacket": "black leather jacket",
+        "tshirt": "black band t-shirt with print",
+        "jeans": "black slim jeans",
+        "sneakers": "white high-top sneakers"
+      },
+      {
+        "jacket": "black denim jacket",
+        "tshirt": "black graphic t-shirt",
+        "trousers": "black leather trousers",
+        "boots": "black leather combat boots"
+      },
+      {
+        "jacket": "black motorcycle jacket",
+        "hoodie": "black graphic hoodie",
+        "jeans": "black straight jeans",
+        "boots": "black leather boots"
+      }
+    ]
+  },
+  {
+    "id": "western",
+    "kind": "rare",
+    "gender": "men",
+    "photo": "Western: brown suede jacket with fringes, light blue denim shirt with snap buttons, blue bootcut jeans, brown leather cowboy boots, belt with big buckle, earthy colours",
+    "styles": ["Western"],
+    "traits": ["suede", "fringe", "denim"],
+    "avoid": ["sporty"],
+    "request": { "maxBudget": 800, "noGo": ["red"] },
+    "choice": { "type": "jacket", "query": "brown jacket", "good": "Brown Suede Fringe Jacket", "bad": "Brown Nylon Jacket" },
+    "looks": [
+      {
+        "jacket": "brown suede jacket with fringes",
+        "shirt": "light blue denim shirt",
+        "jeans": "blue bootcut jeans",
+        "boots": "brown leather cowboy boots"
+      },
+      {
+        "jacket": "blue denim jacket",
+        "shirt": "checked western shirt",
+        "jeans": "black straight jeans",
+        "boots": "black leather western boots"
+      },
+      {
+        "coat": "beige wool coat",
+        "sweater": "cream knit sweater",
+        "jeans": "dark blue straight jeans",
+        "boots": "brown suede boots"
+      }
+    ]
+  },
+  {
+    "id": "whimsigoth",
+    "kind": "rare",
+    "gender": "women",
+    "photo": "Whimsigoth: plum velvet blazer, black lace top with bell sleeves, paisley maxi skirt in dark green, lace-up boots, moon necklace, fringed scarf, layered and flowing, dark jewel colours",
+    "styles": ["Whimsigoth"],
+    "traits": ["velvet", "lace"],
+    "avoid": ["sporty"],
+    "request": { "temperature": 10 },
+    "choice": { "type": "skirt", "query": "black skirt", "good": "Black Velvet Maxi Skirt", "bad": "Black Jersey Skirt" },
+    "looks": [
+      {
+        "blazer": "burgundy velvet blazer",
+        "shirt": "black lace blouse",
+        "skirt": "green printed maxi skirt",
+        "boots": "black leather lace-up boots"
+      },
+      {
+        "jacket": "brown suede jacket with fringes",
+        "shirt": "cream embroidered blouse",
+        "skirt": "black velvet maxi skirt",
+        "boots": "brown leather ankle boots"
+      },
+      {
+        "coat": "black wool coat",
+        "sweater": "burgundy knit sweater",
+        "trousers": "black flared velvet trousers",
+        "boots": "black suede ankle boots"
+      }
+    ]
+  },
+  {
+    "id": "goth-streetwear",
+    "kind": "mix",
+    "gender": "men",
+    "photo": "Goth with streetwear: black oversized band t-shirt over mesh long sleeve, wide black trousers with chains, black platform boots, silver jewellery, boxy top and wide leg, all black, matte",
+    "styles": ["Goth", "Streetwear"],
+    "traits": ["graphic", "oversized", "platform"],
+    "avoid": ["sporty"],
+    "request": { "maxBudget": 600 },
+    "choice": { "type": "trousers", "query": "black trousers", "good": "Black Wide Trousers", "bad": "Black Slim Trousers" },
+    "looks": [
+      {
+        "jacket": "black oversized bomber jacket",
+        "tshirt": "black oversized band t-shirt",
+        "trousers": "black wide trousers",
+        "boots": "black platform boots"
+      },
+      {
+        "jacket": "black leather jacket",
+        "hoodie": "black oversized hoodie",
+        "jeans": "black baggy jeans",
+        "sneakers": "black chunky sneakers"
+      },
+      {
+        "coat": "long black coat",
+        "tshirt": "black mesh long sleeve t-shirt",
+        "trousers": "black cargo trousers",
+        "boots": "black leather combat boots"
+      }
+    ]
+  },
+  {
+    "id": "old-money-streetwear",
+    "kind": "mix",
+    "gender": "men",
+    "photo": "Old money with streetwear: cream cable knit sweater, baggy dark blue jeans, camel wool coat, brown suede loafers, cap, fine knit against wide jeans, cream, navy and camel, quiet",
+    "styles": ["Old money", "Streetwear"],
+    "traits": ["cable", "oversized"],
+    "avoid": [],
+    "request": { "maxBudget": 1200 },
+    "choice": { "type": "jeans", "query": "dark blue jeans", "good": "Dark Blue Baggy Jeans", "bad": "Dark Blue Skinny Jeans" },
+    "looks": [
+      {
+        "coat": "camel wool coat",
+        "sweater": "cream cable knit sweater",
+        "jeans": "dark blue baggy jeans",
+        "loafers": "brown suede loafers"
+      },
+      {
+        "jacket": "navy wool varsity jacket",
+        "shirt": "white oxford shirt",
+        "trousers": "beige wide pleated trousers",
+        "sneakers": "white leather sneakers"
+      },
+      {
+        "blazer": "navy wool blazer",
+        "hoodie": "grey hoodie",
+        "jeans": "light blue straight jeans",
+        "loafers": "black leather loafers"
+      }
+    ]
+  },
+  {
+    "id": "minimal-sporty",
+    "kind": "mix",
+    "gender": "women",
+    "photo": "Minimal with sporty elements: black straight track trousers, grey fine knit sweater, long black wool coat, white slim retro sneakers, clean lines, black, grey and white, no logos",
+    "styles": ["Clean minimal"],
+    "traits": ["sporty"],
+    "avoid": [],
+    "request": { "maxBudget": 600, "noGo": ["brown"] },
+    "choice": {
+      "type": "trousers",
+      "query": "black track trousers",
+      "good": "Black Track Trousers",
+      "bad": "Black Wool Trousers"
+    },
+    "looks": [
+      {
+        "coat": "long black wool coat",
+        "sweater": "grey fine knit sweater",
+        "trousers": "black track pants",
+        "sneakers": "white slim retro sneakers"
+      },
+      {
+        "blazer": "black oversized blazer",
+        "tshirt": "white t-shirt",
+        "trousers": "grey joggers",
+        "sneakers": "white leather sneakers"
+      },
+      {
+        "jacket": "black bomber jacket",
+        "sweater": "black turtleneck sweater",
+        "trousers": "black wide trousers",
+        "sneakers": "black retro sneakers"
+      }
+    ]
+  },
+  {
+    "id": "preppy-skate",
+    "kind": "mix",
+    "gender": "men",
+    "photo": "Preppy with skate influence: navy cable knit vest over white oxford shirt, wide beige chinos, black suede skate sneakers, cap, loose, navy, white and beige",
+    "styles": ["Preppy", "Skate"],
+    "traits": ["cable", "oversized"],
+    "avoid": [],
+    "request": { "maxBudget": 450 },
+    "choice": { "type": "trousers", "query": "beige trousers", "good": "Beige Wide Chinos", "bad": "Beige Slim Chinos" },
+    "looks": [
+      {
+        "jacket": "navy harrington jacket",
+        "sweater": "navy cable knit sweater",
+        "trousers": "beige wide chinos",
+        "sneakers": "black suede skate sneakers"
+      },
+      {
+        "jacket": "burgundy varsity jacket",
+        "shirt": "white oxford shirt",
+        "jeans": "blue baggy jeans",
+        "sneakers": "white canvas sneakers"
+      },
+      {
+        "jacket": "beige corduroy jacket",
+        "tshirt": "striped t-shirt",
+        "trousers": "olive loose trousers",
+        "loafers": "brown leather loafers"
+      }
+    ]
+  },
+  {
+    "id": "two-photos",
+    "kind": "mix",
+    "gender": "women",
+    "photo": "Western: brown suede jacket, cream lace blouse, blue flared jeans, brown cowboy boots | Boho: cream embroidered blouse, brown suede skirt with fringes, brown leather boots, layered necklaces",
+    "styles": ["Western", "Boho"],
+    "traits": ["suede"],
+    "avoid": ["sporty"],
+    "request": { "maxBudget": 800 },
+    "choice": { "type": "jacket", "query": "brown jacket", "good": "Brown Suede Jacket", "bad": "Brown Nylon Jacket" },
+    "looks": [
+      {
+        "jacket": "brown suede jacket with fringes",
+        "shirt": "cream lace blouse",
+        "jeans": "blue flared jeans",
+        "boots": "brown leather cowboy boots"
+      },
+      {
+        "coat": "beige wool coat",
+        "shirt": "white embroidered blouse",
+        "skirt": "brown suede skirt",
+        "boots": "brown suede ankle boots"
+      },
+      {
+        "jacket": "blue denim jacket",
+        "sweater": "cream knit sweater",
+        "skirt": "brown maxi skirt",
+        "boots": "brown leather knee high boots"
+      }
+    ]
+  },
+  {
+    "id": "dark-cabaret",
+    "kind": "unknown",
+    "gender": "women",
+    "photo": "Dark cabaret: black velvet blazer with wide lapels, white lace shirt, wide black pleated trousers, black patent leather shoes, theatrical, black and white, no logos",
+    "styles": [],
+    "traits": ["velvet", "lace", "pleated"],
+    "avoid": [],
+    "request": { "occasion": "party" },
+    "choice": { "type": "blazer", "query": "black blazer", "good": "Black Velvet Blazer", "bad": "Black Cotton Blazer" },
+    "looks": [
+      {
+        "blazer": "black velvet blazer",
+        "shirt": "white lace blouse",
+        "trousers": "black wide pleated trousers",
+        "heels": "black leather pumps"
+      },
+      {
+        "coat": "long black wool coat",
+        "shirt": "black satin blouse",
+        "trousers": "black wide trousers",
+        "boots": "black leather ankle boots"
+      },
+      {
+        "jacket": "black leather jacket",
+        "shirt": "white blouse with ruffles",
+        "skirt": "black velvet skirt",
+        "boots": "black knee high boots"
+      }
+    ]
+  },
+  {
+    "id": "desert-layers",
+    "kind": "unknown",
+    "gender": "men",
+    "photo": "Desert layers: loose cream linen shirt, wide sand linen trousers, long brown suede vest, flat leather sandals, draped and loose, sand, cream and brown, matte natural fabrics",
+    "styles": [],
+    "traits": ["linen", "oversized", "suede"],
+    "avoid": [],
+    "request": { "temperature": 24, "maxBudget": 500, "noGo": ["black"] },
+    "choice": { "type": "shirt", "query": "cream shirt", "good": "Cream Loose Linen Shirt", "bad": "Cream Slim Poplin Shirt" },
+    "looks": [
+      {
+        "jacket": "brown suede jacket",
+        "shirt": "cream loose linen shirt",
+        "trousers": "beige wide linen trousers",
+        "loafers": "brown suede loafers"
+      },
+      {
+        "jacket": "beige overshirt",
+        "tshirt": "white t-shirt",
+        "trousers": "brown loose trousers",
+        "sneakers": "white canvas sneakers"
+      },
+      {
+        "blazer": "beige linen blazer",
+        "shirt": "white linen shirt",
+        "trousers": "cream loose trousers",
+        "loafers": "brown leather loafers"
+      }
+    ]
+  },
+  {
+    "id": "concrete-monk",
+    "kind": "unknown",
+    "gender": "men",
+    "photo": "Concrete monk: long grey oversized wool coat, charcoal boxy knit, wide cropped grey trousers, black chunky shoes, heavy matte fabrics, tonal greys, very plain",
+    "styles": [],
+    "traits": ["oversized", "cropped"],
+    "avoid": [],
+    "request": { "temperature": 6 },
+    "choice": { "type": "coat", "query": "grey coat", "good": "Grey Oversized Wool Coat", "bad": "Grey Slim Coat" },
+    "looks": [
+      {
+        "coat": "grey oversized wool coat",
+        "sweater": "charcoal boxy knit sweater",
+        "trousers": "grey wide trousers",
+        "boots": "black chunky boots"
+      },
+      {
+        "jacket": "black wool overshirt",
+        "tshirt": "grey boxy t-shirt",
+        "trousers": "black wide trousers",
+        "loafers": "black chunky loafers"
+      },
+      {
+        "coat": "black wool coat",
+        "sweater": "black turtleneck sweater",
+        "trousers": "charcoal loose trousers",
+        "sneakers": "black leather sneakers"
+      }
+    ]
+  },
+  {
+    "id": "old-money",
+    "kind": "known",
+    "gender": "men",
+    "photo": "Old money: navy wool blazer, white oxford shirt, beige pleated trousers, brown suede loafers, slim and tailored, navy, white and beige, quiet, no logos",
+    "styles": ["Old money"],
+    "traits": ["tailored", "pleated", "suede"],
+    "avoid": [],
+    "request": { "maxBudget": 3000, "size": "L", "occasion": "date" },
+    "choice": { "type": "loafers", "query": "brown loafers", "good": "Brown Suede Loafers", "bad": "Brown Studded Loafers" },
+    "looks": [
+      {
+        "blazer": "navy wool blazer",
+        "shirt": "white slim oxford shirt",
+        "trousers": "beige pleated trousers",
+        "loafers": "brown suede loafers"
+      },
+      {
+        "coat": "camel wool overcoat",
+        "sweater": "cream cashmere sweater",
+        "trousers": "brown tailored wool trousers",
+        "boots": "brown suede Chelsea boots"
+      },
+      {
+        "jacket": "brown suede jacket",
+        "sweater": "navy merino turtleneck sweater",
+        "trousers": "grey straight wool trousers",
+        "loafers": "black leather loafers"
+      }
+    ]
+  },
+  {
+    "id": "business-600",
+    "kind": "known",
+    "gender": "women",
+    "photo": "Business: grey tailored blazer, white silk blouse, black straight trousers, black leather pumps, fitted, grey, white and black, plain",
+    "styles": ["Formal"],
+    "traits": ["tailored"],
+    "avoid": ["sporty"],
+    "request": { "maxBudget": 600, "size": "M", "occasion": "office" },
+    "choice": { "type": "blazer", "query": "grey blazer", "good": "Grey Tailored Blazer", "bad": "Grey Ripped Denim Blazer" },
+    "looks": [
+      {
+        "blazer": "grey tailored blazer",
+        "shirt": "white silk blouse",
+        "trousers": "black straight trousers",
+        "heels": "black leather pumps"
+      },
+      {
+        "coat": "camel wool coat",
+        "sweater": "black fine knit sweater",
+        "trousers": "grey pleated trousers",
+        "loafers": "black leather loafers"
+      },
+      { "blazer": "navy blazer", "shirt": "light blue shirt", "skirt": "black midi skirt", "boots": "black leather ankle boots" }
+    ]
+  },
+  {
+    "id": "streetwear-words",
+    "kind": "known",
+    "gender": "men",
+    "words": "Streetwear, weite Hosen, ohne Aufdruck",
+    "styles": ["Streetwear"],
+    "traits": ["oversized"],
+    "avoid": ["graphic"],
+    "request": { "maxBudget": 400, "noGo": ["yellow", "orange"] },
+    "choice": { "type": "jeans", "query": "blue jeans", "good": "Blue Baggy Jeans", "bad": "Blue Slim Jeans" },
+    "looks": [
+      {
+        "jacket": "black cropped puffer jacket",
+        "tshirt": "white oversized t-shirt",
+        "jeans": "blue baggy jeans",
+        "sneakers": "white retro sneakers"
+      },
+      {
+        "jacket": "blue denim trucker jacket",
+        "hoodie": "grey oversized hoodie",
+        "trousers": "black wide trousers",
+        "sneakers": "black chunky sneakers"
+      },
+      {
+        "jacket": "olive bomber jacket",
+        "tshirt": "black boxy t-shirt",
+        "jeans": "black loose jeans",
+        "boots": "brown suede boots"
+      }
+    ]
+  },
+  {
+    "id": "photo-plus-words",
+    "kind": "known",
+    "gender": "men",
+    "photo": "Minimal: black leather jacket, grey t-shirt, black straight jeans, black Chelsea boots, slim, black and grey, plain",
+    "words": "wie auf dem Foto, aber ohne Leder",
+    "styles": ["Clean minimal"],
+    "traits": [],
+    "avoid": ["leather"],
+    "request": { "maxBudget": 600 },
+    "choice": { "type": "jacket", "query": "black jacket", "good": "Black Wool Jacket", "bad": "Black Leather Jacket" },
+    "looks": [
+      {
+        "jacket": "black wool overshirt",
+        "tshirt": "grey t-shirt",
+        "jeans": "black straight jeans",
+        "sneakers": "white minimalist sneakers"
+      },
+      {
+        "coat": "black wool coat",
+        "sweater": "grey merino sweater",
+        "trousers": "black straight trousers",
+        "sneakers": "black suede sneakers"
+      },
+      {
+        "jacket": "grey bomber jacket",
+        "tshirt": "white t-shirt",
+        "jeans": "dark blue straight jeans",
+        "sneakers": "white canvas sneakers"
+      }
+    ]
+  }
+]

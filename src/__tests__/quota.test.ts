@@ -1,0 +1,205 @@
+/**
+ * Tageslimits (Davin 21.12.): der Server zählt, die App kann es nicht umgehen.
+ * @jest-environment node
+ */
+import { GET as quotaRoute, POST as emptyRoundRoute } from '@/app/api/quota+api';
+import { POST as tryon } from '@/app/api/tryon+api';
+import { createSession } from '@/services/account/session.server';
+import { ADMIN_HEADER, APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
+import { DAILY_LIMITS, guard, resetGuardMemory } from '@/services/guard.server';
+import { EMPTY_REFUNDS, quotaDay, USAGE_LIMITS } from '@/services/limits';
+import { peekQuota, refundEmptyRound, resetQuotaMemory, takeQuota } from '@/services/quota.server';
+
+const realFetch = global.fetch;
+beforeEach(() => {
+  resetQuotaMemory();
+  resetGuardMemory();
+});
+afterEach(() => {
+  global.fetch = realFetch;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.AUTH_SECRET;
+  delete process.env.ADMIN_CODE;
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
+});
+
+const DAY = new Date('2026-12-21T12:00:00Z');
+const headers = (device = 'device-aaaa-1', ip = '1.2.3.4', extra: Record<string, string> = {}) => ({
+  [APP_HEADER]: APP_TOKEN,
+  [DEVICE_HEADER]: device,
+  'x-forwarded-for': ip,
+  ...extra,
+});
+const req = (h = headers()) => new Request('http://x/api/stylist', { method: 'POST', headers: h, body: '{}' });
+const FREE = USAGE_LIMITS.free.outfits;
+
+test('kostenlos: genau FREE Outfit-Runden am Tag, danach abgelehnt; am nächsten Tag wieder', async () => {
+  for (let i = 1; i <= FREE; i++) {
+    const t = await takeQuota(req(), 'outfits', DAY);
+    expect(t.ok).toBe(true);
+    expect(t.state.remaining).toBe(FREE - i);
+  }
+  const over = await takeQuota(req(), 'outfits', DAY);
+  expect(over.ok).toBe(false);
+  expect(over.state).toMatchObject({ kind: 'outfits', remaining: 0, limit: FREE });
+  // abgelehnte Versuche zählen nicht weiter
+  expect((await peekQuota(req(), DAY)).outfits).toMatchObject({ used: FREE, remaining: 0 });
+  // „Am Model“ hat ein eigenes Limit
+  expect((await takeQuota(req(), 'model', DAY)).ok).toBe(true);
+  // neuer Tag (Mitternacht deutscher Zeit)
+  expect((await takeQuota(req(), 'outfits', new Date('2026-12-22T00:30:00+01:00'))).ok).toBe(true);
+});
+
+test('Tag wechselt um Mitternacht deutscher Zeit, nicht UTC', () => {
+  expect(quotaDay(new Date('2026-12-21T23:30:00Z'))).toBe('2026-12-22');
+  expect(quotaDay(new Date('2026-12-21T22:30:00Z'))).toBe('2026-12-21');
+});
+
+test('schiefgegangene Anfrage wird gutgeschrieben', async () => {
+  const t = await takeQuota(req(), 'outfits', DAY);
+  expect(t.state.remaining).toBe(FREE - 1);
+  expect((await t.refund()).remaining).toBe(FREE);
+});
+
+describe('Runde ohne ein einziges Outfit (Davin 24.12.: fehlgeschlagene Runden korrekt zurück)', () => {
+  test('wird gutgeschrieben, aber höchstens EMPTY_REFUNDS mal am Tag', async () => {
+    for (let i = 0; i < EMPTY_REFUNDS; i++) {
+      await takeQuota(req(), 'outfits', DAY);
+      expect((await refundEmptyRound(req(), DAY)).remaining).toBe(FREE);
+    }
+    await takeQuota(req(), 'outfits', DAY);
+    expect((await refundEmptyRound(req(), DAY)).remaining).toBe(FREE - 1);
+    expect((await peekQuota(req(), DAY)).outfits.remaining).toBe(FREE - 1);
+  });
+
+  test('ohne gezählte Runde gibt es nichts zurück, und „Am Model“ bleibt unberührt', async () => {
+    await takeQuota(req(), 'model', DAY);
+    expect((await refundEmptyRound(req(), DAY)).remaining).toBe(FREE);
+    expect((await peekQuota(req(), DAY)).model.used).toBe(1);
+    // danach zählt eine echte Runde ganz normal
+    expect((await takeQuota(req(), 'outfits', DAY)).state.remaining).toBe(FREE - 1);
+  });
+
+  test('POST /api/quota: nur mit App-Zeichen', async () => {
+    await takeQuota(req(), 'outfits');
+    const post = (h: Record<string, string>) =>
+      emptyRoundRoute(new Request('http://x/api/quota', { method: 'POST', headers: h, body: '{}' }));
+    expect((await post({ 'x-forwarded-for': '1.2.3.4' })).status).toBe(403);
+    expect(await (await post(headers())).json()).toMatchObject({ quota: { kind: 'outfits', remaining: FREE } });
+  });
+});
+
+test('neue Geräte-Nummer hilft angemeldet nicht (Konto zählt), IP fängt Neu-Installieren ab', async () => {
+  process.env.AUTH_SECRET = 'x'.repeat(40);
+  const token = await createSession('apple:123');
+  const signed = (device: string) => req(headers(device, '5.5.5.5', { Authorization: `Bearer ${token}` }));
+  for (let i = 0; i < FREE; i++) expect((await takeQuota(signed('device-one-11'), 'outfits', DAY)).ok).toBe(true);
+  expect((await takeQuota(signed('device-two-22'), 'outfits', DAY)).ok).toBe(false);
+
+  // Gast: viele neue Geräte-Nummern aus derselben IP → irgendwann Schluss
+  let refused = 0;
+  for (let i = 0; i < FREE * 6; i++) {
+    if (!(await takeQuota(req(headers(`device-${i}-abcd`, '9.9.9.9')), 'outfits', DAY)).ok) refused++;
+  }
+  expect(refused).toBeGreaterThan(0);
+});
+
+test('/api/quota zeigt den Stand und zählt nichts; ohne App-Zeichen 403', async () => {
+  const get = (h: Record<string, string>) => quotaRoute(new Request('http://x/api/quota', { headers: h }));
+  expect((await get({})).status).toBe(403);
+  const first = (await (await get(headers())).json()) as { quota: Record<string, { remaining: number }> };
+  const again = (await (await get(headers())).json()) as { quota: Record<string, { remaining: number }> };
+  expect(first.quota.outfits.remaining).toBe(again.quota.outfits.remaining);
+  expect(first.quota.model.remaining).toBe(USAGE_LIMITS.free.model);
+});
+
+test('Am Model: nach dem Limit 429 mit Grund „quota“ – die Bild-KI wird nicht mehr gefragt', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const fetchMock = jest.fn(
+    async () =>
+      new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'QUJD' } }] } }] }),
+      ),
+  );
+  global.fetch = fetchMock as unknown as typeof fetch;
+  const ask = () =>
+    tryon(
+      new Request('http://x/api/tryon', {
+        method: 'POST',
+        headers: headers('device-model-1'),
+        body: JSON.stringify({ items: [{ src: 'https://cdn.example/top.webp', slot: 'top' }], gender: 'women' }),
+      }),
+    );
+  for (let i = 0; i < USAGE_LIMITS.free.model; i++) expect((await ask()).status).toBe(200);
+  const calls = fetchMock.mock.calls.length;
+  const res = await ask();
+  expect(res.status).toBe(429);
+  expect(await res.json()).toMatchObject({ error: { reason: 'quota' }, quota: { kind: 'model', remaining: 0 } });
+  expect(fetchMock.mock.calls.length).toBe(calls);
+});
+
+test('fehlgeschlagenes Bild kostet kein Limit', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  global.fetch = jest.fn(async () => new Response('boom', { status: 500 })) as unknown as typeof fetch;
+  const res = await tryon(
+    new Request('http://x/api/tryon', {
+      method: 'POST',
+      headers: headers('device-fail-1'),
+      body: JSON.stringify({ items: [{ src: 'https://cdn.example/top.webp', slot: 'top' }], gender: 'men' }),
+    }),
+  );
+  expect(res.status).toBe(502);
+  expect(await res.json()).toMatchObject({ quota: { remaining: USAGE_LIMITS.free.model } });
+});
+
+describe('Admin ohne Limits (Davin 22.12.) – nie eine allgemeine Nutzerregel', () => {
+  const CODE = 'a1'.repeat(20);
+  const admin = (code = CODE) => req(headers('device-admin-1', '7.7.7.7', { [ADMIN_HEADER]: code }));
+
+  test('mit richtigem Code: beliebig viele Outfits, Model-Bilder und Anfragen; zählt für andere nicht mit', async () => {
+    process.env.ADMIN_CODE = CODE;
+    for (let i = 0; i < 60; i++) {
+      expect((await takeQuota(admin(), 'outfits', DAY)).ok).toBe(true);
+      expect((await takeQuota(admin(), 'model', DAY)).ok).toBe(true);
+      expect(await guard(admin(), 'tryon', DAY)).toBeNull();
+    }
+    const map = await peekQuota(admin(), DAY);
+    expect(map.outfits).toMatchObject({ unlimited: true });
+    expect(JSON.parse(JSON.stringify(map.model)).remaining).toBeGreaterThan(1000);
+    // jemand anderes im selben WLAN hat sein volles normales Limit
+    const other = req(headers('device-other-1', '7.7.7.7'));
+    expect((await takeQuota(other, 'outfits', DAY)).state).toMatchObject({ remaining: FREE - 1, limit: FREE });
+  });
+
+  test('falscher Code, kein Code oder kein ADMIN_CODE auf dem Server → normale Limits', async () => {
+    for (const [server, sent] of [
+      [CODE, 'b2'.repeat(20)],
+      [CODE, ''],
+      ['', CODE],
+      ['', ''],
+      ['kurz', 'kurz'],
+      ['----------------------------------------', '++++++++++++++++++++++++++++++++++++++++'],
+    ]) {
+      resetQuotaMemory();
+      resetGuardMemory();
+      if (server) process.env.ADMIN_CODE = server;
+      else delete process.env.ADMIN_CODE;
+      for (let i = 0; i < FREE; i++) expect((await takeQuota(admin(sent), 'outfits', DAY)).ok).toBe(true);
+      expect((await takeQuota(admin(sent), 'outfits', DAY)).ok).toBe(false);
+      for (let i = 0; i < DAILY_LIMITS.tryon; i++) expect(await guard(admin(sent), 'tryon', DAY)).toBeNull();
+      expect((await guard(admin(sent), 'tryon', DAY))?.status).toBe(429);
+    }
+  });
+
+  test('Leerzeichen, Striche und Kleinbuchstaben beim Eintippen sind egal', async () => {
+    process.env.ADMIN_CODE = 'K7MX-4QPD-9TRW-2HJB';
+    expect((await peekQuota(admin('k7mx 4qpd 9trw 2hjb'), DAY)).outfits.unlimited).toBe(true);
+  });
+
+  test('Admin-Code ersetzt nicht das Erkennungszeichen der App', async () => {
+    process.env.ADMIN_CODE = CODE;
+    const r = new Request('http://x', { headers: { [ADMIN_HEADER]: CODE } });
+    expect((await guard(r, 'tryon', DAY))?.status).toBe(403);
+  });
+});

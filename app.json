@@ -1,0 +1,93 @@
+{
+  "expo": {
+    "name": "Outfitbuilder",
+    "slug": "outfitbuilder",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "outfitbuilder",
+    "userInterfaceStyle": "automatic",
+    "locales": {
+      "de": "./languages/de.json",
+      "en": "./languages/en.json"
+    },
+    "ios": {
+      "icon": "./assets/images/icon.png",
+      "supportsTablet": true,
+      "usesAppleSignIn": true,
+      "bundleIdentifier": "com.outfitbuilder.app",
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F6F3EE",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.outfitbuilder.app"
+    },
+    "web": {
+      "output": "server",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "origin": "https://outfitbuilder.expo.app"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F6F3EE",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 120
+        }
+      ],
+      "expo-apple-authentication",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Outfitbuilder needs access to your photos so you can show the AI reference looks and your own clothes.",
+          "cameraPermission": "Outfitbuilder needs the camera so you can photograph your own clothes.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Outfitbuilder uses your approximate location only to find today's weather for your outfit of the day."
+        }
+      ],
+      "expo-localization",
+      "expo-web-browser",
+      "./plugins/withAsyncStorageSize"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "f4788c33-d822-4381-9f3a-54a63e999d00"
+      }
+    },
+    "owner": "davin110",
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/f4788c33-d822-4381-9f3a-54a63e999d00"
+    }
+  }
+}

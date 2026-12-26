@@ -1,0 +1,21 @@
+[
+  { "template": "T-shirt", "color": "white", "id": "1651761179569-4ba2aa054997" },
+  { "template": "T-shirt", "color": "black", "id": "1610502778270-c5c6f4c7d575" },
+  { "template": "Knit sweater", "color": "cream", "id": "1621198059871-0d5f9b449233" },
+  { "template": "Knit sweater", "color": "brown", "id": "1607160199580-1b0c9b736b66" },
+  { "template": "Knit sweater", "color": "white", "id": "1620799140408-edc6dcb6d633" },
+  { "template": "Jeans", "color": "blue", "id": "1714143136372-ddaf8b606da7" },
+  { "template": "Jeans", "color": "darkblue", "id": "1714143164072-7646ef5cb24d" },
+  { "template": "Jeans", "color": "black", "id": "1718252540511-e958742e4165" },
+  { "template": "Jeans", "color": "light", "id": "1714143136385-c449be6760f6" },
+  { "template": "Jeans", "color": "denim", "id": "1603202577997-003d15cfc20b" },
+  { "template": "Jeans", "color": "denim2", "id": "1624378440070-950d99e25830" },
+  { "template": "Leather jacket", "color": "black2", "id": "1727515192207-3dc860bfd773" },
+  { "template": "Leather jacket", "color": "black3", "id": "1727515546577-f7d82a47b51d" },
+  { "template": "Tailored trousers", "color": "brown", "id": "1588260663276-cb3abbb60f96" },
+  { "template": "Tailored trousers", "color": "grey", "id": "1601679249486-3e2a903f23ee" },
+  { "template": "Leather bag", "color": "red", "id": "1637069422643-9b6d41d51dd9" },
+  { "template": "Leather bag", "color": "brown", "id": "1645276241987-7a7c14bf88f9" },
+  { "template": "Blouse", "color": "pink", "id": "1777462985111-9da64fb2e6e6" },
+  { "template": "Wool coat", "color": "brown", "id": "1604882767135-b41fac508fff" }
+]

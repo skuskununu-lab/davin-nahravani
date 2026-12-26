@@ -1,0 +1,193 @@
+/**
+ * Angezeigte Teile aktuell halten (Davin 21.12.): Preis und Verfügbarkeit über /api/fresh
+ * (kostenlose Produkt-Abfrage von Channel3, keine neue Suche). Läuft im Hintergrund nach dem Anzeigen –
+ * schlägt sie fehl, bleibt alles wie es ist (und es wird nicht behauptet, es sei geprüft).
+ */
+import { postApi } from '@/services/api';
+import type { Outfit, Product } from '@/services/types';
+
+import { linkIsBad } from './badLinks';
+import { appSizes, type ShopSize } from './sizes';
+
+/** so lange gilt eine Prüfung als frisch (dann nicht schon wieder fragen) */
+export const FRESH_FOR_MS = 30 * 60 * 1000;
+const PER_REQUEST = 8;
+const TIMEOUT_MS = 12_000;
+
+export type Fresh =
+  | {
+      id: string;
+      status: 'ok';
+      price: number;
+      originalPrice?: number;
+      currency: string;
+      url: string;
+      shop: string;
+      shopCount: number;
+      /** Angebote verschiedener Shops, günstigstes zuerst */
+      offers?: { url: string; shop: string; price: number; originalPrice?: number }[];
+      /** Kategorie-Pfad des Shops, z. B. shoes > slippers */
+      category?: string[];
+      /** Größen des Shops und ob sie gerade kaufbar sind */
+      sizes?: ShopSize[];
+      checkedAt: number;
+    }
+  | { id: string; status: 'soldout'; checkedAt: number }
+  | { id: string; status: 'unknown' };
+
+/** Live-Teile, die (noch) nicht frisch geprüft sind */
+export function needsRefresh(items: Product[], now = Date.now()): Product[] {
+  return items.filter((p) => p.source === 'channel3' && /^c3-/.test(p.id) && (!p.checkedAt || now - p.checkedAt > FRESH_FOR_MS));
+}
+
+/** neuer Stand eines Teils – unbekannt (nicht geprüft) → unverändert */
+export function applyFresh(p: Product, f: Fresh | undefined): Product {
+  if (!f || f.id !== p.id || f.status === 'unknown') return p;
+  if (f.status === 'soldout') return { ...p, soldOut: true, checkedAt: f.checkedAt };
+  // günstigster Shop, dessen Link nicht als kaputt gemeldet wurde
+  const best = f.offers?.find((o) => !linkIsBad(p.id, o.shop) && /^https:\/\//.test(o.url)) ?? f;
+  return {
+    ...p,
+    price: best.price,
+    originalPrice: best.originalPrice,
+    currency: f.currency,
+    url: best.url,
+    shop: best.shop,
+    shopCount: f.shopCount,
+    sizes: appSizes(p, f.sizes) ?? p.sizes,
+    soldOut: false,
+    checkedAt: f.checkedAt,
+  };
+}
+
+/** zuletzt geprüfter Stand je Teil (nur echte Prüfungen) – wird ein Outfit neu gesetzt, kommt er ohne neue Abfrage wieder drauf */
+const known = new Map<string, Exclude<Fresh, { status: 'unknown' }>>();
+const KNOWN_MAX = 500;
+/** nicht prüfbar gewesen (z. B. Channel3 gerade nicht erreichbar) → 2 Minuten nicht erneut fragen */
+const tried = new Map<string, number>();
+const RETRY_MS = 2 * 60 * 1000;
+
+export function forgetFresh(): void {
+  known.clear();
+  tried.clear();
+}
+
+/**
+ * Channel3 erlaubt 10 Abfragen pro Sekunde (sonst kommt gar keine Antwort) → höchstens so viele Teile pro Sekunde fragen,
+ * der Rest wartet kurz. Dasselbe Teil wird nie doppelt gefragt.
+ */
+const PER_SECOND = 10;
+const asking = new Map<string, Promise<Fresh | undefined>>();
+/** Reihenfolge in der Schlange: Schuhe (auf sie wartet am Ende fast jedes Outfit), alles andere, dann die Reserve */
+export const RANK = { shoes: 0, normal: 1, reserve: 2 };
+const line: { id: string; rank: number; done: (f?: Fresh) => void }[] = [];
+let sending = false;
+/** wann die zuletzt gefragten Teile dran waren */
+let lately: number[] = [];
+
+function queue(entry: (typeof line)[number]) {
+  const place = line.findIndex((l) => l.rank > entry.rank);
+  line.splice(place < 0 ? line.length : place, 0, entry);
+}
+
+function ask(id: string, rank: number): Promise<Fresh | undefined> {
+  const same = asking.get(id);
+  if (same) {
+    // wartet noch als Reserve und wird jetzt gebraucht: vorrücken
+    const at = line.findIndex((l) => l.id === id && l.rank > rank);
+    if (at >= 0) queue({ ...line.splice(at, 1)[0], rank });
+    return same;
+  }
+  const answer = new Promise<Fresh | undefined>((done) => queue({ id, rank, done })).finally(() => asking.delete(id));
+  asking.set(id, answer);
+  return answer;
+}
+
+async function sendLine(): Promise<void> {
+  if (sending) return;
+  sending = true;
+  while (line.length) {
+    lately = lately.filter((at) => Date.now() - at < 1000);
+    const chunk = line.splice(0, Math.min(PER_REQUEST, PER_SECOND - lately.length));
+    if (!chunk.length) {
+      await new Promise((r) => setTimeout(r, 100));
+      continue;
+    }
+    lately.push(...chunk.map(() => Date.now()));
+    void request(chunk.map((c) => c.id)).then((found) => chunk.forEach((c) => c.done(found.get(c.id))));
+  }
+  sending = false;
+}
+
+async function request(ids: string[]): Promise<Map<string, Fresh>> {
+  const out = new Map<string, Fresh>();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await postApi('/api/fresh', { ids }, controller.signal);
+    if (!res.ok) return out;
+    const data = (await res.json()) as { items?: Fresh[] };
+    (Array.isArray(data.items) ? data.items : []).forEach((f) => {
+      if (!f || typeof f.id !== 'string' || !ids.includes(f.id) || !valid(f)) return;
+      out.set(f.id, f);
+      if (f.status === 'unknown') return;
+      if (known.size >= KNOWN_MAX) known.delete(known.keys().next().value as string);
+      known.set(f.id, f);
+    });
+  } catch {
+    // egal: dann bleibt der bisherige Stand
+  } finally {
+    clearTimeout(timer);
+  }
+  return out;
+}
+
+/** Teile prüfen. Fehler oder länger als maxWait → was bis dahin da ist (die Antwort zählt trotzdem beim nächsten Mal). */
+export async function fetchFresh(
+  items: Product[],
+  now = Date.now(),
+  maxAge = FRESH_FOR_MS,
+  maxWait = Infinity,
+  rank = RANK.normal,
+): Promise<Map<string, Fresh>> {
+  const out = new Map<string, Fresh>();
+  const answers: Promise<void>[] = [];
+  if (tried.size > KNOWN_MAX) tried.clear();
+  new Set(items.map((p) => p.id)).forEach((id) => {
+    const k = known.get(id);
+    if (k && now - k.checkedAt <= maxAge) return void out.set(id, k);
+    if (!asking.has(id) && now - (tried.get(id) ?? -Infinity) < RETRY_MS) return;
+    tried.set(id, now);
+    answers.push(ask(id, rank).then((f) => void (f && out.set(id, f))));
+  });
+  void sendLine();
+  const all = Promise.all(answers);
+  if (maxWait === Infinity) await all;
+  else {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([all, new Promise((r) => (timer = setTimeout(r, maxWait)))]);
+    clearTimeout(timer);
+  }
+  return new Map(out);
+}
+
+function valid(f: Fresh): boolean {
+  if (f.status === 'unknown') return true;
+  if (typeof f.checkedAt !== 'number') return false;
+  if (f.status === 'soldout') return true;
+  return f.status === 'ok' && typeof f.price === 'number' && f.price > 0 && /^https:\/\//.test(f.url ?? '');
+}
+
+/** Outfit mit neuem Stand; Budget-Anzeige rechnet mit den neuen Preisen (ehrlich, auch wenn es jetzt teurer ist) */
+export function freshOutfit(o: Outfit, fresh: Map<string, Fresh>): Outfit {
+  let changed = false;
+  const items = o.items.map((p) => {
+    const next = applyFresh(p, fresh.get(p.id));
+    if (next !== p) changed = true;
+    return next;
+  });
+  if (!changed) return o;
+  const total = items.filter((p) => p.source !== 'own').reduce((s, p) => s + p.price, 0);
+  const budget = o.request.maxBudget ? { max: o.request.maxBudget, total, ok: total <= o.request.maxBudget } : o.budget;
+  return { ...o, items, budget };
+}
