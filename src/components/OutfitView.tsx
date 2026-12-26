@@ -155,6 +155,8 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
     setLoadingMore((ids) => ids.filter((id) => id !== target.id));
     setRejected((r) => new Set([...r, ...gone]));
     setVerdictTick((n) => n + 1);
+    // die App hat von selbst nachgesehen (max) und etwas gefunden: das steht schon da
+    if (found && max) return;
     // sagen, was herauskam (vorher passierte scheinbar nichts, Davin 17.12.)
     const kind = target.slot === 'shoes' ? 'Shoes' : 'Pieces';
     const text = found
