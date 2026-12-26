@@ -12,7 +12,7 @@ import { emptyDiag, emptyReason, fulfillInBudget, searchesFor, type FulfillProgr
 import { loadPhotoData } from '@/services/products/photoData';
 import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
 import i18n from '@/i18n';
-import { CLOTHES_MAX, euroText } from '@/services/products/budget';
+import { classFloor, CLOTHES_MAX, euroText } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
 import { currentPhoto, photoVerdictKey, ProductSourceError, strictPhoto, withoutMark, type ProductProvider } from '@/services/products/types';
@@ -244,7 +244,9 @@ async function completeDeferred(
   // Live-Teile kommen nur mit KI-geprüftem Foto ins Outfit – bleibt die Liste leer, steht der echte Grund da
   const reason = outfits.length || products === 'demo' ? null : emptyReason(diag);
   if (reason) {
-    const why = reason === 'tooDear' && diag.cheapest ? 'tooDearFrom' : reason;
+    // ab einem mittleren Budget liegt es nicht am Geld, wenn ein Teil fehlt: dann steht das auch nicht da
+    const priced = diag.missing?.some((slot) => classFloor(slot, request));
+    const why = reason !== 'tooDear' ? reason : diag.cheapest ? 'tooDearFrom' : priced ? 'missingPriced' : reason;
     notice = i18n.t(`results.none.${why}`, {
       lng: locale,
       max: euroText(request.maxBudget ?? 0, locale),

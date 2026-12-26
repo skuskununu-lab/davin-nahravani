@@ -433,4 +433,11 @@ describe('Budget reicht nicht: im Chat geht es weiter', () => {
     expect(open.notice).not.toContain('Budget');
     expect([small, open].map((r) => [r.outfits, r.reply, r.tryBudget])).toEqual([[[], '', 100], [[], '', undefined]]);
   });
+
+  it('ein Teil fehlt bei hohem Budget: es heißt nicht, dass das Geld nicht reicht (Prüfung 26.12.)', async () => {
+    const res = await round([], 1800);
+    expect(res.outfits).toEqual([]);
+    expect(res.notice).toMatch(/gefehlt: .*Oberteil.* in deiner Preisklasse gerade nichts Passendes/);
+    expect(res.notice).not.toContain('reicht');
+  });
 });

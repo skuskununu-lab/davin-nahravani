@@ -442,6 +442,8 @@ const en: Translation = {
         'One thing was missing for a whole outfit: {{piece}}. I could not find anything for it that is in stock and has a good, checked photo. Try again or change one wish.',
       tooDear:
         'I could not find a complete outfit for {{max}}, still missing: {{piece}}. The budget is probably not enough for it. Raise it or change a wish.',
+      missingPriced:
+        'One thing was missing for a whole outfit: {{piece}}. I could not find anything suitable in your price range right now. Change the budget or a wish.',
       tooDearFrom:
         'Your budget of {{max}} is not enough for a matching outfit. The cheapest one I found costs {{total}}. Raise the budget or change a wish.',
       few: 'I found pieces, but they did not make a whole outfit that fits your wishes. Try again or change one wish.',

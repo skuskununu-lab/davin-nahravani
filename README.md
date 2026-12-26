@@ -16,7 +16,7 @@ Gebaut mit **React Native + Expo** (eine Codebasis für iOS, Android und Web).
 | **Alter & Größe** | Das Alter ändert den Stil: Jüngere bekommen lockerere Teile (Streetwear, sportlich), ab ca. 40 wird es klassischer, ab ca. 50 keine Caps/Hoodies/Fischerhüte. Die Größe wird beim Shop-Link angezeigt („Größe M wählen“). Im Chat geht auch „ich bin 45“ oder „Größe L“ | echt (Regeln nach Umfragen/Studien, siehe `src/data/age.ts`) |
 | **Anzeigen** | Auf Start- und Ergebnisseite zeigen Karten, wie **bezahlte Marken-Platzierungen** aussehen würden (immer „Anzeige“) | Beispiel-Inhalte |
 | **KI-Chat** (eigener Tab) | Schreiben („Herren-Outfit bis 300 €“, „wärmer“, „für eine Hochzeit“ …), **bis zu 5 Referenzfotos** schicken. Der Chat kennt das Formular, aber **was du im Chat schreibst, gewinnt** (z. B. Herren statt Damen, 300 € statt Luxus). Das Formular bleibt dabei unverändert. Eingabefeld bleibt über der Tastatur sichtbar | **Echte KI (Claude)**, sobald ein Schlüssel eingetragen ist (sieht dann auch die Fotos). Sonst eine einfache Demo-KI |
-| **Schrank** (eigener Tab) | Eigene Kleidung fotografieren, Art, Farbe, **Fit** und **Anlass** angeben. Dann „Outfit damit bauen“ → die KI stellt ein paar Fragen und baut das Outfit um dein Teil herum | echt (Fotos bleiben auf dem Gerät) |
+| **Schrank** (eigener Tab) | Eigene Kleidung **scannen**: Die App prüft das Foto und erkennt Art, Farbe, Muster und Stoff selbst, du korrigierst nur. Bei jedem Produkt steht, wie viele Outfits es mit deinem Schrank ergibt. Mit „Outfit damit bauen“ → die KI stellt ein paar Fragen und baut das Outfit um dein Teil herum | echt (Fotos bleiben auf dem Gerät) |
 | **Ergebnis** | 3 Outfits pro Anfrage. Oben **eine Übersicht**: alle Teile **freigestellt** (Hintergrund weg) an einem **unsichtbaren Körper**: jedes Teil in echter Größe an seinem Platz (Oberteil an den Schultern, Hose am Bund, Schuhe darunter, Tasche daneben), offene Jacke über dem Oberteil. Jedes Teil mit Nummer, darunter die **Liste mit denselben Nummern**: Foto, Preis, „Zum Shop“, „Tauschen“. „Neu mischen“ für neue Vorschläge | echt. Das Freistellen macht eine KI auf deinem Mac (siehe unten). Mit Channel3 sind die Shop-Fotos schon freigestellt |
 | **Am Model** | Umschalter „Ausgelegt / Am Model“: ein echtes Foto, auf dem ein Model genau dieses Outfit trägt | braucht einen **FASHN-Schlüssel** (ein paar Cent pro Bild). Ohne Schlüssel erklärt die App, was fehlt |
 | **Budget zu klein** | Gibt es für das Budget kein ganzes Outfit (z. B. 50 €), sagt die App das klar und bietet „Mit X € neu suchen“ an | echt |
@@ -189,7 +189,7 @@ src/
     (tabs)/wardrobe.tsx   Schrank: eigene Kleidung
     (tabs)/saved.tsx      Gespeicherte Outfits
     (tabs)/profile.tsx    Profil, Stil-Profil, Sprache
-    wardrobe-add.tsx      Kleidungsstück fotografieren + beschreiben
+    wardrobe-add.tsx      Kleidungs-Scan: Kamera, Fotoprüfung, Ergebnis
     results.tsx           Die 3 Outfits
     outfit/[id].tsx       Ein einzelnes Outfit
     api/stylist+api.ts    SERVER: KI (Claude oder Demo) + Produkte (Channel3 oder Demo)

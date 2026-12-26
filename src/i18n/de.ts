@@ -442,6 +442,8 @@ const de = {
         'Für ein ganzes Outfit hat noch etwas gefehlt: {{piece}}. Dafür habe ich gerade nichts Lieferbares mit einem guten, geprüften Foto gefunden. Versuche es nochmal oder ändere einen Wunsch.',
       tooDear:
         'Für {{max}} habe ich kein ganzes Outfit gefunden, es fehlt noch: {{piece}}. Das Budget reicht dafür wahrscheinlich nicht. Erhöhe es oder ändere einen Wunsch.',
+      missingPriced:
+        'Für ein ganzes Outfit hat noch etwas gefehlt: {{piece}}. Dafür habe ich in deiner Preisklasse gerade nichts Passendes gefunden. Ändere das Budget oder einen Wunsch.',
       tooDearFrom:
         'Dein Budget von {{max}} reicht für kein passendes Outfit. Das günstigste, das ich gefunden habe, kostet {{total}}. Erhöhe das Budget oder ändere einen Wunsch.',
       few: 'Ich habe Teile gefunden, aber daraus ist kein ganzes Outfit geworden, das zu deinen Wünschen passt. Versuche es nochmal oder ändere einen Wunsch.',
