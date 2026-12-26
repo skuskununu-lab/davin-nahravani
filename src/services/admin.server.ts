@@ -6,7 +6,7 @@
  * steht er nie. Ohne ADMIN_CODE auf dem Server gibt es keinen Admin.
  */
 import { ADMIN_HEADER, normalizeAdminCode } from '@/services/appAccess';
-import { LIMITS_ON, type QuotaKind } from '@/services/limits';
+import { LIMITS } from '@/services/limits';
 
 const MIN_LENGTH = 16;
 
@@ -24,9 +24,8 @@ export function isAdmin(request: Request): boolean {
 const fromWebsite = ({ headers }: Request) => headers.has('origin') || headers.has('sec-fetch-site');
 
 /**
- * Kein Tageslimit: der Admin immer, sonst nur, was in LIMITS_ON ausgeschaltet ist, und das nur in der Handy-App. So löst
- * nicht jeder Besucher der öffentlichen Webseite unbegrenzt KI-Kosten aus. Kein echter Schutz: ein Programm kann sich als
- * App ausgeben, dann bremst die Grenze je IP (guard.server.ts).
+ * Keine Tageslimits: immer beim Admin, vor dem Release (LIMITS) auch in der Handy-App. Die öffentliche Webseite behält sie,
+ * damit nicht jeder Besucher unbegrenzt KI-Kosten auslöst. Kein echter Schutz: ein Programm kann sich als App ausgeben,
+ * dann bremst die Grenze je IP (guard.server.ts).
  */
-export const noLimit = (request: Request, kind: QuotaKind): boolean =>
-  isAdmin(request) || (!LIMITS_ON[kind] && !fromWebsite(request));
+export const noLimit = (request: Request): boolean => isAdmin(request) || (!LIMITS.on && !fromWebsite(request));

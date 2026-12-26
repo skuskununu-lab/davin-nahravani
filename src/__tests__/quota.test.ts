@@ -7,19 +7,19 @@ import { POST as tryon } from '@/app/api/tryon+api';
 import { createSession } from '@/services/account/session.server';
 import { ADMIN_HEADER, APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { DAILY_LIMITS, guard, resetGuardMemory } from '@/services/guard.server';
-import { EMPTY_REFUNDS, LIMITS_ON, quotaDay, USAGE_LIMITS } from '@/services/limits';
+import { EMPTY_REFUNDS, LIMITS, quotaDay, USAGE_LIMITS } from '@/services/limits';
 import { peekQuota, refundEmptyRound, resetQuotaMemory, takeQuota } from '@/services/quota.server';
 
 const realFetch = global.fetch;
-const switchNow = LIMITS_ON.outfits;
+const switchNow = LIMITS.on;
 beforeEach(() => {
   // so gilt es ab dem Release; wie es bis dahin ist, steht ganz unten
-  LIMITS_ON.outfits = true;
+  LIMITS.on = true;
   resetQuotaMemory();
   resetGuardMemory();
 });
 afterEach(() => {
-  LIMITS_ON.outfits = switchNow;
+  LIMITS.on = switchNow;
   global.fetch = realFetch;
   delete process.env.GEMINI_API_KEY;
   delete process.env.AUTH_SECRET;
@@ -208,17 +208,17 @@ describe('Admin ohne Limits (Davin 22.12.) – nie eine allgemeine Nutzerregel',
   });
 });
 
-describe('vor dem Release: Outfits in der Handy-App ohne Limit (Davin 26.12.)', () => {
+describe('vor dem Release: keine Tageslimits in der Handy-App (Davin 26.12.)', () => {
   beforeEach(() => {
-    LIMITS_ON.outfits = false;
+    LIMITS.on = false;
   });
   const website = (h: Record<string, string>) => req(headers('device-web-1', '5.5.5.5', h));
 
   test('Handy: viel mehr Runden als sonst erlaubt, auch wenn das Limit heute schon erreicht war', async () => {
-    LIMITS_ON.outfits = true;
+    LIMITS.on = true;
     for (let i = 0; i <= FREE; i++) await takeQuota(req(), 'outfits', DAY);
     expect((await peekQuota(req(), DAY)).outfits.remaining).toBe(0);
-    LIMITS_ON.outfits = false;
+    LIMITS.on = false;
     for (let i = 0; i < 100; i++) {
       expect((await takeQuota(req(), 'outfits', DAY)).ok).toBe(true);
       expect(await guard(req(), 'stylist', DAY)).toBeNull();
@@ -238,13 +238,19 @@ describe('vor dem Release: Outfits in der Handy-App ohne Limit (Davin 26.12.)', 
     }
   });
 
-  test('Model-Bilder behalten ihr Limit', async () => {
-    for (let i = 0; i < USAGE_LIMITS.free.model; i++) expect((await takeQuota(req(), 'model', DAY)).ok).toBe(true);
-    expect((await takeQuota(req(), 'model', DAY)).ok).toBe(false);
-    expect((await peekQuota(req(), DAY)).model).toMatchObject({ remaining: 0, limit: USAGE_LIMITS.free.model });
+  test('„Am Model“ und Scan: viel mehr als sonst, mit einer Grenze je Internet-Adresse', async () => {
+    for (const route of ['tryon', 'wardrobe-detect'] as const) {
+      const max = DAILY_LIMITS[route] * 5;
+      for (let i = 0; i < max; i++) {
+        expect((await takeQuota(req(), 'model', DAY)).ok).toBe(true);
+        expect(await guard(req(), route, DAY)).toBeNull();
+      }
+      expect((await guard(req(), route, DAY))?.status).toBe(429);
+    }
+    expect((await peekQuota(req(), DAY)).model.unlimited).toBe(true);
   });
 
-  test('auf der Webseite gilt das Limit weiter', async () => {
+  test('auf der Webseite gelten die Limits weiter', async () => {
     const browsers: Record<string, string>[] = [
       { origin: 'https://outfitbuilder.expo.app' },
       { 'sec-fetch-site': 'same-origin' },
@@ -254,6 +260,8 @@ describe('vor dem Release: Outfits in der Handy-App ohne Limit (Davin 26.12.)', 
       resetGuardMemory();
       for (let i = 0; i < FREE; i++) expect((await takeQuota(website(h), 'outfits', DAY)).ok).toBe(true);
       expect((await takeQuota(website(h), 'outfits', DAY)).ok).toBe(false);
+      for (let i = 0; i < USAGE_LIMITS.free.model; i++) await takeQuota(website(h), 'model', DAY);
+      expect((await takeQuota(website(h), 'model', DAY)).ok).toBe(false);
       expect((await peekQuota(website(h), DAY)).outfits).toMatchObject({ remaining: 0, limit: FREE });
       for (let i = 0; i < DAILY_LIMITS.stylist; i++) await guard(website(h), 'stylist', DAY);
       expect((await guard(website(h), 'stylist', DAY))?.status).toBe(429);

@@ -22,10 +22,10 @@ export const USAGE_LIMITS: Record<Plan, Record<QuotaKind, number>> = {
 };
 
 /**
- * Welche Tageslimits gelten. Vor dem Release sind Outfits in der Handy-App ohne Limit (Davin 26.12.), auf der Webseite
- * gilt es weiter (admin.server.ts). ZUM RELEASE outfits wieder auf true stellen und den Server hochladen.
+ * Vor dem Release gibt es in der Handy-App keine Tageslimits (Davin 26.12.), auf der Webseite gelten sie weiter
+ * (admin.server.ts). ZUM RELEASE auf true stellen und den Server hochladen.
  */
-export const LIMITS_ON: Record<QuotaKind, boolean> = { outfits: false, model: true };
+export const LIMITS = { on: false };
 
 /** Mehrere Handys im selben WLAN teilen sich eine Internet-Adresse → dort so viel mal mehr erlaubt */
 export const QUOTA_IP_FACTOR = 4;
@@ -43,7 +43,7 @@ export interface QuotaState {
   limit: number;
   used: number;
   remaining: number;
-  /** Admin (admin.server.ts) oder Limit aus (LIMITS_ON): kein Tageslimit */
+  /** Admin (admin.server.ts) oder Limits aus (LIMITS): kein Tageslimit */
   unlimited?: true;
 }
 
@@ -63,7 +63,7 @@ export function quotaDay(now = new Date()): string {
   }
 }
 
-/** Stand für den Admin oder bei ausgeschaltetem Limit: wird nicht gezählt und nie abgelehnt */
+/** Stand für den Admin oder bei ausgeschalteten Limits: wird nicht gezählt und nie abgelehnt */
 export function adminState(kind: QuotaKind): QuotaState {
   return { kind, plan: 'free', limit: ADMIN_LEFT, used: 0, remaining: ADMIN_LEFT, unlimited: true };
 }

@@ -47,9 +47,10 @@ export const DAILY_LIMITS: Record<GuardedRoute, number> = {
   // kostenlose Preis-/Verfügbarkeits-Abfrage angezeigter Teile (je Anfrage bis 8 Teile)
   fresh: 300,
 };
-/** Outfits ohne Tageslimit (noLimit): für diese Routen zählt dann nur die Grenze je IP, geschätzt 140 Runden am Tag */
-const OUTFIT_ROUTES: GuardedRoute[] = ['stylist', 'closet', 'search', 'photo-check', 'fresh'];
-/** mehrere Handys hinter einem WLAN teilen sich eine IP → mehr erlaubt */
+/**
+ * mehrere Handys hinter einem WLAN teilen sich eine IP → mehr erlaubt. Ohne Tageslimits (noLimit) zählt nur diese Grenze:
+ * geschätzt 140 Outfit-Runden, 75 Model-Bilder und 300 Scans am Tag
+ */
 const IP_FACTOR = 5;
 const TIMEOUT_MS = 1_500;
 const TWO_DAYS = 2 * 24 * 60 * 60;
@@ -120,8 +121,7 @@ export async function guard(request: Request, route: GuardedRoute, now = new Dat
   const keys = [`rl:${route}:${day}:d:${device}`, `rl:${route}:${day}:ip:${clientIp(request)}`];
   const [perDevice, perIp] = (await countUpstash(keys)) ?? countMemory(keys, day);
   const limit = DAILY_LIMITS[route];
-  const deviceCounts = !OUTFIT_ROUTES.includes(route) || !noLimit(request, 'outfits');
-  if ((deviceCounts && perDevice > limit) || perIp > limit * IP_FACTOR) {
+  if ((perDevice > limit && !noLimit(request)) || perIp > limit * IP_FACTOR) {
     return Response.json({ error: { reason: 'rate', message: 'daily limit' }, limit: true }, { status: 429 });
   }
   return null;
