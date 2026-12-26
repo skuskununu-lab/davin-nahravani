@@ -8,8 +8,6 @@ import { boxAround, cutOut } from './schneiden.js';
 
 /* global tell -- Nachricht an die App (src/utils/cutoutPage.ts) */
 
-/** erhöhen, sobald sich eine .bin-Datei ändert */
-const VERSION = '1';
 /** das Modell sieht das Foto immer in dieser Größe */
 const SIDE = 320;
 /** so groß wird das fertige Bild höchstens (wie bei den Shop-Fotos) */
@@ -24,9 +22,12 @@ function surface(width, height) {
   return { canvas, pen };
 }
 
-/** gepackte Datei laden; über https bleibt sie auf dem Gerät und muss nur einmal geladen werden */
+/**
+ * Gepackte Datei laden; über https bleibt sie auf dem Gerät und muss nur einmal geladen werden. Ändert sich eine
+ * .bin-Datei, braucht sie deshalb einen neuen Namen (kein „?v=2“: `npx expo serve` findet Dateien damit nicht).
+ */
 async function load(name) {
-  const url = new URL(`${name}?v=${VERSION}`, import.meta.url).href;
+  const url = new URL(name, import.meta.url).href;
   const store = await window.caches?.open('freisteller').catch(() => undefined);
   let file = await store?.match(url);
   if (!file) {
