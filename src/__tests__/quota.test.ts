@@ -250,12 +250,18 @@ describe('vor dem Release: keine Tageslimits in der Handy-App (Davin 26.12.)', (
     expect((await peekQuota(req(), DAY)).model.unlimited).toBe(true);
   });
 
+  test('Handy bleibt Handy, auch wenn der Server selbst Kopfzeilen wie Origin dazusetzt oder der User-Agent fehlt', async () => {
+    const added = { origin: 'https://outfitbuilder.expo.app', 'sec-fetch-site': 'same-origin' };
+    for (const h of [{ ...added, 'user-agent': 'Expo/58 CFNetwork/3800 Darwin/26.0.0' }, added]) {
+      expect(await peekQuota(website(h), DAY)).toMatchObject({ outfits: { unlimited: true }, model: { unlimited: true } });
+    }
+  });
+
   test('auf der Webseite gelten die Limits weiter', async () => {
-    const browsers: Record<string, string>[] = [
-      { origin: 'https://outfitbuilder.expo.app' },
-      { 'sec-fetch-site': 'same-origin' },
-    ];
-    for (const h of browsers) {
+    for (const h of [
+      { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1' },
+      { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0 Safari/537.36' },
+    ]) {
       resetQuotaMemory();
       resetGuardMemory();
       for (let i = 0; i < FREE; i++) expect((await takeQuota(website(h), 'outfits', DAY)).ok).toBe(true);

@@ -20,8 +20,11 @@ export function isAdmin(request: Request): boolean {
   return diff === 0;
 }
 
-/** Browser schicken bei Anfragen an den Server immer eine dieser Kopfzeilen mit, die Handy-App nie */
-const fromWebsite = ({ headers }: Request) => headers.has('origin') || headers.has('sec-fetch-site');
+/**
+ * Browser nennen sich immer „Mozilla/…“, die Handy-App nie. Fehlt der Name, zählt es als App. „Origin“ taugt dafür nicht:
+ * auf EAS Hosting galt damit auch eine Anfrage ohne diese Kopfzeile als Webseite (26.12.).
+ */
+const fromWebsite = ({ headers }: Request) => /^\s*mozilla\//i.test(headers.get('user-agent') ?? '');
 
 /**
  * Keine Tageslimits: immer beim Admin, vor dem Release (LIMITS) auch in der Handy-App. Die öffentliche Webseite behält sie,
