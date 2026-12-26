@@ -2,7 +2,7 @@
  * Demo-Stylist: antwortet ohne echte KI. Läuft in der App und auf dem Server.
  */
 import { GARMENTS } from '@/data/garments';
-import { cutOfFit } from '@/services/ownPieces';
+import { ownTraits } from '@/services/ownPieces';
 import { fulfillPlans } from '@/services/products/fulfill';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 import { normalizeRequest, type Locale, type Outfit, type OutfitRequest, type Product } from '@/services/types';
@@ -14,9 +14,9 @@ import { chatWishes, meets, wishesOf, withWishes, type Wish } from './wishes';
 
 /** Eigene Teile aus der Anfrage in Produkte umwandeln (ohne Foto-Daten). */
 export function ownProducts(items?: OwnItemPayload[]): Product[] {
-  return (items ?? []).map(({ imageBase64: _img, fit, note: _note, ...p }) => ({
+  return (items ?? []).map(({ imageBase64: _img, fit, look: _look, note: _note, ...p }) => ({
     ...p,
-    seen: [...(p.seen ?? []), ...cutOfFit(fit)],
+    seen: ownTraits({ ...p, fit }),
     source: 'own' as const,
   }));
 }

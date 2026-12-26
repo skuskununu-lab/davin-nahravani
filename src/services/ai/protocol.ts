@@ -12,6 +12,7 @@ import type { ShownLook } from './shown';
 /** Ein eigenes Teil, wie es an den Server geht (Foto als kleines JPEG in Base64). */
 export type OwnItemPayload = Omit<Product, 'imageUrl'> & {
   fit?: Fit;
+  look?: string;
   note?: string;
   imageBase64?: string;
 };

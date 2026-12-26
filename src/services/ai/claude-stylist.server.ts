@@ -39,6 +39,7 @@ import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
 import { withWardrobe, type OutfitPlan } from './plan';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import { cachedResearch, researchKey, type StyleResearch } from './research';
+import { scanWords } from '@/services/ownPieces';
 import { isShownRef, shownPieces, shownText, withShown } from './shown';
 import { chatWishes, wishText, withWishes } from './wishes';
 
@@ -313,7 +314,7 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
       (p, i) =>
         `- Own piece ${i + 1} (${p.id}): ${p.name.en || p.name.de} – type ${p.type} (${p.slot}), colour ${p.colorName.en}${
           p.fit ? `, fit ${p.fit}` : ''
-        }${p.occasions?.length ? `, worn for ${p.occasions.join('/')}` : ''}${p.note ? `, note: "${p.note}"` : ''}${
+        }${scanWords(p) && `, ${scanWords(p)}`}${p.occasions?.length ? `, worn for ${p.occasions.join('/')}` : ''}${p.note ? `, note: "${p.note}"` : ''}${
           p.imageBase64 ? ' – photo attached' : ''
         }`,
     )
@@ -402,7 +403,7 @@ Learned taste is only a soft default (learned from saved outfits, swaps, wishlis
       ? `The user's wardrobe (optional pieces; the other pieces are bought to go with them). Use up to 2 of them in an outfit, only where one truly fits its style, colours, cut and weather, and each in one outfit only; an outfit without any is fine. For such a piece the search text is only its number, e.g. "w3", and maxPrice is null. Never plan to buy what they already own (same kind in the same colour), use theirs instead or plan something else.\n${wardrobe
           .map(
             (p, i) =>
-              `w${i + 1}: ${(p.name.en || p.name.de).slice(0, 60)} | ${p.type} | ${p.colorName.en}${p.fabrics.length ? ` | ${p.fabrics.join('/')}` : ''}${p.fit && p.fit !== 'regular' ? ` | ${p.fit}` : ''}`,
+              `w${i + 1}: ${(p.name.en || p.name.de).slice(0, 60)} | ${p.type} | ${p.colorName.en}${p.fabrics.length ? ` | ${p.fabrics.join('/')}` : ''}${p.fit && p.fit !== 'regular' ? ` | ${p.fit}` : ''}${scanWords(p) && ` | ${scanWords(p)}`}`,
           )
           .join('\n')}`
       : '',

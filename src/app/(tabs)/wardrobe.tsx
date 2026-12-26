@@ -15,10 +15,10 @@ import { ProductImage } from '@/components/ProductImage';
 import { Button, T, tap } from '@/components/ui';
 import { GARMENTS } from '@/data/garments';
 import { toggleOwn } from '@/services/closet';
+import { hasFit } from '@/services/scan';
 import type { Locale, WardrobeItem } from '@/services/types';
 import { useApp } from '@/state/AppState';
 import { fonts, makeStyles, MAX_CONTENT_WIDTH, radius, shadowStrong, spacing, useColors } from '@/theme';
-
 
 /** Feste Cremetöne wie auf der Startseite (hell und dunkel gleich, Davin 17.12.: mehr Creme, hochwertig) */
 const CREAM = {
@@ -224,7 +224,13 @@ export default function WardrobeScreen() {
                             {item.name[locale]}
                           </T>
                           <T variant="small" numberOfLines={1}>
-                            {GARMENTS[item.type].name[locale]} · {item.colorName[locale]} · {t(`fits.${item.fit}`)}
+                            {[
+                              GARMENTS[item.type].name[locale],
+                              item.colorName[locale],
+                              item.fit && hasFit(item.type) && t(`fits.${item.fit}`),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </T>
                         </View>
                         {isSelected && (

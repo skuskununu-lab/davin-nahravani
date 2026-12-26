@@ -10,7 +10,6 @@
  */
 import type { FabricId, GarmentType, Gender, Localized, OccasionId, PriceTier, Product, Slot, StyleId } from '@/services/types';
 
-import { nearestColorId } from './colorId';
 import { LIVE_PRICES } from './livePrices';
 import { PACKSHOTS } from './packshots';
 import { packshotKey, photoColors, photoFor } from './photos';
@@ -522,8 +521,3 @@ function buildCatalog(): Product[] {
 }
 
 export const CATALOG: Product[] = buildCatalog();
-
-export function colorIdFromHex(hex: string): string | undefined {
-  if (!hex) return undefined;
-  return Object.values(COLORS).find((c) => c.hex.toLowerCase() === hex.toLowerCase())?.id ?? nearestColorId(hex);
-}

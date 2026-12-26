@@ -59,6 +59,15 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Outfitbuilder needs the camera so you can photograph your own clothes.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Outfitbuilder uses your approximate location only to find today's weather for your outfit of the day."

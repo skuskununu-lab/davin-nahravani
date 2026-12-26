@@ -1,61 +1,45 @@
 /**
- * Neues eigenes Teil: Foto (Galerie oder Kamera), Art, Farbe, Passform, Anlass.
- * Mit Claude-Schlüssel erkennt die KI Art, Farbe & Co. automatisch vom Foto.
- * Das Kleidungsstück wird auf dem Gerät freigestellt (CutoutMaker, kostenlos); die Person wählt „Freigestellt“ oder „Original“.
+ * Kleidungs-Scan (Davin 26.12., Phase 4): ein Teil fotografieren, der Rest ist schon eingetragen.
+ * 1. Licht und Schärfe misst das Gerät selbst, ein unbrauchbares Foto geht gar nicht erst zur KI.
+ * 2. Die KI schaut sich das Foto einmal an: Taugt es, was ist es, welche Farbe, welcher Stoff …
+ * 3. Das Teil wird auf dem Gerät freigestellt (CutoutMaker, kostenlos).
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CutoutMaker } from '@/components/CutoutMaker';
+import { ScanCamera, type ScanPhoto } from '@/components/ScanCamera';
+import { ScanResult, type ScannedPiece } from '@/components/ScanResult';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { Button, Chip, ChipRow, T, tap } from '@/components/ui';
-import { COLORS } from '@/data/catalog';
-import { GARMENTS, garmentsFor } from '@/data/garments';
+import { Button, T } from '@/components/ui';
 import { postApi } from '@/services/api';
-import type { FabricId, Fit, GarmentType, Locale, OccasionId, WardrobeItem } from '@/services/types';
+import { measuredProblem, type GarmentScan, type PhotoCheck, type PhotoProblem, type Shade } from '@/services/scan';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 import { pngToWebp, shrinkImage } from '@/utils/images';
 import { askPhotoConsent } from '@/utils/photoConsent';
 
-const FITS: Fit[] = ['slim', 'regular', 'relaxed', 'oversized'];
-const OCCASIONS: OccasionId[] = ['everyday', 'office', 'date', 'party', 'wedding', 'travel', 'sport', 'interview'];
-
-interface Detection {
-  type: GarmentType;
-  color: string;
-  fabrics: FabricId[];
-  fit: Fit;
-  occasions: OccasionId[];
-  seasons?: ('spring' | 'summer' | 'autumn' | 'winter')[];
-  nameDe: string;
-  nameEn: string;
-}
-
 /** länger wartet niemand auf die Erkennung – danach selbst ausfüllen */
 const DETECT_TIMEOUT_MS = 25_000;
-/** … und so lange aufs Freistellen (beim ersten Mal wird dafür einmal das Modell geladen, etwa 7 MB) */
+/** … so lange aufs Freistellen (beim ersten Mal wird dafür einmal das Modell geladen, etwa 7 MB) */
 const CUTOUT_TIMEOUT_MS = 45_000;
+/** … und so lange auf Licht und Schärfe: danach entscheidet die KI allein, ob das Foto taugt */
+const CHECK_TIMEOUT_MS = 2_500;
 
-async function detect(base64: string): Promise<Detection | null> {
+async function detect(base64: string): Promise<GarmentScan | null> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), DETECT_TIMEOUT_MS);
   try {
     // postApi(): auf dem Handy zeigt das auf den echten Server (ein relativer Pfad ging dort ins Leere)
     const res = await postApi('/api/wardrobe-detect', { imageBase64: base64 }, abort.signal);
     if (!res.ok) return null;
-    const data = (await res.json()) as {
-      available?: boolean;
-      detection?: Detection;
-    };
-    return data.detection ?? null;
+    return ((await res.json()) as { detection?: GarmentScan }).detection ?? null;
   } catch {
     return null;
   } finally {
@@ -63,333 +47,168 @@ async function detect(base64: string): Promise<Detection | null> {
   }
 }
 
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  const styles = useStyles();
-  return (
-    <View style={styles.section}>
-      <T variant="label">{label}</T>
-      {children}
-    </View>
-  );
-}
-
 export default function WardrobeAddScreen() {
   const styles = useStyles();
   const colors = useColors();
-  const { t, i18n } = useTranslation();
-  const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { addWardrobeItem, request } = useApp();
+  const { t } = useTranslation();
+  const { addWardrobeItem, updateWardrobeItem, wardrobe, request } = useApp();
 
-  const [photo, setPhoto] = useState<{
-    id: number;
-    uri: string;
-    dataUri: string;
-    base64: string;
-  } | null>(null);
-  const [type, setType] = useState<GarmentType | null>(null);
-  const [color, setColor] = useState<string>('black');
-  const [fit, setFit] = useState<Fit>('regular');
-  const [occasions, setOccasions] = useState<OccasionId[]>([]);
-  const [fabrics, setFabrics] = useState<FabricId[]>([]);
-  const [name, setName] = useState('');
-  const [note, setNote] = useState('');
-  const [working, setWorking] = useState(false);
-  const [detecting, setDetecting] = useState(false);
-  const [detected, setDetected] = useState(false);
-  /** Jahreszeit aus der Erkennung: nur Sommer → leichter, nur Winter → wärmer (für Outfits passend zum Wetter) */
-  const [warmthShift, setWarmthShift] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  /** erst wenn jemand ein Foto auswählt, wird das Modell zum Freistellen geladen */
-  const [cutting, setCutting] = useState(false);
+  const [photo, setPhoto] = useState<{ id: number; uri: string } | null>(null);
+  /** Foto wird verkleinert, gemessen oder gerade von der KI angesehen */
+  const [reading, setReading] = useState(false);
+  const [problem, setProblem] = useState<PhotoProblem | null>(null);
+  const [scan, setScan] = useState<GarmentScan | null>(null);
   /** freigestelltes Bild zu Foto `id`; uri null = hat nicht geklappt */
-  const [cut, setCut] = useState<{ id: number; uri: string | null } | null>(null);
-  const [showOriginal, setShowOriginal] = useState(false);
-  /** selbst angetippt: das überschreibt die Erkennung nicht (gilt für das aktuelle Foto) */
-  const chosen = useRef(new Set<'type' | 'color' | 'fit' | 'occasions'>());
-  /** von der Erkennung eingetragener Name: gehört zum Foto, nicht zum nächsten */
-  const autoName = useRef('');
+  const [cut, setCut] = useState<{ id: number; uri: string | null; colors: Shade[] } | null>(null);
+  /** erst wenn jemand wirklich scannt, wird das Modell zum Freistellen geladen */
+  const [cutting, setCutting] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** dieses Foto zählt: Antworten zu einem verworfenen Foto kommen nirgends mehr an */
+  const current = useRef(0);
+  const waiting = useRef<{ id: number; done(check: PhotoCheck | null): void } | null>(null);
+  /** gespeichert, bevor das Freistellen fertig war: Foto → Teil im Schrank */
+  const late = useRef(new Map<number, string>());
 
-  const types = garmentsFor(request.gender);
-
-  const onCut = useCallback(async (id: number, png: string | null) => {
-    const uri = png && (await pngToWebp(png).catch(() => png));
-    setCut((prev) => (prev?.id === id && !uri ? prev : { id, uri }));
+  const onCheck = useCallback((id: number, check: PhotoCheck) => {
+    if (waiting.current?.id === id) waiting.current.done(check);
   }, []);
+  const onCut = useCallback(
+    async (id: number, png: string | null, shades: Shade[]) => {
+      const uri = png && (await pngToWebp(png).catch(() => png));
+      const item = late.current.get(id);
+      if (item && uri) updateWardrobeItem(item, { cutout: uri });
+      setCut((prev) => (id !== current.current || (prev?.id === id && !uri) ? prev : { id, uri, colors: shades }));
+    },
+    [updateWardrobeItem],
+  );
   const photoId = photo?.id;
-  const photoUri = photo?.dataUri;
+  const photoUri = photo?.uri;
   useEffect(() => {
     if (!photoId) return;
-    const timer = setTimeout(() => setCut((prev) => (prev?.id === photoId ? prev : { id: photoId, uri: null })), CUTOUT_TIMEOUT_MS);
+    const giveUp = () => setCut((prev) => (prev?.id === photoId ? prev : { id: photoId, uri: null, colors: [] }));
+    const timer = setTimeout(giveUp, CUTOUT_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [photoId]);
   const job = useMemo(() => (photoId && photoUri ? { id: photoId, photo: photoUri } : null), [photoId, photoUri]);
-  const cutDone = !!photo && cut?.id === photo.id;
-  const cutUri = cutDone ? cut.uri : null;
-  const cutShown = showOriginal ? null : cutUri;
 
-  const choose = (what: 'type' | 'color' | 'fit' | 'occasions', set: () => void) => {
-    chosen.current.add(what);
-    set();
+  const again = () => {
+    current.current = 0;
+    setPhoto(null);
+    setReading(false);
+    setProblem(null);
+    setScan(null);
   };
 
-  const handlePicked = async (asset: ImagePicker.ImagePickerAsset) => {
-    setWorking(true);
+  const read = async (source: ScanPhoto) => {
+    const id = Date.now();
+    current.current = id;
+    const measured = new Promise<PhotoCheck | null>((done) => {
+      waiting.current = { id, done };
+    });
     setError(null);
+    setSaved(false);
+    setCutting(true);
+    setReading(true);
     try {
       // klein genug für den Speicher auf dem Handy und für die KI
-      const small = await shrinkImage(asset.uri, 720, 0.6, {
-        width: asset.width,
-        height: asset.height,
-      });
-      const dataUri = `data:image/jpeg;base64,${small.base64}`;
-      if (photo) {
-        chosen.current.clear();
-        setName((prev) => (prev === autoName.current ? '' : prev));
-      }
-      setPhoto({ id: Date.now(), uri: dataUri, dataUri, base64: small.base64 });
-      setShowOriginal(false);
-      setDetected(false);
-      setWarmthShift(0);
-      // Erkennung mit Claude oder Gemini; ohne KI-Schlüssel antwortet der Server sofort „nicht verfügbar“
-      setDetecting(true);
-      const d = await detect(small.base64);
-      setDetecting(false);
-      if (d) {
-        const mine = chosen.current;
-        if (!mine.has('type')) setType(GARMENTS[d.type]?.audiences.includes(request.gender) ? d.type : null);
-        if (!mine.has('color') && COLORS[d.color]) setColor(d.color);
-        if (!mine.has('fit')) setFit(d.fit);
-        if (!mine.has('occasions')) setOccasions(d.occasions.slice(0, 4));
-        setFabrics(d.fabrics);
-        autoName.current = locale === 'de' ? d.nameDe : d.nameEn;
-        setName((prev) => prev || autoName.current);
-        const seasons = d.seasons ?? [];
-        const summer = seasons.includes('summer');
-        const winter = seasons.includes('winter');
-        setWarmthShift(summer && !winter ? -1 : winter && !summer ? 1 : 0);
-        setDetected(true);
-      }
+      const { base64 } = await shrinkImage(source.uri, 720, 0.6, source);
+      if (current.current !== id) return;
+      setPhoto({ id, uri: `data:image/jpeg;base64,${base64}` });
+      setTimeout(() => waiting.current?.id === id && waiting.current.done(null), CHECK_TIMEOUT_MS);
+      const check = await measured;
+      if (current.current !== id) return;
+      const bad = check && measuredProblem(check);
+      if (bad) return setProblem(bad);
+      const found = await detect(base64);
+      if (current.current !== id) return;
+      if (found && found.photo !== 'ok') setProblem(found.photo);
+      else setScan(found);
     } catch (e) {
-      console.warn('[wardrobe] photo failed', e);
+      console.warn('[scan] photo failed', e);
+      if (current.current !== id) return;
+      again();
       setError(t('chat.photoError'));
     } finally {
-      setWorking(false);
-      setDetecting(false);
+      if (current.current === id) setReading(false);
     }
   };
 
-  const pick = async (from: 'library' | 'camera') => {
+  const fromGallery = async () => {
     setError(null);
     if (!(await askPhotoConsent())) return;
-    setCutting(true);
     try {
-      if (from === 'camera') {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          setError(t('wardrobe.cameraPermission'));
-          return;
-        }
-      }
-      const options: ImagePicker.ImagePickerOptions = {
-        mediaTypes: ['images'],
-        quality: 1,
-        allowsEditing: true,
-        aspect: [4, 5],
-      };
-      const result =
-        from === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-      if (result.canceled || !result.assets[0]) return;
-      await handlePicked(result.assets[0]);
+      // ohne Zuschneiden: auf dem iPhone ginge das nur quadratisch, lange Teile wären dann abgeschnitten
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+      if (!result.canceled && result.assets[0]) await read(result.assets[0]);
     } catch (e) {
-      console.warn('[wardrobe] picker failed', e);
-      setError(from === 'camera' ? t('wardrobe.cameraPermission') : t('chat.photoPermission'));
+      console.warn('[scan] picker failed', e);
+      setError(t('chat.photoPermission'));
     }
   };
 
-  const save = () => {
-    if (!photo) {
-      setError(t('wardrobe.needPhoto'));
-      return;
-    }
-    if (!type) {
-      setError(t('wardrobe.needType'));
-      return;
-    }
-    const info = GARMENTS[type];
-    const c = COLORS[color];
-    const fallbackName = (l: Locale) => `${info.name[l].split(' / ')[0]} (${c.name[l]})`;
-    const item: WardrobeItem = {
-      id: `own-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
-      name: {
-        de: name.trim() || fallbackName('de'),
-        en: name.trim() || fallbackName('en'),
-      },
-      brand: '',
-      slot: info.slot,
-      type,
-      gender: 'unisex',
-      colorName: c.name,
-      colorHex: c.hex,
-      fabrics,
-      warmth: Math.min(5, Math.max(1, info.warmth + warmthShift)) as WardrobeItem['warmth'],
-      formality: info.formality,
-      styles: [],
-      occasions,
-      price: 0,
-      currency: 'EUR',
-      tier: 'mid',
-      shop: '',
-      url: '',
-      source: 'own',
-      imageUrl: photo.dataUri,
-      cutout: cutShown ?? undefined,
-      addedAt: Date.now(),
-      fit,
-      note: note.trim() || undefined,
-    };
-    tap();
-    addWardrobeItem(item);
-    router.back();
+  const save = (piece: ScannedPiece, next: boolean) => {
+    const id = `own-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+    addWardrobeItem({ ...piece, id, addedAt: Date.now() });
+    if (!next) return router.back();
+    if (photo && cut?.id !== photo.id) late.current.set(photo.id, id);
+    again();
+    setSaved(true);
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScreenHeader title={t('wardrobe.addTitle')} />
-      <KeyboardAwareScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" bottomOffset={24}>
-        <View style={styles.inner}>
-          <View style={[styles.photoBox, cutShown && { backgroundColor: colors.board }]}>
-            {cutShown ? (
-              <Image source={{ uri: cutShown }} style={styles.cutImage} contentFit="contain" transition={200} />
-            ) : photo ? (
-              <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-            ) : (
-              <Ionicons name="camera-outline" size={44} color={colors.muted} />
-            )}
-            {(working || detecting) && (
-              <View style={styles.photoOverlay}>
-                <ActivityIndicator color={colors.white} />
-                {detecting && <T style={{ color: colors.white }}>{t('wardrobe.detecting')}</T>}
-              </View>
-            )}
-          </View>
-          <View style={styles.photoButtons}>
-            <Button
-              title={photo ? t('wardrobe.changePhoto') : t('wardrobe.pickPhoto')}
-              variant="secondary"
-              small
-              icon={<Ionicons name="images-outline" size={18} color={colors.ink} />}
-              onPress={() => pick('library')}
-              style={{ flex: 1 }}
-              disabled={working}
-            />
-            <Button
-              title={t('wardrobe.takePhoto')}
-              variant="secondary"
-              small
-              icon={<Ionicons name="camera-outline" size={18} color={colors.ink} />}
-              onPress={() => pick('camera')}
-              style={{ flex: 1 }}
-              disabled={working}
-            />
-          </View>
-          {photo && (
-            <View style={styles.cutChoice}>
-              {cutUri && (
-                <ChipRow>
-                  <Chip label={t('wardrobe.cutout')} selected={!showOriginal} onPress={() => setShowOriginal(false)} />
-                  <Chip label={t('wardrobe.original')} selected={showOriginal} onPress={() => setShowOriginal(true)} />
-                </ChipRow>
+      {photo && !reading && !problem ? (
+        <ScanResult
+          photo={photo.uri}
+          scan={scan}
+          cut={cut?.id === photo.id ? cut : undefined}
+          gender={request.gender}
+          onSave={save}
+          onAgain={again}
+        />
+      ) : (
+        <ScrollView contentContainerStyle={styles.inner}>
+          {!photo ? (
+            <>
+              {saved && (
+                <View style={styles.saved} accessibilityLiveRegion="polite">
+                  <Ionicons name="checkmark-circle" size={20} color={colors.success} />
+                  <T variant="small">{t('scan.saved', { count: wardrobe.length })}</T>
+                </View>
               )}
-              <T variant="small" style={{ textAlign: 'center' }}>
-                {t(cutUri ? 'wardrobe.cutHint' : cutDone ? 'wardrobe.cutFailed' : 'wardrobe.cutting')}
-              </T>
-            </View>
+              <ScanCamera busy={reading} onReady={() => setCutting(true)} onPhoto={read} onGallery={fromGallery} />
+            </>
+          ) : (
+            <>
+              <View style={styles.photo}>
+                <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                {reading && (
+                  <View style={styles.overlay}>
+                    <ActivityIndicator color="#FFFFFF" />
+                    <T style={{ color: '#FFFFFF' }}>{t('wardrobe.detecting')}</T>
+                  </View>
+                )}
+              </View>
+              {problem && (
+                <View style={styles.problem} accessibilityLiveRegion="polite">
+                  <T variant="title" style={styles.center}>
+                    {t(`scan.problems.${problem}.title`)}
+                  </T>
+                  <T style={styles.center}>{t(`scan.problems.${problem}.tip`)}</T>
+                </View>
+              )}
+              <Button
+                title={t(reading ? 'common.cancel' : 'scan.again')}
+                variant={reading ? 'ghost' : 'primary'}
+                onPress={again}
+              />
+              {problem && problem !== 'one_piece' && (
+                <Button title={t('scan.useAnyway')} variant="ghost" small onPress={() => setProblem(null)} />
+              )}
+            </>
           )}
-          {detected && (
-            <T variant="small" style={styles.detected}>
-              {t('wardrobe.detected')}
-            </T>
-          )}
-
-          <Section label={t('wardrobe.category')}>
-            <ChipRow>
-              {types.map((g) => (
-                <Chip key={g} label={GARMENTS[g].name[locale]} selected={type === g} onPress={() => choose('type', () => setType(g))} />
-              ))}
-            </ChipRow>
-          </Section>
-
-          <Section label={t('wardrobe.color')}>
-            <View style={styles.swatches}>
-              {Object.values(COLORS).map((c) => (
-                <Pressable
-                  key={c.id}
-                  onPress={() => {
-                    tap();
-                    choose('color', () => setColor(c.id));
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: color === c.id }}
-                  accessibilityLabel={c.name[locale]}
-                  style={[styles.swatchRing, color === c.id && styles.swatchRingActive]}
-                >
-                  <View style={[styles.swatch, { backgroundColor: c.hex }]} />
-                </Pressable>
-              ))}
-            </View>
-            <T variant="small">{COLORS[color]?.name[locale]}</T>
-          </Section>
-
-          <Section label={t('wardrobe.fit')}>
-            <ChipRow>
-              {FITS.map((f) => (
-                <Chip key={f} label={t(`fits.${f}`)} selected={fit === f} onPress={() => choose('fit', () => setFit(f))} />
-              ))}
-            </ChipRow>
-          </Section>
-
-          <Section label={t('wardrobe.occasions')}>
-            <ChipRow>
-              {OCCASIONS.map((o) => (
-                <Chip
-                  key={o}
-                  label={t(`occasions.${o}`)}
-                  selected={occasions.includes(o)}
-                  onPress={() =>
-                    choose('occasions', () =>
-                      setOccasions((prev) => (prev.includes(o) ? prev.filter((x) => x !== o) : [...prev, o])),
-                    )
-                  }
-                />
-              ))}
-            </ChipRow>
-          </Section>
-
-          <Section label={t('wardrobe.name')}>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder={t('wardrobe.namePlaceholder')}
-              placeholderTextColor={colors.muted}
-              style={styles.input}
-              maxLength={40}
-              accessibilityLabel={t('wardrobe.name')}
-            />
-          </Section>
-
-          <Section label={t('wardrobe.note')}>
-            <TextInput
-              value={note}
-              onChangeText={setNote}
-              placeholder={t('wardrobe.notePlaceholder')}
-              placeholderTextColor={colors.muted}
-              style={[styles.input, styles.noteInput]}
-              multiline
-              maxLength={160}
-              accessibilityLabel={t('wardrobe.note')}
-            />
-          </Section>
-
           {error && (
             <View style={styles.error}>
               <T variant="small" style={{ color: colors.inkSoft }}>
@@ -397,11 +216,9 @@ export default function WardrobeAddScreen() {
               </T>
             </View>
           )}
-
-          <Button title={t('wardrobe.save')} variant="primary" onPress={save} disabled={working} />
-        </View>
-      </KeyboardAwareScrollView>
-      {cutting && <CutoutMaker job={job} onDone={onCut} />}
+        </ScrollView>
+      )}
+      {cutting && <CutoutMaker job={job} onCheck={onCheck} onDone={onCut} />}
     </SafeAreaView>
   );
 }
@@ -409,7 +226,6 @@ export default function WardrobeAddScreen() {
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
-    scroll: { paddingBottom: spacing.xxl },
     inner: {
       padding: spacing.lg,
       gap: spacing.lg,
@@ -417,17 +233,15 @@ const useStyles = makeStyles((colors) =>
       maxWidth: MAX_CONTENT_WIDTH,
       alignSelf: 'center',
     },
-    photoBox: {
-      width: '62%',
-      aspectRatio: 4 / 5,
+    photo: {
+      width: '68%',
+      aspectRatio: 3 / 4,
       alignSelf: 'center',
-      borderRadius: radius.lg,
+      borderRadius: 28,
       backgroundColor: colors.surfaceMuted,
-      alignItems: 'center',
-      justifyContent: 'center',
       overflow: 'hidden',
     },
-    photoOverlay: {
+    overlay: {
       position: 'absolute',
       top: 0,
       left: 0,
@@ -438,37 +252,9 @@ const useStyles = makeStyles((colors) =>
       justifyContent: 'center',
       gap: spacing.sm,
     },
-    cutImage: { position: 'absolute', top: 12, left: 12, right: 12, bottom: 12 },
-    cutChoice: { alignItems: 'center', gap: spacing.sm },
-    photoButtons: { flexDirection: 'row', gap: spacing.sm },
-    detected: { textAlign: 'center', color: colors.success },
-    section: { gap: spacing.md },
-    swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-    swatchRing: {
-      padding: 3,
-      borderRadius: 22,
-      borderWidth: 2,
-      borderColor: 'transparent',
-    },
-    swatchRingActive: { borderColor: colors.ink },
-    swatch: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.line,
-    },
-    input: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.md,
-      borderWidth: 1,
-      borderColor: colors.line,
-      paddingHorizontal: spacing.md,
-      paddingVertical: 12,
-      fontSize: 15,
-      color: colors.ink,
-    },
-    noteInput: { minHeight: 72, textAlignVertical: 'top' },
+    problem: { gap: spacing.sm, paddingHorizontal: spacing.md },
+    center: { textAlign: 'center' },
+    saved: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
     error: {
       backgroundColor: colors.accentSoft,
       borderRadius: radius.md,

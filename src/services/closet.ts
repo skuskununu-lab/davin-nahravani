@@ -7,12 +7,11 @@
  *  2. Ist die KI erreichbar, stellt sie die 3 Outfits wie eine Stylistin zusammen (nur Text, keine Fotos → sehr günstig).
  *     Ungültige oder unstimmige KI-Antworten ersetzt Schritt 1.
  */
-import { colorIdFromHex } from '@/data/catalog';
 import { allowedForWeather, newId, scoreProduct, seededRandom, sortItems, targetFormality } from '@/services/ai/engine';
 import { postApi } from '@/services/api';
 import { closedSlots, isExcluded } from '@/services/exclude';
-import { cutOfFit } from '@/services/ownPieces';
-import { hitsNoGoColor } from '@/services/products/userRules';
+import { ownTraits, scanWords } from '@/services/ownPieces';
+import { colorIdsOf, hitsNoGoColor } from '@/services/products/userRules';
 import { fitsWith, styleBreaks } from '@/services/products/styleScore';
 import { currentQuota, quotaFromResponse, readQuota, setQuota, usedUp } from '@/services/quota';
 import { topPreferences } from '@/services/taste';
@@ -172,6 +171,8 @@ export interface ClosetAiItem {
   formality: number;
   fit?: string;
   occasions: string[];
+  /** Stil, Muster und Einzelheiten vom Scan */
+  look?: string;
   note?: string;
 }
 
@@ -276,7 +277,7 @@ export async function buildClosetOutfits(
   const allowed = colored.filter((p) => !isExcluded(p.type, req));
   const shoes = (list: Product[]) => list.some((p) => p.slot === 'shoes');
   const complete = !closetMissing(allowed).length && (shoes(allowed) === shoes(colored) || closedSlots(req).includes('shoes'));
-  const pieces = (complete ? allowed : colored).map((p) => ({ ...p, seen: cutOfFit(p.fit) }));
+  const pieces = (complete ? allowed : colored).map((p) => ({ ...p, seen: ownTraits(p) }));
   // ein kleiner Schrank hat nur wenige Kombinationen: dann darf sich etwas wiederholen
   const count = (slot: Slot) => pieces.filter((p) => p.slot === slot).length;
   const avoid = (opts.avoid ?? []).slice(0, Math.max(0, count('top') * count('bottom') - COUNT));
@@ -294,12 +295,13 @@ export async function buildClosetOutfits(
             id: shortId.get(p.id)!,
             name: p.name[locale],
             type: p.type,
-            color: colorIdFromHex(p.colorHex) ?? p.colorName.en,
+            color: colorIdsOf(p).join('/'),
             fabrics: p.fabrics,
             warmth: p.warmth,
             formality: p.formality,
             fit: p.fit,
             occasions: p.occasions,
+            look: scanWords(p) || undefined,
             note: p.note?.slice(0, 80) || undefined,
           })),
           request: {

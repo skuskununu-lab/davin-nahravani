@@ -108,10 +108,12 @@ export const FABRICS = {
   ripstop: f('Ripstop', 'Ripstop', /rip.?stop/i, 'technical', HEAVY),
   neoprene: f('Neopren', 'Neoprene', /neopren|scuba/i, 'technical', KNIT),
   acrylic: f('Acryl', 'Acrylic', /polyacryl|\bacryl/i, 'technical', TOP),
+  // nur für gescannte eigene Teile: ob Wolle oder Baumwolle, sieht man einem Strickteil nicht an
+  knit: f('Strick', 'Knit', /strick|\bknit/i),
 } satisfies Record<string, Fabric>;
 
 export type FabricId = keyof typeof FABRICS;
-export const FABRIC_IDS = Object.keys(FABRICS) as FabricId[];
+export const FABRIC_IDS = (Object.keys(FABRICS) as FabricId[]).filter((id) => id !== 'knit');
 
 const info = (id: FabricId): Fabric => FABRICS[id];
 

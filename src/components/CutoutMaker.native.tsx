@@ -5,13 +5,13 @@ import { WebView } from 'react-native-webview';
 
 import { CUTOUT_PAGE, cutoutCall, readCutoutMessage, type CutoutMakerProps, type CutoutPageState } from '@/utils/cutoutPage';
 
-export function CutoutMaker({ job, onDone }: CutoutMakerProps) {
+export function CutoutMaker({ job, onCheck, onDone }: CutoutMakerProps) {
   const page = useRef<WebView<object>>(null);
   const [state, setState] = useState<CutoutPageState>('loading');
   useEffect(() => {
     if (!job) return;
     if (state === 'ready') page.current?.injectJavaScript(cutoutCall(job));
-    if (state === 'broken') onDone(job.id, null);
+    if (state === 'broken') onDone(job.id, null, []);
   }, [state, job, onDone]);
   return (
     <View style={styles.hidden} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -22,7 +22,8 @@ export function CutoutMaker({ job, onDone }: CutoutMakerProps) {
           const message = readCutoutMessage(e.nativeEvent.data);
           if (!message) return;
           if ('state' in message) setState(message.state);
-          else onDone(message.id, message.cut);
+          else if ('check' in message) onCheck?.(message.id, message.check);
+          else onDone(message.id, message.cut, message.colors);
         }}
         // Speicher voll: das Handy beendet nur die Seite. Die App läuft weiter und das Foto bleibt, wie es ist.
         onContentProcessDidTerminate={() => setState('broken')}

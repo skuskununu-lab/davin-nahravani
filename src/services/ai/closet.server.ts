@@ -74,10 +74,10 @@ export function closetPrompt(body: ClosetAiBody): string {
         ]
       : []),
     ``,
-    `WARDROBE (id: name | type | colour | fabrics | warmth 1-5 | formality 1-5 | fit | occasions | note):`,
+    `WARDROBE (id: name | type | colour | fabrics | warmth 1-5 | formality 1-5 | fit | occasions | style and details | note):`,
     ...body.items.map(
       (i) =>
-        `${i.id}: ${i.name} | ${i.type} | ${i.color} | ${i.fabrics.join('/') || '-'} | w${i.warmth} | f${i.formality} | ${i.fit ?? '-'} | ${i.occasions.join('/') || '-'}${i.note ? ` | ${i.note}` : ''}`,
+        `${i.id}: ${i.name} | ${i.type} | ${i.color} | ${i.fabrics.join('/') || '-'} | w${i.warmth} | f${i.formality} | ${i.fit ?? '-'} | ${i.occasions.join('/') || '-'} | ${i.look?.slice(0, 80) ?? '-'}${i.note ? ` | ${i.note}` : ''}`,
     ),
     ``,
     `OUTFIT RULES:`,

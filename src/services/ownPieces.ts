@@ -12,10 +12,21 @@ import type { Fit, OutfitRequest, Product, TasteProfile, WardrobeItem } from '@/
 /** so viele eigene Teile bekommt die KI höchstens zu sehen (die passendsten), das hält den Text kurz */
 const MAX_FOR_AI = 40;
 
-const CUT: Record<Fit, TraitId[]> = { slim: ['slim'], regular: [], relaxed: ['oversized'], oversized: ['oversized'] };
+const CUT: Record<Fit, TraitId[]> = {
+  slim: ['slim'],
+  regular: [],
+  relaxed: ['oversized'],
+  oversized: ['oversized'],
+  cropped: ['cropped'],
+};
 
-/** Die Passform hat die Person selbst angegeben: sie zählt beim Kombinieren wie der Schnitt eines Shop-Teils */
-export const cutOfFit = (fit?: Fit): TraitId[] => (fit ? (CUT[fit] ?? []) : []);
+type OwnPiece = Pick<WardrobeItem, 'seen' | 'look'> & { fit?: Fit };
+
+/** Was der Scan gesehen hat und die Passform zählen beim Kombinieren wie die Merkmale eines Shop-Teils */
+export const ownTraits = ({ seen, fit }: OwnPiece): TraitId[] => [...(seen ?? []), ...((fit && CUT[fit]) || [])];
+
+/** … und so liest es die KI, wenn sie Outfits mit eigenen Teilen plant („Gorpcore, striped, cargo“) */
+export const scanWords = ({ look, seen }: OwnPiece): string => [look, ...(seen ?? [])].filter(Boolean).join(', ');
 
 /** eigenes Teil verstößt gegen eine feste Vorgabe (No-Go-Farbe, ausgeschlossen, „trage ich nie“) */
 export function isNoGo(p: Product, req: OutfitRequest): boolean {

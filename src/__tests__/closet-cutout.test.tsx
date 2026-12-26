@@ -1,10 +1,11 @@
-/** Eigene Schrank-Fotos freistellen (Davin 25.12.): Rechenteil der Seite, Nachrichten, Anzeige und was das Handy verlässt */
+/** Eigene Schrank-Fotos scannen und freistellen (Davin 25. und 26.12.): Ablauf, Nachrichten, Anzeige und was das Handy verlässt */
 import { act } from 'react';
 import { createRoot, type TestInstance } from 'test-renderer';
 
 import WardrobeAddScreen from '@/app/wardrobe-add';
 import i18n from '@/i18n';
 import { toBlob } from '@/services/account/sync';
+import type { GarmentScan } from '@/services/scan';
 import type { Outfit, Product, WardrobeItem } from '@/services/types';
 import { wishPayload } from '@/services/wishlist';
 import { cutoutUri } from '@/utils/api';
@@ -24,6 +25,9 @@ const { boxAround, cutOut } = require('../../public/freisteller/schneiden.js') a
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockAdd = jest.fn();
+const mockUpdate = jest.fn();
+let mockScan: Partial<GarmentScan> | null = null;
+const mockDetect = jest.fn();
 let mockMaker: CutoutMakerProps | null = null;
 const mockInject = jest.fn();
 let mockWeb: Record<string, any> = {};
@@ -44,16 +48,18 @@ jest.mock('@/components/CutoutMaker', () => ({
   },
 }));
 jest.mock('@/state/AppState', () => ({
-  useApp: () => ({ addWardrobeItem: mockAdd, request: { gender: 'women' } }),
+  useApp: () => ({ addWardrobeItem: mockAdd, updateWardrobeItem: mockUpdate, wardrobe: [{}, {}], request: { gender: 'men' } }),
 }));
 jest.mock('@/utils/photoConsent', () => ({ askPhotoConsent: async () => true }));
 jest.mock('@/services/api', () => ({
-  postApi: async () => ({
-    ok: true,
-    json: async () => ({
-      detection: { type: 'tshirt', color: 'black', fabrics: [], fit: 'regular', occasions: [], nameDe: 'Shirt', nameEn: 'Tee' },
-    }),
-  }),
+  postApi: async (path: string) => {
+    mockDetect(path);
+    return { ok: true, json: async () => ({ detection: mockScan }) };
+  },
+}));
+jest.mock('expo-camera', () => ({
+  CameraView: () => null,
+  useCameraPermissions: () => [{ granted: false, canAskAgain: true }, jest.fn()],
 }));
 jest.mock('@/utils/images', () => ({
   shrinkImage: async (uri: string) => ({ base64: uri }),
@@ -113,9 +119,14 @@ describe('Freistellen auf dem Gerät: Rechenteil', () => {
 describe('Nachrichten der unsichtbaren Seite', () => {
   it('liest Zustand und Bild, alles andere zählt als nicht geklappt', () => {
     expect(readCutoutMessage('{"state":"ready"}')).toEqual({ state: 'ready' });
-    expect(readCutoutMessage('{"id":3,"uri":"data:image/png;base64,AA"}')).toEqual({ id: 3, cut: 'data:image/png;base64,AA' });
-    expect(readCutoutMessage('{"id":3,"uri":null}')).toEqual({ id: 3, cut: null });
-    expect(readCutoutMessage('{"id":3,"uri":"https://fremd.example/x.png"}')).toEqual({ id: 3, cut: null });
+    expect(readCutoutMessage('{"id":3,"uri":"data:image/png;base64,AA"}')).toEqual({
+      id: 3,
+      cut: 'data:image/png;base64,AA',
+      colors: [],
+    });
+    expect(readCutoutMessage('{"photo":3,"check":{"light":90,"blur":0.2}}')).toEqual({ id: 3, check: { light: 90, blur: 0.2 } });
+    expect(readCutoutMessage('{"id":3,"uri":null}')).toEqual({ id: 3, cut: null, colors: [] });
+    expect(readCutoutMessage('{"id":3,"uri":"https://fremd.example/x.png"}')).toEqual({ id: 3, cut: null, colors: [] });
     expect(readCutoutMessage('unlesbar')).toBeNull();
     expect(cutoutCall({ id: 3, photo: 'data:image/jpeg;base64,AA' })).toBe('freistellen(3, "data:image/jpeg;base64,AA"); true;');
   });
@@ -128,17 +139,23 @@ describe('Unsichtbare Seite auf dem Handy', () => {
   it('schickt das Foto erst, wenn die Seite bereit ist, und meldet Bild oder Ausfall', async () => {
     Object.defineProperty(window, 'location', { value: { origin: 'https://server.example' }, configurable: true });
     const onDone = jest.fn();
+    const onCheck = jest.fn();
     const root = createRoot();
-    await act(async () => root.render(<CutoutMaker job={{ id: 7, photo: 'data:image/jpeg;base64,AA' }} onDone={onDone} />));
+    await act(async () =>
+      root.render(<CutoutMaker job={{ id: 7, photo: 'data:image/jpeg;base64,AA' }} onCheck={onCheck} onDone={onDone} />),
+    );
     expect(mockWeb.source.baseUrl).toBe('https://server.example/');
     expect(mockInject).not.toHaveBeenCalled();
     await say({ state: 'ready' });
     expect(mockInject).toHaveBeenCalledWith('freistellen(7, "data:image/jpeg;base64,AA"); true;');
-    await say({ id: 7, uri: 'data:image/png;base64,CC' });
-    expect(onDone).toHaveBeenLastCalledWith(7, 'data:image/png;base64,CC');
+    await say({ photo: 7, check: { light: 200, blur: 0.2 } });
+    expect(onCheck).toHaveBeenCalledWith(7, { light: 200, blur: 0.2 });
+    expect(onDone).not.toHaveBeenCalled();
+    await say({ id: 7, uri: 'data:image/png;base64,CC', colors: [{ hex: '#101010', share: 1 }] });
+    expect(onDone).toHaveBeenLastCalledWith(7, 'data:image/png;base64,CC', [{ hex: '#101010', share: 1 }]);
     // das Handy beendet die Seite, weil der Speicher voll ist
     await act(async () => mockWeb.onContentProcessDidTerminate());
-    expect(onDone).toHaveBeenLastCalledWith(7, null);
+    expect(onDone).toHaveBeenLastCalledWith(7, null, []);
     await act(async () => root.unmount());
   });
 });
@@ -176,16 +193,27 @@ describe('Neues Teil hinzufügen', () => {
       const button = root.container.queryAll((n) => !!n.props.onClick && textOf(n).endsWith(label)).at(-1)!;
       button.props.onClick({});
     });
-  const pickPhoto = async () => {
-    await press('Foto auswählen');
-    return mockMaker!.job!.id;
+  /** Foto aus der Galerie; check = was das Gerät misst */
+  const pickPhoto = async (check = { light: 200, blur: 0.2 }) => {
+    await press('Galerie');
+    const { id } = mockMaker!.job!;
+    await act(async () => mockMaker!.onCheck!(id, check));
+    return id;
   };
-  const finish = (id: number, png: string | null) => act(async () => mockMaker!.onDone(id, png));
+  const finish = (id: number, png: string | null, colors: { hex: string; share: number }[] = []) =>
+    act(async () => mockMaker!.onDone(id, png, colors));
   const saved = () => mockAdd.mock.calls[0][0] as WardrobeItem;
+  const hoodie: GarmentScan = {
+    ...{ photo: 'ok', type: 'hoodie', color: 'navy', moreColors: ['white'], metallic: false, pattern: 'striped', logo: 'large' },
+    ...{ fabrics: ['sweat'], maybeFabrics: ['cotton'], details: ['drawstring'], length: 'regular', fit: 'oversized' },
+    ...{ styles: ['streetwear'], look: 'Skater', formality: 1, occasions: ['everyday'], seasons: ['winter'] },
+    ...{ nameDe: 'Kapuzenpulli', nameEn: 'Hoodie' },
+  };
 
   beforeEach(async () => {
     await i18n.changeLanguage('de');
-    mockAdd.mockClear();
+    for (const mock of [mockAdd, mockUpdate, mockDetect]) mock.mockClear();
+    mockScan = hoodie;
     mockMaker = null;
     root = createRoot();
     await act(async () => root.render(<WardrobeAddScreen />));
@@ -198,13 +226,75 @@ describe('Neues Teil hinzufügen', () => {
     expect(mockMaker).not.toBeNull();
   });
 
-  it('speichert das freigestellte Bild und immer auch das Foto', async () => {
+  it('trägt alles selbst ein: ein Tippen reicht', async () => {
     const id = await pickPhoto();
-    expect(page()).toContain('wird freigestellt');
-    await finish(id, 'data:image/png;base64,CC');
+    await finish(id, 'data:image/png;base64,CC', [{ hex: '#1d2a44', share: 0.9 }]);
+    expect(page()).toContain('Kapuzenpulli');
+    expect(page()).toContain('Nicht sicher zu erkennen: Baumwolle');
+    expect(page()).not.toContain('Wofür trägst du es');
     await press('In den Schrank');
-    expect(saved().cutout).toBe('data:image/webp;base64,CC');
-    expect(saved().imageUrl).toBe('data:image/jpeg;base64,AAAA');
+    expect(saved()).toMatchObject({
+      ...{ type: 'hoodie', slot: 'top', name: { de: 'Kapuzenpulli (Marine)' }, colorHex: '#1d2a44', colorIds: ['navy', 'white'] },
+      ...{
+        fabrics: ['sweat'],
+        seen: ['striped', 'logo', 'drawstring'],
+        fit: 'oversized',
+        look: 'Skater',
+        styles: ['streetwear'],
+      },
+      ...{ formality: 1, occasions: ['everyday'], cutout: 'data:image/webp;base64,CC', imageUrl: 'data:image/jpeg;base64,AAAA' },
+    });
+    expect(mockDetect).toHaveBeenCalledTimes(1);
+  });
+
+  it('Korrigieren: andere Art, vermuteter Stoff, falsche Nebenfarbe, eigener Name', async () => {
+    await pickPhoto();
+    await press('Ändern');
+    await press('Sneaker');
+    await press('Baumwolle');
+    await press('Weiß');
+    await press('Streifen');
+    await press('In den Schrank');
+    expect(saved()).toMatchObject({ type: 'sneakers', slot: 'shoes', name: { de: 'Sneaker (Marine)' }, colorIds: ['navy'] });
+    expect(saved()).toMatchObject({ fabrics: ['sweat', 'cotton'], seen: ['logo', 'drawstring'], fit: undefined });
+  });
+
+  it('zu dunkel oder verschwommen: kein KI-Aufruf, nichts wird gespeichert', async () => {
+    await pickPhoto({ light: 40, blur: 0.2 });
+    expect(page()).toContain('zu dunkel');
+    await press('Neu scannen');
+    await pickPhoto({ light: 200, blur: 0.9 });
+    expect(page()).toContain('verschwommen');
+    expect(page()).not.toContain('In den Schrank');
+    expect(mockDetect).not.toHaveBeenCalled();
+  });
+
+  it('die KI hält das Foto für ungeeignet: Grund und Tipp, und ihre Angaben werden nie übernommen', async () => {
+    mockScan = { ...hoodie, photo: 'several' };
+    await pickPhoto();
+    expect(page()).toContain('mehrere Teile');
+    expect(page()).not.toContain('Kapuzenpulli');
+    await press('Trotzdem nehmen und selbst eintragen');
+    expect(page()).not.toContain('Kapuzenpulli');
+    await press('In den Schrank');
+    expect(page()).toContain('Bitte wähle aus, was es ist.');
+    expect(mockAdd).not.toHaveBeenCalled();
+  });
+
+  it('Kleider kennt der Schrank noch nicht: sie lassen sich nicht als etwas anderes speichern', async () => {
+    mockScan = { ...hoodie, photo: 'one_piece' };
+    await pickPhoto();
+    expect(page()).toContain('kennt dein Schrank noch nicht');
+    expect(page()).not.toContain('Trotzdem');
+  });
+
+  it('„Speichern & weiter“: gleich das nächste Teil, das freigestellte Bild kommt nach', async () => {
+    const id = await pickPhoto();
+    await press('Speichern & weiter');
+    expect(page()).toContain('Gespeichert');
+    expect(page()).toContain('Galerie');
+    await finish(id, 'data:image/png;base64,CC');
+    expect(mockUpdate).toHaveBeenCalledWith(saved().id, { cutout: 'data:image/webp;base64,CC' });
   });
 
   it('„Original“ gewählt: nur das Foto', async () => {

@@ -4,6 +4,7 @@
  * (ONNX Runtime) liegen gepackt daneben, zusammen etwa 7 MB, und werden nur einmal geladen. Lizenzen: LIZENZEN.txt
  */
 import * as ort from './ort.js';
+import { quality, shades } from './messen.js';
 import { boxAround, cutOut } from './schneiden.js';
 
 /* global tell -- Nachricht an die App (src/utils/cutoutPage.ts) */
@@ -75,33 +76,40 @@ async function maskOf(session, photo, box) {
   return full.pen.getImageData(0, 0, photo.width, photo.height).data.filter((_, i) => i % 4 === 0);
 }
 
-async function make(session, uri) {
+async function read(uri) {
   const image = new Image();
   image.src = uri;
   await image.decode();
   const scale = Math.min(1, MAX / Math.max(image.naturalWidth, image.naturalHeight));
   const w = Math.round(image.naturalWidth * scale);
   const h = Math.round(image.naturalHeight * scale);
-  const photo = surface(w, h);
-  photo.pen.drawImage(image, 0, 0, w, h);
-  const first = await maskOf(session, photo.canvas, { x: 0, y: 0, w, h });
-  const box = boxAround(first, w, h);
+  const { canvas, pen } = surface(w, h);
+  pen.drawImage(image, 0, 0, w, h);
+  return { canvas, w, h, rgba: pen.getImageData(0, 0, w, h).data };
+}
+
+async function make(session, { canvas, w, h, rgba }) {
+  const box = boxAround(await maskOf(session, canvas, { x: 0, y: 0, w, h }), w, h);
   if (!box) return null;
-  const cut = cutOut(photo.pen.getImageData(0, 0, w, h).data, await maskOf(session, photo.canvas, box), w, h);
+  const cut = cutOut(rgba, await maskOf(session, canvas, box), w, h);
   if (!cut) return null;
   const out = surface(cut.width, cut.height);
   out.pen.putImageData(new ImageData(cut.data, cut.width, cut.height), 0, 0);
-  return out.canvas.toDataURL('image/png');
+  return { uri: out.canvas.toDataURL('image/png'), colors: shades(cut.data) };
 }
 
 const session = start();
+session.catch(() => undefined);
 /** Aufträge nacheinander, das Modell kann nur ein Foto auf einmal */
-let queue = session.catch(() => undefined);
+let queue = Promise.resolve();
 
 window.freistellen = (id, uri) => {
   queue = queue.then(async () => {
     try {
-      tell({ id, uri: await make(await session, uri) });
+      const photo = await read(uri);
+      // Licht und Schärfe sofort melden, das Modell lädt vielleicht noch
+      tell({ photo: id, check: quality(photo.rgba, photo.w, photo.h) });
+      tell({ id, uri: null, ...(await make(await session, photo)) });
     } catch (e) {
       tell({ id, uri: null, error: String(e) });
     }

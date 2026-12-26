@@ -263,7 +263,7 @@ export interface ReferenceImage {
 }
 
 /** Ein eigenes Kleidungsstück. Das Foto liegt als kleines JPEG (data:-URI) auf dem Gerät. */
-export type Fit = 'slim' | 'regular' | 'relaxed' | 'oversized';
+export type Fit = 'slim' | 'regular' | 'relaxed' | 'oversized' | 'cropped';
 
 export type WardrobeItem = Product & {
   source: 'own';
@@ -271,7 +271,10 @@ export type WardrobeItem = Product & {
   /** freigestelltes Bild (data:-URI, nur auf dem Gerät); fehlt = die Person zeigt das Foto, wie es ist */
   cutout?: string;
   addedAt: number;
-  fit: Fit;
+  /** nur bei Kleidung, nicht bei Schuhen, Mützen und Taschen */
+  fit?: Fit;
+  /** Stil in Worten, vom Scan erkannt („Gorpcore“) */
+  look?: string;
   /** eigene Notiz, z. B. "Lieblingsjacke, sitzt etwas kurz" */
   note?: string;
 };

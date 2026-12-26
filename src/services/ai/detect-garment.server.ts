@@ -1,40 +1,62 @@
 /**
- * "KI erkennt dein Teil": die KI schaut sich das Foto eines eigenen
- * Kleidungsstücks an und schlägt Art, Farbe, Stoff, Passform, Anlässe und Jahreszeiten vor.
- * Läuft nur auf dem Server: Claude, wenn ein Claude-Schlüssel da ist, sonst Gemini (günstiges Modell, Foto in
- * niedriger Auflösung – ca. 0,03 ct pro Foto, nur wenn man selbst ein Teil hinzufügt).
+ * Kleidungs-Scan (Davin 26.12., Phase 4): die KI schaut sich das Foto eines eigenen Teils genau einmal an. Sie sagt, ob das
+ * Foto taugt, und erkennt Art, Farben, Muster, Stoff, Einzelheiten, Stil und wie schick das Teil ist.
+ * Läuft nur auf dem Server: Claude, wenn ein Claude-Schlüssel da ist, sonst Gemini (günstiges Modell, geschätzt 0,1 ct je Teil).
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 
 import { COLORS } from '@/data/catalog';
+import type { FabricId } from '@/data/fabrics';
 import { GARMENT_TYPES } from '@/data/garments';
-import type { GarmentType } from '@/services/types';
+import { STYLES } from '@/data/options';
+import { PHOTO_PROBLEMS, SCAN_DETAILS, SCAN_PATTERNS, type GarmentScan } from '@/services/scan';
+import type { GarmentType, StyleId } from '@/services/types';
 
 import { generate } from './gemini-stylist.server';
 
+/** nur Stoffe, die man an der Oberfläche sehen kann */
+const FABRICS = [
+  ...(['denim', 'leather', 'fauxleather', 'suede', 'patent', 'knit', 'cotton', 'wool', 'linen', 'silk', 'satin'] as const),
+  ...(['velvet', 'corduroy', 'lace', 'mesh', 'nylon', 'fleece', 'teddy', 'fauxfur', 'tweed', 'jersey', 'sweat'] as const),
+  ...(['canvas'] as const),
+] satisfies FabricId[];
+
+const Color = z.enum(Object.keys(COLORS) as [string, ...string[]]);
 const Detection = z.object({
+  photo: z.enum(['ok', ...PHOTO_PROBLEMS]),
   type: z.enum(GARMENT_TYPES as [GarmentType, ...GarmentType[]]),
-  color: z.enum(Object.keys(COLORS) as [string, ...string[]]),
-  fabrics: z.array(z.enum(['cotton', 'linen', 'wool', 'cashmere', 'silk', 'denim', 'leather', 'technical', 'suede'])),
+  color: Color,
+  moreColors: z.array(Color).describe('at most 3, usually empty'),
+  metallic: z.boolean(),
+  pattern: z.enum(['plain', ...SCAN_PATTERNS]),
+  logo: z.enum(['none', 'small', 'large']),
+  fabrics: z.array(z.enum(FABRICS)),
+  maybeFabrics: z.array(z.enum(FABRICS)),
+  details: z.array(z.enum(SCAN_DETAILS)),
+  length: z.enum(['cropped', 'regular', 'long']),
   fit: z.enum(['slim', 'regular', 'relaxed', 'oversized']),
+  styles: z.array(z.enum(STYLES as [StyleId, ...StyleId[]])).describe('at most 3'),
+  look: z.string(),
+  formality: z.number().int().min(1).max(5),
   occasions: z.array(z.enum(['everyday', 'office', 'date', 'party', 'wedding', 'sport', 'travel', 'interview'])),
-  seasons: z
-    .array(z.enum(['spring', 'summer', 'autumn', 'winter']))
-    .describe('Seasons this item is worn in (by fabric weight and type)'),
-  nameDe: z.string().describe('Short German name, max 4 words, e.g. "Beige Trenchcoat"'),
-  nameEn: z.string().describe('Short English name, max 4 words'),
+  seasons: z.array(z.enum(['spring', 'summer', 'autumn', 'winter'])),
+  nameDe: z.string(),
+  nameEn: z.string(),
 });
 
-export type GarmentDetection = z.infer<typeof Detection>;
-
-const PROMPT =
-  'This is a photo of one clothing item the user owns. Identify the main item: garment type, closest colour from the list, likely fabrics, fit, the occasions it suits and the seasons it is worn in. If unsure, pick the closest option.';
+const PROMPT = `Someone scans one piece they own (a pair of shoes counts as one) for their digital wardrobe. A stylist will build outfits from your notes, so note only what you can really see. Never guess.
+photo: can the piece be judged? "ok" if it is fully or almost fully in the picture and its shape and colour are clear. A hanger, a hand at the edge, creases, a busy floor or a slightly cut hem are fine. Otherwise the main problem: dark; blurry; cut_off (a large part is outside the picture); shadow (hard shadows hide its colour); covered (something hides a large part of it); several (two or more pieces and none is clearly the one meant); one_piece (a dress, jumpsuit or overall); none (no piece of clothing, shoes or accessory).
+color: the real colour of the fabric, not of the light on it. Lamp light turns white yellowish, shade turns it grey. Black, navy or dark brown: look at the brightest folds. White, cream or beige: compare with other things in the picture. moreColors: other colours that clearly show (stripes, sleeves, a big print), never seams, buttons, soles or labels. metallic: shines like silver, gold or bronze.
+fabrics: only what the surface clearly shows (denim, leather, suede, knit, corduroy, lace) or a readable label says. What is only likely, such as cotton for a T-shirt, goes into maybeFabrics (at most 2).
+details: only what is clearly there. length: cropped = a top or jacket that ends above the waist, or trousers that end above the ankle. fit: from the shape of the piece.
+look: its fashion style in one to three English words, any style there is, e.g. "Gorpcore" or "Dark Academia". formality: 1 sporty, 2 casual, 3 smart casual, 4 elegant, 5 formal. occasions and seasons: when it is worn.
+nameDe, nameEn: what it is and its most telling feature in at most 3 words, without the colour, e.g. "Grobstrickpullover" / "Chunky knit sweater".`;
 
 let client: Anthropic | null = null;
 
-export async function detectGarment(imageBase64: string): Promise<GarmentDetection> {
+export async function detectGarment(imageBase64: string): Promise<GarmentScan> {
   client ??= new Anthropic();
   const response = await client.beta.messages.parse({
     model: 'claude-opus-5-5',
@@ -87,7 +109,7 @@ function detectionSchema(): unknown {
   return strip(z.toJSONSchema(Detection));
 }
 
-export async function detectGarmentGemini(imageBase64: string): Promise<GarmentDetection> {
+export async function detectGarmentGemini(imageBase64: string): Promise<GarmentScan> {
   const text = await generate(
     GEMINI_DETECT_MODEL,
     {
@@ -101,7 +123,7 @@ export async function detectGarmentGemini(imageBase64: string): Promise<GarmentD
         responseMimeType: 'application/json',
         responseJsonSchema: detectionSchema(),
         thinkingConfig: { thinkingLevel: 'minimal' },
-        mediaResolution: 'MEDIA_RESOLUTION_LOW',
+        mediaResolution: 'MEDIA_RESOLUTION_MEDIUM',
       },
     },
     15_000,
