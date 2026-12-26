@@ -246,6 +246,48 @@ describe('früheres gutes Outfit wiederverwenden', () => {
   });
 });
 
+describe('ein Teil der Suchen oder Foto-Prüfungen fällt aus (Mac-Prüfung 26.12.: ein Tag blieb leer)', () => {
+  const request = { ...defaultRequest(), gender: 'men' as const };
+  /** die ersten `times` Anfragen dieser Art zu Schuhen scheitern, alles andere klappt */
+  const failing = (path: '/api/search' | '/api/photo-check', times: number) => {
+    const calls = mockServer(true);
+    const works = global.fetch;
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url !== path || !/"slot":"shoes"/.test(String(init?.body)) || times-- <= 0) return works(url, init);
+      return new Response(JSON.stringify({ error: { reason: 'http', message: 'gestört' } }), {
+        status: 502,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as never;
+    return calls;
+  };
+  const saved = (day: string) => AsyncStorage.getItem(`ob.daily.v5.${day}.men`);
+
+  it.each(['/api/search', '/api/photo-check'] as const)('%s ganz gestört: der Tag gilt nicht als leer', async (path) => {
+    const day = path === '/api/search' ? '2027-02-01' : '2027-02-02';
+    failing(path, Infinity);
+    expect(await liveDailyOutfit(request, 'de', day)).toBeNull();
+    expect(await saved(day)).toBeNull();
+    // beim nächsten Start geht es wieder
+    failing(path, 0);
+    expect((await liveDailyOutfit(request, 'de', day))?.items.some((p) => p.slot === 'shoes')).toBe(true);
+  });
+
+  it('nur kurz gestört: gleich noch einmal, ohne neuen Start', async () => {
+    failing('/api/search', 3);
+    expect(await liveDailyOutfit(request, 'de', '2027-02-03')).not.toBeNull();
+  });
+
+  it('nichts gestört, aber kein passendes Paar: der Tag bleibt leer und wird nicht noch einmal gesucht', async () => {
+    const calls = mockServer(false);
+    expect(await liveDailyOutfit(request, 'de', '2027-02-04')).toBeNull();
+    expect(JSON.parse((await saved('2027-02-04'))!).outfit).toBeNull();
+    const once = calls.search;
+    await liveDailyOutfit(request, 'de', '2027-02-04');
+    expect(calls.search).toBe(once);
+  });
+});
+
 it('Tag nach Handy-Uhr, nicht UTC (Berlin 00:30 = schon der neue Tag)', () => {
   const { localDay } = jest.requireActual('@/services/daily') as typeof import('@/services/daily');
   expect(localDay(new Date(2026, 11, 21, 0, 30))).toBe('2026-12-21');

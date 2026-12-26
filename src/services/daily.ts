@@ -15,7 +15,7 @@ import { completeLook } from '@/services/products/pieceKind';
 import { wholeOutfit } from '@/services/products/substitute';
 import { checkedVersion, turnedPhoto } from '@/services/products/photoVerdicts';
 import { hitsNoGoColor } from '@/services/products/userRules';
-import { remoteProvider } from '@/services/products/remote';
+import { photoCheckStats, remoteProvider } from '@/services/products/remote';
 import type { ProductProvider } from '@/services/products/types';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { api, getDeviceId, postApi } from '@/services/api';
@@ -345,18 +345,20 @@ async function dailyFor(
   if (built && (!wrong || built > 1)) return cached?.outfit ?? null;
 
   // 2. sonst ein neues bauen
-  const diag = emptyDiag();
   const seed = Number(day.replace(/-/g, '')) + (request.gender === 'men' ? 7 : 0);
   try {
     // keine Stile gewählt → den gelernten Lieblingsstil nehmen (sonst bleibt es bei der Auswahl des Nutzers)
     const learned = !request.styles.length && taste && taste.events >= 3 ? (topPreferences(taste, 1).styles as StyleId[]) : [];
     const plans = trendPlan(learned.length ? { ...request, styles: learned } : request, { locale, seed, count: 1 }).slice(0, 1);
-    // Lässt sich ein Foto nicht freistellen und gibt es keinen geprüften Ersatz, einmal ohne dieses Teil: sonst bliebe der
-    // Tag leer (26.12.). Schon Geprüftes kostet nichts noch einmal, neu geprüft wird nur, was fehlt.
-    let fresh: Outfit | undefined;
+    // Lässt sich ein Foto nicht freistellen und gibt es keinen geprüften Ersatz, einmal ohne dieses Teil, und fiel nur ein
+    // Teil der Suchen oder Prüfungen aus, gleich noch einmal: sonst bliebe der Tag leer (26.12.). Schon Geprüftes kostet
+    // nichts noch einmal, neu geprüft wird nur, was fehlt.
     let outfit: Outfit | null = null;
+    let disturbed = false;
     for (let round = 0; round < 2 && !outfit; round++) {
-      [fresh] = await fulfillInBudget(plans, {
+      const diag = emptyDiag();
+      const failedBefore = photoCheckStats.failed;
+      const [fresh]: (Outfit | undefined)[] = await fulfillInBudget(plans, {
         request,
         provider: cuttableOnly(remoteProvider()),
         locale,
@@ -365,14 +367,15 @@ async function dailyFor(
         extraShoes: false,
         diag,
       });
-      if (!fresh) break;
-      outfit = await wholeOutfit(fresh, request, taste);
+      disturbed = !!diag.searchesFailed || photoCheckStats.failed > failedBefore;
+      outfit = fresh ? await wholeOutfit(fresh, request, taste) : null;
+      if (!fresh && (!disturbed || ['search', 'photos'].includes(emptyReason(diag)))) break;
     }
     // nur vollständig und mit echtem Paar-Foto bei den Schuhen (Regeln 6e, 6i)
     if (!outfit || noGo(outfit) || !outfit.items.some((p) => p.slot === 'shoes' && p.photoOk)) {
       // Auch ein vergeblicher Versuch kostet Suchen: mitzählen, sonst sucht jeder Start der App neu.
-      // Suche oder Foto-Prüfung nicht erreichbar zählt nicht, dann klappt es beim nächsten Start.
-      if (fresh || !['search', 'photos'].includes(emptyReason(diag)))
+      // Fiel dabei eine Suche oder Foto-Prüfung aus, zählt er nicht: dann klappt es beim nächsten Start.
+      if (!disturbed)
         await saveDay(day, request.gender, { ctx: cached?.ctx ?? ctx, outfit: cached?.outfit ?? null, built: built + 1 });
       return cached?.outfit ?? null;
     }

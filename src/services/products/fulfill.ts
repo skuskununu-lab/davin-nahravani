@@ -101,6 +101,8 @@ const CLOTHES_MORE_ROUNDS = 3;
  */
 const MISSING_ROUNDS = 2;
 const ENOUGH_FREE = 3;
+/** etwa so viele der ungeprüften Teile haben ein gutes Foto: reicht es damit nicht für alle Outfits, wird gleich nachgesucht */
+const GOOD_PHOTOS = 0.5;
 /** ausverkaufte Teile: so oft rückt höchstens das nächste nach (jede Runde ist eine kostenlose Lager-Abfrage) */
 const STOCK_ROUNDS = 3;
 /** Outfit des Tages: fehlen Schuhe, so viele auf einmal nachprüfen */
@@ -560,6 +562,21 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     if (!jacket || piece.slot !== 'outer' || piece.must || isExcluded(type, request)) return [];
     return [[{ ...piece, type, query: '' }, shopText(request.gender, winter ? `winter ${type}` : type)]];
   };
+  /** Suche mit einfacherem Text ab der untersten Grenze der Preisklasse (dieselbe nie zweimal) */
+  const simpleSearches = new Map<string, Promise<Product[]>>();
+  const searchSimple = (piece: PlanPiece, text: string) => {
+    const key = `${piece.type}|${text}|${piece.maxPrice ?? ''}`;
+    const known = simpleSearches.get(key) ?? search({ ...piece, minPrice: classFloor(piece.slot, request) }, text);
+    simpleSearches.set(key, known);
+    return known;
+  };
+  /** Nachsuche: erst der einfachere Text, dann nur die Art, zuletzt die andere warme Jacke */
+  const moreSearches = (piece: PlanPiece) =>
+    [...simplerTexts(piece).map((t) => [piece, t] as const), ...otherWarm(piece)].map(
+      ([what, text]) =>
+        () =>
+          searchSimple(what, text),
+    );
   const searchOne = async (key: string, piece: PlanPiece) => {
     let found = await search(piece, piece.query);
     // nichts nah am Wunschpreis: einmal ab der untersten Grenze der Preisklasse
@@ -570,7 +587,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       found = await search(wider, piece.query);
     if (!found.length && isRequired(piece)) {
       // zweiter Versuch mit einfacherem Suchtext, zuletzt nur mit der Art
-      for (const text of texts) if (!found.length) found = await search(wider, text);
+      for (const text of texts) if (!found.length) found = await searchSimple(piece, text);
     }
     results.set(key, found);
   };
@@ -763,6 +780,32 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       });
       if (allShown()) endEarly();
     };
+    /**
+     * Gehen einem Pflicht-Bereich die Teile aus (meist bei Jacken), sucht die App sofort nach, während noch Fotos geprüft
+     * werden. Vorher fing diese Suche erst an, wenn sonst alles fertig war, und das dritte Outfit kam Sekunden später.
+     */
+    const topUps = new Map<Slot, Promise<unknown>>();
+    const topUp = () => {
+      if (!showsEarly || searchFailed || allShown()) return;
+      required.forEach((slot) => {
+        const keys = [...needed.keys()].filter((k) => slotOf(k) === slot);
+        if (slot === 'shoes' || topUps.has(slot) || !keys.length || !keys.every((k) => results.has(k))) return;
+        const list = keys.flatMap((k) => results.get(k)!);
+        const ok = otherPieces(list.filter(isOk));
+        const open = otherPieces(list.filter((p) => !verdict.has(p.id)), ok).length;
+        const want = keys.reduce((sum, k) => sum + needed.get(k)!, 0);
+        if (ok.length + open * GOOD_PHOTOS >= want) return;
+        // dort, wo am wenigsten da ist
+        const left = (k: string) => results.get(k)!.filter((p) => verdict.get(p.id) !== null).length;
+        const key = keys.sort((a, b) => left(a) - left(b))[0];
+        const add = (found: Product[]) => {
+          const fresh = found.filter((p) => !keys.some((k) => results.get(k)!.some((q) => q.id === p.id)));
+          results.set(key, [...results.get(key)!, ...fresh]);
+        };
+        const searching = moreSearches(unique.get(key)!).map((next) => next().then(add));
+        topUps.set(slot, Promise.all(searching).catch(() => {}));
+      });
+    };
     const want = [...needed.values()].reduce((a, b) => a + b, 0);
     const learn = (part: Map<string, string | null>) => {
       if (allShown()) return;
@@ -779,6 +822,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         ctx.onProgress?.({ stage: 'photos', done: Math.min(done, want), total: want });
       }
       showReady();
+      topUp();
     };
     // Teile, die gerade geprüft werden (zwei gleichzeitige Runden prüfen nichts doppelt)
     const inFlight = new Set<string>();
@@ -936,6 +980,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         todo.forEach((p) => waiting.add(p.id));
         queue.push(...todo);
         queued.add(key);
+        topUp();
         // die Zeitgrenze zählt wie vorher ab der letzten fertigen Suche
         clothesStart = Date.now();
         const rest = groups.some((g) => g.includes(key) && g.every((k) => queued.has(k)));
@@ -1032,6 +1077,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const keys = [...unique.keys()].filter((k) => slotOf(k) === slot);
       return keys.length > 0 && !keys.some((k) => results.get(k)?.length);
     };
+    await Promise.all(required.filter(nothingFor).map((slot) => topUps.get(slot)));
     // gibt es ein Pflicht-Teil im Budget gar nicht, wird es kein Outfit: gleich aufhören
     if (request.maxBudget && required.some((slot) => slot !== 'shoes' && nothingFor(slot))) {
       // die laufenden Foto-Runden fangen damit nichts Neues mehr an
@@ -1046,6 +1092,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     // Nichts kommt doppelt (Davin 24.12.), deshalb fehlt manchmal noch ein Outfit: für jedes fehlende je Bereich das nächste
     // freie Teil ansehen, bis es steht. Vorher wurde es einfach nicht gezeigt
     for (let r = 0; r < MISSING_ROUNDS && showsEarly && sweep && !allShown() && clothesTime(); r++) {
+      await Promise.race([Promise.all(topUps.values()), complete]);
       const todo: Product[] = [];
       const taken: Product[] = [];
       lookKeys.forEach((keys, index) => {
@@ -1118,9 +1165,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           let found: Product[] = [];
           let near: Product[] = [];
           // (findet der einfachere Text nur schon angesehene Teile, zählt zuletzt nur die Art)
-          for (const [what, text] of [...simplerTexts(piece).map((t) => [piece, t] as const), ...otherWarm(piece)]) {
+          for (const searchNext of moreSearches(piece)) {
             if (near.length) break;
-            found = await search({ ...what, minPrice: classFloor(piece.slot, request) }, text);
+            found = await searchNext();
             near = await inStock(found.filter((p) => !chosenPhoto.has(p.id)).slice(0, 4));
           }
           // neue Treffer brauchen auch die Foto-Prüfung, sonst dürfen sie nicht ins Outfit
@@ -1131,9 +1178,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
             chosenPhoto.set(id, url && withoutMark(url));
             if (url) okIds.add(id);
           });
+          const more = [...near, ...found.filter((p) => !near.some((n) => n.id === p.id))];
           results.set(key, [
-            ...clean([...near, ...found.filter((p) => !near.some((n) => n.id === p.id))], true),
-            ...(results.get(key) ?? []),
+            ...clean(more, true),
+            ...(results.get(key) ?? []).filter((p) => !more.some((q) => q.id === p.id)),
           ]);
         }),
       PARALLEL_SEARCHES,

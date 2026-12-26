@@ -340,6 +340,35 @@ describe('Outfits im Winter', () => {
     expect(looks.map((o) => hasOuter(o.items))).toEqual([true, true, true]);
   });
 
+  it('zu wenige Jacken gefunden: nachgesucht wird sofort, nicht erst nach allen Foto-Prüfungen', async () => {
+    const stock = [...basics(), ...models(1, 'coat', 'Wool Coat', 120), ...models(4, 'coat', 'Down Coat', 130, 'navy')];
+    const { plans, request } = await plan({ temperature: 2 }, {}, [smart, smart, smart]);
+    const { provider, asked } = shop(stock);
+    const events: string[] = [];
+    const slow: ProductProvider = {
+      ...provider,
+      search: (q) => (events.push(`Suche ${q.slot}`), provider.search(q)),
+      async pickPhotos(list, onPart) {
+        await new Promise((r) => setTimeout(r, 20));
+        events.push('Fotos fertig');
+        return provider.pickPhotos!(list, onPart);
+      },
+    };
+    const looks = await fulfillInBudget(plans, {
+      request,
+      provider: slow,
+      diag: emptyDiag(),
+      locale: 'de',
+      generatedBy: 'gemini',
+      usePlanText: true,
+      onOutfit: () => {},
+    });
+    expect(looks.map((o) => hasOuter(o.items))).toEqual([true, true, true]);
+    expect(events.lastIndexOf('Suche outer')).toBeLessThan(events.indexOf('Fotos fertig'));
+    // und keine Suche zweimal
+    expect(new Set(asked.map((q) => JSON.stringify(q))).size).toBe(asked.length);
+  });
+
   it('im Sommer wird keine Jacke gesucht', async () => {
     const { looks, asked } = await looksOf([...basics(), ...models(4, 'coat', 'Wool Coat', 120)], { temperature: 26 });
     expect(looks).toHaveLength(3);
