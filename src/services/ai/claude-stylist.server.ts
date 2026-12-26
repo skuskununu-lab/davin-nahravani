@@ -20,8 +20,8 @@ import { COLORS } from '@/data/catalog';
 import { FABRICS, fabricsForSlot, fabricsInText, type FabricId } from '@/data/fabrics';
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
 import { STYLE_GUIDE } from '@/data/styleGuide';
-import { chipsNamed, researchedStyle, styleGuideFor, STYLE_NAMES, styleNamesIn } from '@/data/styleLibrary';
-import { hintFor, hintFromNote, lookOf, photosIn } from '@/data/styleReading';
+import { chipsNamed, researchedStyle, styleGuideFor, STYLE_NAMES, styleNamesIn, stylesNamed } from '@/data/styleLibrary';
+import { hintFor, hintFromNote, lookOf, photosIn, withNote } from '@/data/styleReading';
 import { budgetFloor, budgetSplit, CLOTHES_MAX } from '@/services/products/budget';
 import { watchAllowed, watchHint, withBigPiece } from '@/services/products/watches';
 import { fulfillPlans } from '@/services/products/fulfill';
@@ -106,6 +106,15 @@ const seen = z
     'Look at the reference photos first and write down only what you can really see. One part per photo, separated by " | ". Each part: the main style (add "with" and a second style only when typical pieces of that style are clearly on the photo; most photos show one style; does no name fit? describe the look in 2-4 words, never force a known name), then ":" and the pieces with colour, cut, material and pattern, shoes and accessories, then silhouette, colour mood, matte or shiny, plain or loud. English keywords, about 25 words per photo; with 4 or 5 photos about 20 each, with more about 12 each',
   );
 export const PhotoPlan = z.object({ style: seen, outfits: StylistPlan.shape.outfits });
+/** Stil in eigenen Worten, den die Sammlung nicht kennt: seine Merkmale zählen dann auch beim Aussuchen der Teile */
+export const WordsPlan = z.object({
+  style: z
+    .string()
+    .describe(
+      'The named style in English keywords, max 45 words: "STYLE: name; key pieces, cuts, materials, patterns, shoes, jewellery; avoid: what never belongs to it"',
+    ),
+  outfits: StylistPlan.shape.outfits,
+});
 export const PhotoChatPlan = z.object({ style: seen, ...StylistPlan.shape });
 export type AnyPlan = z.infer<typeof OutfitsPlan> & Partial<StylistPlanOutput> & { style?: string };
 export function formOnly(body: StylistRequestBody): boolean {
@@ -125,8 +134,18 @@ export function guideFor(body: StylistRequestBody, request: OutfitRequest, resea
   const photos = !!body.images?.length;
   // die Recherche hat Fotos und Worte schon zu einem Stil-Namen gemacht; ohne sie zählen die Worte
   const words = researchedStyle(research) || request.styleText || (photos ? '' : styleMessage(body));
-  return styleGuideFor(words ?? '', photos, !!research);
+  return styleGuideFor(words ?? '', photos, !!research, ownStyleName(request, research));
 }
+
+/** der ausdrücklich genannte Stil: von der Recherche („STYLE: …“, außer „open“) oder aus dem Formular */
+function ownStyleName(request: OutfitRequest, research = ''): string {
+  const named = /^\W*STYLE/i.test(research) ? researchedStyle(research) : '';
+  return (/^open\b/i.test(named) ? '' : named) || (request.styleText ?? '');
+}
+
+/** Stil aus dem Formular, den die Sammlung nicht kennt: dann schreibt die KI kurz auf, was ihn ausmacht (s. WordsPlan) */
+export const isUnknownStyle = (request: OutfitRequest): boolean =>
+  !!request.styleText && !stylesNamed(request.styleText).length;
 
 /** was die Person zu dieser Anfrage selbst geschrieben hat: „Weitere Wünsche“ im Formular und die Nachricht */
 const wordsOf = (body: StylistRequestBody, request: OutfitRequest) =>
@@ -542,7 +561,8 @@ export async function finishPlan(
   const locale = body.locale ?? 'de';
   const u = out.updatedRequest;
   // nur Fotos: die Style-Chips aus dem erkannten Stil ablesen (für alles, was ohne KI rechnet)
-  const styleNames = photosIn(out.style ?? '').map((p) => p.name).join(', ');
+  const seen = body.images?.length ? (out.style ?? '') : '';
+  const styleNames = photosIn(seen).map((p) => p.name).join(', ');
   const chips = u ? [] : chipsNamed(styleNames);
   const request: OutfitRequest = normalizeRequest({
     ...baseRequest,
@@ -598,13 +618,14 @@ export async function finishPlan(
 
   // der Stil dieser Anfrage auch für die Auswahl der Teile: aus Fotos, eigenen Worten oder den Knöpfen
   const sources = {
-    seen: out.style,
+    seen,
     words: request.styleText,
     message: styleMessage(body),
     // (die Knöpfe zählen nicht, wenn Fotos oder eigene Worte den Stil sagen, auch wenn die Sammlung ihn nicht kennt)
     buttons: body.images?.length || request.styleText ? '' : request.styles.join(' '),
   };
-  const styleOf = (title: string) => hintFor({ ...sources, title }) ?? hintFromNote(research);
+  const note = hintFromNote(research || (seen ? '' : (out.style ?? '')));
+  const styleOf = (title: string) => withNote(hintFor({ ...sources, title }), isUnknownStyle(request) ? note : undefined) ?? note;
   const wishes = chatWishes(body, request);
   // im Chat ausdrücklich verlangt: dann gilt der Ausschluss aus dem Formular dafür nicht mehr
   request.exclude = request.exclude?.filter(
@@ -645,7 +666,7 @@ export async function finishPlan(
   if (provider.defer) {
     // je Foto höchstens ein Stil: weitere Namen im Text beschreiben meist nur einzelne Teile
     const seenStyles = styleNamesIn(styleNames, body.images?.length ?? 0);
-    const seenLook = lookOf(out.style ?? '');
+    const seenLook = lookOf(seen);
     return {
       mode,
       products: provider.id,

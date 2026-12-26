@@ -271,3 +271,19 @@ it('„Günstiger“ im Chat: keine neue Stil-Suche, der Stil von eben gilt weit
   await geminiStylist({ ...ask, message: 'Günstiger' }, demoProvider);
   expect(fetchMock).toHaveBeenCalledTimes(4);
 });
+
+it('Stil, den die Sammlung nicht kennt: ein Aufruf, und was ihn ausmacht, zählt auch bei der Auswahl der Teile (Davin 26.12.)', async () => {
+  const style = 'STYLE: Weirdcore; oversized striped knit, patent boots, tulle; avoid: tailored blazers';
+  fetchMock.mockImplementation(async () => reply(JSON.stringify({ style, outfits: plan.outfits })));
+  const request = { ...defaultRequest(), gender: 'men' as const, styleText: 'Weirdcore, viel Spitze' };
+  const res = await geminiStylist({ locale: 'de', request }, { ...demoProvider, defer: true });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+  expect(Object.keys(sent.generationConfig.responseJsonSchema.properties)).toEqual(['style', 'outfits']);
+  expect(res.deferred?.plans[0].style).toMatchObject({
+    typical: expect.arrayContaining(['lace', 'striped', 'oversized', 'patent']),
+    avoid: ['tailored'],
+  });
+  // es waren keine Fotos dabei: nichts davon zählt als „auf Fotos gesehen“
+  expect([res.seenLook, res.seenStyles, res.reading]).toEqual([undefined, undefined, undefined]);
+});

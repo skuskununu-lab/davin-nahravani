@@ -21,6 +21,7 @@ import {
   finishPlan,
   formOnly,
   guideFor,
+  isUnknownStyle,
   OutfitsPlan,
   PhotoChatPlan,
   PhotoPlan,
@@ -28,6 +29,7 @@ import {
   RESEARCH_PROMPT,
   researchWords,
   StylistPlan,
+  WordsPlan,
   styleMessage,
   type AnyPlan,
 } from './claude-stylist.server';
@@ -171,7 +173,7 @@ export async function generate(
   return answerText(data).trim();
 }
 
-type PlanShape = typeof StylistPlan | typeof OutfitsPlan | typeof PhotoPlan | typeof PhotoChatPlan;
+type PlanShape = typeof StylistPlan | typeof OutfitsPlan | typeof PhotoPlan | typeof PhotoChatPlan | typeof WordsPlan;
 
 /** JSON-Schema der Antwort für Gemini (ohne Felder, die Gemini nicht kennt). */
 function planSchema(shape: PlanShape): unknown {
@@ -380,7 +382,9 @@ export async function geminiStylist(
 
   // Schritt 2: planen
   const shape =
-    formOnly(body) || (read && photosOnly(body))
+    formOnly(body) && isUnknownStyle(baseRequest)
+      ? WordsPlan
+      : formOnly(body) || (read && photosOnly(body))
       ? OutfitsPlan
       : photosOnly(body)
         ? PhotoPlan
@@ -403,7 +407,7 @@ export async function geminiStylist(
     ),
   );
   const { seenLook, ...result } = await finish(out);
-  const reading = !read && (out.style ?? '').split(/\s+/).length >= READING_WORDS ? out.style : undefined;
+  const reading = readingKey && !read && (out.style ?? '').split(/\s+/).length >= READING_WORDS ? out.style : undefined;
   return {
     ...result,
     // schon gelesene Fotos zählen im Stil-Profil nicht noch einmal

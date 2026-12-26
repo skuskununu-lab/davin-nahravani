@@ -89,7 +89,7 @@ export function closetPrompt(body: ClosetAiBody): string {
     `Write title and why in ${lang}, short and friendly.`,
     ``,
     // ein genannter Stil bekommt sein Wissen aus der Stil-Sammlung (auch seltene und Mischstile)
-    (r.styleText && styleGuideFor(r.styleText, false, false)) || STYLIST_RULES,
+    (r.styleText && styleGuideFor(r.styleText, false, false, r.styleText)) || STYLIST_RULES,
   ];
   return lines.join('\n');
 }

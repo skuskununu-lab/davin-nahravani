@@ -4,7 +4,7 @@
  */
 import { STYLES } from '@/data/options';
 import { STYLE_GUIDE } from '@/data/styleGuide';
-import { chipsNamed, researchedStyle, STYLE_LIBRARY, STYLE_NAMES, styleGuideFor, stylesNamed } from '@/data/styleLibrary';
+import { chipsNamed, hintOf, researchedStyle, STYLE_LIBRARY, STYLE_NAMES, styleGuideFor, stylesNamed } from '@/data/styleLibrary';
 import { buildSystemPrompt, buildUserText, guideFor } from '@/services/ai/claude-stylist.server';
 import { defaultRequest } from '@/services/types';
 
@@ -95,5 +95,90 @@ it('Fotos: gleiche Bildsprache statt Kopie (Davin 25.12.), verschiedene Fotos be
   expect(text).toContain('never rebuild a photographed outfit piece by piece');
   expect(text).toContain('What repeats across the photos is the core');
   expect(text).toContain('give each photo its own outfit');
-  expect(STYLE_NAMES.length).toBeLessThan(1700);
+  expect(STYLE_NAMES.length).toBeLessThan(2000);
+});
+
+// Davin 26.12., Phase 3: jeder genannte Stil bekommt sein eigenes Wissen, kein Ausweichen auf einen ähnlichen
+it.each([
+  ['Goth', 'Goth'],
+  ['Romantic Goth', 'Romantic goth'],
+  ['Cyber Goth', 'Cyber goth'],
+  ['Emo', 'Emo'],
+  ['Punk', 'Punk'],
+  ['Grunge', 'Grunge'],
+  ['Dark Academia', 'Dark academia'],
+  ['Metal', 'Metal'],
+  ['Indie Sleaze', 'Indie sleaze'],
+  ['Scene', 'Scene'],
+  ['Streetwear', 'Streetwear'],
+  ['Skatewear', 'Skater'],
+  ['Hypebeast', 'Streetwear / hype'],
+  ['Techwear', 'Techwear'],
+  ['Gorpcore', 'Gorpcore'],
+  ['Blokecore', 'Vintage sportswear'],
+  ['Tracksuit', 'Tracksuit'],
+  ['Sportswear', 'Tracksuit / sportswear'],
+  ['Athleisure', 'Athleisure'],
+  ['Retro Sportswear', 'Vintage sportswear'],
+  ['Football Casual', 'Football casual'],
+  ['Motorsport', 'Motorsport'],
+  ['Old Money', 'Old money'],
+  ['Quiet Luxury', 'Quiet luxury'],
+  ['Preppy', 'Preppy'],
+  ['Smart Casual', 'Smart casual'],
+  ['Italian Chic', 'Italian chic'],
+  ['French Chic', 'Parisian chic'],
+  ['Y2K', 'Y2K'],
+  ['McBling', 'McBling'],
+  ['Coquette', 'Coquette'],
+  ['Balletcore', 'Balletcore'],
+  ['Clean Girl', 'Clean girl'],
+  ['Mob Wife', 'Mob wife'],
+  ['Office Siren', 'Office siren'],
+  ['Avant-Garde', 'Avant-garde'],
+  ['Vintage', 'Vintage'],
+  ['Boho', 'Boho'],
+  ['Western', 'Western'],
+  ['Cottagecore', 'Cottagecore'],
+  ['Fairycore', 'Fairycore'],
+  ['Workwear', 'Workwear'],
+  ['Military', 'Military'],
+  ['Normcore', 'Normcore'],
+  ['Korean Fashion', 'Korean street'],
+  ['Pastel Goth', 'Pastel goth'],
+  ['Monochrome', 'Monochrome'],
+  ['80s Glam', '80s power glam'],
+])('%s → %s, und nur das', (name, want) => {
+  const found = stylesNamed(name).map((s) => s.name);
+  expect(found).toEqual([expect.stringContaining(want)]);
+});
+
+it('Goth ist mehr als Schwarz: ohne Spitze, Samt, Leder oder Nieten zählt ein Teil nicht als typisch', () => {
+  const goth = stylesNamed('Goth')[0];
+  expect(goth.text).toMatch(/plain black basics alone never do/);
+  expect(hintOf(goth).typical).toEqual(expect.arrayContaining(['lace', 'velvet', 'leather', 'platform']));
+});
+
+describe('Stile, die die Sammlung nicht kennt', () => {
+  const words = { ...request, styleText: 'Weirdcore' };
+  it('die KI bekommt den Auftrag, ihn aus eigenem Wissen aufzubauen, statt der ruhigen Standard-Anleitung', () => {
+    const guide = guideFor({ locale: 'de', request: words }, words)!;
+    expect(guide).toMatch(/not in your notes: "Weirdcore"\. Never swap it for a better-known style/);
+    const prompt = buildSystemPrompt('de', guide);
+    expect(prompt).not.toContain('at most one accent colour. ');
+    expect(prompt.length).toBeLessThan(buildSystemPrompt('de').length);
+  });
+  it('im Chat gilt das auch für einen Namen aus der Recherche, „open“ ist keiner', () => {
+    const body = { locale: 'de' as const, request, message: 'wie ein Kapitän im Weltall' };
+    expect(guideFor(body, request, 'STYLE: Space captain\nPalette: silver')).toContain('"Space captain"');
+    expect(guideFor(body, request, 'STYLE: open')).toBeNull();
+  });
+});
+
+it('mehrere Stile sind ein Mischstil: jedes Outfit zeigt alle, der erste führt', () => {
+  const mix = { ...request, styleText: 'Goth, Western' };
+  const guide = guideFor({ locale: 'de', request: mix }, mix)!;
+  expect(guide).toMatch(/- Goth[\s\S]*- Western[\s\S]*one mixed style, not a choice/);
+  const one = { ...request, styleText: 'Goth' };
+  expect(guideFor({ locale: 'de', request: one }, one)).not.toContain('one mixed style');
 });

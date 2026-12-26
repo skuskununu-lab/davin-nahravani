@@ -25,7 +25,8 @@ const TRAITS = {
   animal: { words: /leopard|zebra|animal/, is: ['pattern'] },
   camo: { words: /\bcamo/, is: ['pattern'] },
   print: {
-    words: /paisley|batik|tie.?dye|bedruckt|gepunktet|polka|fair.?isle|norweger|argyle|all.?over|gemustert|\bpatterned\b|\bprint(?:s|ed)?\b/,
+    words:
+      /paisley|batik|tie.?dye|bedruckt|gepunktet|polka|fair.?isle|norweger|argyle|all.?over|gemustert|\bpatterned\b|\bprint(?:s|ed)?\b/,
     is: ['pattern'],
   },
   graphic: {
@@ -36,7 +37,10 @@ const TRAITS = {
   },
   logo: { words: /(?:big|large|huge|loud|oversized|groß\w*) logos?/, is: ['loud'], detail: true },
   shiny: { words: /metallic|pailletten|sequin|glitzer|glitter|\bneon\b|\bshiny\b/, is: ['loud'] },
-  lace: { words: /\blace\b(?![- ]?ups?\b)|spitzen(?!schuh)|\bmesh\b|netz(?:ober|shirt)|\bsheer\b/ },
+  lace: {
+    words:
+      /\blace\b(?![- ]?ups?\b)|spitzen(?!schuh)|\bspitze\b(?! ?\w*(?:schuh|stiefel|pumps|kragen))|\bmesh\b|netz(?:ober|shirt)|\bsheer\b/,
+  },
   velvet: { words: /velvet|\bsamt/ },
   satin: { words: /\bsatin|\bsilk\b|\bseide/, is: ['dressy'] },
   leather: { words: /\bleather|(?<!wild)leder/ },
@@ -44,6 +48,12 @@ const TRAITS = {
   fur: { words: /\bfur\b|kunstfell|shearling|lammfell|\bteddy|sherpa/, is: ['warmer'] },
   quilted: { words: /quilted|gesteppt|stepp(?:jacke|weste|mantel)|puffer|padded|daunen/, is: ['warmer'] },
   linen: { words: /\blinen\b|leinen/, is: ['lighter'] },
+  ruffled: { words: /ruffle|rüsche|volant|\bfrill|\bbows?\b(?!.?tie)|schleife(?!n?.?lauf)/ },
+  crochet: { words: /crochet|häkel/ },
+  corset: { words: /corset|korsett|korsage|bustier/ },
+  patent: {
+    words: /\bpatent\b|\black(?:leder|stiefel|schuh|hose|jacke|mantel)|vinyl|latex|\bcoated\b|beschichtet|wet.?look|\bpvc\b/,
+  },
   corduroy: { words: /corduroy|\bcord(?:s|hose|jacke|hemd)?\b/ },
   tweed: { words: /tweed|herringbone|fischgrät/ },
   cable: { words: /cable.?knit|\bcable\b|zopf/ },

@@ -32,14 +32,18 @@ export const MORE_STYLES: { id: StyleGroupId; styles: MoreStyle[] }[] = [
       ...s('Hypebeast, Skatewear, Techwear, Darkwear, Workwear'),
       { name: 'Military', find: 'army utility militär' },
       { name: 'German Rap', de: 'Deutschrap' },
-      ...s('90s Hip-Hop, UK Drill, Opium, Korean Fashion, Japanese Streetwear, City Boy, Chicano, E-Girl, Baddie'),
+      ...s(
+        '90s Hip-Hop, UK Drill, Opium, Korean Fashion, Japanese Streetwear, City Boy, Chicano, E-Girl, Baddie, Swag Era, Acubi, Reggaeton, Double Denim',
+      ),
     ],
   },
   {
     id: 'sport',
     styles: [
       { name: 'Sporty', de: 'Sportlich', style: 'sporty', find: 'gym' },
-      ...s('Athleisure, Gorpcore, Sportswear, Tracksuit, Retro Sportswear, Blokecore, Football Casual, Motorsport, Tenniscore'),
+      ...s(
+        'Athleisure, Gorpcore, Sportswear, Tracksuit, Retro Sportswear, Blokecore, Football Casual, Motorsport, Tenniscore, Blokette',
+      ),
       { name: 'Basketball' },
       { name: 'Running' },
       { name: 'Après-Ski' },
@@ -49,7 +53,7 @@ export const MORE_STYLES: { id: StyleGroupId; styles: MoreStyle[] }[] = [
   {
     id: 'dark',
     styles: s(
-      'Goth, Romantic Goth, Cyber Goth, Whimsigoth, Punk, Emo, Scene, Grunge, Metal, Biker, Rockstar, Indie Sleaze, Rave, Cyberpunk, Rockabilly',
+      'Goth, Romantic Goth, Cyber Goth, Pastel Goth, Corporate Goth, Whimsigoth, Dark Coquette, Post-Punk, Punk, Emo, Scene, Grunge, Metal, Biker, Rockstar, Indie Sleaze, Rave, Cyberpunk, Rockabilly',
     ),
   },
   {
@@ -60,7 +64,7 @@ export const MORE_STYLES: { id: StyleGroupId; styles: MoreStyle[] }[] = [
       { name: 'Minimal', style: 'minimal', find: 'clean scandi schlicht' },
       { name: 'Classic', de: 'Klassisch', style: 'classic', find: 'elegant' },
       ...s(
-        'Quiet Luxury, Preppy, Dark Academia, Light Academia, Italian Chic, French Chic, Office Siren, Clean Girl, Normcore, Dandy, Equestrian',
+        'Quiet Luxury, Preppy, Dark Academia, Light Academia, Italian Chic, French Chic, Office Siren, Clean Girl, Normcore, Dandy, Equestrian, Hamptons, Heritage, Androgynous, Geek Chic, Monochrome',
       ),
       { name: 'Trachten', find: 'bavarian oktoberfest' },
     ],
@@ -69,7 +73,7 @@ export const MORE_STYLES: { id: StyleGroupId; styles: MoreStyle[] }[] = [
     id: 'soft',
     styles: [
       { name: 'Boho', style: 'boho', find: 'hippie festival' },
-      ...s('Coquette, Balletcore, Cottagecore, Fairycore, Western'),
+      ...s('Coquette, Balletcore, Cottagecore, Fairycore, Angelcore, Goblincore, Fisherman, Western, Twee, Soft Boy'),
       { name: 'Vintage', find: 'retro second hand' },
       { name: '70s Disco', de: '70er Disco' },
       { name: '80s Glam', de: '80er Glam' },
@@ -80,7 +84,9 @@ export const MORE_STYLES: { id: StyleGroupId; styles: MoreStyle[] }[] = [
     id: 'bold',
     styles: [
       { name: 'Avant-Garde', de: 'Avantgarde', style: 'avantgarde', find: 'mutig bold designer' },
-      ...s('Mob Wife, McBling, Barbiecore, Dopamine Dressing, Harajuku, Lolita, Steampunk, Castlecore'),
+      ...s(
+        'Mob Wife, McBling, Barbiecore, Dopamine Dressing, Harajuku, Gyaru, Lolita, Steampunk, Castlecore, Pirate, Solarpunk, Glam Rock, Evening Glam, Archive Fashion',
+      ),
     ],
   },
 ];

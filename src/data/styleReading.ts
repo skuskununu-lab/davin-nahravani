@@ -123,6 +123,14 @@ export function hintFromNote(note: string): StyleHint | undefined {
   return typical.length ? { typical, avoid: traitsIn(not.join(' ')).filter((t) => !typical.includes(t)), brands: [] } : undefined;
 }
 
+/** Einzelne Worte der Person („viel Leder“) und die Notiz der KI zu einem unbekannten Stil zusammen; die Person geht vor */
+export function withNote(said: StyleHint | undefined, note: StyleHint | undefined): StyleHint | undefined {
+  if (!said || !note) return said;
+  const typical = [...new Set([...said.typical, ...note.typical])].filter((t) => !said.avoid.includes(t));
+  const avoid = [...new Set([...said.avoid, ...note.avoid])].filter((t) => !typical.includes(t));
+  return { typical, avoid, brands: said.brands };
+}
+
 /** Was von den Stilbildern ins Stil-Profil kommt: auf wie vielen Bildern etwas zu sehen war. Nie das Foto selbst. */
 export interface SeenLook {
   styles: Record<string, number>;

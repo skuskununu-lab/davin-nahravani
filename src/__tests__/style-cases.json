@@ -35,7 +35,7 @@
     "kind": "rare",
     "gender": "women",
     "photo": "Romantic goth: burgundy velvet dress jacket, black lace blouse with ruffles, long black satin skirt, pointed ankle boots, ornate dark jewellery, soft flowing silhouette, burgundy and black",
-    "styles": ["Vamp romantic"],
+    "styles": ["Romantic goth"],
     "traits": ["velvet", "lace", "satin"],
     "avoid": ["sporty"],
     "request": { "occasion": "date" },
