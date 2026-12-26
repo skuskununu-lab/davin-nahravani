@@ -6,7 +6,7 @@
  * Ohne Upstash zählt jeder Server für sich (schwächer, aber besser als nichts).
  * Ist der Zähler gerade nicht erreichbar, lassen wir die Anfrage durch (die App soll nicht ausfallen).
  */
-import { isAdmin } from '@/services/admin.server';
+import { isAdmin, noLimit } from '@/services/admin.server';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
 import { takeSubrequest } from '@/services/subrequests.server';
 
@@ -47,6 +47,8 @@ export const DAILY_LIMITS: Record<GuardedRoute, number> = {
   // kostenlose Preis-/Verfügbarkeits-Abfrage angezeigter Teile (je Anfrage bis 8 Teile)
   fresh: 300,
 };
+/** Outfits ohne Tageslimit (noLimit): für diese Routen zählt dann nur die Grenze je IP, geschätzt 140 Runden am Tag */
+const OUTFIT_ROUTES: GuardedRoute[] = ['stylist', 'closet', 'search', 'photo-check', 'fresh'];
 /** mehrere Handys hinter einem WLAN teilen sich eine IP → mehr erlaubt */
 const IP_FACTOR = 5;
 const TIMEOUT_MS = 1_500;
@@ -118,7 +120,8 @@ export async function guard(request: Request, route: GuardedRoute, now = new Dat
   const keys = [`rl:${route}:${day}:d:${device}`, `rl:${route}:${day}:ip:${clientIp(request)}`];
   const [perDevice, perIp] = (await countUpstash(keys)) ?? countMemory(keys, day);
   const limit = DAILY_LIMITS[route];
-  if (perDevice > limit || perIp > limit * IP_FACTOR) {
+  const deviceCounts = !OUTFIT_ROUTES.includes(route) || !noLimit(request, 'outfits');
+  if ((deviceCounts && perDevice > limit) || perIp > limit * IP_FACTOR) {
     return Response.json({ error: { reason: 'rate', message: 'daily limit' }, limit: true }, { status: 429 });
   }
   return null;

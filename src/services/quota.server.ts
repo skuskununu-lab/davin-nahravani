@@ -9,7 +9,7 @@
  * Gezählt wird in Upstash (gemeinsam für alle Server). Ohne Upstash zählt jeder Server für sich.
  */
 import { sessionFrom } from '@/services/account/session.server';
-import { isAdmin } from '@/services/admin.server';
+import { isAdmin, noLimit } from '@/services/admin.server';
 import { DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
 import {
   adminState,
@@ -140,7 +140,7 @@ export interface QuotaTicket {
 
 /** Zählt eine Nutzung. ok=false: Limit erreicht – dann nichts Teures mehr machen. */
 export async function takeQuota(request: Request, kind: QuotaKind, now = new Date()): Promise<QuotaTicket> {
-  if (isAdmin(request)) return { ok: true, state: adminState(kind), refund: async () => adminState(kind) };
+  if (noLimit(request, kind)) return { ok: true, state: adminState(kind), refund: async () => adminState(kind) };
   const day = quotaDay(now);
   const w = await who(request);
   const keys = keysFor(kind, day, w);
@@ -160,7 +160,7 @@ export async function takeQuota(request: Request, kind: QuotaKind, now = new Dat
 
 /** Eine Runde hat kein einziges Outfit gebracht (meldet die App): wieder gutschreiben, höchstens EMPTY_REFUNDS mal am Tag */
 export async function refundEmptyRound(request: Request, now = new Date()): Promise<QuotaState> {
-  if (isAdmin(request)) return adminState('outfits');
+  if (noLimit(request, 'outfits')) return adminState('outfits');
   const day = quotaDay(now);
   const w = await who(request);
   const keys = keysFor('outfits', day, w);
@@ -184,7 +184,7 @@ export async function peekQuota(request: Request, now = new Date()): Promise<Quo
   const per = keys.length / KINDS.length;
   const map = {} as QuotaMap;
   KINDS.forEach((k, i) => {
-    map[k] = stateFrom(k, w, counts.slice(i * per, (i + 1) * per)).state;
+    map[k] = noLimit(request, k) ? adminState(k) : stateFrom(k, w, counts.slice(i * per, (i + 1) * per)).state;
   });
   return map;
 }

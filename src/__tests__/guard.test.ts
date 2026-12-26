@@ -5,10 +5,16 @@
 import { POST as search } from '@/app/api/search+api';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { DAILY_LIMITS, guard, resetGuardMemory } from '@/services/guard.server';
+import { LIMITS_ON } from '@/services/limits';
 
 const realFetch = global.fetch;
-beforeEach(() => resetGuardMemory());
+const switchNow = LIMITS_ON.outfits;
+beforeEach(() => {
+  LIMITS_ON.outfits = true;
+  resetGuardMemory();
+});
 afterEach(() => {
+  LIMITS_ON.outfits = switchNow;
   global.fetch = realFetch;
   delete process.env.UPSTASH_REDIS_REST_URL;
   delete process.env.UPSTASH_REDIS_REST_TOKEN;

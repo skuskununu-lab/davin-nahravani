@@ -12,7 +12,8 @@ export function AdminCode() {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();
-  const active = !!useQuota().quota?.outfits?.unlimited;
+  // am Model-Limit zu sehen: Outfits können auch für alle ohne Limit sein (limits.ts)
+  const active = !!useQuota().quota?.model?.unlimited;
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -22,7 +23,7 @@ export function AdminCode() {
     setProblem(null);
     await saveAdminCode(code);
     const quota = await refreshQuota();
-    if (!quota?.outfits.unlimited) {
+    if (!quota?.model.unlimited) {
       await clearAdminCode();
       setProblem(t(quota ? 'admin.wrong' : 'admin.offline'));
     }
