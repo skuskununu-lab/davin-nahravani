@@ -324,6 +324,25 @@ function directFirst(list: Product[]): Product[] {
   return out;
 }
 
+/** gesucht ist etwas für den Winter („warm wool coat“, „padded jacket“) … */
+const WARM = /\b(?:padded|puffer|puffa|puff|pad|quilt(?:ed)?|down|insulated|parka|shearling|lambskin|wool(?:len)?|winter|cashmere)\b/i;
+/** … und so heißt das bei den Shops, auch auf Deutsch, Französisch, Italienisch und Spanisch */
+const WARM_NAME = new RegExp(
+  `${WARM.source}|cocoon|overcoat|duffle|daune|stepp|wattiert|gefüttert|winterjacke|lammfell|wollmantel|cappott|piumin|doudoune|plumas|abrigo`,
+  'i',
+);
+/** hält im Winter nicht warm genug, auch wenn „Wool“ oder „Padded“ dabeisteht */
+const THIN_NAME =
+  /fleece(?!.?(?:lined|lining))|\b(?:vest|gilet|waistcoat|cardigan|blazer|overshirt|shacket|trench|windbreaker|softshell)\b|\bshirt jacket|weste\b|strickjacke|surchemise|light.?weight|\brain/i;
+
+/** Wer etwas Warmes sucht, bekommt es zuerst; Fleecejacken und Westen kommen zuletzt (26.12.) */
+function warmFirst(list: Product[], query: ProductQuery): Product[][] {
+  const text = query.text ?? '';
+  if (query.slot !== 'outer' || !WARM.test(text) || THIN_NAME.test(text)) return [list];
+  const rank = ({ name }: Product) => (THIN_NAME.test(name.en) ? 2 : WARM_NAME.test(name.en) ? 0 : 1);
+  return [0, 1, 2].map((r) => list.filter((p) => rank(p) === r));
+}
+
 /** alle Shops, die für diesen Bereich brauchbare Fotos haben */
 const SHOE_SHOPS = Object.keys(SHOPS).filter((id) => SHOPS[id].shoes.length);
 const OTHER_SHOPS = Object.keys(SHOPS).filter((id) => SHOPS[id].clothes.length);
@@ -412,7 +431,8 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
         ...(colors.length ? [{ name: 'Color', values: colors }] : []),
       ];
       const catalog = {
-        query: query.text || query.type || query.slot,
+        // „warm padded jacket“ brachte viele Fleecejacken, „padded jacket“ kaum (26.12.)
+        query: (WARM.test(query.text ?? '') ? query.text!.replace(/\bwarm /i, '') : query.text) || query.type || query.slot,
         view: 'compact',
         context: CONTEXT,
         pagination: { limit: config.key ? PAGE : PAGE_KEYLESS },
@@ -449,7 +469,9 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
         .filter((p): p is Product => !!p && (!query.maxPrice || p.price <= query.maxPrice))
         // die zweite Seite wiederholt manchmal Teile der ersten
         .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i);
-      return directFirst(mixShops(products)).slice(0, query.limit ?? 30);
+      return warmFirst(products, query)
+        .flatMap((list) => directFirst(mixShops(list)))
+        .slice(0, query.limit ?? 30);
     },
   };
 }

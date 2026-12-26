@@ -128,6 +128,19 @@ describe('Suche', () => {
     expect(second).toEqual({ ...first, attributes: [gender] });
   });
 
+  it('warme Jacke gesucht: echte warme zuerst, Fleece und Westen zuletzt; sonst bleibt die Reihenfolge', async () => {
+    const names = ['Wool Fleece Jacket', 'Padded Vest', 'Field Jacket', 'Quilted Jacket', 'Fleece Lined Parka'];
+    const s = shopify(() => ({
+      products: names.map((title, i) => item({ title }, { id: `gid://shopify/ProductVariant/${i + 1}` })),
+    }));
+    const found = async (text: string) =>
+      (await shopifyProvider(s.config).search({ slot: 'outer', type: 'jacket', gender: 'men', text })).map((p) => p.id);
+    expect(await found("men's warm padded jacket")).toEqual(['sh-4', 'sh-5', 'sh-3', 'sh-1', 'sh-2']);
+    expect(s.calls.catalog[0].catalog.query).toBe("men's padded jacket");
+    // PER_SHOP: das fünfte Teil desselben Shops steht ohnehin hinten
+    expect(await found("men's field jacket")).toEqual(['sh-1', 'sh-2', 'sh-3', 'sh-4', 'sh-5']);
+    expect(await found("men's padded vest")).toEqual(['sh-1', 'sh-2', 'sh-3', 'sh-4', 'sh-5']);
+  });
   it('zu viele Anfragen: versucht es noch einmal', async () => {
     let n = 0;
     const s = shopify(() => (n++ < 2 ? 429 : { products: [item()] }));
