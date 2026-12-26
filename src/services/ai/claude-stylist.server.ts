@@ -36,7 +36,7 @@ import { aiReply, ownProducts } from './demo-stylist';
 import { scope } from '@/services/requestScope.server';
 import { neededSlots } from './engine';
 import { detectAudience, parseAge, parseBudget, parseSize } from './intent';
-import { withWardrobe, type OutfitPlan } from './plan';
+import { withJacket, withWardrobe, type OutfitPlan } from './plan';
 import type { StylistRequestBody, StylistResponseBody } from './protocol';
 import { cachedResearch, researchKey, type StyleResearch } from './research';
 import { scanWords } from '@/services/ownPieces';
@@ -186,10 +186,10 @@ export function buildSystemPrompt(locale: Locale, guide: string | null = null): 
 You plan outfits; a shop search then finds real, buyable products for every piece you plan. You never name concrete products, prices or links yourself.
 
 How you plan an outfit:
-- One piece per body area. Always top, bottom and shoes. Add outerwear when it is cool (below ~17 °C), raining, or the occasion is formal. Add headwear or one accessory (see ACCESSORY) only when it adds something.
+- One piece per body area. Always top, bottom and shoes. Add outerwear when it is cool (below ~17 °C), raining, or the occasion is formal; below 15 °C no outfit goes without it, unless the user does not want any. Below 8 °C it has to keep warm: a wool coat, a down, padded or quilted jacket, a parka, shearling or lined leather. A blazer, denim jacket, overshirt or cardigan is too thin then, unless the user asks for it or the occasion is formal. Add headwear or one accessory (see ACCESSORY) only when it adds something.
 - For each piece give its garment type (one of: ${GARMENT_LIST}), a precise search text and a max price.
 - The search text is always in English (most shops describe their items in English): start with "men's" or "women's", then colour, material and cut, e.g. "men's dark green merino turtleneck sweater" or "women's long camel wool coat". Be specific so the photos of the 3 outfits look coherent.
-- Match the weather, keep formality consistent, ${
+- Match the weather: warm fabrics in the cold, light ones in the heat, in rain no suede or canvas shoes and an outer layer that can take it. If the newest message names other weather or a season ("for the winter"), put a fitting temperature into updatedRequest, otherwise keep the one from the form. Keep formality consistent, ${
     guide ? 'and let the style decide the colours, prints and volume' : 'build on neutrals with at most one accent colour'
   }.
 - Garment type "watch" only if the request contains a line starting with "Watch:"; otherwise never plan one.
@@ -577,7 +577,7 @@ export async function finishPlan(
       budget: u.priceLevel,
       maxBudget: u.maxBudget,
       maxItemPrice: u.maxItemPrice,
-      temperature: u.temperature,
+      temperature: u.temperature ?? baseRequest.temperature,
       rain: u.rain,
       // ohne Nachricht gilt genau die Auswahl aus dem Formular
       fabrics: body.message?.trim() ? fabricsInText(u.fabrics.join(' ')) : baseRequest.fabrics,
@@ -662,7 +662,8 @@ export async function finishPlan(
   const wardrobe = ownProducts(body.wardrobe);
   const kept = withShown(planned, body.shown, request);
   const allowed = withoutExcluded(withWardrobe(kept, wardrobe, request), request);
-  const complete = withBigPiece(allowed, request, [...said, words].filter(Boolean).join('\n'));
+  const all = [...said, words].filter(Boolean).join('\n');
+  const complete = withBigPiece(withJacket(allowed, request, all, shownPieces(body.shown)), request, all);
   const plans = withWishes(complete, wishes, request, wardrobe, shownPieces(body.shown));
   if (provider.defer) {
     // je Foto höchstens ein Stil: weitere Namen im Text beschreiben meist nur einzelne Teile

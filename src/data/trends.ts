@@ -80,7 +80,13 @@ export const TRENDS: Record<StyleId, { both: Pool; women?: Pool; men?: Pool }> =
   },
   smartcasual: {
     both: {
-      outer: ['jacket|Overshirt Wolle beige', 'blazer|Blazer unstrukturiert navy', 'jacket|Harrington Jacke'],
+      outer: [
+        'jacket|Overshirt Wolle beige',
+        'blazer|Blazer unstrukturiert navy',
+        'jacket|Harrington Jacke',
+        'coat|Wollmantel grau',
+        'jacket|Steppjacke navy',
+      ],
       top: [
         'shirt|Oxford Hemd weiß',
         'sweater|Strickpullover Merino navy',
@@ -100,7 +106,7 @@ export const TRENDS: Record<StyleId, { both: Pool; women?: Pool; men?: Pool }> =
   sporty: {
     both: {
       head: ['cap|Sport Cap schwarz'],
-      outer: ['jacket|Trainingsjacke retro', 'jacket|Windbreaker', 'jacket|Fleecejacke'],
+      outer: ['jacket|Trainingsjacke retro', 'jacket|Windbreaker', 'jacket|Fleecejacke', 'jacket|Winterjacke mit Kapuze schwarz'],
       top: ['tshirt|Funktionsshirt', 'hoodie|Hoodie Zip grau', 'sweater|Sweatshirt Rundhals grau'],
       bottom: ['trousers|Jogginghose schwarz', 'shorts|Sportshorts schwarz', 'trousers|Trackpants'],
       shoes: ['sneakers|ASICS GEL-1130', 'sneakers|Laufschuh', 'sneakers|New Balance 530', 'sneakers|Onitsuka Tiger Mexico 66'],
@@ -125,7 +131,7 @@ export const TRENDS: Record<StyleId, { both: Pool; women?: Pool; men?: Pool }> =
   boho: {
     both: {
       head: ['bucket|Hut Stroh'],
-      outer: ['jacket|Wildlederjacke braun', 'jacket|Strickjacke grob'],
+      outer: ['jacket|Wildlederjacke braun', 'jacket|Strickjacke grob', 'jacket|Lammfelljacke braun', 'coat|Wollmantel camel'],
       top: ['shirt|Leinenhemd creme', 'sweater|Häkel Pullover', 'shirt|Bluse bestickt'],
       bottom: ['trousers|Leinenhose weit creme', 'jeans|Flared Jeans'],
       shoes: ['boots|Cowboy Boots braun', 'boots|Wildleder Stiefeletten', 'sneakers|Sneaker Wildleder beige'],

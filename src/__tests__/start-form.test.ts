@@ -17,7 +17,7 @@ import {
   type GarmentType,
   type OutfitRequest,
 } from '@/services/types';
-import { withWeather } from '@/services/weather';
+import { seasonTemperature, withWeather } from '@/services/weather';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -170,7 +170,8 @@ describe('Wetter', () => {
     const trip = { place: 'Rom', month: 7, temperature: 30, rain: false };
     expect(await withWeather(req({ temperature: 5, rain: true, trip }))).toMatchObject({ temperature: 5, rain: true });
     expect(await withWeather(req({ trip }))).toMatchObject({ temperature: 30, rain: false });
-    expect(await withWeather(req())).toMatchObject({ temperature: null });
+    // ohne Standort gilt die Jahreszeit (Davin 26.12.: im Winter kam sonst keine Jacke)
+    expect(await withWeather(req())).toMatchObject({ temperature: seasonTemperature(), rain: false });
   });
 
   const hours = (day: string, temperature: number, wet: boolean) =>

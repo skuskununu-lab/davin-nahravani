@@ -6,7 +6,7 @@
  *  - eigene Teile aus dem Schrank sind in jedem Outfit dabei
  */
 import { GARMENTS } from '@/data/garments';
-import { describeOutfit, newId, sortItems } from '@/services/ai/engine';
+import { describeOutfit, needsJacket, newId, sortItems } from '@/services/ai/engine';
 import { fitsAudience } from '@/services/ai/intent';
 import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
 import { closest, meets, wishText, type Wish } from '@/services/ai/wishes';
@@ -227,6 +227,8 @@ export interface FulfillContext {
   diag?: FulfillDiag;
   /** das im Chat verlangte Teil gibt es so nicht: dann das ähnlichste dieser Art (s. fulfillInBudget) */
   looseWish?: boolean;
+  /** es ist keine passende Jacke zu finden: dann auch bei Kälte ohne (die App sagt es dazu) */
+  withoutJacket?: boolean;
   /** Server: fehlgeschlagene Suchen DIESER Anfrage (nur zur Fehlersuche, kommt in die Server-Antwort) */
   searchErrors?: string[];
   /** App: Zeitmessung dieser Outfit-Anfrage (timing.ts) – ändert am Ergebnis nichts */
@@ -541,6 +543,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         must ? wishText(must, request.gender, type) : plainText(request.gender, type),
       ]),
     ].filter((t) => t !== query);
+  // bei Kälte oder Regen gehört die geplante Jacke fest dazu (Davin 26.12.); vorher fiel sie ohne passendes Foto still weg
+  const jacket = !ctx.withoutJacket && needsJacket(request);
+  const isRequired = (p: PlanPiece) => REQUIRED.includes(p.slot) || !!p.must || (jacket && p.slot === 'outer');
   const searchOne = async (key: string, piece: PlanPiece) => {
     let found = await search(piece, piece.query);
     // nichts nah am Wunschpreis: einmal ab der untersten Grenze der Preisklasse
@@ -549,7 +554,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const texts = simplerTexts(piece);
     if (!found.length && piece.minPrice && piece.type !== 'watch' && !isBig(piece))
       found = await search(wider, piece.query);
-    if (!found.length && (REQUIRED.includes(piece.slot) || piece.must)) {
+    if (!found.length && isRequired(piece)) {
       // zweiter Versuch mit einfacherem Suchtext, zuletzt nur mit der Art
       for (const text of texts) if (!found.length) found = await search(wider, text);
     }
@@ -625,10 +630,11 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   // nie etwas Unpassendes auffüllen – dann lieber weniger Outfits)
   const closed = closedSlots(request);
   const wishedSlots = [...new Set(normalized.flatMap(({ pieces }) => pieces.filter((p) => p.must).map((p) => p.slot)))];
+  const boughtSlots = normalized.flatMap(({ pieces }) => pieces.filter((p) => !p.ownItemId && isRequired(p)).map((p) => p.slot));
   const required = [
     ...REQUIRED.filter((s) => !closed.includes(s)),
-    // … und was die Person im Chat verlangt hat
-    ...wishedSlots.filter((s) => !REQUIRED.includes(s)),
+    // … und was die Person im Chat verlangt hat, bei Kälte auch die Jacke
+    ...[...new Set(boughtSlots)].filter((s) => !REQUIRED.includes(s)),
   ];
   /** geprüfte Teile zuerst (mit dem geprüften Foto), Schuhe nach Winkel; ungeprüfte nur in der Tausch-Liste */
   const cleanFor =
@@ -1047,7 +1053,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         // (Schuhe nicht: ein neuer Treffer hätte kein geprüftes Paar-Foto)
         .filter(
           ([key, piece]) =>
-            (REQUIRED.includes(piece.slot) || piece.must) &&
+            isRequired(piece) &&
             piece.slot !== 'shoes' &&
             !(results.get(key) ?? []).some((p) => okIds.has(p.id)),
         )
@@ -1316,21 +1322,28 @@ const MOST_SEARCHES = 40;
 /**
  * Das Budget wird nie überschritten (Davin 26.12.: „Wenn kein passendes Outfit innerhalb des Budgets möglich ist, soll
  * keines angezeigt werden“, das ersetzt das nächstgünstige Outfit vom 25.12.). Gibt es das im Chat verlangte Teil im
- * Budget nicht genau so, kommt das ähnlichste dieser Art (die App schreibt das dazu). Ohne neuen KI-Aufruf.
+ * Budget nicht genau so, kommt das ähnlichste dieser Art (die App schreibt das dazu). Genauso, wenn für den Winter keine
+ * Jacke zu finden ist: dann ohne. Ohne neuen KI-Aufruf.
  */
 export async function fulfillInBudget(plans: OutfitPlan[], context: FulfillContext): Promise<Outfit[]> {
   const diag = context.diag ?? emptyDiag();
   const { provider, only } = sparingSearches(context.provider, MOST_SEARCHES);
   const ctx = { ...context, provider, diag };
-  const outfits = await fulfillPlans(plans, ctx);
-  const wished = plans.some((plan) => plan.pieces.some((p) => p.must));
+  let outfits = await fulfillPlans(plans, ctx);
+  const wished = plans.flatMap((plan) => plan.pieces.filter((p) => p.must).map((p) => p.slot));
+  const onlyJacket = () => !outfits.length && diag.missing?.join() === 'outer' && !wished.includes('outer');
+  const again = (more: Pick<FulfillContext, 'looseWish' | 'withoutJacket'>) => {
+    // was schon da ist, reicht: neu gesucht wird nur, was fehlt
+    only(diag.missing?.length ? diag.missing : null);
+    diag.missing = diag.tooDear = diag.fewPieces = undefined;
+    return fulfillPlans(plans, { ...ctx, ...more });
+  };
   // Suche oder Foto-Prüfung nicht erreichbar, oder alles zu billig: am Wunsch liegt es dann nicht
   const reason = emptyReason(diag);
   const down = reason === 'search' || (reason === 'photos' && !diag.tooDear);
   // … genauso, wenn es genau so nur über dem Budget geht: dann steht das da, statt etwas anderes zu zeigen
-  if (outfits.length || !wished || diag.tooCheap || diag.cheapest || down) return outfits;
-  // was schon da ist, reicht: neu gesucht wird nur, was fehlt
-  only(diag.missing?.length ? diag.missing : null);
-  diag.missing = diag.tooDear = undefined;
-  return fulfillPlans(plans, { ...ctx, looseWish: true });
+  const looseWish = !outfits.length && !!wished.length && !onlyJacket() && !diag.tooCheap && !diag.cheapest && !down;
+  if (looseWish) outfits = await again({ looseWish });
+  if (onlyJacket()) outfits = await again({ looseWish, withoutJacket: true });
+  return outfits;
 }

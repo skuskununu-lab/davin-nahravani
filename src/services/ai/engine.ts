@@ -203,6 +203,15 @@ export function neededSlots(req: OutfitRequest): Slot[] {
   return slots.filter((s) => !closed.includes(s));
 }
 
+/**
+ * Hier geht es nicht ohne Jacke oder Mantel (Davin 26.12.: „nur ein Pullover, obwohl Winter ist“): bei Kälte, und bei Regen,
+ * solange es nicht warm ist. Außer die Person hat Jacken ausgeschlossen.
+ */
+export function needsJacket(req: OutfitRequest): boolean {
+  const t = req.temperature;
+  return t !== null && (t < 15 || (req.rain && t < 20)) && !closedSlots(req).includes('outer');
+}
+
 /** Teile, die bei bestimmten Temperaturen keinen Sinn ergeben. */
 export function allowedForWeather(p: Product, req: OutfitRequest): boolean {
   const t = req.temperature;

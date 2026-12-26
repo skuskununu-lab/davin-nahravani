@@ -9,7 +9,7 @@
  */
 import { GARMENTS } from '@/data/garments';
 import { trendPlan } from '@/services/ai/plan';
-import { emptyDiag, emptyReason, fulfillPlans } from '@/services/products/fulfill';
+import { emptyDiag, emptyReason, fulfillInBudget } from '@/services/products/fulfill';
 import { completeLook } from '@/services/products/pieceKind';
 import { wholeOutfit } from '@/services/products/substitute';
 import { turnedPhoto } from '@/services/products/photoVerdicts';
@@ -25,13 +25,14 @@ import { harmonyScore } from '@/utils/colorHarmony';
 
 // v3: Schuhe nur von vorne (Regel 6j) – ältere gespeicherte Outfits des Tages nicht mehr zeigen
 // v4: mit Wetter-Stufe (Davin 20.12.)
+// v5: bei Kälte nie ohne Jacke (Davin 26.12.)
 /** Heutiges Datum nach der Uhr des Handys (nicht UTC: sonst wechselt das Outfit des Tages in Berlin erst um 1 Uhr) */
 export function localDay(d = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const key = (day: string, gender: string) => `ob.daily.v4.${day}.${gender}`;
+const key = (day: string, gender: string) => `ob.daily.v5.${day}.${gender}`;
 const poolKey = (gender: string) => `ob.daily.pool.v1.${gender}`;
 const shownKey = (gender: string) => `ob.daily.shown.v1.${gender}`;
 
@@ -337,7 +338,7 @@ async function dailyFor(
     // keine Stile gewählt → den gelernten Lieblingsstil nehmen (sonst bleibt es bei der Auswahl des Nutzers)
     const learned = !request.styles.length && taste && taste.events >= 3 ? (topPreferences(taste, 1).styles as StyleId[]) : [];
     const plans = trendPlan(learned.length ? { ...request, styles: learned } : request, { locale, seed, count: 1 }).slice(0, 1);
-    const [fresh] = await fulfillPlans(plans, {
+    const [fresh] = await fulfillInBudget(plans, {
       request,
       provider: remoteProvider(),
       locale,

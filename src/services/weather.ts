@@ -33,6 +33,14 @@ export interface BrightSkyHour {
   condition: string | null;
 }
 
+/** Mittel je Monat über Tag und Nacht in Deutschland, 1991–2020 (Deutscher Wetterdienst) */
+const MONTH_MEANS = [0.9, 1.5, 4.6, 9.0, 13.1, 16.4, 18.3, 18.0, 13.8, 9.4, 4.8, 1.8];
+/** so viel wärmer als im Mittel über Tag und Nacht ist es etwa am Tag */
+export const WARMER_BY_DAY = 3;
+
+/** so warm ist es am Tag um diese Jahreszeit etwa */
+export const seasonTemperature = (at = new Date()) => Math.round(MONTH_MEANS[at.getMonth()] + WARMER_BY_DAY);
+
 const CACHE_KEY = 'ob.weather.v1';
 const CACHE_MS = 3 * 60 * 60 * 1000;
 const WET = new Set(['rain', 'sleet', 'hail', 'thunderstorm']);
@@ -83,13 +91,16 @@ export async function locationState(): Promise<'granted' | 'ask' | 'denied'> {
 
 /**
  * Wetter grundsätzlich automatisch (Davin 26.12.): selbst eingestellt geht vor, dann die Reise, sonst hier und heute.
+ * Ohne Standort oder Netz gilt die Jahreszeit: vorher kam dann im Winter ein Outfit ohne Jacke.
  * Wartet nie lange darauf (die Startseite hat das Wetter meist schon geholt), fragt nie nach dem Standort.
  */
 export async function withWeather(req: OutfitRequest): Promise<OutfitRequest> {
   if (req.temperature !== null) return req;
   if (req.trip) return { ...req, temperature: req.trip.temperature, rain: req.trip.rain };
   const now = await withTimeout(localWeather(), QUICK_MS);
-  return now ? { ...req, temperature: now.temperature, rain: req.rain || now.kind !== 'dry' } : req;
+  return now
+    ? { ...req, temperature: now.temperature, rain: req.rain || now.kind !== 'dry' }
+    : { ...req, temperature: seasonTemperature() };
 }
 
 /** Datum in Ortszeit (nicht UTC – sonst wäre zwischen 0 und 1 Uhr nachts noch „gestern“) */

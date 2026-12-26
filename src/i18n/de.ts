@@ -161,7 +161,7 @@ const de = {
     auto: 'Automatisch',
     manual: 'Manuell',
     trip: 'Reise',
-    autoNone: 'Passend zur Jahreszeit',
+    autoNone: 'Passend zur Jahreszeit, etwa {{temp}} °C',
     manualLine: 'Selbst eingestellt: {{weather}}',
     place: 'Wohin geht es? z. B. Rom',
     soon: 'Nächste Tage',
@@ -428,6 +428,8 @@ const de = {
       'Diesmal ist es nur {{count}} Outfit. Für mehr habe ich nicht genug verschiedene passende Teile mit gutem Foto gefunden, und nichts kommt doppelt vor.',
     fewPieces_other:
       'Diesmal sind es nur {{count}} Outfits. Für mehr habe ich nicht genug verschiedene passende Teile mit gutem Foto gefunden, und nichts kommt doppelt vor.',
+    noJacket:
+      'Eine passende Jacke habe ich dafür gerade nicht gefunden. Zieh am besten eine eigene darüber oder schreib mir im Chat, welche du suchst.',
     chosenTooDear:
       'Deine gewählten Teile kosten zusammen {{total}}, dein Budget liegt bei {{max}}. Für den Rest des Outfits reicht das nicht. Erhöhe das Budget oder wähle ein Teil weniger.',
     chosenNoRest:

@@ -5,6 +5,7 @@
  */
 import type { AiTokens } from './aiCost';
 import { aiReply, demoReply, demoStylist, ownProducts, productSourceNotice, quoted } from './demo-stylist';
+import { needsJacket } from './engine';
 import { postApi } from '@/services/api';
 import { blockedByQuota, giveBackRound, quotaFromResponse, quotaRefused, readQuota, setQuota } from '@/services/quota';
 import { earlySearches } from '@/services/products/early';
@@ -16,7 +17,7 @@ import { classFloor, CLOTHES_MAX, euroText } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
 import { addAi, addStep, finishTrace, markSince, newTrace, reasonOf, type Trace } from '@/services/timing';
 import { currentPhoto, photoVerdictKey, ProductSourceError, strictPhoto, withoutMark, type ProductProvider } from '@/services/products/types';
-import { type Outfit, type Product } from '@/services/types';
+import { type Outfit, type Product, type Slot } from '@/services/types';
 import { loadJson, saveJson } from '@/state/storage';
 
 import type { PlannedLook, StylistRequestBody, StylistResponseBody } from './protocol';
@@ -264,6 +265,10 @@ async function completeDeferred(
       tryBudget = Math.ceil(diag.tooCheap || diag.cheapest || request.maxBudget || 0) || undefined;
     suggestions = [i18n.t('chat.retry', { lng: locale }), ...(suggestions ?? [])];
   }
+  // bei Kälte ohne die geplante Jacke, weil keine passende zu finden war (Davin 26.12.)
+  const wear = (list: { slot: Slot }[]) => list.some((p) => p.slot === 'outer');
+  if (needsJacket(request) && plans.some((plan) => wear(plan.pieces)) && outfits.some((o) => !wear(o.items)))
+    notice ??= i18n.t('results.noJacket', { lng: locale });
   // weniger als drei Outfits, weil nichts doppelt kommt (Davin 24.12.): das steht ehrlich dabei
   // (liegen sie über dem Budget, steht schon das da)
   if (outfits.length && diag.fewPieces && outfits[0].budget?.ok !== false)

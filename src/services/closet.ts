@@ -7,7 +7,8 @@
  *  2. Ist die KI erreichbar, stellt sie die 3 Outfits wie eine Stylistin zusammen (nur Text, keine Fotos → sehr günstig).
  *     Ungültige oder unstimmige KI-Antworten ersetzt Schritt 1.
  */
-import { allowedForWeather, newId, scoreProduct, seededRandom, sortItems, targetFormality } from '@/services/ai/engine';
+import { allowedForWeather, needsJacket, newId, scoreProduct, seededRandom, sortItems, targetFormality } from '@/services/ai/engine';
+import { avoidedTypes } from '@/services/ai/intent';
 import { postApi } from '@/services/api';
 import { closedSlots, isExcluded } from '@/services/exclude';
 import { ownTraits, scanWords } from '@/services/ownPieces';
@@ -288,6 +289,7 @@ export async function buildClosetOutfits(
   const shortId = new Map(pieces.map((p, i) => [p.id, `i${i + 1}`]));
   const byShort = new Map<string, Product>(pieces.map((p, i) => [`i${i + 1}`, p]));
   const ownStyle = !!req.styleText?.trim();
+  const note = [req.extra, req.note, req.preferences?.notes].filter(Boolean).join('. ') || undefined;
   const plans =
     opts.useAi === false
       ? null
@@ -313,7 +315,7 @@ export async function buildClosetOutfits(
             styleText: req.styleText,
             temperature: req.temperature,
             rain: req.rain,
-            note: [req.extra, req.note, req.preferences?.notes].filter(Boolean).join('. ') || undefined,
+            note,
             colors: req.colors,
           },
           ...(opts.taste && !ownStyle && { taste: topPreferences(opts.taste) }),
@@ -323,19 +325,20 @@ export async function buildClosetOutfits(
             .flatMap((ids) => (ids.every((id) => shortId.has(id)) ? [ids.map((id) => shortId.get(id)!)] : [])),
         });
 
+  // ein Outfit ohne Schuhe ist kein Outfit (Regel 6i), im Winter auch keins ohne Jacke (Davin 26.12.): hat die KI sie
+  // vergessen, kommen die passendsten aus dem Schrank dazu
+  const jacket = needsJacket(req) && !avoidedTypes(note).includes('jacket');
+  const musts: Slot[] = jacket ? ['shoes', 'outer'] : ['shoes'];
   const fromAi = (plans ?? []).slice(0, COUNT + 2).flatMap((plan) => {
     let items = validAiItems(Array.isArray(plan.itemIds) ? plan.itemIds : [], byShort);
-    // ein Outfit ohne Schuhe ist kein Outfit (Regel 6i): hat der Schrank Schuhe, kommen die passendsten dazu
-    if (items && !items.some((p) => p.slot === 'shoes')) {
-      const shoe = bestAddition(
-        pieces.filter((p) => p.slot === 'shoes'),
-        items,
-        req,
-        opts.taste,
-      );
-      if (shoe) items = sortItems([...items, shoe]);
-    }
     if (!items) return [];
+    for (const slot of musts) {
+      if (items.some((p) => p.slot === slot)) continue;
+      const all = pieces.filter((p) => p.slot === slot);
+      const warm = slot === 'outer' ? all.filter((p) => allowedForWeather(p, req)) : [];
+      const extra = bestAddition(warm.length ? warm : all, items, req, opts.taste);
+      if (extra) items = sortItems([...items, extra]);
+    }
     const fallback = localText(items, locale);
     const title = (plan.title ?? '').trim().slice(0, 60) || fallback.title;
     const why = (plan.why ?? '').trim().slice(0, 220) || fallback.why;

@@ -8,7 +8,7 @@ import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 
 import type { Trip } from './types';
-import { isWet, withTimeout, type BrightSkyHour } from './weather';
+import { isWet, WARMER_BY_DAY, withTimeout, type BrightSkyHour } from './weather';
 
 const STEP_MS = 8000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -16,8 +16,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DAYS = 7;
 /** ab so viel Niederschlag am Tag (mm, Monatsmittel) gilt ein Monat als regnerisch */
 const RAINY_MONTH = 4;
-/** so viel wärmer als im Mittel über Tag und Nacht ist es etwa am Tag */
-const WARMER_BY_DAY = 3;
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 async function getJson<T>(url: string): Promise<T | null> {

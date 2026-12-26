@@ -43,7 +43,7 @@ import { liveDailyOutfit, localDay, weatherBucket } from '@/services/daily';
 import { outfitTotal } from '@/services/products/budget';
 import { withStyleWords } from '@/services/niches';
 import { EXTRA_MAX, missingFields, STYLE_TEXT_MAX, type Audience, type OccasionId, type Outfit } from '@/services/types';
-import { localWeather, locationState, type LocalWeather } from '@/services/weather';
+import { localWeather, locationState, seasonTemperature, type LocalWeather } from '@/services/weather';
 import { quotaHit, useQuota } from '@/services/quota';
 import { track } from '@/services/stats';
 import { isRealAi, useApp } from '@/state/AppState';
@@ -326,7 +326,8 @@ export default function HomeScreen() {
     setNoWeather(!w && state === 'granted');
     if (w) setWeather(w);
   };
-  const dailyTemperature = weather ? weather.temperature : request.temperature;
+  const season = seasonTemperature(now);
+  const dailyTemperature = weather ? weather.temperature : (request.temperature ?? season);
   const dailyRain = weather ? weather.kind !== 'dry' : request.rain;
   const dailyWeatherKey = weatherBucket(dailyTemperature, dailyRain);
 
@@ -377,6 +378,7 @@ export default function HomeScreen() {
         .filter(Boolean)
         .join(' · ')
     : null;
+  const autoText = weatherLine ?? t('weather.autoNone', { temp: season });
   // Womit die KI rechnet: selbst eingestellt, Reise oder das Wetter hier und heute
   const weatherBy = weatherMode(request);
   const canAsk = weatherBy === 'auto' && !weather && locState === 'ask';
@@ -391,7 +393,7 @@ export default function HomeScreen() {
             t(request.trip.month ? `weather.month_${request.trip.month}` : 'weather.soon'),
             degrees(request.trip.temperature, request.trip.rain),
           ].join(' · ')
-        : (weatherLine ?? t('weather.autoNone'));
+        : autoText;
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <KeyboardAwareScrollView
@@ -707,7 +709,7 @@ export default function HomeScreen() {
                 </Section>
 
                 <Section label={t('home.weather')}>
-                  <WeatherPicker value={request} onChange={updateRequest} autoText={weatherLine ?? t('weather.autoNone')} />
+                  <WeatherPicker value={request} onChange={updateRequest} autoText={autoText} />
                 </Section>
 
                 <Section label={t('home.aboutYou')}>

@@ -187,7 +187,7 @@ it('Suche nicht erreichbar → leere Auswahl statt Absturz', async () => {
 
 it('getauschtes Teil im Outfit des Tages wird für heute gemerkt, andere Outfits ändern nichts', async () => {
   const day = localDay();
-  const k = `ob.daily.v4.${day}.men`;
+  const k = `ob.daily.v5.${day}.men`;
   const o = daily();
   await AsyncStorage.setItem(k, JSON.stringify({ ctx: 'cool', outfit: o, built: false }));
   const swapped = { ...o, items: [piece('t2', 'top', 'sweater'), o.items[1], o.items[2]] };

@@ -163,7 +163,7 @@ const en: Translation = {
     auto: 'Automatic',
     manual: 'Manual',
     trip: 'Trip',
-    autoNone: 'To suit the season',
+    autoNone: 'To suit the season, about {{temp}} °C',
     manualLine: 'Set by you: {{weather}}',
     place: 'Where to? e.g. Rome',
     soon: 'Next few days',
@@ -428,6 +428,8 @@ const en: Translation = {
       'Only {{count}} outfit this time. I did not find enough different matching pieces with a good photo, and nothing appears twice.',
     fewPieces_other:
       'Only {{count}} outfits this time. I did not find enough different matching pieces with a good photo, and nothing appears twice.',
+    noJacket:
+      'I could not find a fitting jacket for this right now. Best wear one of your own over it, or tell me in the chat which one you are looking for.',
     chosenTooDear:
       'The pieces you picked cost {{total}} together, your budget is {{max}}. That is not enough for the rest of the outfit. Raise the budget or pick one piece less.',
     chosenNoRest:

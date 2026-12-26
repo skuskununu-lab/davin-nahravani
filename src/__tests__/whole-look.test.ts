@@ -234,7 +234,7 @@ const GOOD: [Product['slot'], Kind, string][] = [
   ['bottom', 'bottom', 'Straight Hose'],
   ['shoes', 'shoes', 'Chelsea Boots Wildleder'],
 ];
-const dailyKey = `ob.daily.v4.${DAY}.men`;
+const dailyKey = `ob.daily.v5.${DAY}.men`;
 const save = (outfit: Outfit, built: boolean | number = false) => AsyncStorage.setItem(dailyKey, JSON.stringify({ ctx: 'x', outfit, built }));
 
 describe('falsche Teile in der Suche', () => {
@@ -395,10 +395,10 @@ describe('gespeichertes Outfit des Tages', () => {
     expect(calls.search).toBe(0);
   });
   it('alte Tage werden weggeräumt', async () => {
-    await AsyncStorage.setItem('ob.daily.v4.2026-12-20.men', '{}');
+    await AsyncStorage.setItem('ob.daily.v5.2026-12-20.men', '{}');
     await save(stored('gut', GOOD));
     await liveDailyOutfit(request, 'de', DAY);
-    expect((await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('ob.daily.v4.'))).toEqual([dailyKey]);
+    expect((await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('ob.daily.v5.'))).toEqual([dailyKey]);
   });
   it('alles gut und lieferbar: das Outfit bleibt, mit aktuellem Preis', async () => {
     await save(stored('gut', GOOD));
