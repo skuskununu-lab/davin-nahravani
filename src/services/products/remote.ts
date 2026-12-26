@@ -25,6 +25,8 @@ import {
 } from './types';
 
 const SEARCH_TIMEOUT_MS = 15_000;
+const RATE_RETRIES = 2;
+const RATE_WAIT_MS = 1_000;
 const PHOTO_TIMEOUT_MS = 30_000;
 /** Lager nachsehen darf ein Outfit nie lange aufhalten: danach gilt der Stand der Suche */
 const STOCK_TIMEOUT_MS = 5_000;
@@ -75,10 +77,18 @@ export function remoteProvider(trace?: Trace): ProductProvider {
     async search(query: ProductQuery): Promise<Product[]> {
       let data: { products?: Product[]; error?: { reason?: ProductSourceError['reason']; message?: string } };
       photoCheckStats.searches++;
-      noteSearch();
+      const ask = () => {
+        noteSearch();
+        return post<typeof data>('/api/search', { query }, SEARCH_TIMEOUT_MS, trace);
+      };
       try {
         data = await measure(trace, trace?.phase === 'nachsuche' ? 'nachsuche' : 'search', async () => {
-          const d = await post<typeof data>('/api/search', { query }, SEARCH_TIMEOUT_MS, trace);
+          let d = await ask();
+          // zu viele Suchen auf einmal: etwas versetzt noch einmal fragen, statt das Teil leer zu lassen
+          for (let again = 0; d.error?.reason === 'rate' && again < RATE_RETRIES; again++) {
+            await new Promise((r) => setTimeout(r, RATE_WAIT_MS * (1 + Math.random())));
+            d = await ask();
+          }
           if (d.error) throw new ProductSourceError(d.error.reason ?? 'http', d.error.message ?? 'bad response');
           return d;
         });

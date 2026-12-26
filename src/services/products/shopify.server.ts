@@ -20,6 +20,7 @@ const TOKEN_ENDPOINT = 'https://api.shopify.com/auth/access_token';
 const TOKEN_MS = 50 * 60 * 1000;
 /** mehr geht nicht: 10 Abrufe je Server-Anfrage, für Suchen 6 (subrequests.server.ts) */
 const RETRIES = 4;
+const RETRY_AFTER_MAX_MS = 2000;
 /**
  * Sagt Shopify, welche Funktionen die App nutzt (public/ucp/profile.json). Shopify ruft die Adresse ab und antwortet sonst
  * nicht: SHOPIFY_PROFILE hilft beim Prüfen, solange die Datei noch nicht online ist.
@@ -107,7 +108,10 @@ export async function catalogCall<T>(
   let res = await ask();
   // Shopify erlaubt 5 Abfragen pro Sekunde (alle Nutzer zusammen), eine Runde sucht 13-mal → etwas versetzt neu versuchen
   for (let attempt = 1; res.status === 429 && attempt <= RETRIES; attempt++) {
-    await new Promise((r) => setTimeout(r, (config.retryDelayMs ?? 400) * (1 + Math.random())));
+    const asked = Number(res.headers.get('Retry-After')) * 1000 || 0;
+    // so lange zu warten lohnt hier nicht: die App fragt später selbst noch einmal (remote.ts)
+    if (asked > RETRY_AFTER_MAX_MS) break;
+    await new Promise((r) => setTimeout(r, Math.max(asked, (config.retryDelayMs ?? 400) * (1 + Math.random()))));
     res = await ask();
   }
   if (res.status === 401 || res.status === 403) {
@@ -371,7 +375,9 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
       }
       const products = hit.products
         .map((p) => fromShopify(p, query))
-        .filter((p): p is Product => !!p && (!query.maxPrice || p.price <= query.maxPrice));
+        .filter((p): p is Product => !!p && (!query.maxPrice || p.price <= query.maxPrice))
+        // die zweite Seite wiederholt manchmal Teile der ersten
+        .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i);
       return directFirst(mixShops(products)).slice(0, query.limit ?? 30);
     },
   };

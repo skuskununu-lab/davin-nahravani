@@ -4,6 +4,7 @@
  */
 import { applyFresh, fetchFresh, forgetFresh, needsRefresh, type Fresh } from '@/services/products/fresh';
 import { postApi } from '@/services/api';
+import { fulfillPlans } from '@/services/products/fulfill';
 import { remoteProvider } from '@/services/products/remote';
 import {
   forgetSearches,
@@ -16,8 +17,9 @@ import {
 } from '@/services/products/shopify.server';
 import { activeSources, knownId, liveProducts, refreshLive } from '@/services/products/sources.server';
 import type { ProductQuery } from '@/services/products/types';
+import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
-import type { Product } from '@/services/types';
+import { defaultRequest, type Product } from '@/services/types';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -53,7 +55,7 @@ const item = (over: Partial<ShopifyProduct> = {}, variant: Record<string, unknow
 });
 
 /** antwortet wie Shopify: Zugang, dann eine Antwort je Abfrage (Zahl = nur dieser Fehler-Code) */
-function shopify(answer: (tool: string, catalog: { id?: string }, url: string) => unknown) {
+function shopify(answer: (tool: string, catalog: Record<string, any>, url: string) => unknown) {
   const calls = { login: 0, catalog: [] as { url: string; tool: string; auth: boolean; catalog: Record<string, any> }[] };
   const fetchImpl = (async (url: string, init: { body: string; headers: Record<string, string> }) => {
     if (String(url).includes('access_token')) {
@@ -327,4 +329,88 @@ describe('App', () => {
 it('Schuhe behalten Damen oder Herren in der Nummer', () => {
   const p = fromShopify(item({ title: 'White Leather Sneakers' }), shoes);
   expect(p?.id).toBe('sh-m14798488.111');
+});
+
+// steht hinten: das Limit pro Sekunde zählt sonst Abfragen aus diesen Runden in den anderen Tests mit
+describe('eine ganze Runde ohne Schlüssel', () => {
+  const word = (n: number) => `Mx${String(n).replace(/\d/g, (d) => 'abcdefghij'[+d])}x`;
+  const PIECES = { sweater: 'top', trousers: 'bottom', loafers: 'shoes' } as const;
+  const plan = (color: string) => ({
+    title: '',
+    description: '',
+    pieces: Object.entries(PIECES).map(([type, slot]) => ({ type: type as keyof typeof PIECES, slot, query: `men's ${color} ${type}`, maxPrice: null })),
+  });
+  /** alle Suchen einer Art finden dieselben 14 Teile, die zweite Seite wiederholt 6 davon; mit neuer Größe = neuer Nummer */
+  const find = ({ query = '', pagination }: { query?: string; pagination?: { cursor?: string } }) => {
+    const kind = Object.keys(PIECES).findIndex((t) => query.includes(t));
+    const other = query.includes('grey') ? 500 : 0;
+    const from = pagination?.cursor ? 4 : 0;
+    return {
+      products: Array.from({ length: 10 }, (_, i) => {
+        const n = 100 * (kind + 1) + from + i;
+        return item(
+          { title: `${word(n)} ${Object.keys(PIECES)[kind]}`, media: [{ type: 'image', url: photo(n) }] },
+          { id: `gid://shopify/ProductVariant/${n + other}`, options: [] },
+          COLE_BUXTON,
+        );
+      }),
+      pagination: { cursor: 'c' },
+    };
+  };
+  const round = async (limited: (query: string) => boolean) => {
+    const s = shopify((tool, catalog) => {
+      if (tool !== 'search_catalog') return { product: item({ options: [] }) };
+      return limited(catalog.query) ? 429 : find(catalog);
+    });
+    const config = { ...s.config, key: null, retryDelayMs: 20 };
+    const server = async (path: string, body: unknown) => {
+      const b = body as { query: ProductQuery; ids: string[]; products: Product[] };
+      if (path === '/api/fresh') return Response.json({ items: await refreshShopify(b.ids, config) });
+      if (path === '/api/photo-check') return Response.json({ results: Object.fromEntries(b.products.map((p) => [p.id, p.imageUrl])) });
+      try {
+        return Response.json({ products: await shopifyProvider(config).search(b.query) });
+      } catch (error) {
+        return Response.json({ error: { reason: (error as { reason: string }).reason, message: '' } }, { status: 502 });
+      }
+    };
+    // jede Anfrage der App ist eine eigene Server-Anfrage mit eigenem Zähler
+    mockPost.mockImplementation((path, body) => scoped((_request: Request) => server(path, body))(new Request('http://app/')));
+    return fulfillPlans(['navy', 'brown', 'grey'].map(plan), {
+      request: { ...defaultRequest(), gender: 'men' },
+      provider: remoteProvider(),
+      locale: 'de',
+      generatedBy: 'gemini',
+    });
+  };
+
+  it('kein Teil doppelt: nicht in einer Suche und nicht in zwei Outfits', async () => {
+    const s = shopify((_t, catalog) => find(catalog));
+    const found = await shopifyProvider({ ...s.config, key: null }).search({ ...sweater, text: "men's navy sweater" });
+    expect(found).toHaveLength(14);
+    expect(new Set(found.map((p) => p.id)).size).toBe(14);
+
+    forgetSearches();
+    const outfits = await round(() => false);
+    expect(outfits).toHaveLength(3);
+    const names = outfits.flatMap((o) => o.items.map((p) => p.name.de));
+    expect(names).toHaveLength(9);
+    expect(new Set(names).size).toBe(9);
+  }, 30_000);
+
+  it('alle Suchen gleichzeitig, Shopify lässt nur wenige durch: warten, nachfragen, trotzdem 3 ganze Outfits', async () => {
+    // jede Suche wird 5-mal abgewiesen, das sind alle Versuche des Servers: erst die nächste Anfrage der App klappt
+    const tries = new Map<string, number>();
+    const outfits = await round((query) => {
+      tries.set(query, (tries.get(query) ?? 0) + 1);
+      return tries.get(query)! <= 5;
+    });
+    expect([...tries.values()].every((n) => n > 5)).toBe(true);
+    expect(outfits.map((o) => o.items.length)).toEqual([3, 3, 3]);
+  }, 30_000);
+
+  it('bleibt Shopify zu, meldet die Suche einen Fehler statt „nichts gefunden“', async () => {
+    mockPost.mockImplementation(async () => Response.json({ error: { reason: 'rate', message: '' } }, { status: 502 }));
+    await expect(remoteProvider().search(sweater)).rejects.toMatchObject({ reason: 'rate' });
+    expect(mockPost).toHaveBeenCalledTimes(3);
+  }, 15_000);
 });
