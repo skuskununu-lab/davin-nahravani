@@ -212,6 +212,27 @@ export function needsJacket(req: OutfitRequest): boolean {
   return t !== null && (t < 15 || (req.rain && t < 20)) && !closedSlots(req).includes('outer');
 }
 
+/** darunter muss die Jacke wirklich warm sein */
+export const WINTER = 8;
+/** ohne Ärmel: zählt nie als Jacke */
+const VEST = /\b(?:gilets?|vests?|waistcoat|body.?warmer|sleeveless)\b|westen?\b|ärmellos/i;
+/** hält im Winter nicht warm … */
+const THIN_OUTER =
+  /blazer|sakko|\bsuit jacket|anzugjacke|trench|overshirt|shacket|shirt.?jacket|hemdjacke|überhemd|surchemise|denim|jeans|jersey|trucker|varsity|college|letterman|harrington|track.?(?:jacket|top)|trainingsjacke|wind.?breaker|windjacke|coach.?jac?k|chore|fleece|cardigan|strickjacke|hoodie|sweat.?jac?k|mid.?layer|soft.?shell|\brain(?!bow)|\bregen(?!er)|light.?weight|\bleicht|\blinen|\bleinen/i;
+/** … außer, der Name sagt etwas anderes */
+const WARM_OUTER =
+  /\b(?<!button.)down\b|daune|\bpuff(?!.?(?:sleeve|ärmel))|\bpadded(?!.?shoulder)|wattiert|gepolstert|rembourr|quilt|stepp|(?<!un)gefüttert|(?:fleece|wool|warm|pile).?lin(?:ed|ing)|insulated|shearling|lammfell|sherpa|\bborg\b|teddy|\bfur\b|pelz|fell\b|\bparka|winter(?!.?white)|thermo|primaloft|doudoune|piumin|(?:wool|woll|cashmere|kaschmir).*(?:coat|mantel)/i;
+
+/**
+ * Zu dünn für dieses Wetter (Prüfung am Mac 26.12.: Harrington-Jacke bei 5 °C, eine Weste bei 2 °C)? Nur nach Art und
+ * Namen, ohne KI: sagt der Name nichts, bleibt das Teil.
+ */
+export function tooThin(type: GarmentType, name: string, req: OutfitRequest): boolean {
+  if (GARMENTS[type].slot !== 'outer' || !needsJacket(req)) return false;
+  if (VEST.test(name)) return true;
+  return req.temperature! < WINTER && (type === 'blazer' || THIN_OUTER.test(name)) && !WARM_OUTER.test(name);
+}
+
 /** Teile, die bei bestimmten Temperaturen keinen Sinn ergeben. */
 export function allowedForWeather(p: Product, req: OutfitRequest): boolean {
   const t = req.temperature;

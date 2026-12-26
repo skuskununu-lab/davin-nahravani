@@ -18,9 +18,9 @@ import type { Audience, GarmentType, Locale, OutfitRequest, Product, Slot, Taste
 
 import { OCCASION_STYLES, trendPieces } from '@/data/trends';
 
-import { STYLE_TITLES, generateOutfits, neededSlots, needsJacket, seededRandom } from './engine';
+import { STYLE_TITLES, WINTER, generateOutfits, neededSlots, needsJacket, seededRandom, tooThin } from './engine';
 import { avoidedTypes } from './intent';
-import type { Wish } from './wishes';
+import { wishesIn, type Wish } from './wishes';
 
 export interface PlanPiece {
   slot: Slot;
@@ -114,9 +114,6 @@ export function demoPlan(
   });
 }
 
-/** darunter muss die Jacke wirklich warm sein */
-const WINTER = 8;
-const THIN_OUTER = /blazer|trench|overshirt|denim|varsity|harrington|trainingsjacke|windbreaker|fleece|strickjacke/i;
 /** ab hier ist eine dicke Winterjacke zu warm */
 const MILD = 12;
 const THICK_OUTER = /winterjacke|lammfell|puffer/i;
@@ -148,7 +145,8 @@ export function trendPlan(
     if (type === 'cap' || type === 'bucket') return t === null || t >= 8;
     return true;
   };
-  const wrongOuter = t === null ? null : t < WINTER ? THIN_OUTER : t >= MILD ? THICK_OUTER : null;
+  const wrongOuter = (type: GarmentType, text: string) =>
+    tooThin(type, text, req) || (t !== null && t >= MILD && THICK_OUTER.test(text));
   const used = new Set<string>();
   const color = req.colors?.[0] ? COLORS[req.colors[0]]?.name.de : '';
 
@@ -164,7 +162,7 @@ export function trendPlan(
               GARMENTS[x.type].audiences.includes(req.gender) &&
               weatherOk(x.type) &&
               !avoid.includes(x.type) &&
-              !(slot === 'outer' && wrongOuter?.test(x.text)),
+              !(slot === 'outer' && wrongOuter(x.type, x.text)),
           ),
         )
         .find((list) => list.length);
@@ -189,6 +187,7 @@ export function trendPlan(
 /**
  * Hat die KI bei Kälte oder Regen die Jacke vergessen, kommt eine dazu (Davin 26.12.), ohne weiteren KI-Aufruf.
  * Nicht, wenn die Person „ohne Jacke“ sagt (`said`) oder an einem gezeigten Outfit nur etwas ändert (`shown`).
+ * Eine zu dünne Jacke der KI wird warm, in derselben Farbe, außer die Person hat selbst eine Jacke genannt.
  */
 export function withJacket(plans: OutfitPlan[], request: OutfitRequest, said: string, shown: Product[] = []): OutfitPlan[] {
   if (!needsJacket(request) || avoidedTypes(said).includes('jacket')) return plans;
@@ -197,12 +196,19 @@ export function withJacket(plans: OutfitPlan[], request: OutfitRequest, said: st
     coat: cold ? 'warm wool coat' : 'trench coat',
     jacket: cold ? 'warm padded jacket' : request.rain ? 'rain jacket' : 'bomber jacket',
   };
+  const allowed = (kinds: GarmentType[]) => kinds.find((t) => !isExcluded(t, request));
+  const named = wishesIn([said]).some((w) => w.slot === 'outer');
+  const warmer = (p: PlanPiece): PlanPiece => {
+    if (named || p.ownItemId || !tooThin(p.type, p.query, request)) return p;
+    const type = allowed(p.type === 'jacket' ? ['jacket', 'coat'] : ['coat', 'jacket']);
+    const colors = colorsInText(p.query).map((c) => COLORS[c].name.en.toLowerCase());
+    return type ? { ...p, type, query: shopText(request.gender, [...colors, texts[type]].join(' ')) } : p;
+  };
   return plans.map((plan) => {
-    const { pieces } = plan;
-    if (pieces.some((p) => p.slot === 'outer' || shown.some((q) => q.id === p.ownItemId))) return plan;
+    const pieces = plan.pieces.map(warmer);
+    if (pieces.some((p) => p.slot === 'outer' || shown.some((q) => q.id === p.ownItemId))) return { ...plan, pieces };
     const formality = pieces.reduce((sum, p) => sum + GARMENTS[p.type].formality, 0) / pieces.length;
-    const kinds: GarmentType[] = formality >= 2.5 ? ['coat', 'jacket'] : ['jacket', 'coat'];
-    const type = kinds.find((t) => !isExcluded(t, request));
+    const type = allowed(formality >= 2.5 ? ['coat', 'jacket'] : ['jacket', 'coat']);
     if (!type) return plan;
     return {
       ...plan,

@@ -4,7 +4,7 @@
  */
 import { askStylist } from '@/services/ai';
 import { finishPlan } from '@/services/ai/claude-stylist.server';
-import { needsJacket } from '@/services/ai/engine';
+import { needsJacket, tooThin } from '@/services/ai/engine';
 import { trendPlan } from '@/services/ai/plan';
 import { toShown } from '@/services/ai/shown';
 import { buildClosetOutfits } from '@/services/closet';
@@ -32,9 +32,11 @@ import {
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+/** diese Fotos lassen sich nicht freistellen (z. B. mit Model auf der Straße) */
+const mockUncuttable = new Set<string>();
 jest.mock('@/utils/keyedImage', () => ({
-  keyedImageUri: async () => 'data:image/png;base64,AA',
-  isUncuttable: () => false,
+  keyedImageUri: async (url: string) => (mockUncuttable.has(url) ? null : 'data:image/png;base64,AA'),
+  isUncuttable: (url: string) => mockUncuttable.has(url),
   isCropped: () => false,
 }));
 
@@ -52,6 +54,40 @@ describe('Wetter ohne Standort', () => {
     expect([at(-5), at(5), at(14), at(16, true)]).toEqual([true, true, true, true]);
     expect([at(16), at(24), at(26, true), at(null)]).toEqual([false, false, false, false]);
     expect(at(0, false, { exclude: ['jacket', 'coat', 'blazer'] })).toBe(false);
+  });
+
+  it('zu dünn für die Kälte: nur nach Art und Name', () => {
+    const thin = (temperature: number, names: string[], type: GarmentType = 'jacket', rain = false) =>
+      names.filter((name) => tooThin(type, name, base({ temperature, rain })));
+    const light = [
+      'Harrington Jacket',
+      'Alpine Fleece Shirt Jacket | Ink',
+      'Harehill Birtles Gilet',
+      'Steppweste mit Kapuze',
+      'Jeansjacke hellblau',
+      'Button Down Denim Overshirt',
+      'Softshell jacket',
+      'Leichte Regenjacke',
+    ];
+    const warm = [
+      'Down Jacket',
+      'Steppjacke schwarz',
+      'Fleece Lined Bomber Jacket',
+      'Borg Varsity Jacket',
+      'Denim Jacket with Sherpa Collar',
+      'Lammfelljacke braun',
+      'Lightweight Puffer Jacket',
+      'Black Leather Jacket',
+      'Western Pursuit Jacket',
+    ];
+    expect(thin(5, [...light, ...warm])).toEqual(light);
+    expect(thin(2, ['Wool Rich Trench Coat', 'Light Weight Wool Mantel', 'Trenchcoat beige'], 'coat')).toEqual([
+      'Trenchcoat beige',
+    ]);
+    expect(thin(5, ['Navy Jacket', 'Quilted Blazer'], 'blazer')).toEqual(['Navy Jacket']);
+    // bei 12 °C und Regen reicht eine dünne Jacke, eine Weste nicht; im Sommer ist alles recht
+    expect(thin(12, [...light, ...warm], 'jacket', true)).toEqual(['Harehill Birtles Gilet', 'Steppweste mit Kapuze']);
+    expect(thin(24, light)).toEqual([]);
   });
 });
 
@@ -104,6 +140,25 @@ describe('Plan der KI', () => {
     expect((await plan({ temperature: 3, extra: 'ich will keine Jacke' }, {}, two)).outer).toEqual(none);
     expect((await plan({ temperature: 3, exclude: ['coat', 'jacket', 'blazer'] }, {}, two)).outer).toEqual(none);
     expect((await plan({ temperature: 3, exclude: ['coat'] }, {}, two)).outer).toEqual(Array(2).fill("men's warm padded jacket"));
+  });
+
+  it('eine zu dünne Jacke der KI wird warm, in derselben Farbe, außer die Person nennt selbst eine', async () => {
+    const looks = [
+      [...casual, piece('jacket', 'navy harrington jacket')],
+      [...smart, piece('blazer', 'grey wool blazer')],
+      [...casual, piece('jacket', 'black puffer vest')],
+      [...casual, piece('jacket', 'brown shearling lined denim jacket')],
+    ];
+    const lined = "men's brown shearling lined denim jacket";
+    expect((await plan({ temperature: 5 }, {}, looks)).outer).toEqual([
+      "men's navy warm padded jacket",
+      "men's grey warm wool coat",
+      "men's black warm padded jacket",
+      lined,
+    ]);
+    const as = looks.map((l) => l[3].query);
+    expect((await plan({ temperature: 12 }, {}, looks)).outer).toEqual([as[0], as[1], "men's black bomber jacket", lined]);
+    expect((await plan({ temperature: 5, styleText: 'mit Jeansjacke' }, {}, looks)).outer).toEqual(as);
   });
 
   it('„andere Schuhe“ zu einem gezeigten Outfit: es kommt nichts dazu', async () => {
@@ -253,6 +308,38 @@ describe('Outfits im Winter', () => {
     expect(dear.looks.length).toBeGreaterThan(0);
   });
 
+  it('das dritte Outfit geht nur mit günstigeren Teilen: auch die werden angesehen', async () => {
+    const dear = ['Rom', 'Wien', 'Prag', 'Bern', 'Riga', 'Kiel'].map((m) =>
+      item('sweater', `${m} Navy Merino Sweater`, 80, 'navy', m),
+    );
+    const stock = [
+      ...dear,
+      ...models(3, 'sweater', 'Merino Pullover', 45),
+      ...models(4, 'trousers', 'Grey Wool Trousers', 60, 'grey'),
+      ...models(4, 'loafers', 'Brown Loafers', 60, 'brown'),
+      ...models(4, 'coat', 'Wool Coat', 110),
+    ];
+    const { looks } = await looksOf(stock, { maxBudget: 300 });
+    expect(looks).toHaveLength(3);
+    looks.forEach((o) => expect([hasOuter(o.items), outfitTotal(o.items) <= 300]).toEqual([true, true]));
+  });
+
+  it('keine Weste und keine dünne Jacke, auch wenn der Shop sie zuerst nennt', async () => {
+    const coats = [...models(4, 'coat', 'Trench Coat Wool', 120), ...models(4, 'coat', 'Wool Coat', 120)];
+    const thin = [...models(4, 'coat', 'Wool Gilet', 100), ...models(4, 'coat', 'Wool Fleece Shirt Jacket', 100)];
+    const outers = (list: Outfit[]) => list.map((o) => o.items.find((p) => p.slot === 'outer')?.name.en ?? '');
+    const { looks } = await looksOf([...basics(), ...thin, ...coats]);
+    expect(outers(looks).filter((name) => /Coat/.test(name))).toHaveLength(3);
+    // gibt es nur zu dünne, kommt das Outfit ohne (die App sagt es dazu)
+    expect(outers((await looksOf([...basics(), ...thin])).looks)).toEqual(['', '', '']);
+  });
+
+  it('kein warmer Mantel mehr zu haben: eine warme Jacke geht auch', async () => {
+    const stock = [...basics(), ...models(1, 'coat', 'Wool Coat', 120), ...models(4, 'jacket', 'Padded Jacket', 120, 'navy')];
+    const { looks } = await looksOf(stock);
+    expect(looks.map((o) => hasOuter(o.items))).toEqual([true, true, true]);
+  });
+
   it('im Sommer wird keine Jacke gesucht', async () => {
     const { looks, asked } = await looksOf([...basics(), ...models(4, 'coat', 'Wool Coat', 120)], { temperature: 26 });
     expect(looks).toHaveLength(3);
@@ -263,8 +350,8 @@ describe('Outfits im Winter', () => {
 describe('Die App sagt es dazu', () => {
   const realFetch = global.fetch;
   afterEach(() => (global.fetch = realFetch));
-  const round = async (stock: Product[]) => {
-    const { plans, request } = await plan({ temperature: 2 }, {}, [smart, smart, smart]);
+  const round = async (stock: Product[], over: Partial<OutfitRequest> = {}) => {
+    const { plans, request } = await plan({ temperature: 2, ...over }, {}, [smart, smart, smart]);
     const { provider } = shop(stock);
     const data = { mode: 'gemini', products: 'channel3', reply: '', request, outfits: [], suggestions: [] };
     global.fetch = (async (url: string, init?: { body?: string }) => {
@@ -285,6 +372,21 @@ describe('Die App sagt es dazu', () => {
     expect((await round([...basics(), ...models(4, 'coat', 'Wool Coat', 120)])).notice).toBeUndefined();
   });
 
+  it('weitere Outfits lägen über dem Budget: auch das steht da', async () => {
+    const stock = [
+      ...models(1, 'sweater', 'Navy Merino Sweater', 45, 'navy'),
+      ...models(4, 'sweater', 'Navy Cashmere Sweater', 80, 'navy'),
+      ...models(4, 'trousers', 'Grey Wool Trousers', 60, 'grey'),
+      ...models(4, 'loafers', 'Brown Loafers', 60, 'brown'),
+      ...models(4, 'coat', 'Wool Coat', 110),
+    ];
+    const res = await round(stock, { maxBudget: 300 });
+    expect(res.outfits.map((o) => outfitTotal(o.items) <= 300)).toEqual([true]);
+    expect(res.notice).toMatch(
+      /^Diesmal ist es nur 1 Outfit\. Für mehr verschiedene Outfits reicht dein Budget von 300\s€ gerade nicht\./,
+    );
+  });
+
   const daily = (products: Product[], day: string) => {
     const { provider } = shop(products);
     global.fetch = (async (url: string, init?: { body?: string }) => {
@@ -302,6 +404,16 @@ describe('Die App sagt es dazu', () => {
     expect(without!.items.map((p) => p.slot)).toEqual(expect.arrayContaining(['top', 'bottom', 'shoes']));
     const coats = [...models(4, 'coat', 'Wollmantel Wool', 120), ...models(4, 'jacket', 'Winterjacke', 120)];
     expect(hasOuter((await daily([...basics(), ...coats], '2026-12-26'))!.items)).toBe(true);
+  });
+
+  it('Outfit des Tages: lässt sich das Foto der einzigen geprüften Jacke nicht freistellen, kommt eine andere', async () => {
+    const coats = [...models(4, 'coat', 'Wollmantel Wool', 120), ...models(4, 'jacket', 'Winterjacke', 120)];
+    // von Mantel und Jacke je zwei Fotos mit Model: genau die, die zuerst geprüft werden
+    [0, 1, 4, 5].forEach((i) => mockUncuttable.add(coats[i].imageUrl!));
+    const look = await daily([...basics(), ...coats], '2026-12-27');
+    expect(hasOuter(look!.items)).toBe(true);
+    expect(look!.items.some((p) => mockUncuttable.has(p.imageUrl!))).toBe(false);
+    mockUncuttable.clear();
   });
 
   it('Outfits aus dem Schrank: vergisst die KI die eigene Winterjacke, kommt sie dazu', async () => {

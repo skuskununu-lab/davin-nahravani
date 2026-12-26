@@ -273,6 +273,13 @@ async function completeDeferred(
   // (liegen sie über dem Budget, steht schon das da)
   if (outfits.length && diag.fewPieces && outfits[0].budget?.ok !== false)
     notice ??= i18n.t('results.fewPieces', { lng: locale, count: outfits.length });
+  // … oder weil weitere über dem Budget lägen (26.12.: vorher stand gar nichts da)
+  if (outfits.length && diag.fewBudget)
+    notice ??= i18n.t('results.fewBudget', {
+      lng: locale,
+      count: outfits.length,
+      max: euroText(request.maxBudget ?? 0, locale),
+    });
   const said = understood
     ? demoReply(body, understood, outfits, request, plans)
     : aiReply(replyBase ?? '', outfits, request, locale, plans);

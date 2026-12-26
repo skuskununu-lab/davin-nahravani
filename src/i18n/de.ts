@@ -428,6 +428,10 @@ const de = {
       'Diesmal ist es nur {{count}} Outfit. Für mehr habe ich nicht genug verschiedene passende Teile mit gutem Foto gefunden, und nichts kommt doppelt vor.',
     fewPieces_other:
       'Diesmal sind es nur {{count}} Outfits. Für mehr habe ich nicht genug verschiedene passende Teile mit gutem Foto gefunden, und nichts kommt doppelt vor.',
+    fewBudget_one:
+      'Diesmal ist es nur {{count}} Outfit. Für mehr verschiedene Outfits reicht dein Budget von {{max}} gerade nicht. Mit etwas mehr Budget gibt es mehr Auswahl.',
+    fewBudget_other:
+      'Diesmal sind es nur {{count}} Outfits. Für mehr verschiedene Outfits reicht dein Budget von {{max}} gerade nicht. Mit etwas mehr Budget gibt es mehr Auswahl.',
     noJacket:
       'Eine passende Jacke habe ich dafür gerade nicht gefunden. Zieh am besten eine eigene darüber oder schreib mir im Chat, welche du suchst.',
     chosenTooDear:

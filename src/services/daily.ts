@@ -8,20 +8,24 @@
  * ein zweites Mal gebaut wird am selben Tag nicht.
  */
 import { GARMENTS } from '@/data/garments';
+import { tooThin } from '@/services/ai/engine';
 import { trendPlan } from '@/services/ai/plan';
 import { emptyDiag, emptyReason, fulfillInBudget } from '@/services/products/fulfill';
 import { completeLook } from '@/services/products/pieceKind';
 import { wholeOutfit } from '@/services/products/substitute';
-import { turnedPhoto } from '@/services/products/photoVerdicts';
+import { checkedVersion, turnedPhoto } from '@/services/products/photoVerdicts';
 import { hitsNoGoColor } from '@/services/products/userRules';
 import { remoteProvider } from '@/services/products/remote';
+import type { ProductProvider } from '@/services/products/types';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { api, getDeviceId, postApi } from '@/services/api';
 import { shareableOutfit } from '@/services/dailyPool.shared';
 import { tasteFit, topPreferences } from '@/services/taste';
 import type { Locale, Outfit, OutfitRequest, StyleId, TasteProfile } from '@/services/types';
 import { loadJson, removeKeys, saveJson } from '@/state/storage';
+import { cutoutUri } from '@/utils/api';
 import { harmonyScore } from '@/utils/colorHarmony';
+import { isUncuttable } from '@/utils/keyedImage';
 
 // v3: Schuhe nur von vorne (Regel 6j) – ältere gespeicherte Outfits des Tages nicht mehr zeigen
 // v4: mit Wetter-Stufe (Davin 20.12.)
@@ -126,7 +130,9 @@ const RAIN_BAD_SHOES = /wildleder|suede|canvas|leinen|espadrille|sandal|ballerin
 export function weatherFit(o: Outfit, temperature: number | null, rain: boolean): number | null {
   if (temperature === null) return 0;
   const warmth = (p: Outfit['items'][number]) => GARMENTS[p.type]?.warmth ?? p.warmth;
-  const outer = o.items.filter((p) => p.slot === 'outer');
+  // (eine Weste oder zu dünne Jacke zählt bei Kälte nicht)
+  const thin = (p: Outfit['items'][number]) => tooThin(p.type, `${p.name.de} ${p.name.en}`, { ...o.request, temperature, rain });
+  const outer = o.items.filter((p) => p.slot === 'outer' && !thin(p));
   const outerWarmth = Math.max(0, ...outer.map(warmth));
   const rest = o.items.filter((p) => p.slot !== 'shoes' && p.slot !== 'outer');
   const restWarmth = rest.length ? rest.reduce((a, p) => a + warmth(p), 0) / rest.length : 3;
@@ -256,6 +262,13 @@ export function liveDailyOutfit(
   return next;
 }
 
+/** ohne Teile, deren geprüftes Foto sich hier schon nicht freistellen ließ */
+const cuttableOnly = (provider: ProductProvider): ProductProvider => ({
+  ...provider,
+  search: async (query) =>
+    (await provider.search(query)).filter((p) => !isUncuttable(cutoutUri(checkedVersion(p) ?? p) ?? '', p.slot === 'shoes')),
+});
+
 async function dailyFor(
   request: OutfitRequest,
   locale: Locale,
@@ -338,16 +351,23 @@ async function dailyFor(
     // keine Stile gewählt → den gelernten Lieblingsstil nehmen (sonst bleibt es bei der Auswahl des Nutzers)
     const learned = !request.styles.length && taste && taste.events >= 3 ? (topPreferences(taste, 1).styles as StyleId[]) : [];
     const plans = trendPlan(learned.length ? { ...request, styles: learned } : request, { locale, seed, count: 1 }).slice(0, 1);
-    const [fresh] = await fulfillInBudget(plans, {
-      request,
-      provider: remoteProvider(),
-      locale,
-      generatedBy: 'demo',
-      usePlanText: true,
-      extraShoes: false,
-      diag,
-    });
-    const outfit = fresh && (await wholeOutfit(fresh, request, taste));
+    // Lässt sich ein Foto nicht freistellen und gibt es keinen geprüften Ersatz, einmal ohne dieses Teil: sonst bliebe der
+    // Tag leer (26.12.). Schon Geprüftes kostet nichts noch einmal, neu geprüft wird nur, was fehlt.
+    let fresh: Outfit | undefined;
+    let outfit: Outfit | null = null;
+    for (let round = 0; round < 2 && !outfit; round++) {
+      [fresh] = await fulfillInBudget(plans, {
+        request,
+        provider: cuttableOnly(remoteProvider()),
+        locale,
+        generatedBy: 'demo',
+        usePlanText: true,
+        extraShoes: false,
+        diag,
+      });
+      if (!fresh) break;
+      outfit = await wholeOutfit(fresh, request, taste);
+    }
     // nur vollständig und mit echtem Paar-Foto bei den Schuhen (Regeln 6e, 6i)
     if (!outfit || noGo(outfit) || !outfit.items.some((p) => p.slot === 'shoes' && p.photoOk)) {
       // Auch ein vergeblicher Versuch kostet Suchen: mitzählen, sonst sucht jeder Start der App neu.

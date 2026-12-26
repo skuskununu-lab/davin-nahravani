@@ -428,6 +428,10 @@ const en: Translation = {
       'Only {{count}} outfit this time. I did not find enough different matching pieces with a good photo, and nothing appears twice.',
     fewPieces_other:
       'Only {{count}} outfits this time. I did not find enough different matching pieces with a good photo, and nothing appears twice.',
+    fewBudget_one:
+      'Only {{count}} outfit this time. Your budget of {{max}} is not enough for more different outfits right now. A slightly higher budget gives you more choice.',
+    fewBudget_other:
+      'Only {{count}} outfits this time. Your budget of {{max}} is not enough for more different outfits right now. A slightly higher budget gives you more choice.',
     noJacket:
       'I could not find a fitting jacket for this right now. Best wear one of your own over it, or tell me in the chat which one you are looking for.',
     chosenTooDear:
