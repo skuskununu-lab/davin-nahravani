@@ -77,6 +77,18 @@ it('nur ein Ausschnitt ist ein unbrauchbares Foto, auch wenn die KI es sonst in 
   expect(await photo({ whole: 'part', photo: 'several' })).toBe('several');
 });
 
+it('nennt die KI das Teil selbst ein Kleid, landet es nicht als T-Shirt im Schrank', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const photo = async (nameDe: string) => {
+    answer({ ...detection, type: 'tshirt', nameDe });
+    return (await (await ask({ imageBase64: 'AAAA' })).json()).detection.photo;
+  };
+  for (const name of ['Blumenmuster Kleid', 'Strickkleid mit Gürtel', 'Kurzer Jumpsuit', 'Overall']) {
+    expect(await photo(name)).toBe('one_piece');
+  }
+  for (const name of ['T-Shirt', 'Overall-Print Shirt', 'Kleidersack', 'Oversized Hemd']) expect(await photo(name)).toBe('ok');
+});
+
 it('ohne KI-Schlüssel: sofort „nicht verfügbar“, kein Abruf', async () => {
   const fetchMock = jest.fn();
   global.fetch = fetchMock as unknown as typeof fetch;

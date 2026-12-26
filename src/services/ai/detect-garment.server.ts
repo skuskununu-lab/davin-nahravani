@@ -55,11 +55,17 @@ details: only what is clearly there. length: cropped = a top or jacket that ends
 look: the name of the fashion style it clearly stands for, any style there is, e.g. "Gorpcore" or "Dark Academia". Empty for an ordinary piece, never the kind of piece. formality: 1 sporty, 2 casual, 3 smart casual, 4 elegant, 5 formal. occasions and seasons: when it is worn.
 nameDe, nameEn: what it is in at most 3 words, with its most telling feature if that is unmistakable, without the colour, e.g. "Grobstrickpullover" / "Chunky knit sweater".`;
 
-/** Zeigt das Foto nur einen Ausschnitt, zählt das auch, wenn die KI es sonst in Ordnung findet (Test mit 15 Fotos, 26.12.) */
-const judged = ({ whole, ...scan }: z.infer<typeof Detection>): GarmentScan => ({
-  ...scan,
-  photo: scan.photo === 'ok' && whole === 'part' ? 'cut_off' : scan.photo,
-});
+/** Kleid oder Overall, am Namen zu erkennen („Blumenmuster Kleid“); „Kleidersack“ oder „Overall-Print“ sind keine */
+const ONE_PIECE = /kleid\b|\bjumpsuit\b|\boverall\b(?!-)/i;
+
+/**
+ * Zeigt das Foto nur einen Ausschnitt oder nennt die KI das Teil selbst ein Kleid, zählt das auch, wenn sie das Foto sonst
+ * in Ordnung findet (zwei Tests mit 15 Fotos, 26.12.: ein Kleid kam einmal als T-Shirt durch).
+ */
+const judged = ({ whole, ...scan }: z.infer<typeof Detection>): GarmentScan => {
+  if (scan.photo !== 'ok') return scan;
+  return { ...scan, photo: whole === 'part' ? 'cut_off' : ONE_PIECE.test(scan.nameDe) ? 'one_piece' : 'ok' };
+};
 
 let client: Anthropic | null = null;
 
