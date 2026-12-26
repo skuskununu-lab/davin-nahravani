@@ -19,6 +19,7 @@ import { ScanResult, type ScannedPiece } from '@/components/ScanResult';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button, T } from '@/components/ui';
 import { postApi } from '@/services/api';
+import { closetFor, countCloset } from '@/services/closetLooks';
 import { measuredProblem, type GarmentScan, type PhotoCheck, type PhotoProblem, type Shade } from '@/services/scan';
 import { useApp } from '@/state/AppState';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
@@ -51,7 +52,7 @@ export default function WardrobeAddScreen() {
   const styles = useStyles();
   const colors = useColors();
   const { t } = useTranslation();
-  const { addWardrobeItem, updateWardrobeItem, wardrobe, request } = useApp();
+  const { addWardrobeItem, updateWardrobeItem, wardrobe, request, preferences } = useApp();
 
   const [photo, setPhoto] = useState<{ id: number; uri: string } | null>(null);
   /** Foto wird verkleinert, gemessen oder gerade von der KI angesehen */
@@ -156,6 +157,9 @@ export default function WardrobeAddScreen() {
     setSaved(true);
   };
 
+  // gleich nach dem Speichern zeigen, was der Schrank jetzt hergibt
+  const looks = saved ? countCloset(closetFor(wardrobe, preferences)) : 0;
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <ScreenHeader title={t('wardrobe.addTitle')} />
@@ -175,7 +179,10 @@ export default function WardrobeAddScreen() {
               {saved && (
                 <View style={styles.saved} accessibilityLiveRegion="polite">
                   <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-                  <T variant="small">{t('scan.saved', { count: wardrobe.length })}</T>
+                  <T variant="small" style={{ flexShrink: 1 }}>
+                    {t('scan.saved', { count: wardrobe.length })}
+                    {looks > 0 && ` ${t('wardrobe.looksNew', { count: looks })}`}
+                  </T>
                 </View>
               )}
               <ScanCamera busy={reading} onReady={() => setCutting(true)} onPhoto={read} onGallery={fromGallery} />

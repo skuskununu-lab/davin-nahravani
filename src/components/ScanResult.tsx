@@ -28,6 +28,7 @@ import {
 import type { Audience, Fit, GarmentType, Locale, WardrobeItem } from '@/services/types';
 import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
 
+import { ClosetMatchLine } from './ClosetMatch';
 import { ColorBar } from './ColorBar';
 import { Button, Chip, ChipRow, T } from './ui';
 
@@ -111,12 +112,11 @@ export function ScanResult({ photo, scan, cut, gender, onSave, onAgain }: Props)
     return `${what} (${main!.name[l]})`;
   };
 
-  const save = (next: boolean) => {
-    if (!type) return setMissing('needType');
-    if (!color || !main) return setMissing('needColor');
+  const pieceOf = (): ScannedPiece | null => {
+    if (!type || !color || !main) return null;
     const formality = (seen?.formality ?? GARMENTS[type].formality) as WardrobeItem['formality'];
     const typed = name.trim();
-    const piece: ScannedPiece = {
+    return {
       name: { de: typed || autoName('de'), en: typed || autoName('en') },
       brand: '',
       slot: GARMENTS[type].slot,
@@ -143,6 +143,10 @@ export function ScanResult({ photo, scan, cut, gender, onSave, onAgain }: Props)
       fit: hasFit(type) ? fit : undefined,
       note: note.trim() || undefined,
     };
+  };
+  const piece = pieceOf();
+  const save = (next: boolean) => {
+    if (!piece) return setMissing(type ? 'needColor' : 'needType');
     onSave(piece, next);
   };
 
@@ -168,6 +172,7 @@ export function ScanResult({ photo, scan, cut, gender, onSave, onAgain }: Props)
             <T variant="label">{t(scan ? 'scan.recognised' : 'wardrobe.category')}</T>
             <T variant="title">{type ? GARMENTS[type].name[locale] : t('scan.unknownType')}</T>
             {seen && <T variant="small">{locale === 'de' ? seen.nameDe : seen.nameEn}</T>}
+            {piece && <ClosetMatchLine product={{ ...piece, id: 'scan' }} />}
             <View style={{ flexDirection: 'row' }}>
               <Button title={t('scan.change')} variant="secondary" small onPress={() => setPicking(!picking)} />
             </View>

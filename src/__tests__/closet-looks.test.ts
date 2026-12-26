@@ -1,6 +1,6 @@
 import { COLORS } from '@/data/catalog';
 import { GARMENTS } from '@/data/garments';
-import { closetFor, closetMatch, countCloset, looksWith, withAccessory } from '@/services/closetLooks';
+import { closetFor, closetLooks, closetMatch, countCloset, looksWith, missingFor, withAccessory } from '@/services/closetLooks';
 import { usualOccasions } from '@/services/scan';
 import { emptyPreferences, type GarmentType, type Product } from '@/services/types';
 
@@ -106,6 +106,14 @@ describe('neue Outfits mit dem eigenen Schrank (Davin 26.12., Phase 5)', () => {
     expect(countCloset([tee, jeans, sneakers])).toBe(1);
     expect(countCloset([tee, jeans, sneakers, own('sneakers', 'black', 'Schwarze Sneaker')])).toBe(1);
     expect(countCloset([tee, hoodie, jeans, sneakers])).toBe(2);
+  });
+
+  it('zeigt genau die Outfits, die es zählt, und sagt sonst, was fehlt', () => {
+    const looks = closetLooks(all);
+    expect(looks).toHaveLength(countCloset(all));
+    expect(new Set(names(looks)).size).toBe(looks.length);
+    expect(missingFor([tee])).toEqual(['bottom', 'shoes']);
+    expect(missingFor(all)).toEqual([]);
   });
 
   it('passt zum Wetter: Wintermantel nicht zu Shorts, Beanie nicht zu Shorts', () => {

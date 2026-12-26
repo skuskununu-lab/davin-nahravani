@@ -4,18 +4,17 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { FlatList, Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { closetFor, closetMatch, withAccessory } from '@/services/closetLooks';
-import type { Locale, Product } from '@/services/types';
+import { closetFor, closetMatch } from '@/services/closetLooks';
+import type { Product } from '@/services/types';
 import { useApp } from '@/state/AppState';
-import { makeStyles, MAX_CONTENT_WIDTH, radius, spacing, useColors } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { MiniLook } from './MiniLook';
+import { LooksSheet } from './LooksSheet';
 import { ProductImage } from './ProductImage';
-import { Button, T, tap } from './ui';
+import { T, tap } from './ui';
 
 /** Outfits mit diesem Teil; null = noch nicht gerechnet oder im Schrank fehlt etwas Grundlegendes */
 function useClosetMatch(product: Product) {
@@ -83,7 +82,16 @@ export function ClosetMatch({ product }: { product: Product }) {
           ))}
         </View>
       </Pressable>
-      {open && <LooksSheet product={product} looks={looks} closet={closet} subtitle={count} onClose={() => setOpen(false)} />}
+      {open && (
+        <LooksSheet
+          title={t('match.title')}
+          subtitle={count}
+          looks={looks}
+          closet={closet}
+          without={product.id}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -101,67 +109,6 @@ export function ClosetMatchLine({ product }: { product: Product }) {
   );
 }
 
-function LooksSheet({
-  product,
-  looks,
-  closet,
-  subtitle,
-  onClose,
-}: {
-  product: Product;
-  looks: Product[][];
-  closet: Product[];
-  subtitle: string;
-  onClose(): void;
-}) {
-  const styles = useStyles();
-  const { t, i18n } = useTranslation();
-  const locale = (i18n.language === 'en' ? 'en' : 'de') as Locale;
-  const { width } = useWindowDimensions();
-  const cardWidth = Math.floor((Math.min(width, MAX_CONTENT_WIDTH) - spacing.lg * 2 - spacing.md) / 2);
-  return (
-    <Modal
-      visible
-      animationType="slide"
-      presentationStyle={Platform.OS === 'ios' ? 'pageSheet' : undefined}
-      onRequestClose={onClose}
-    >
-      <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
-        <View style={styles.header}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <T variant="title">{t('match.title')}</T>
-            <T variant="small">{subtitle}</T>
-          </View>
-          <Button title={t('common.close')} variant="secondary" small onPress={onClose} />
-        </View>
-        <FlatList
-          data={looks}
-          keyExtractor={(look) => look.map((p) => p.id).join()}
-          numColumns={2}
-          initialNumToRender={4}
-          windowSize={3}
-          columnWrapperStyle={{ gap: spacing.md }}
-          contentContainerStyle={styles.list}
-          renderItem={({ item: look }) => {
-            const items = withAccessory(look, closet);
-            return (
-              <View style={{ width: cardWidth, gap: spacing.xs }}>
-                <MiniLook items={items} width={cardWidth} height={Math.round(cardWidth * 1.35)} />
-                <T variant="small">
-                  {items
-                    .filter((p) => p.id !== product.id)
-                    .map((p) => p.name[locale])
-                    .join(' · ')}
-                </T>
-              </View>
-            );
-          }}
-        />
-      </SafeAreaView>
-    </Modal>
-  );
-}
-
 const useStyles = makeStyles((colors) =>
   StyleSheet.create({
     full: { width: '100%' },
@@ -172,15 +119,5 @@ const useStyles = makeStyles((colors) =>
     thumb: { flex: 1, height: 48 },
     title: { fontSize: 14, fontWeight: '600', color: colors.ink },
     line: { color: colors.ink, fontWeight: '600', marginTop: 2 },
-    sheet: { flex: 1, backgroundColor: colors.background },
-    header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
-    list: {
-      padding: spacing.lg,
-      paddingTop: 0,
-      gap: spacing.lg,
-      width: '100%',
-      maxWidth: MAX_CONTENT_WIDTH,
-      alignSelf: 'center',
-    },
   }),
 );

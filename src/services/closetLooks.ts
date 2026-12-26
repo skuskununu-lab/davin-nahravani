@@ -135,6 +135,9 @@ function own(closet: Product[]): Look[] {
   return looks;
 }
 
+/** die Outfits, die `countCloset` zählt, die stimmigsten zuerst */
+export const closetLooks = (closet: Product[]): Product[][] => pick(own(closet), ['top', 'bottom']);
+
 /** so viele verschiedene Outfits gibt der Schrank allein her: jede stimmige Verbindung aus Oberteil und Hose/Rock einmal */
 export const countCloset = (closet: Product[]): number =>
   new Set(own(closet).map((l) => `${kindOf(l, 'top')}|${kindOf(l, 'bottom')}`)).size;
@@ -157,11 +160,13 @@ export function looksWith(piece: Product, closet: Product[]): Product[][] {
   return pick(looks, ['top']);
 }
 
-const NEEDED: Slot[] = ['top', 'bottom', 'shoes'];
+/** was dem Schrank für ein vollständiges Outfit noch fehlt */
+export const missingFor = (closet: Product[]): Slot[] =>
+  (['top', 'bottom', 'shoes'] as Slot[]).filter((slot) => !closet.some((p) => p.slot === slot));
 
 /** Outfits mit diesem Teil; null = im Schrank fehlt noch etwas, dann gibt es keine Zahl zu zeigen */
 export function closetMatch(piece: Product, closet: Product[]): Product[][] | null {
-  if (NEEDED.some((slot) => slot !== piece.slot && !closet.some((p) => p.slot === slot))) return null;
+  if (missingFor(closet).some((slot) => slot !== piece.slot)) return null;
   return looksWith(piece, closet);
 }
 
