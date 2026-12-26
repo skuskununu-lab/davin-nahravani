@@ -134,8 +134,8 @@ export function photoPrint(p: Partial<Pick<Product, 'gallery' | 'imageUrl'>>): s
 export const PHOTOS_PER_PRODUCT = 2;
 /** Schuhe: mehr Fotos als bei Kleidung (das Paar von vorne/schräg vorne ist oft nicht das erste) */
 export const SHOE_PHOTOS = 4;
-/** nur Fotos vom Bild-Server von Channel3 werden geprüft */
-export const CHECKABLE_PHOTO = /^https:\/\/cdn\.trychannel3\.com\//;
+/** nur Fotos von den Bild-Servern der Produktquellen werden geprüft */
+export const CHECKABLE_PHOTO = /^https:\/\/cdn\.(trychannel3|shopify)\.com\//;
 /** Schuhe in zwei Schritten: 'first' = nur das erste Foto, 'rest' = die weiteren (nur bei unklaren Schuhen) */
 export type ShoeLook = 'first' | 'rest';
 /** Foto-Adresse → Bild als base64 */

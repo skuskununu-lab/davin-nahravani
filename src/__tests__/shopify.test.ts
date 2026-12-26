@@ -1,0 +1,258 @@
+/**
+ * Gratis-Produktsuche über den Shopify-Katalog und die Reihenfolge der Quellen – ohne Internet.
+ * @jest-environment node
+ */
+import { fetchFresh, forgetFresh, needsRefresh } from '@/services/products/fresh';
+import { postApi } from '@/services/api';
+import { remoteProvider } from '@/services/products/remote';
+import {
+  forgetSearches,
+  forgetToken,
+  fromShopify,
+  refreshShopify,
+  shopifyProvider,
+  shopPhotos,
+  type ShopifyProduct,
+} from '@/services/products/shopify.server';
+import { activeSources, knownId, liveProducts, refreshLive } from '@/services/products/sources.server';
+import type { ProductQuery } from '@/services/products/types';
+import { resetSubrequests } from '@/services/subrequests.server';
+import type { Product } from '@/services/types';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@/services/api', () => ({ postApi: jest.fn() }));
+const mockPost = postApi as jest.MockedFunction<typeof postApi>;
+
+// echte Nummern aus shopifyShops.server.ts
+const APC = '90009731459'; // Kleidung Foto 1, Schuhe Foto 3
+const COLE_BUXTON = '5510234230'; // bloße Zahlen = britische Größen
+
+const sweater: ProductQuery = { slot: 'top', type: 'sweater', gender: 'men', text: "men's wool sweater" } as ProductQuery;
+const shoes: ProductQuery = { slot: 'shoes', type: 'sneakers', gender: 'men', text: "men's white sneakers" } as ProductQuery;
+
+const photo = (n: number | string) => `https://cdn.shopify.com/s/files/1/a/${n}.jpg?v=1`;
+const item = (over: Partial<ShopifyProduct> = {}, variant: Record<string, unknown> = {}, shop = APC): ShopifyProduct => ({
+  title: 'Wool Sweater',
+  media: [1, 2, 3].map((n) => ({ type: 'image', url: photo(n) })),
+  options: [{ name: 'Size', values: [{ label: 'M' }, { label: 'L' }] }],
+  variants: [
+    {
+      id: 'gid://shopify/ProductVariant/111',
+      url: 'https://shop.example/products/wool-sweater?variant=111',
+      price: { amount: 12900, currency: 'EUR' },
+      availability: { available: true },
+      options: [{ name: 'Color', label: 'Navy' }],
+      seller: { id: `gid://shopify/Shop/${shop}`, url: 'https://shop.example' },
+      ...variant,
+    },
+  ],
+  ...over,
+});
+
+/** antwortet wie Shopify: Zugang, dann eine Antwort je Abfrage (Zahl = nur dieser Fehler-Code) */
+function shopify(answer: (tool: string, catalog: { id?: string }) => unknown) {
+  const calls = { login: 0, catalog: [] as { tool: string; catalog: Record<string, any> }[] };
+  const fetchImpl = (async (url: string, init: { body: string }) => {
+    if (String(url).includes('access_token')) {
+      calls.login++;
+      return Response.json({ access_token: 't' });
+    }
+    const { name, arguments: args } = JSON.parse(init.body).params;
+    calls.catalog.push({ tool: name, catalog: args.catalog });
+    const a = answer(name, args.catalog);
+    return typeof a === 'number' ? new Response('x', { status: a }) : Response.json({ result: { structuredContent: a } });
+  }) as unknown as typeof fetch;
+  return { config: { clientId: 'id', clientSecret: 'secret', fetchImpl, retryDelayMs: 0 }, calls, fetchImpl };
+}
+
+beforeEach(() => {
+  resetSubrequests();
+  forgetToken();
+  forgetSearches();
+  forgetFresh();
+  mockPost.mockReset();
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('ein Treffer', () => {
+  it('wird ein Teil mit Preis, Direkt-Link und Farbe aus der Auswahl', () => {
+    const p = fromShopify(item(), sweater)!;
+    expect(p).toMatchObject({ id: 'sh-111', brand: 'A.P.C. Paris', price: 129, source: 'channel3' });
+    expect(p.url).toBe('https://shop.example/products/wool-sweater?variant=111');
+    expect(p.colorName.de).toBe('Marine');
+  });
+
+  it('nur bekannte Shops, nur Euro, nur lieferbar, nichts für Kinder', () => {
+    expect(fromShopify(item({}, {}, '1'), sweater)).toBeNull();
+    expect(fromShopify(item({}, { price: { amount: 12900, currency: 'USD' } }), sweater)).toBeNull();
+    expect(fromShopify(item({}, { availability: { available: false } }), sweater)).toBeNull();
+    expect(fromShopify(item({ title: 'Kids Wool Sweater' }), sweater)).toBeNull();
+  });
+});
+
+it('Fotos: die Stelle des Shops zuerst, Rückseite zuletzt', () => {
+  const media = [photo('back'), photo(2), photo(3)].map((url) => ({ type: 'image', url }));
+  const names = shopPhotos(media, [3, 1]).map((u) => /(\w+)\.jpg\?width=1000$/.exec(u)?.[1]);
+  expect(names).toEqual(['3', '2', 'back']);
+});
+
+describe('Suche', () => {
+  it('fragt nur ausgesuchte Shops, neu, nach Deutschland, und holt den Zugang nur einmal', async () => {
+    const s = shopify(() => ({ products: [item()] }));
+    const provider = shopifyProvider(s.config);
+    await Promise.all([provider.search(sweater), provider.search({ ...sweater, text: 'x' })]);
+    expect(s.calls.login).toBe(1);
+    const { filters } = s.calls.catalog[0].catalog;
+    expect(filters).toMatchObject({ ships_to: { country: 'DE' }, condition: ['new'] });
+    expect(filters.shops).toContain(`gid://shopify/Shop/${APC}`);
+    // gleiche Suche innerhalb von 10 Minuten: keine neue Abfrage
+    await provider.search(sweater);
+    expect(s.calls.catalog).toHaveLength(2);
+  });
+
+  it('zu viele Anfragen: versucht es noch einmal', async () => {
+    let n = 0;
+    const s = shopify(() => (n++ < 2 ? 429 : { products: [item()] }));
+    expect(await shopifyProvider(s.config).search(sweater)).toHaveLength(1);
+    expect(n).toBe(3);
+  });
+});
+
+describe('Preis und Größen nachsehen', () => {
+  const values = (list: [string, boolean][]) => [
+    { name: 'Size', values: list.map(([label, available]) => ({ label, exists: true, available })) },
+  ];
+  const look = async (id: string, answer: unknown) => (await refreshShopify([id], shopify(() => answer).config))[0];
+
+  it('nennt lieferbare Größen und alle Fotos', async () => {
+    const f = await look('sh-111', { product: item({ options: values([['M', false], ['L', true]]) }) });
+    expect(f).toMatchObject({ status: 'ok', price: 129, sizes: [['M', false], ['L', true]] });
+    expect(f).toHaveProperty('photos.length', 3);
+  });
+
+  it('rechnet britische Schuhgrößen um, Herren und Damen verschieden', async () => {
+    const product = item({ options: values([['8', true]]) }, {}, COLE_BUXTON);
+    expect(await look('sh-m111', { product })).toMatchObject({ sizes: [['EU 42', true]] });
+    expect(await look('sh-w111', { product })).toMatchObject({ sizes: [['EU 41', true]] });
+  });
+
+  it('ausverkauft, nicht mehr da, Fehler', async () => {
+    expect(await look('sh-111', { product: item({ options: values([['M', false]]) }) })).toMatchObject({ status: 'soldout' });
+    expect(await look('sh-111', { messages: [{ code: 'not_found' }] })).toMatchObject({ status: 'soldout' });
+    // Fehler = nicht geprüft (nie „ausverkauft“ behaupten)
+    expect(await look('sh-111', 500)).toEqual({ id: 'sh-111', status: 'unknown' });
+  });
+});
+
+describe('Reihenfolge der Quellen', () => {
+  const env = process.env;
+  const realFetch = global.fetch;
+  beforeEach(() => {
+    process.env = { ...env, SHOPIFY_CLIENT_ID: 'id', SHOPIFY_CLIENT_SECRET: 's', CHANNEL3_API_KEY: 'k' };
+  });
+  afterEach(() => {
+    process.env = env;
+    global.fetch = realFetch;
+  });
+  const setup = (answer: unknown) => {
+    const s = shopify(() => answer);
+    const channel3: string[] = [];
+    global.fetch = (async (url: string, init: { body: string }) => {
+      if (String(url).includes('shopify.com')) return s.fetchImpl(url, init as never);
+      channel3.push(String(url));
+      return Response.json({ products: [], offers: [] });
+    }) as never;
+    return channel3;
+  };
+
+  it('Shopify hat Treffer: Channel3 wird nicht gefragt', async () => {
+    const channel3 = setup({ products: [item()] });
+    expect(activeSources()).toEqual(['shopify', 'channel3']);
+    expect(await liveProducts()!.search(sweater)).toHaveLength(1);
+    expect(channel3).toHaveLength(0);
+  });
+
+  it('Shopify leer oder gestört: Channel3 springt ein', async () => {
+    for (const answer of [{ products: [] }, 500]) {
+      resetSubrequests();
+      forgetSearches();
+      const channel3 = setup(answer);
+      await liveProducts()!.search({ ...sweater, text: `Reserve ${JSON.stringify(answer)}` });
+      expect(channel3.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('ohne Schlüssel wie bisher nur Channel3; ganz ohne Schlüssel keine Quelle', () => {
+    delete process.env.SHOPIFY_CLIENT_ID;
+    expect(activeSources()).toEqual(['channel3']);
+    delete process.env.CHANNEL3_API_KEY;
+    expect(liveProducts()).toBeNull();
+  });
+
+  it('jedes Teil wird bei seiner Quelle nachgesehen, Reihenfolge wie gefragt', async () => {
+    const channel3 = setup({ product: item() });
+    const states = await refreshLive(['c3-a', 'sh-111']);
+    expect(states.map((s) => s.id)).toEqual(['c3-a', 'sh-111']);
+    expect(states[1]).toMatchObject({ status: 'ok' });
+    expect(channel3).toHaveLength(1);
+    expect([knownId('sh-m1'), knownId('c3-a'), knownId('sh-x'), knownId('demo-1')]).toEqual([true, true, false, false]);
+  });
+});
+
+describe('App', () => {
+  const piece = (id: string) => ({ ...fromShopify(item(), sweater)!, id }) as Product;
+  const answerAll = () =>
+    mockPost.mockImplementation(async (_path, body) =>
+      Response.json({
+        items: (body as { ids: string[] }).ids.map((id) => ({
+          id,
+          status: 'ok',
+          price: 129,
+          currency: 'EUR',
+          url: 'https://shop.example/products/a',
+          shop: 'shop.example',
+          photos: [photo(9), photo(1)],
+          checkedAt: Date.now(),
+        })),
+      }),
+    );
+
+  it('nach 10 Minuten neu nachsehen (Channel3: 30)', () => {
+    const now = Date.now();
+    const old = (id: string) => ({ ...piece(id), checkedAt: now - 11 * 60 * 1000 });
+    expect(needsRefresh([old('sh-1'), old('c3-1')], now).map((p) => p.id)).toEqual(['sh-1']);
+  });
+
+  it('höchstens 5 Teile pro Sekunde, höchstens 4 je Anfrage', async () => {
+    jest.useFakeTimers();
+    try {
+      answerAll();
+      const done = fetchFresh(Array.from({ length: 7 }, (_, i) => piece(`sh-${i + 1}`)));
+      await jest.advanceTimersByTimeAsync(500);
+      const sizes = () => mockPost.mock.calls.map(([, b]) => (b as { ids: string[] }).ids.length);
+      expect(sizes()).toEqual([4, 1]);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(sizes()).toEqual([4, 1, 2]);
+      expect((await done).size).toBe(7);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('alle Fotos kommen mit dem Nachsehen; vorsorglich wird nicht nachgesehen', async () => {
+    answerAll();
+    const { stock } = remoteProvider();
+    expect((await stock!([piece('sh-21')], {} as never, true)).size).toBe(0);
+    expect(mockPost).not.toHaveBeenCalled();
+    const found = (await stock!([piece('sh-21')], {} as never)).get('sh-21');
+    expect(found).toMatchObject({ gallery: [photo(9), photo(1)], imageUrl: photo(9) });
+  });
+});
+
+it('Schuhe behalten Damen oder Herren in der Nummer', () => {
+  const p = fromShopify(item({ title: 'White Leather Sneakers' }), shoes);
+  expect(p?.id).toBe('sh-m111');
+});

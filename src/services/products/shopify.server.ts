@@ -1,0 +1,386 @@
+/**
+ * Echte Produkte über den Shopify-Katalog (https://shopify.dev/docs/agents/catalog/global-catalog) – NUR auf dem Server.
+ * Kostet nichts je Suche (Stand 26.12.2026, Shopify darf das später ändern). Kein Auslesen von Shop-Seiten: die Shops
+ * geben ihre Teile selbst frei.
+ *
+ * Schlüssel: SHOPIFY_CLIENT_ID und SHOPIFY_CLIENT_SECRET („Agent Identity“ auf dev.shopify.com, siehe README).
+ */
+import { takeSubrequest } from '@/services/subrequests.server';
+import type { Product } from '@/services/types';
+
+import { isKidsItem, isProductUrl, toProduct, usableImage, type C3Product, type FreshState } from './channel3.server';
+import { SHOPS } from './shopifyShops.server';
+import { kidsSizes, shopSizes } from './sizes';
+import { priceFloorStep, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import { colorsInText } from './userRules';
+
+const ENDPOINT = 'https://catalog.shopify.com/api/ucp/mcp';
+const TOKEN_ENDPOINT = 'https://api.shopify.com/auth/access_token';
+/** der Zugang gilt 60 Minuten, etwas früher einen neuen holen */
+const TOKEN_MS = 50 * 60 * 1000;
+/** mehr geht nicht: 10 Abrufe je Server-Anfrage, für Suchen 6 (subrequests.server.ts) */
+const RETRIES = 4;
+/** sagt Shopify, welche Funktionen die App nutzt (public/ucp/profile.json) */
+const PROFILE = 'https://outfitbuilder.expo.app/ucp/profile.json';
+
+export interface ShopifyConfig {
+  clientId: string;
+  clientSecret: string;
+  fetchImpl?: typeof fetch;
+  /** Wartezeit vor jedem neuen Versuch bei „zu viele Anfragen“ */
+  retryDelayMs?: number;
+}
+
+export function shopifyConfig(): ShopifyConfig | null {
+  const clientId = process.env.SHOPIFY_CLIENT_ID;
+  const clientSecret = process.env.SHOPIFY_CLIENT_SECRET;
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+let token: { value: Promise<string>; at: number; clientId: string } | null = null;
+
+export function forgetToken(): void {
+  token = null;
+}
+
+async function send(config: ShopifyConfig, url: string, kind: 'search' | 'lookup', body: unknown, bearer?: string): Promise<Response> {
+  if (!takeSubrequest(kind)) throw new ProductSourceError('network', 'subrequest budget used up');
+  try {
+    return await (config.fetchImpl ?? fetch)(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (error) {
+    throw new ProductSourceError('network', `Shopify not reachable: ${String(error)}`);
+  }
+}
+
+/** mehrere Abfragen gleichzeitig holen den Zugang nur einmal */
+function accessToken(config: ShopifyConfig): Promise<string> {
+  if (token && token.clientId === config.clientId && Date.now() - token.at < TOKEN_MS) return token.value;
+  const value = login(config);
+  token = { value, at: Date.now(), clientId: config.clientId };
+  value.catch(forgetToken);
+  return value;
+}
+
+async function login(config: ShopifyConfig): Promise<string> {
+  const res = await send(config, TOKEN_ENDPOINT, 'lookup', {
+    client_id: config.clientId,
+    client_secret: config.clientSecret,
+    grant_type: 'client_credentials',
+  });
+  const data = res.ok ? ((await res.json()) as { access_token?: string }) : null;
+  if (!data?.access_token) throw new ProductSourceError('auth', `Shopify login HTTP ${res.status}`);
+  return data.access_token;
+}
+
+/** eine Katalog-Abfrage; Fehler kommen als ProductSourceError */
+export async function catalogCall<T>(
+  config: ShopifyConfig,
+  tool: 'search_catalog' | 'lookup_catalog' | 'get_product',
+  catalog: Record<string, unknown>,
+): Promise<T> {
+  const ask = async () =>
+    send(
+      config,
+      ENDPOINT,
+      tool === 'search_catalog' ? 'search' : 'lookup',
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: tool, arguments: { meta: { 'ucp-agent': { profile: PROFILE } }, catalog } },
+      },
+      await accessToken(config),
+    );
+  let res = await ask();
+  // Shopify erlaubt 5 Abfragen pro Sekunde (alle Nutzer zusammen), eine Runde sucht 13-mal → etwas versetzt neu versuchen
+  for (let attempt = 1; res.status === 429 && attempt <= RETRIES; attempt++) {
+    await new Promise((r) => setTimeout(r, (config.retryDelayMs ?? 400) * (1 + Math.random())));
+    res = await ask();
+  }
+  if (res.status === 401 || res.status === 403) {
+    forgetToken();
+    throw new ProductSourceError('auth', `Shopify HTTP ${res.status}`);
+  }
+  if (res.status === 429) throw new ProductSourceError('rate', 'Shopify rate limit');
+  if (!res.ok) throw new ProductSourceError('http', `Shopify HTTP ${res.status}`);
+  const data = (await res.json()) as { result?: { structuredContent?: T }; error?: { message?: string } };
+  if (!data.result?.structuredContent) throw new ProductSourceError('http', `Shopify: ${data.error?.message ?? 'bad response'}`);
+  return data.result.structuredContent;
+}
+
+// ---- Antwort-Format von Shopify (nur die Felder, die wir brauchen) ----
+interface Money {
+  amount: number;
+  currency: string;
+}
+interface Media {
+  type?: string;
+  url?: string;
+  alt_text?: string | null;
+}
+interface Variant {
+  id: string;
+  url?: string;
+  price?: Money;
+  list_price?: Money | null;
+  availability?: { available?: boolean } | null;
+  options?: { name?: string; label?: string }[] | null;
+  seller?: { id?: string; name?: string; url?: string } | null;
+}
+export interface ShopifyProduct {
+  title: string;
+  description?: { plain?: string } | null;
+  media?: Media[] | null;
+  /** exists/available stehen nur in der Produkt-Abfrage (get_product), nicht in der Suche */
+  options?: { name?: string; values?: { label?: string; exists?: boolean; available?: boolean }[] | null }[] | null;
+  variants?: Variant[] | null;
+}
+
+const COUNTRY = 'DE';
+const CURRENCY = 'EUR';
+const CONTEXT = { address_country: COUNTRY, currency: CURRENCY, language: 'de' };
+/** Shopify verbietet, Preise und Bestand länger als 10 Minuten zu merken */
+const PRICE_MS = 10 * 60 * 1000;
+const PAGE = 50;
+/** höchstens so viele Teile eines Shops vorne, sonst füllt ein einziger Shop die ganze Auswahl */
+const PER_SHOP = 4;
+/** groß genug für die Ausgelegt-Ansicht; die Originale haben oft 4000 Pixel */
+const PHOTO_WIDTH = 1000;
+const MAX_PHOTOS = 4;
+
+const VARIANT = 'gid://shopify/ProductVariant/';
+/** sh-m… und sh-w… = Schuhe für Herren und Damen (andere Fotos als bei Kleidung, andere Umrechnung der Größen) */
+export const SHOPIFY_ID = /^sh-([mw]?)(\d{1,20})$/;
+
+const shopOf = (v: Variant) => SHOPS[v.seller?.id?.replace(/^.*\//, '') ?? ''];
+
+const shopHost = (v: Variant): string => {
+  try {
+    return new URL(v.seller?.url || v.url || '').hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+};
+
+/** nur echte Produktseiten mit Preis in Euro */
+const buyable = (v: Variant | undefined): v is Variant & { url: string; price: Money } =>
+  !!v?.url && isProductUrl(v.url) && v.price?.currency === CURRENCY && v.price.amount >= 100;
+
+const euro = (m: Money) => m.amount / 100;
+const oldPrice = (v: Variant & { price: Money }) =>
+  v.list_price?.currency === CURRENCY && v.list_price.amount > v.price.amount ? euro(v.list_price) : undefined;
+
+/** Rückseite, Nahaufnahme oder getragen: sagt der Dateiname oder der Bildtext */
+const OTHER_VIEW = /(?:^|[^a-z])(back|rear|detail|close-?up|sole|model|worn|lookbook|campaign|lifestyle)(?:[^a-z]|$)/i;
+
+/** Fotos für die Prüfung, beste zuerst: jeder Shop fotografiert in fester Reihenfolge (shopifyShops.server.ts) */
+export function shopPhotos(media: Media[] | null | undefined, order: number[]): string[] {
+  const all = (media ?? []).filter((m) => (m.type ?? 'image') === 'image' && usableImage(m.url));
+  const rank = (m: Media, i: number) => {
+    const place = order.indexOf(i + 1);
+    const name = `${m.url!.replace(/[?#].*$/, '').split('/').pop()} ${m.alt_text ?? ''}`;
+    return (place < 0 ? order.length + i : place) + (OTHER_VIEW.test(name) ? 100 : 0);
+  };
+  return all
+    .map((m, i) => ({ url: `${m.url!.replace(/[?#].*$/, '')}?width=${PHOTO_WIDTH}`, rank: rank(m, i) }))
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, MAX_PHOTOS)
+    .map((m) => m.url);
+}
+
+const EU_NUMBER = /(?<![\d.,])(3[4-9]|4\d|50)(?:([.,]5|½| 1\/2))?(?![\d.,])/;
+const UK_NUMBER = /\buk[ -]?(\d{1,2}(?:\.5)?)|(?<![\d.])(\d{1,2}(?:\.5)?) ?\(?uk\b/i;
+const US_NUMBER = /\bus[ -]?(\d{1,2}(?:\.5)?)|(?<![\d.])(\d{1,2}(?:\.5)?) ?\(?us\b/i;
+const PLAIN_NUMBER = /^(\d{1,2}(?:\.5)?)$/;
+/**
+ * Schuhgröße so schreiben, dass die App sie liest (sizes.ts): „10 | 44.5“, „8 UK“, „7 (US) / 40 (EU)“. Britische und
+ * amerikanische Größen sind umgerechnet, das kann je Marke eine halbe Größe daneben liegen. Eine bloße „8“ zählt nur bei
+ * Shops, deren Größen-Art bekannt ist; sonst bleibt die Größe unbekannt.
+ */
+function shoeLabel(label: string, women: boolean, plain?: 'uk' | 'us'): string {
+  const eu = EU_NUMBER.exec(label);
+  if (eu) return `EU ${eu[1]}${eu[2] ? '.5' : ''}`;
+  const number = (re: RegExp) => {
+    const m = re.exec(label);
+    return m ? Number(m[1] ?? m[2]) : undefined;
+  };
+  const bare = number(PLAIN_NUMBER);
+  const us = number(US_NUMBER) ?? (plain === 'us' ? bare : undefined);
+  const uk = number(UK_NUMBER) ?? (plain === 'uk' ? bare : us && us - (women ? 2 : 1));
+  return uk ? `EU ${uk + (women ? 33 : 34)}` : label;
+}
+
+/** „28 in“ ist der Bund in Zoll */
+const clothesLabel = (label: string) => label.replace(/^(\d{2}) in$/, 'W$1');
+
+/** women = nur bei Schuhen wichtig (Damen- und Herrengrößen zählen dort verschieden) */
+const sizeOptions = (p: ShopifyProduct, shoes: boolean, women: boolean, plain?: 'uk' | 'us') => ({
+  options: (p.options ?? []).map((o) => ({
+    name: o.name,
+    values: (o.values ?? []).map((v) => ({
+      label: shoes ? shoeLabel(v.label ?? '', women, plain) : clothesLabel(v.label ?? ''),
+      exists: v.exists,
+      available: v.available === false ? 'SoldOut' : 'InStock',
+    })),
+  })),
+});
+
+/** Farbnamen der Shops, die userRules.ts nicht kennt (Zählung an 1.785 Teilen, 26.12.) */
+const SHOP_COLORS: [RegExp, string][] = [
+  [/\b(noir|nero|onyx|raven)\b/i, 'black'],
+  [/\b(blanc|bianco|optic|cloud dancer)\b/i, 'white'],
+  [/\b(natural|bone|vanilla|oat\w*|egret|pearl)\b/i, 'cream'],
+  [/\b(marron[ei]?|espresso|cocoa|coffee|mocha|mahogany|tobacco|chestnut|bark|toffee)\b/i, 'brown'],
+  [/\b(stone|greige|sesame|biscuit)\b/i, 'beige'],
+  [/\b(gris|grigio|smoke|fog|pewter)\b/i, 'grey'],
+  [/\bgraphite\b/i, 'charcoal'],
+  [/\b(blu|bleu)\b/i, 'blue'],
+  [/\b(verde|vert|forest|jungle)\b/i, 'green'],
+  [/\b(rosso|rouge)\b/i, 'red'],
+  [/\bmidnight\b/i, 'navy'],
+  [/\bindigo|\b(raw|medium|light|dark|vintage|rinse) (wash|denim)\b/i, 'denim blue'],
+];
+const shopColor = (text: string) => SHOP_COLORS.find(([re]) => re.test(text))?.[1];
+
+const plainText = (html?: string) => (html ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 600);
+
+/** ein Treffer in unserem Format; gleiche Regeln wie bei Channel3 (falsche Art, Kinderteile, kein Foto → null) */
+export function fromShopify(p: ShopifyProduct, query: ProductQuery): Product | null {
+  const v = p.variants?.[0];
+  const shop = v && shopOf(v);
+  if (!shop || !buyable(v) || v.availability?.available === false) return null;
+  const shoes = query.slot === 'shoes';
+  // die Farbe steht oft nur in der Auswahl, nicht im Namen
+  const named = v.options?.find((o) => /colou?r|farbe|couleur|colore/i.test(o.name ?? ''))?.label ?? '';
+  const color = colorsInText(named).length ? named : (shopColor(`${named} ${p.title}`) ?? '');
+  const photos = shopPhotos(p.media, []);
+  const like: C3Product = {
+    id: v.id.replace(/^.*\//, ''),
+    title: p.title,
+    description: plainText(p.description?.plain),
+    brands: [{ name: shop.name }],
+    images: photos.map((url, i) => ({ url, is_main_image: i === 0, alt_text: color })),
+    gender: query.slot === 'accessory' || query.slot === 'head' ? null : query.gender,
+    offers: [
+      {
+        url: v.url,
+        domain: shopHost(v),
+        price: { price: euro(v.price), compare_at_price: oldPrice(v), currency: CURRENCY },
+        availability: 'InStock',
+      },
+    ],
+    variants: sizeOptions(p, shoes, query.gender === 'women', shop.sizes),
+  };
+  if (isKidsItem(like)) return null;
+  const product = toProduct(like, query, CURRENCY);
+  return product && { ...product, id: `sh-${shoes ? query.gender[0] : ''}${like.id}` };
+}
+
+/** erst höchstens PER_SHOP Teile je Shop, dann der Rest (Reihenfolge der Suche bleibt sonst) */
+function mixShops(list: Product[]): Product[] {
+  const count = new Map<string, number>();
+  const first: Product[] = [];
+  const rest: Product[] = [];
+  list.forEach((p) => {
+    const n = (count.get(p.shop) ?? 0) + 1;
+    count.set(p.shop, n);
+    (n <= PER_SHOP ? first : rest).push(p);
+  });
+  return [...first, ...rest];
+}
+
+/** alle Shops, die für diesen Bereich brauchbare Fotos haben */
+const SHOE_SHOPS = Object.keys(SHOPS).filter((id) => SHOPS[id].shoes.length);
+const OTHER_SHOPS = Object.keys(SHOPS).filter((id) => SHOPS[id].clothes.length);
+
+const searches = new Map<string, { at: number; products: ShopifyProduct[] }>();
+const SEARCHES_MAX = 100;
+
+export function forgetSearches(): void {
+  searches.clear();
+}
+
+export function shopifyProvider(config: ShopifyConfig): ProductProvider {
+  return {
+    id: 'channel3',
+    async search(query) {
+      const shoes = query.slot === 'shoes';
+      const max = query.maxPrice && query.maxPrice > 0 ? priceStep(query.maxPrice) : null;
+      const min = query.minPrice && query.minPrice > 0 ? priceFloorStep(query.minPrice) : null;
+      const catalog = {
+        query: query.text || query.type || query.slot,
+        view: 'compact',
+        context: CONTEXT,
+        pagination: { limit: PAGE },
+        filters: {
+          ships_to: { country: COUNTRY },
+          condition: ['new'],
+          shops: (shoes ? SHOE_SHOPS : OTHER_SHOPS).map((id) => `gid://shopify/Shop/${id}`),
+          ...(max || min ? { price: { ...(min ? { min: min * 100 } : {}), ...(max ? { max: max * 100 } : {}) } } : {}),
+          ...(query.slot !== 'accessory' && query.slot !== 'head'
+            ? { attributes: [{ name: 'Target gender', values: [query.gender === 'men' ? 'Male' : 'Female'] }] }
+            : {}),
+        },
+      };
+      const key = JSON.stringify(catalog);
+      let hit = searches.get(key);
+      if (!hit || Date.now() - hit.at > PRICE_MS) {
+        const found = await catalogCall<{ products?: ShopifyProduct[] }>(config, 'search_catalog', catalog);
+        hit = { at: Date.now(), products: found.products ?? [] };
+        if (searches.size >= SEARCHES_MAX) searches.delete(searches.keys().next().value!);
+        searches.set(key, hit);
+      }
+      const products = hit.products
+        .map((p) => fromShopify(p, query))
+        .filter((p): p is Product => !!p && (!query.maxPrice || p.price <= query.maxPrice));
+      return mixShops(products).slice(0, query.limit ?? 30);
+    },
+  };
+}
+
+/** aktueller Preis, lieferbare Größen und alle Fotos eines Teils (kostenlos) */
+async function refreshOne(id: string, config: ShopifyConfig): Promise<FreshState> {
+  const [, shoes, variant] = SHOPIFY_ID.exec(id)!;
+  let p: ShopifyProduct | undefined;
+  try {
+    const found = await catalogCall<{ product?: ShopifyProduct; messages?: { code?: string }[] }>(config, 'get_product', {
+      id: VARIANT + variant,
+      view: 'compact',
+      context: CONTEXT,
+      // available: false = auch ausverkaufte Größen nennen (sonst fehlt das ganze Teil, wenn nur diese eine Größe weg ist)
+      filters: { ships_to: { country: COUNTRY }, available: false },
+    });
+    p = found.product;
+    if (!p) return found.messages?.some((m) => m.code === 'not_found') ? { id, status: 'soldout', checkedAt: Date.now() } : { id, status: 'unknown' };
+  } catch {
+    return { id, status: 'unknown' };
+  }
+  const v = p.variants?.[0];
+  const shop = v && shopOf(v);
+  if (!shop || !buyable(v)) return { id, status: 'soldout', checkedAt: Date.now() };
+  const sizes = shopSizes(sizeOptions(p, !!shoes, shoes === 'w', shop.sizes));
+  const there = sizes ? sizes.some(([, ok]) => ok) : v.availability?.available !== false;
+  if (!there || kidsSizes(sizes)) return { id, status: 'soldout', checkedAt: Date.now() };
+  const offer = { url: v.url, shop: shopHost(v), price: euro(v.price), ...(oldPrice(v) ? { originalPrice: oldPrice(v) } : {}) };
+  return {
+    id,
+    status: 'ok',
+    ...offer,
+    currency: CURRENCY,
+    shopCount: 1,
+    offers: [offer],
+    category: [],
+    ...(sizes ? { sizes } : {}),
+    photos: shopPhotos(p.media, shoes ? shop.shoes : shop.clothes),
+    checkedAt: Date.now(),
+  };
+}
+
+export function refreshShopify(ids: string[], config: ShopifyConfig): Promise<FreshState[]> {
+  return Promise.all(ids.map((id) => refreshOne(id, config)));
+}

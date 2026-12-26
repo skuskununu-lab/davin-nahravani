@@ -8,7 +8,7 @@ import type { AiTokens } from '@/services/ai/aiCost';
 import { addAi, measure, type Trace } from '@/services/timing';
 import type { Product } from '@/services/types';
 
-import { applyFresh, fetchFresh, RANK } from './fresh';
+import { applyFresh, fetchFresh, isShopify, noteSearch, RANK } from './fresh';
 import { loadPhotoData, preloadPhotos } from './photoData';
 import { deviceVerdicts, knownVerdict, rememberVerdicts, turnedPhoto } from './photoVerdicts';
 import { wrongKind } from './pieceKind';
@@ -27,6 +27,8 @@ const SEARCH_TIMEOUT_MS = 15_000;
 const PHOTO_TIMEOUT_MS = 30_000;
 /** Lager nachsehen darf ein Outfit nie lange aufhalten: danach gilt der Stand der Suche */
 const STOCK_TIMEOUT_MS = 5_000;
+/** Shopify: weniger Abfragen pro Sekunde, und erst sie bringen alle Fotos und Größen */
+const STOCK_TIMEOUT_SHOPIFY_MS = 8_000;
 /**
  * so viele Teile prüft der Server pro Anfrage: höchstens 6 Fotos (jedes ist ein eigener KI-Aufruf), weil der Server pro
  * Anfrage nur 10 Abrufe machen darf und noch welche für das Ersatz-Modell und den Speicher braucht (photoCheck.server.ts).
@@ -61,6 +63,10 @@ async function post<T>(path: string, body: unknown, timeoutMs: number, trace?: T
   }
 }
 
+/** Die Suche von Shopify nennt nur ein Foto, der Lager-Blick alle. Ein schon geprüftes Foto bleibt. */
+const allPhotos = (p: Product, photos?: string[]): Partial<Product> =>
+  photos?.length ? { gallery: photos, ...(p.imageUrl === p.gallery?.[0] ? { imageUrl: photos[0] } : {}) } : {};
+
 /** trace = Zeitmessung der Outfit-Anfrage (timing.ts): misst jede Suche und Foto-Prüfung, ändert nichts am Ergebnis */
 export function remoteProvider(trace?: Trace): ProductProvider {
   return {
@@ -68,6 +74,7 @@ export function remoteProvider(trace?: Trace): ProductProvider {
     async search(query: ProductQuery): Promise<Product[]> {
       let data: { products?: Product[]; error?: { reason?: ProductSourceError['reason']; message?: string } };
       photoCheckStats.searches++;
+      noteSearch();
       try {
         data = await measure(trace, trace?.phase === 'nachsuche' ? 'nachsuche' : 'search', async () => {
           const d = await post<typeof data>('/api/search', { query }, SEARCH_TIMEOUT_MS, trace);
@@ -92,20 +99,24 @@ export function remoteProvider(trace?: Trace): ProductProvider {
     turnedPhoto,
     async stock(products, wish, reserve) {
       const now = new Map<string, Product | null>();
+      // vorsorglich nachsehen lohnt bei Shopify nicht: es bremst alle anderen, und fast nichts ist ausverkauft
+      if (reserve) products = products.filter((p) => !isShopify(p.id));
       const shoes = products.some((p) => p.slot === 'shoes');
       const rank = reserve ? RANK.reserve : shoes ? RANK.shoes : RANK.normal;
       // nach dem Lager kommt die Foto-Prüfung: die Fotos laden schon, während die Lager-Abfrage läuft
       if (!reserve)
         void deviceVerdicts().then((known) => {
-          const open = products.filter((p) => !known.has(photoVerdictKey(p)));
+          // Teile von Shopify: ihre Fotos stehen erst nach dem Lager-Blick fest
+          const open = products.filter((p) => !isShopify(p.id) && !known.has(photoVerdictKey(p)));
           preloadPhotos(open, shoes ? 'first' : undefined);
         });
-      const look = () => fetchFresh(products, Date.now(), undefined, STOCK_TIMEOUT_MS, rank);
+      const maxWait = products.some((p) => isShopify(p.id)) ? STOCK_TIMEOUT_SHOPIFY_MS : STOCK_TIMEOUT_MS;
+      const look = () => fetchFresh(products, Date.now(), undefined, maxWait, rank);
       const fresh = await (reserve ? look() : measure(trace, 'stock', look));
       products.forEach((p) => {
         const f = fresh.get(p.id);
         if (!f || f.status === 'unknown') return;
-        const next = applyFresh(p, f);
+        const next = { ...applyFresh(p, f), ...allPhotos(p, f.status === 'ok' ? f.photos : undefined) };
         const wrong = f.status === 'soldout' || wrongKind(p, f.category) || kidsSizes(f.sizes);
         now.set(p.id, wrong || inSize(next, wish) === false ? null : next);
       });

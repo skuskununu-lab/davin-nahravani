@@ -7,11 +7,11 @@ import { hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
 import { hasPhotoStore, pingStore } from '@/services/photoStore.server';
 import { scoped } from '@/services/requestScope.server';
-import { hasChannel3Key } from '@/services/products/channel3.server';
+import { activeSources } from '@/services/products/sources.server';
 import { hasTryOnKey } from '@/services/tryon/tryon.server';
 
 // Zum Nachprüfen, welche Server-Version wirklich online ist (bei jeder Server-Änderung hochzählen)
-const BUILD = '2026-12-26-ohne-limit-3';
+const BUILD = '2026-12-26-shopify-1';
 
 /** Fehlersuche: ?probe=N macht N kleine Abrufe nach draußen und meldet, ab wann der Server „Too many subrequests“ sagt. */
 async function probe(n: number): Promise<{ ok: number; error: string | null }> {
@@ -38,7 +38,9 @@ async function handleGET(request: Request): Promise<Response> {
     ok: true,
     build: BUILD,
     ai: hasClaudeCredentials() ? 'claude' : hasGeminiKey() ? 'gemini' : 'demo',
-    products: hasChannel3Key() ? 'channel3' : 'demo',
+    products: activeSources().length ? 'channel3' : 'demo',
+    // eingerichtete Produktquellen, die erste wird zuerst gefragt
+    sources: activeSources(),
     tryon: hasTryOnKey() || hasGeminiKey(),
     // dauerhafter Speicher der Foto-Prüfungen (Upstash) eingerichtet?
     photoStore: hasPhotoStore(),

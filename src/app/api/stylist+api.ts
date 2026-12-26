@@ -20,7 +20,7 @@ import { GeminiError, geminiStylist, hasGeminiKey } from '@/services/ai/gemini-s
 import { demoStylist, demoStylistWithProvider, productSourceNotice } from '@/services/ai/demo-stylist';
 import type { PlannedLook, StylistRequestBody, StylistResponseBody } from '@/services/ai/protocol';
 import { demoProvider } from '@/services/products';
-import { channel3FromEnv } from '@/services/products/channel3.server';
+import { liveProducts } from '@/services/products/sources.server';
 import { ProductSourceError, type ProductProvider } from '@/services/products/types';
 
 function notice(locale: 'de' | 'en', de: string, en: string) {
@@ -108,7 +108,7 @@ async function handlePost(request: Request): Promise<Response> {
     return Response.json({ error: 'missing request' }, { status: 400 });
   }
   const locale = body.locale === 'en' ? 'en' : 'de';
-  const source = channel3FromEnv();
+  const source = liveProducts();
   // App sucht die Teile selbst (je Teil eine eigene Anfrage) → hier nur planen
   const live = source && body.deferProducts ? { ...source, defer: true } : source;
 

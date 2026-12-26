@@ -96,6 +96,17 @@ Auf der Startseite steht dann **„Produkte: echt (Channel3)“**.
 - Channel3 bekommt einen Teil der Provision, wenn jemand über einen Link kauft. Deshalb steht unter den Outfits ein kurzer **Hinweis auf Provisions-Links** (gesetzlich nötig).
 - **So sucht die App:** Für jedes Outfit wählt sie einen Stil (deine Auswahl oder passend zum Anlass) und sucht dazu **live** passende Teile nach aktuellen Trends (`src/data/trends.ts`), z. B. „Herren Penny Loafer Leder braun“. Es gibt keine feste Produktliste mehr – die Auswahl ist so groß wie das Angebot der Shops. Pro Suche kommen bis zu 30 Treffer (kostet gleich viel) → viele Tausch-Optionen. Fotos: flach liegende Teile ohne Model werden bevorzugt.
 
+### Gratis-Suche über Shopify (kommt vor Channel3)
+
+Sind die zwei Shopify-Schlüssel eingetragen, sucht die App zuerst im **Shopify-Katalog**: kostenlos je Suche (Stand 26.12.2026), nur in den ausgesuchten Shops aus `src/services/products/shopifyShops.server.ts`. Findet Shopify nichts oder antwortet nicht, kommt Channel3 dran.
+
+1. Kostenloses Konto auf <https://dev.shopify.com/dashboard> anlegen → **Agents** → **New identity**.
+2. **Client ID** und **Client Secret** auf <https://expo.dev> eintragen (Namen `SHOPIFY_CLIENT_ID` und `SHOPIFY_CLIENT_SECRET`, Umgebung **production**), auf dem Mac in `.env`.
+
+- Grenze: 5 Abfragen pro Sekunde für alle Nutzer zusammen. **Vor dem Release** bei Shopify mehr beantragen.
+- Regeln von Shopify: Preis und Bestand höchstens 10 Minuten merken, keine eigene Produkt-Datenbank.
+- Weitere Quelle anschließen: ein Eintrag in `src/services/products/sources.server.ts`.
+
 ### Live-Suche auch auf dem iPhone (Server ins Internet stellen)
 
 Die App in Expo Go hat keinen eigenen Server. Damit die Live-Suche auch auf dem Handy läuft, kommt der Server zu **EAS Hosting** (Expo, Start kostenlos):
@@ -203,6 +214,8 @@ src/
     ai/engine.ts          Demo-KI: Regeln für Wetter, Anlass, Budget, Farben
     ai/demo-stylist.ts    Demo-Antworten im Chat
     ai/claude-stylist.server.ts   Anbindung an Claude (nur Server)
+    products/sources.server.ts    Alle Produktquellen, beste zuerst (nur Server)
+    products/shopify.server.ts    Echte Produkte über den Shopify-Katalog (nur Server)
     products/channel3.server.ts   Echte Produkte über Channel3 (nur Server)
     products/fulfill.ts   Macht aus dem Plan echte Outfits (mit Regeln)
     products/budget.ts    Hält das Budget ein

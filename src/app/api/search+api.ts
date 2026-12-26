@@ -1,8 +1,8 @@
 /**
- * POST /api/search – eine einzige Produktsuche (Channel3) für die App.
+ * POST /api/search – eine einzige Produktsuche (Quellen: sources.server.ts) für die App.
  * Die App ruft das pro Teil einzeln auf: EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen.
  */
-import { channel3FromEnv } from '@/services/products/channel3.server';
+import { liveProducts } from '@/services/products/sources.server';
 import { ProductSourceError, type ProductQuery } from '@/services/products/types';
 import { guard } from '@/services/guard.server';
 import { scoped, timed } from '@/services/requestScope.server';
@@ -18,7 +18,7 @@ async function handlePOST(request: Request): Promise<Response> {
   } catch {
     return Response.json({ error: { reason: 'http', message: 'invalid json' } }, { status: 400 });
   }
-  const live = channel3FromEnv();
+  const live = liveProducts();
   if (!live) return Response.json({ error: { reason: 'auth', message: 'no product source' } }, { status: 503 });
   if (!body.query?.gender || !body.query.slot) {
     return Response.json({ error: { reason: 'http', message: 'missing query' } }, { status: 400 });
@@ -28,7 +28,7 @@ async function handlePOST(request: Request): Promise<Response> {
   if (blocked) return blocked;
   try {
     const query = { ...body.query, limit: Math.min(body.query.limit ?? 30, 30) };
-    return Response.json({ products: await timed('channel3', () => live.search(query)) });
+    return Response.json({ products: await timed('products', () => live.search(query)) });
   } catch (error) {
     const reason = error instanceof ProductSourceError ? error.reason : 'network';
     const message = (error instanceof Error ? error.message : String(error)).slice(0, 300);

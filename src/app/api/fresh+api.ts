@@ -1,10 +1,10 @@
 /**
  * POST /api/fresh – aktueller Preis und Verfügbarkeit angezeigter Teile (Davin 21.12.).
- * Body: { ids: ["c3-…", …] } (höchstens 8). Nutzt nur die KOSTENLOSE Produkt-Abfrage von Channel3,
+ * Body: { ids: ["sh-…", "c3-…", …] } (höchstens 8). Nutzt nur die KOSTENLOSEN Produkt-Abfragen der Quellen,
  * keine Suche. Was nicht geprüft werden konnte, kommt als „unknown“ zurück (die App ändert dann nichts).
  */
 import { guard } from '@/services/guard.server';
-import { channel3Config, FRESH_ID, refreshProducts } from '@/services/products/channel3.server';
+import { knownId, refreshLive } from '@/services/products/sources.server';
 import { scoped, timed } from '@/services/requestScope.server';
 
 /** 10 Abrufe je Anfrage bei EAS Hosting: 1 für den Wächter, bis 8 Teile, 1 Reserve */
@@ -21,13 +21,11 @@ async function handlePOST(request: Request): Promise<Response> {
     return Response.json({ error: 'bad_request' }, { status: 400 });
   }
   const ids = Array.isArray(body.ids)
-    ? [...new Set(body.ids.filter((id): id is string => typeof id === 'string' && FRESH_ID.test(id)))].slice(0, MAX_IDS)
+    ? [...new Set(body.ids.filter(knownId))].slice(0, MAX_IDS)
     : [];
   if (!ids.length) return Response.json({ error: 'bad_request' }, { status: 400 });
-  const config = channel3Config();
-  if (!config) return Response.json({ items: ids.map((id) => ({ id, status: 'unknown' })) });
   const blocked = await guard(request, 'fresh');
   if (blocked) return blocked;
-  const items = await timed('fresh', () => refreshProducts(ids, config));
+  const items = await timed('fresh', () => refreshLive(ids));
   return Response.json({ items });
 }

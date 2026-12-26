@@ -12,7 +12,6 @@
 import { loadCached, saveCached } from '@/services/photoStore.server';
 import { takeSubrequest } from '@/services/subrequests.server';
 import { BABY_WORD } from '@/services/ai/intent';
-import { hasPhotoCheck, pickPhotos } from '@/services/ai/photoCheck.server';
 import { COLORS } from '@/data/catalog';
 import { pieceColors } from '@/data/colorId';
 import { fabricsInText } from '@/data/fabrics';
@@ -26,7 +25,6 @@ import {
   priceFloorStep,
   priceStep,
   ProductSourceError,
-  strictPhoto,
   type ProductProvider,
   type ProductQuery,
 } from './types';
@@ -514,7 +512,7 @@ const searchMemory: SearchCache = new Map();
 export function channel3FromEnv(): ProductProvider | null {
   const apiKey = channel3Key();
   if (!apiKey) return null;
-  const provider = channel3Provider({
+  return channel3Provider({
     apiKey,
     country: process.env.CHANNEL3_COUNTRY || 'DE',
     currency: process.env.CHANNEL3_CURRENCY || 'EUR',
@@ -522,15 +520,6 @@ export function channel3FromEnv(): ProductProvider | null {
     endpoint: process.env.CHANNEL3_API_URL || undefined,
     cache: searchMemory,
   });
-  // Mit Gemini-Schlüssel: Shop-Fotos prüfen (nur das Teil, ausgelegt, Schuhe als Paar)
-  if (!hasPhotoCheck()) return provider;
-  return {
-    ...provider,
-    pickPhotos: async (products) => {
-      const found = await pickPhotos(products);
-      return found && new Map([...found].map(([id, url]) => [id, strictPhoto(url)]));
-    },
-  };
 }
 
 /**
@@ -560,6 +549,8 @@ export type FreshState =
       category: string[];
       /** Größen des Shops und ob sie gerade kaufbar sind */
       sizes?: ShopSize[];
+      /** alle Fotos, beste zuerst (nur Quellen, deren Suche bloß eines nennt) */
+      photos?: string[];
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }

@@ -12,6 +12,9 @@ import { appSizes, type ShopSize } from './sizes';
 /** so lange gilt eine Prüfung als frisch (dann nicht schon wieder fragen) */
 export const FRESH_FOR_MS = 30 * 60 * 1000;
 const PER_REQUEST = 8;
+/** Teil von Shopify: ein Foto in der Suche, nur 5 Abfragen pro Sekunde, nur 10 Minuten merken */
+export const isShopify = (id: string) => id.startsWith('sh-');
+const freshFor = (id: string) => (isShopify(id) ? 10 * 60 * 1000 : FRESH_FOR_MS);
 const TIMEOUT_MS = 12_000;
 
 export type Fresh =
@@ -30,6 +33,8 @@ export type Fresh =
       category?: string[];
       /** Größen des Shops und ob sie gerade kaufbar sind */
       sizes?: ShopSize[];
+      /** alle Fotos, beste zuerst (die Suche von Shopify nennt nur eines) */
+      photos?: string[];
       checkedAt: number;
     }
   | { id: string; status: 'soldout'; checkedAt: number }
@@ -37,7 +42,7 @@ export type Fresh =
 
 /** Live-Teile, die (noch) nicht frisch geprüft sind */
 export function needsRefresh(items: Product[], now = Date.now()): Product[] {
-  return items.filter((p) => p.source === 'channel3' && /^c3-/.test(p.id) && (!p.checkedAt || now - p.checkedAt > FRESH_FOR_MS));
+  return items.filter((p) => p.source === 'channel3' && /^(c3|sh)-/.test(p.id) && (!p.checkedAt || now - p.checkedAt > freshFor(p.id)));
 }
 
 /** neuer Stand eines Teils – unbekannt (nicht geprüft) → unverändert */
@@ -77,6 +82,14 @@ export function forgetFresh(): void {
  * der Rest wartet kurz. Dasselbe Teil wird nie doppelt gefragt.
  */
 const PER_SECOND = 10;
+/** Shopify erlaubt 5 pro Sekunde, Suchen zählen mit; 4 je Anfrage, damit der Server noch neu versuchen kann (subrequests) */
+const PER_SECOND_SHOPIFY = 5;
+const PER_REQUEST_SHOPIFY = 4;
+let searchedAt: number[] = [];
+/** eine Suche geht los: die Lager-Abfragen bei Shopify lassen ihr den Vortritt */
+export function noteSearch(): void {
+  searchedAt.push(Date.now());
+}
 const asking = new Map<string, Promise<Fresh | undefined>>();
 /** Reihenfolge in der Schlange: Schuhe (auf sie wartet am Ende fast jedes Outfit), alles andere, dann die Reserve */
 export const RANK = { shoes: 0, normal: 1, reserve: 2 };
@@ -108,7 +121,11 @@ async function sendLine(): Promise<void> {
   sending = true;
   while (line.length) {
     lately = lately.filter((at) => Date.now() - at < 1000);
-    const chunk = line.splice(0, Math.min(PER_REQUEST, PER_SECOND - lately.length));
+    searchedAt = searchedAt.filter((at) => Date.now() - at < 1000);
+    const free = isShopify(line[0].id)
+      ? Math.min(PER_REQUEST_SHOPIFY, PER_SECOND_SHOPIFY - lately.length - searchedAt.length)
+      : Math.min(PER_REQUEST, PER_SECOND - lately.length);
+    const chunk = line.splice(0, Math.max(0, free));
     if (!chunk.length) {
       await new Promise((r) => setTimeout(r, 100));
       continue;
@@ -146,7 +163,7 @@ async function request(ids: string[]): Promise<Map<string, Fresh>> {
 export async function fetchFresh(
   items: Product[],
   now = Date.now(),
-  maxAge = FRESH_FOR_MS,
+  maxAge = Infinity,
   maxWait = Infinity,
   rank = RANK.normal,
 ): Promise<Map<string, Fresh>> {
@@ -155,7 +172,7 @@ export async function fetchFresh(
   if (tried.size > KNOWN_MAX) tried.clear();
   new Set(items.map((p) => p.id)).forEach((id) => {
     const k = known.get(id);
-    if (k && now - k.checkedAt <= maxAge) return void out.set(id, k);
+    if (k && now - k.checkedAt <= Math.min(maxAge, freshFor(id))) return void out.set(id, k);
     if (!asking.has(id) && now - (tried.get(id) ?? -Infinity) < RETRY_MS) return;
     tried.set(id, now);
     answers.push(ask(id, rank).then((f) => void (f && out.set(id, f))));
