@@ -12,7 +12,7 @@ import { postApi } from '@/services/api';
 import { closedSlots, isExcluded } from '@/services/exclude';
 import { ownTraits, scanWords } from '@/services/ownPieces';
 import { colorIdsOf, hitsNoGoColor } from '@/services/products/userRules';
-import { fitsWith, styleBreaks } from '@/services/products/styleScore';
+import { fitsWith, fitTogether } from '@/services/products/styleScore';
 import { currentQuota, quotaFromResponse, readQuota, setQuota, usedUp } from '@/services/quota';
 import { topPreferences } from '@/services/taste';
 import type { GarmentType, Locale, Outfit, OutfitRequest, Product, Slot, TasteProfile, WardrobeItem } from '@/services/types';
@@ -51,7 +51,8 @@ export function closetScore(items: Product[], req: OutfitRequest, taste?: TasteP
 }
 
 /** Stilbrüche; hier hat die App die eigenen Teile kombiniert, nicht die Person (sonst zählen eigene Teile dort nicht) */
-const closetBreaks = (items: Product[]) => styleBreaks(items.map((p) => ({ ...p, source: 'demo' as const })));
+const closetBreaks = (items: Product[]) =>
+  items.flatMap((a, i) => items.slice(i + 1).flatMap((b) => fitTogether(a, b).breaks));
 
 /** bestes Teil eines Bereichs zu den schon gewählten Teilen (null, wenn keins passt) */
 function bestAddition(pool: Product[], chosen: Product[], req: OutfitRequest, taste?: TasteProfile, minGain = -Infinity) {

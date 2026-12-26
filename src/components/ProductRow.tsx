@@ -7,6 +7,7 @@ import { FABRICS } from '@/data/fabrics';
 import type { Locale, Product } from '@/services/types';
 import { makeStyles, radius, spacing } from '@/theme';
 
+import { ClosetMatchLine } from './ClosetMatch';
 import { ProductImage } from './ProductImage';
 import { CheapestNote, PriceTag } from './PriceTag';
 import { Badge, T } from './ui';
@@ -72,6 +73,7 @@ export function ProductRow({ product, onSwap, onPress, selected }: Props) {
           </View>
         )}
         {!own && <CheapestNote product={product} />}
+        {!own && <ClosetMatchLine product={product} />}
       </View>
       {!own && (onSwap || !onPress) && (
         <View style={styles.actions}>

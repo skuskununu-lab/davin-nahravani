@@ -512,6 +512,19 @@ const de = {
     badge: 'Aus deinem Schrank',
     ownTotal: 'Alles aus deinem Schrank',
   },
+  /** wie viele Outfits ein neues Teil mit dem eigenen Schrank ergibt (ClosetMatch.tsx) */
+  match: {
+    title: 'Passt zu deinem Kleiderschrank',
+    count_one: 'Damit kannst du {{count}} neues Outfit erstellen.',
+    count_other: 'Damit kannst du {{count}} neue Outfits erstellen.',
+    extra_one: 'Passt zu {{count}} Outfit aus deinem Schrank.',
+    extra_other: 'Passt zu {{count}} Outfits aus deinem Schrank.',
+    short_one: '{{count}} neues Outfit mit deinem Schrank',
+    short_other: '{{count}} neue Outfits mit deinem Schrank',
+    shortExtra_one: 'Passt zu {{count}} Outfit im Schrank',
+    shortExtra_other: 'Passt zu {{count}} Outfits im Schrank',
+    none: 'Dazu passt noch nichts aus deinem Schrank.',
+  },
   wardrobe: {
     count_one: '{{count}} Teil',
     count_other: '{{count}} Teile',

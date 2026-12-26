@@ -15,6 +15,7 @@ import { useApp } from '@/state/AppState';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
 import { vintedSearchUrl } from '@/utils/vinted';
 
+import { ClosetMatch } from './ClosetMatch';
 import { sortHeadToToe } from './pieces';
 import { ProductImage } from './ProductImage';
 import { openShop } from './ProductRow';
@@ -219,6 +220,7 @@ function PieceRow({
           </Pressable>
         )}
       </View>
+      {!own && !soldOut && <ClosetMatch product={product} />}
     </Pressable>
   );
 }
@@ -239,6 +241,7 @@ const useStyles = makeStyles((colors) =>
     savingText: { flex: 1, color: colors.ink, fontWeight: '600' },
     row: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.md,
       backgroundColor: colors.surface,
       borderRadius: radius.lg,

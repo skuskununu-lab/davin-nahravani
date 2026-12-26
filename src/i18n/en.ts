@@ -512,6 +512,19 @@ const en: Translation = {
     badge: 'From your wardrobe',
     ownTotal: 'All from your wardrobe',
   },
+  /** how many outfits a new piece makes with your own closet (ClosetMatch.tsx) */
+  match: {
+    title: 'Goes with your closet',
+    count_one: 'You can make {{count}} new outfit with it.',
+    count_other: 'You can make {{count}} new outfits with it.',
+    extra_one: 'Goes with {{count}} outfit from your closet.',
+    extra_other: 'Goes with {{count}} outfits from your closet.',
+    short_one: '{{count}} new outfit with your closet',
+    short_other: '{{count}} new outfits with your closet',
+    shortExtra_one: 'Goes with {{count}} outfit in your closet',
+    shortExtra_other: 'Goes with {{count}} outfits in your closet',
+    none: 'Nothing in your closet goes with it yet.',
+  },
   wardrobe: {
     count_one: '{{count}} piece',
     count_other: '{{count}} pieces',

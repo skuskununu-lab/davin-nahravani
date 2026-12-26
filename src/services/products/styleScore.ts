@@ -102,6 +102,21 @@ export function formalityOf(p: Product): number {
   return p.source === 'channel3' ? styleFeatures(p).formality : p.formality;
 }
 
+/**
+ * Bei eigenen Teilen gilt, wie schick und warm der Scan sie eingetragen hat (Jogginghose = sportlich, obwohl „Hose“ sonst
+ * eher schick ist). Steht dort nur der übliche Wert der Art, sagen Name und Merkmale mehr.
+ */
+export function wornFeatures(p: Product): StyleFeatures {
+  const f = styleFeatures(p);
+  if (p.source !== 'own') return f;
+  const usual = GARMENTS[p.type];
+  return {
+    ...f,
+    formality: p.formality === usual.formality ? f.formality : p.formality,
+    warmth: p.warmth === usual.warmth ? f.warmth : p.warmth,
+  };
+}
+
 /** Merkmale für den Vergleich zweier Teile: color = geplante Farbe, wenn das Teil sie hat; plan = wie das Teil geplant war */
 type PairFeatures = StyleFeatures & { color?: string; plan?: StyleFeatures; calm?: boolean };
 
@@ -111,7 +126,7 @@ type PairFeatures = StyleFeatures & { color?: string; plan?: StyleFeatures; calm
  * wie gut es zum Plan passt, zählt schon in pieceScore.
  */
 function pairFeatures(p: Product, planned?: Planned): PairFeatures {
-  const f = styleFeatures(p);
+  const f = wornFeatures(p);
   // ein eigenes Teil ist genau so geplant, wie es ist: die KI hat das Outfit darum herum gebaut
   if (p.source === 'own' && planned) {
     const calm = Object.values(planned).some((w) => w.calm);
@@ -436,4 +451,13 @@ export function lookGrade(items: Product[], plan: Planned, temperature: number |
 export function styleBreaks(items: Product[], planned?: Planned): string[] {
   const f = items.map((p) => pairFeatures(p, planned));
   return items.flatMap((a, i) => items.slice(i + 1).flatMap((b, k) => pairBreaks(a, b, f[i], f[i + 1 + k])));
+}
+
+/**
+ * Zwei Teile, die die App selbst kombiniert, auch wenn beide aus dem Schrank sind: Stilbrüche und Punkte (0 = passt gut)
+ */
+export function fitTogether(a: Product, b: Product): { breaks: string[]; points: number } {
+  const [fx, fy] = [pairFeatures(a), pairFeatures(b)];
+  const [x, y] = [a, b].map((p) => (p.source === 'own' ? { ...p, source: 'demo' as const } : p));
+  return { breaks: pairBreaks(x, y, fx, fy), points: pairPoints(x, y, fx, fy) };
 }

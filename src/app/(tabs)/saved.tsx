@@ -11,6 +11,7 @@ import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ClosetMatch } from '@/components/ClosetMatch';
 import { GuestReminder } from '@/components/GuestReminder';
 import { MiniLook } from '@/components/MiniLook';
 import { PriceTag } from '@/components/PriceTag';
@@ -388,6 +389,7 @@ function WishRow({ item, picked, onPick, onBuild }: { item: WishItem; picked: bo
         </View>
         {!soldOut && <LinkHelp link={link} />}
       </View>
+      {!soldOut && <ClosetMatch product={item} />}
     </View>
   );
 }
@@ -461,6 +463,7 @@ const useStyles = makeStyles((colors) =>
     undoAction: { fontSize: 14, fontWeight: '700', color: colors.onInk, textDecorationLine: 'underline' },
     wish: {
       flexDirection: 'row',
+      flexWrap: 'wrap',
       gap: spacing.md,
       backgroundColor: colors.surface,
       borderRadius: radius.lg,
