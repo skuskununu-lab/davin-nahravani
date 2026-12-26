@@ -6,6 +6,7 @@ import { POST } from '@/app/api/wardrobe-detect+api';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 
 const detection = {
+  whole: 'all',
   photo: 'ok',
   type: 'coat',
   color: 'camel',
@@ -17,7 +18,6 @@ const detection = {
   maybeFabrics: [],
   details: ['tailored'],
   length: 'long',
-  fit: 'regular',
   styles: ['oldmoney'],
   look: 'Old Money',
   formality: 4,
@@ -37,12 +37,17 @@ const APP_HEADERS = { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: 'test-device-1' 
 const ask = (body: unknown) =>
   POST(new Request('http://x/api/wardrobe-detect', { method: 'POST', headers: APP_HEADERS, body: JSON.stringify(body) }));
 
-it('erkennt Art, Farbe und Jahreszeit mit dem günstigen Gemini-Modell, ein Aufruf je Teil', async () => {
-  process.env.GEMINI_API_KEY = 'test-key';
+const answer = (seen: unknown) => {
   const fetchMock = jest.fn(
-    async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(detection) }] } }] })),
+    async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(seen) }] } }] })),
   );
   global.fetch = fetchMock as unknown as typeof fetch;
+  return fetchMock;
+};
+
+it('erkennt Art, Farbe und Jahreszeit mit dem günstigen Gemini-Modell, ein Aufruf je Teil', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const fetchMock = answer(detection);
   const res = await (await ask({ imageBase64: 'AAAA' })).json();
   expect(res.available).toBe(true);
   expect(res.detection.type).toBe('coat');
@@ -53,12 +58,23 @@ it('erkennt Art, Farbe und Jahreszeit mit dem günstigen Gemini-Modell, ein Aufr
   const { generationConfig, contents } = JSON.parse(String(init.body));
   // Stoff und Muster sieht man in niedriger Auflösung nicht sicher (Davin 26.12.: bis etwa 0,12 ct je Teil)
   expect(generationConfig.mediaResolution).toBe('MEDIA_RESOLUTION_MEDIUM');
-  // zuerst entscheidet die KI, ob das Foto taugt; „Strick“ statt geratener Wolle, kein Kaschmir
-  expect(Object.keys(generationConfig.responseJsonSchema.properties)[0]).toBe('photo');
+  // zuerst schaut die KI, ob das Teil ganz auf dem Foto ist und ob das Foto taugt; „Strick“ statt geratener Wolle, kein Kaschmir
+  expect(Object.keys(generationConfig.responseJsonSchema.properties).slice(0, 2)).toEqual(['whole', 'photo']);
   const fabrics = generationConfig.responseJsonSchema.properties.fabrics.items.enum;
   expect(fabrics).toContain('knit');
   expect(fabrics).not.toContain('cashmere');
   expect(contents[0].parts[1].text).toContain('Never guess');
+});
+
+it('nur ein Ausschnitt ist ein unbrauchbares Foto, auch wenn die KI es sonst in Ordnung findet', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const photo = async (seen: object) => {
+    answer({ ...detection, ...seen });
+    return (await (await ask({ imageBase64: 'AAAA' })).json()).detection.photo;
+  };
+  expect(await photo({ whole: 'part' })).toBe('cut_off');
+  expect(await photo({ whole: 'almost' })).toBe('ok');
+  expect(await photo({ whole: 'part', photo: 'several' })).toBe('several');
 });
 
 it('ohne KI-Schlüssel: sofort „nicht verfügbar“, kein Abruf', async () => {

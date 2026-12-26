@@ -11,6 +11,7 @@ import {
   scanColor,
   scanTraits,
   scanWarmth,
+  styleWords,
   usualOccasions,
   type GarmentScan,
   type PhotoCheck,
@@ -41,7 +42,7 @@ const soft = picture((x, y) => Array(3).fill(130 + 45 * (Math.sin((x * Math.PI) 
 
 const scan = (patch: Partial<GarmentScan> = {}): GarmentScan => ({
   ...{ photo: 'ok', type: 'tshirt', color: 'black', moreColors: [], metallic: false, pattern: 'plain', logo: 'none' },
-  ...{ fabrics: [], maybeFabrics: [], details: [], length: 'regular', fit: 'regular', styles: [], look: '' },
+  ...{ fabrics: [], maybeFabrics: [], details: [], length: 'regular', styles: [], look: '' },
   ...{ formality: 2, occasions: [], seasons: [], nameDe: 'T-Shirt', nameEn: 'Tee' },
   ...patch,
 });
@@ -86,6 +87,14 @@ describe('Farbleiste', () => {
     expect(scanColor([seen[1]])).toEqual({ key: 'navy', hex: '#1c2742' });
     expect(scanColor([])).toBeNull();
   });
+  it('Dunkelblau, das die KI für Schwarz hält, erkennt die Messung; Schwarz bleibt Schwarz', () => {
+    const measured = (hex: string, color = 'black') => scanColor([{ hex, share: 0.9 }], scan({ color }))?.key;
+    // gemessen: dunkelblaue Jogginghose, dann Lederrock, schwarze Badeschuhe und schwarze Jacke
+    expect(measured('#1e2130')).toBe('navy');
+    expect(['#292c2c', '#2f363d', '#11151d'].map((hex) => measured(hex))).toEqual(['black', 'black', 'black']);
+    expect(measured('#1e2130', 'charcoal')).toBe('charcoal');
+    expect(scanColor([{ hex: '#1e2130', share: 0.3 }], scan())?.key).toBe('black');
+  });
   it('trennt Grau und Silber', () => {
     expect(scanColor([], scan({ color: 'grey' }))?.key).toBe('grey');
     expect(scanColor([], scan({ color: 'grey', metallic: true }))?.key).toBe('silver');
@@ -102,6 +111,17 @@ describe('Angaben aus dem Scan', () => {
     const ai = { pattern: 'checked', metallic: true, details: ['quilted', 'erfunden'] };
     expect(scanTraits(scan({ ...ai, logo: 'large' }))).toEqual(['checked', 'logo', 'shiny', 'quilted']);
     expect(scanTraits(scan({ logo: 'small' }))).toEqual([]);
+  });
+  it('ein Stil heißt nicht „lässige Bikerjacke“', () => {
+    expect(['Gorpcore', ' Dark Academia ', 'Old Money', 'Boho'].map(styleWords)).toEqual([
+      'Gorpcore',
+      'Dark Academia',
+      'Old Money',
+      'Boho',
+    ]);
+    ['casual biker jacket', 'Camo Graphic T-shirt', 'Casual Knitwear', 'casual basic', ''].forEach((look) =>
+      expect(styleWords(look)).toBe(''),
+    );
   });
   it('Wärme, Passform und Anlass', () => {
     expect(scanWarmth('sweater', ['winter'])).toBe(4);

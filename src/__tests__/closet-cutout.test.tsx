@@ -205,7 +205,7 @@ describe('Neues Teil hinzufügen', () => {
   const saved = () => mockAdd.mock.calls[0][0] as WardrobeItem;
   const hoodie: GarmentScan = {
     ...{ photo: 'ok', type: 'hoodie', color: 'navy', moreColors: ['white'], metallic: false, pattern: 'striped', logo: 'large' },
-    ...{ fabrics: ['sweat'], maybeFabrics: ['cotton'], details: ['drawstring'], length: 'regular', fit: 'oversized' },
+    ...{ fabrics: ['sweat'], maybeFabrics: ['cotton'], details: ['drawstring'], length: 'regular' },
     ...{ styles: ['streetwear'], look: 'Skater', formality: 1, occasions: ['everyday'], seasons: ['winter'] },
     ...{ nameDe: 'Kapuzenpulli', nameEn: 'Hoodie' },
   };
@@ -238,7 +238,7 @@ describe('Neues Teil hinzufügen', () => {
       ...{
         fabrics: ['sweat'],
         seen: ['striped', 'logo', 'drawstring'],
-        fit: 'oversized',
+        fit: 'regular',
         look: 'Skater',
         styles: ['streetwear'],
       },

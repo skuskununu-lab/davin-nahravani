@@ -4,11 +4,11 @@
  */
 import { COLORS } from '@/data/catalog';
 import { barColor, metalOf, type BarColor } from '@/data/colorBar';
-import { nearestColorId, pieceColors } from '@/data/colorId';
+import { nearestColorId, oklch, pieceColors } from '@/data/colorId';
 import type { FabricId } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
 import type { TraitId } from '@/data/traits';
-import type { Fit, GarmentType, OccasionId, Product, StyleId } from '@/services/types';
+import type { GarmentType, OccasionId, Product, StyleId } from '@/services/types';
 
 /** warum ein Foto nicht taugt; one_piece = Kleid oder Overall (kann der Schrank noch nicht), none = kein Kleidungsstück */
 export const PHOTO_PROBLEMS = ['dark', 'blurry', 'cut_off', 'shadow', 'covered', 'several', 'one_piece', 'none'] as const;
@@ -55,9 +55,8 @@ export interface GarmentScan {
   maybeFabrics: FabricId[];
   details: string[];
   length: 'cropped' | 'regular' | 'long';
-  fit: Fit;
   styles: StyleId[];
-  /** Stil in eigenen Worten der KI („Dark Academia“) */
+  /** Stil in eigenen Worten der KI („Dark Academia“), oft leer */
   look: string;
   /** 1 = sportlich … 5 = festlich */
   formality: number;
@@ -91,11 +90,21 @@ export interface PieceColor {
 }
 
 /**
+ * Dunkelblau hält die KI auf Fotos leicht für Schwarz (Test mit 15 Fotos, 26.12.). An 20 schwarzen und dunkelgrauen Teilen
+ * war die gemessene Buntheit höchstens 0,018, an dunkelblauen mindestens 0,024.
+ */
+function isNavy(seen: Shade[]): boolean {
+  const main = seen[0]?.share >= 0.5 ? oklch(seen[0].hex) : null;
+  return !!main && main.l < 0.4 && main.c >= 0.022 && main.h >= 245 && main.h <= 290;
+}
+
+/**
  * Hauptfarbe: Wie sie heißt, sagt die KI (sie sieht auch, dass eine Lampe Weiß gelblich macht), den genauen Ton die
  * Messung am Teil. Ohne KI entscheidet die Messung allein. Passt der gemessene Ton nicht zum Namen, gilt der Ton der Leiste.
  */
 export function scanColor(seen: Shade[], scan?: Pick<GarmentScan, 'color' | 'metallic'> | null): PieceColor | null {
-  const id = scan && COLORS[scan.color] ? scan.color : pieceColors(seen, []).ids[0];
+  const named = scan && COLORS[scan.color] ? scan.color : pieceColors(seen, []).ids[0];
+  const id = named === 'black' && isNavy(seen) ? 'navy' : named;
   if (!id) return null;
   const bar = (scan?.metallic && metalOf(id)) || barColor(id)!;
   return { key: bar.key, hex: seen.find((s) => nearestColorId(s.hex) === bar.id)?.hex ?? bar.hex };
@@ -106,6 +115,11 @@ export function moreColors(seen: Shade[], main: BarColor | undefined, scan?: Pic
   const ids = scan ? scan.moreColors.filter((id) => COLORS[id]) : pieceColors(seen, []).ids.slice(1);
   return [...new Set(ids)].filter((id) => id !== main?.id).slice(0, 3);
 }
+
+const KIND_OF_PIECE =
+  /jacket|coat|parka|blazer|shirt|\btee\b|\btops?\b|blouse|sweater|knit|hoodie|jogger|trouser|pants|jeans|denim|shorts|skirt|dress|shoe|sneaker|boot|loafer|heels|\bbag|\bbasic|\bcasual$|everyday/i;
+/** Stil in Worten; „casual biker jacket“ nennt nur die Art des Teils und ist keiner */
+export const styleWords = (look: string): string => (KIND_OF_PIECE.test(look) ? '' : look.trim());
 
 /** Passform gibt es nur bei Kleidung, nicht bei Schuhen, Mützen und Taschen */
 export const hasFit = (type: GarmentType): boolean => ['top', 'bottom', 'outer'].includes(GARMENTS[type].slot);

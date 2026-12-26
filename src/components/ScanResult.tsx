@@ -19,6 +19,7 @@ import {
   scanColor,
   scanTraits,
   scanWarmth,
+  styleWords,
   usualOccasions,
   type GarmentScan,
   type PieceColor,
@@ -83,7 +84,9 @@ export function ScanResult({ photo, scan, cut, gender, onSave, onAgain }: Props)
   const color = ownColor ?? scanColor(shades, scan);
   const main = color ? barColor(color.key) : undefined;
   const others = moreColors(shades, main, scan);
-  const fit = ownFit ?? (scan?.length === 'cropped' ? 'cropped' : (scan?.fit ?? 'regular'));
+  const fit = ownFit ?? (scan?.length === 'cropped' ? 'cropped' : 'regular');
+  const look = scan ? styleWords(scan.look) : '';
+  const style = look || (scan?.styles[0] && t(`styles.${scan.styles[0]}`));
   const traits = scan ? scanTraits(scan) : [];
   const sure = scan?.fabrics ?? [];
   const maybe = (scan?.maybeFabrics ?? []).filter((f) => !sure.includes(f));
@@ -127,7 +130,7 @@ export function ScanResult({ photo, scan, cut, gender, onSave, onAgain }: Props)
       warmth: scanWarmth(type, scan?.seasons),
       formality,
       styles: scan && isOn('look', true) ? scan.styles.slice(0, 3) : [],
-      look: (isOn('look', true) && scan?.look.trim()) || undefined,
+      look: (isOn('look', true) && look) || undefined,
       occasions: seen?.occasions.length ? seen.occasions : usualOccasions(formality),
       price: 0,
       currency: 'EUR',
@@ -263,7 +266,7 @@ export function ScanResult({ photo, scan, cut, gender, onSave, onAgain }: Props)
         {scan && (
           <Section label={t('scan.noticed')}>
             <ChipRow>
-              {!!scan.look.trim() && chip('look', scan.look.trim(), true)}
+              {!!style && chip('look', style, true)}
               {traits.map((id) => chip(`trait:${id}`, t(`traits.${id}`), true))}
             </ChipRow>
             {seen && <T variant="small">{t(`scan.formality.${seen.formality as 1 | 2 | 3 | 4 | 5}`)}</T>}
