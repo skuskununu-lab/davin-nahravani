@@ -32,8 +32,8 @@ export const PRIVACY: LegalSection[] = [
   {
     title: { de: 'Outfits erstellen', en: 'Creating outfits' },
     body: {
-      de: 'Wenn du Outfits erstellst oder mit dem Berater chattest, schickt die App deine Wünsche (z. B. Anlass, Stil, Budget, Wetter, Größe, Altersgruppe, Chat-Text) an unseren Server. Er läuft bei Expo (EAS Hosting). Der Server fragt die KI Google Gemini und die Produktsuche Channel3 nach passenden, kaufbaren Teilen. Diese Anbieter können Daten auch außerhalb der EU verarbeiten, z. B. in den USA. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (die Funktion, die du nutzt).',
-      en: 'When you create outfits or chat with the stylist, the app sends your wishes (e.g. occasion, style, budget, weather, size, age group, chat text) to our server, hosted by Expo (EAS Hosting). The server asks the AI Google Gemini and the product search Channel3 for matching, buyable pieces. These providers may process data outside the EU, e.g. in the USA. Legal basis: Art. 6(1)(b) GDPR (the feature you use).',
+      de: 'Wenn du Outfits erstellst oder mit dem Berater chattest, schickt die App deine Wünsche (z. B. Anlass, Stil, Budget, Wetter, Größe, Altersgruppe, Chat-Text) an unseren Server. Er läuft bei Expo (EAS Hosting). Der Server fragt die KI Google Gemini und die Produktsuchen Shopify und Channel3 nach passenden, kaufbaren Teilen. Preis und Größen eines Teils fragt er zum Teil direkt beim Shop ab, ohne Angaben zu dir. Diese Anbieter können Daten auch außerhalb der EU verarbeiten, z. B. in den USA. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (die Funktion, die du nutzt).',
+      en: 'When you create outfits or chat with the stylist, the app sends your wishes (e.g. occasion, style, budget, weather, size, age group, chat text) to our server, hosted by Expo (EAS Hosting). The server asks the AI Google Gemini and the product searches Shopify and Channel3 for matching, buyable pieces. For some pieces it asks the shop directly for price and sizes, without any details about you. These providers may process data outside the EU, e.g. in the USA. Legal basis: Art. 6(1)(b) GDPR (the feature you use).',
     },
   },
   {
