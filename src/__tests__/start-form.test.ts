@@ -185,8 +185,8 @@ describe('Wetter', () => {
   it('nächste Tage: nur die Stunden am Tag, Regen erst ab jedem dritten Tag', () => {
     const week = (wetDays: number) =>
       Array.from({ length: 6 }, (_, i) => hours(`2027-01-0${i + 1}`, 10, i < wetDays)).flat() as never;
-    expect(summarizeDays(week(1), 0)).toEqual({ temperature: 10, rain: false });
-    expect(summarizeDays(week(2), 0)).toEqual({ temperature: 10, rain: true });
+    expect(summarizeDays(week(1), 0)).toEqual({ temperature: 10, feels: 10, rain: false });
+    expect(summarizeDays(week(2), 0)).toEqual({ temperature: 10, feels: 10, rain: true });
     expect(summarizeDays([], 0)).toBeNull();
   });
 
