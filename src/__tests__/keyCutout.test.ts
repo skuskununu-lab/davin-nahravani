@@ -545,6 +545,23 @@ describe('Davin 27.12.: „dass immer so alles ausgeschnitten wird, dass kein Ra
     expect(alpha(180, 185)).toBe(255); // Glanzlicht
   });
 
+  it('heller Fleck hinter dem dunklen Absatz kommt weg, die weiße Sohlenspitze am hellen Schuh bleibt', () => {
+    // gleiches Stück links neben dem Schuh (60..79), einmal an dunklem, einmal an weißem Material
+    const width = (heel: number) =>
+      keyOutBackground(
+        photo((x, y) => {
+          if (box(x, y, 60, 264, 80, 284)) return 205 + ((x + y) % 2);
+          if (!box(x, y, 80, 150, 320, 292)) return null;
+          if (box(x, y, 100, 170, 220, 215)) return 205; // viel Glanz oder helles Leder
+          return x < 110 && y >= 250 && y < 288 ? heel : 25;
+        }),
+        undefined,
+        true,
+      )!.width;
+    expect(width(25)).toBeLessThan(245);
+    expect(width(206)).toBeGreaterThan(258);
+  });
+
   it('eine graue, beleuchtete Sohlenkante und eine weiße Zwischensohle über dunkler Laufsohle bleiben', () => {
     const grey = see(
       lifted((y) => (y < 291 ? 150 + (y % 2) : null)),

@@ -689,6 +689,8 @@ const UNDER_SOLE = 0.6;
 const UNDER_LOOKALIKE = 0.12;
 /** neben dem Schuh wird nur geräumt, wenn er selbst gar nichts Helles hat (sonst ist es die Seite einer hellen Sohle) */
 const UNDER_DARK_ONLY = 0.02;
+/** …oder wenn das Stück auf so viel seiner Höhe an Dunkles grenzt */
+const UNDER_BESIDE = 0.8;
 /** ein Zehntel davon ist so hell (Anteil vom Grund): die beleuchtete Seite einer grauen Sohle ist überall dunkler */
 const UNDER_BRIGHT = 0.72;
 const UNDER_BRIGHT_SHARE = 0.1;
@@ -790,8 +792,25 @@ function clearUnderSole(w: number, h: number, isBg: Uint8Array, plane: Float32Ar
   /** Unterkante der Sohle, wenn der Boden darunter weg ist */
   const edge = (x: number) => foot[x] - count[x];
   const wedge = (x: number) => x < w && kind[x] === 1 && count[x] > 0 && count[x] <= maxUp;
+  /** Stück neben dem Schuh, das auf ganzer Höhe an eine dunkle Sohle oder einen dunklen Absatz grenzt */
+  const besideDark = (from: number, to: number) =>
+    [
+      [from, from - UNDER_EDGE],
+      [to, to + UNDER_EDGE],
+    ].some(([own, next]) => {
+      if (next < 0 || next >= w || kind[next] !== 1) return false;
+      let dark = 0;
+      for (let k = 0; k < count[own]; k++) if (sole((foot[own] - k) * w + next)) dark++;
+      return dark >= count[own] * UNDER_BESIDE;
+    });
   for (let x = 0; x < w; x++) {
-    if (kind[x] === 2 && darkOnly) clear(x, x);
+    if (kind[x] === 2) {
+      let end = x;
+      while (end + 1 < w && kind[end + 1] === 2) end++;
+      if (darkOnly || (end - x >= UNDER_EDGE && besideDark(x, end))) for (let c = x; c <= end; c++) clear(c, c);
+      x = end;
+      continue;
+    }
     if (!wedge(x)) continue;
     let end = x;
     while (wedge(end + 1) && Math.abs(edge(end + 1) - edge(end)) <= UNDER_JOINT) end++;
