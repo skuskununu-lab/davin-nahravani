@@ -13,7 +13,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import { claudeStylist, formOnly, hasClaudeCredentials, photosOnly } from '@/services/ai/claude-stylist.server';
-import { guard } from '@/services/guard.server';
+import { guard, publicError as mask, readJson } from '@/services/guard.server';
 import { quotaReached, takeQuota } from '@/services/quota.server';
 import { scope, scoped, streamed, usageReport } from '@/services/requestScope.server';
 import { GeminiError, geminiStylist, hasGeminiKey } from '@/services/ai/gemini-stylist.server';
@@ -62,9 +62,6 @@ function claudeErrorNotice(error: unknown, locale: 'de' | 'en'): string {
   return notice(locale, 'Die KI hat nicht geantwortet – Demo-KI springt ein.', 'The AI did not answer – using the demo AI.');
 }
 
-// Fehlersuche: Schlüssel-ähnliche Zeichenketten unkenntlich machen
-const mask = (text: string) => text.replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza…').replace(/sk-[0-9A-Za-z_-]{10,}/g, 'sk-…');
-
 /** Demo-KI, wenn möglich mit echten Produkten; fällt bei Problemen auf Demo-Produkte zurück. */
 async function demoAnswer(body: StylistRequestBody, live: ProductProvider | null): Promise<StylistResponseBody> {
   if (!live) return demoStylist(body);
@@ -92,21 +89,30 @@ const photoDiag = () => {
   };
 };
 
+/** bis zu 10 Stilfotos und 3 eigene Teile */
+const MAX_BODY = 20_000_000;
+/** alles ohne Fotos: Wünsche, Chat und Schrank. Jeder Buchstabe kostet KI-Geld */
+const MAX_TEXT = 300_000;
+/** eine Chat-Nachricht */
+const MAX_WORDS = 4_000;
+
+const textLength = ({ images: _photos, ...body }: StylistRequestBody) =>
+  JSON.stringify({ ...body, ownItems: body.ownItems?.map(({ imageBase64: _photo, ...item }) => item) }).length;
+
 /** jede Anfrage mit eigenen Zählern */
 export const POST = scoped(handlePost);
 
 async function handlePost(request: Request): Promise<Response> {
   const blocked = await guard(request, 'stylist');
   if (blocked) return blocked;
-  let body: StylistRequestBody;
-  try {
-    body = (await request.json()) as StylistRequestBody;
-  } catch {
-    return Response.json({ error: 'invalid json' }, { status: 400 });
-  }
-  if (!body?.request) {
+  const body = await readJson<StylistRequestBody>(request, MAX_BODY);
+  if (body instanceof Response) return body;
+  if (!body.request) {
     return Response.json({ error: 'missing request' }, { status: 400 });
   }
+  if (textLength(body) > MAX_TEXT) return Response.json({ error: 'too_large' }, { status: 413 });
+  body.message = body.message?.slice(0, MAX_WORDS);
+  body.history = body.history?.map((h) => ({ ...h, text: h.text.slice(0, MAX_WORDS) }));
   const locale = body.locale === 'en' ? 'en' : 'de';
   const source = liveProducts();
   // App sucht die Teile selbst (je Teil eine eigene Anfrage) → hier nur planen

@@ -146,12 +146,13 @@ export async function localWeather(ask = false): Promise<LocalWeather | null> {
     const hourNow = new Date(now).getHours();
     const summary = summarizeWeather(data.weather ?? [], hourNow, now);
     if (!summary) return null;
-    // Ortsname vom Handy (Apple/Google auf dem Gerät, kostenlos); im Browser nicht verfügbar
+    // Ortsname über Apple bzw. Google (kostenlos); im Browser nicht verfügbar
     if (Platform.OS !== 'web') {
       try {
-        // genauer Ort nur für den Namen (bleibt bei Apple/Google auf dem Handy, geht nicht an uns oder den Wetterdienst)
+        // die beiden fragen dafür ihren eigenen Server: nur auf etwa 1 km genau, das reicht für den Namen der Stadt
+        const about = (degrees: number) => Math.round(degrees * 100) / 100;
         const places = await withTimeout(
-          Location.reverseGeocodeAsync({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+          Location.reverseGeocodeAsync({ latitude: about(pos.coords.latitude), longitude: about(pos.coords.longitude) }),
           STEP_MS,
         );
         const place = places?.[0];

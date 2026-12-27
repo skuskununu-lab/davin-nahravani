@@ -1,5 +1,5 @@
 /** POST /api/report – ein KI-Bild („Am Model“) melden. Landet im Posteingang (inbox.server.ts). */
-import { guard } from '@/services/guard.server';
+import { guard, readJson } from '@/services/guard.server';
 import { addToInbox } from '@/services/inbox.server';
 import { REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from '@/services/reportReasons';
 import { scoped } from '@/services/requestScope.server';
@@ -17,12 +17,8 @@ async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'report');
   if (blocked) return blocked;
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return Response.json({ error: 'bad_request' }, { status: 400 });
-  }
+  const body = await readJson<Record<string, unknown>>(request, MAX_IMAGE + 20_000);
+  if (body instanceof Response) return body;
   const reason = body.reason as ReportReason;
   const image = typeof body.image === 'string' ? body.image : '';
   const imageOk =

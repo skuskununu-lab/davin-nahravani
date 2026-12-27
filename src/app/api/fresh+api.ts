@@ -3,7 +3,7 @@
  * Body: { ids: ["sh-…", "c3-…", …] } (höchstens 8). Nutzt nur die KOSTENLOSEN Produkt-Abfragen der Quellen,
  * keine Suche. Was nicht geprüft werden konnte, kommt als „unknown“ zurück (die App ändert dann nichts).
  */
-import { guard } from '@/services/guard.server';
+import { guard, readJson } from '@/services/guard.server';
 import { knownId, refreshLive } from '@/services/products/sources.server';
 import { scoped, timed } from '@/services/requestScope.server';
 
@@ -14,18 +14,14 @@ const MAX_IDS = 8;
 export const POST = scoped(handlePOST);
 
 async function handlePOST(request: Request): Promise<Response> {
-  let body: { ids?: unknown };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return Response.json({ error: 'bad_request' }, { status: 400 });
-  }
+  const blocked = await guard(request, 'fresh');
+  if (blocked) return blocked;
+  const body = await readJson<{ ids?: unknown }>(request, 10_000);
+  if (body instanceof Response) return body;
   const ids = Array.isArray(body.ids)
     ? [...new Set(body.ids.filter(knownId))].slice(0, MAX_IDS)
     : [];
   if (!ids.length) return Response.json({ error: 'bad_request' }, { status: 400 });
-  const blocked = await guard(request, 'fresh');
-  if (blocked) return blocked;
   const items = await timed('fresh', () => refreshLive(ids));
   return Response.json({ items });
 }

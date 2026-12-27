@@ -3,7 +3,7 @@
  * Gespeichert wird nur „Tag → Ereignis → Anzahl“ (Upstash stats:<tag>), ohne Gerät, IP oder Person.
  */
 import { pipeline } from '@/services/inbox.server';
-import { guard } from '@/services/guard.server';
+import { guard, readJson } from '@/services/guard.server';
 import { cleanTimings, STAT_DAYS_KEPT, STAT_EVENTS, STAT_MAX_COUNT, STAT_PLATFORMS, statsKey } from '@/services/stats.shared';
 import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
@@ -15,12 +15,8 @@ async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'stats');
   if (blocked) return blocked;
-  let body: { platform?: unknown; events?: unknown; timings?: unknown };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return Response.json({ error: 'bad_request' }, { status: 400 });
-  }
+  const body = await readJson<{ platform?: unknown; events?: unknown; timings?: unknown }>(request, 100_000);
+  if (body instanceof Response) return body;
   // Zeitmessung der App (timing.ts): nur ins Server-Log (expo.dev → Hosting → Logs), nicht in Upstash
   cleanTimings(body.timings).forEach((t) => console.log(`[timing-app] ${JSON.stringify(t)}`));
   const events = body.events && typeof body.events === 'object' ? (body.events as Record<string, unknown>) : {};

@@ -1,5 +1,5 @@
 /**
- * EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen (gemessen 16.12. mit /api/health?probe)
+ * EAS Hosting erlaubt pro Server-Anfrage nur 10 Abrufe nach draußen (gemessen 16.12.)
  * („Too many subrequests“). Darum sucht die App die Teile selbst, je Suche eine eigene Anfrage.
  * Hier zählen wir trotzdem mit: die Produktsuche darf bis SEARCH_LIMIT, der Rest bleibt für Gemini.
  * Gezählt wird pro Anfrage (requestScope.server.ts): gleichzeitige Anfragen setzen sich den Zähler nicht mehr zurück.

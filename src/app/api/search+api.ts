@@ -4,7 +4,7 @@
  */
 import { liveProducts } from '@/services/products/sources.server';
 import { ProductSourceError, type ProductQuery } from '@/services/products/types';
-import { guard } from '@/services/guard.server';
+import { guard, readJson } from '@/services/guard.server';
 import { scoped, timed } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
@@ -12,20 +12,16 @@ import { resetSubrequests } from '@/services/subrequests.server';
 export const POST = scoped(handlePOST);
 
 async function handlePOST(request: Request): Promise<Response> {
-  let body: { query?: ProductQuery };
-  try {
-    body = (await request.json()) as { query?: ProductQuery };
-  } catch {
-    return Response.json({ error: { reason: 'http', message: 'invalid json' } }, { status: 400 });
-  }
   const live = liveProducts();
   if (!live) return Response.json({ error: { reason: 'auth', message: 'no product source' } }, { status: 503 });
-  if (!body.query?.gender || !body.query.slot) {
-    return Response.json({ error: { reason: 'http', message: 'missing query' } }, { status: 400 });
-  }
   resetSubrequests();
   const blocked = await guard(request, 'search');
   if (blocked) return blocked;
+  const body = await readJson<{ query?: ProductQuery }>(request, 10_000);
+  if (body instanceof Response) return body;
+  if (!body.query?.gender || !body.query.slot) {
+    return Response.json({ error: { reason: 'http', message: 'missing query' } }, { status: 400 });
+  }
   try {
     const query = { ...body.query, limit: Math.min(body.query.limit ?? 30, 30) };
     return Response.json({ products: await timed('products', () => live.search(query)) });

@@ -4,14 +4,15 @@
  * Ohne Upstash: GET liefert eine leere Liste, POST tut nichts (jedes Handy baut dann selbst).
  */
 import { pipeline } from '@/services/inbox.server';
-import { POOL_MAX, POOL_TTL_DAYS, poolKey, shareableOutfit, validPoolKey } from '@/services/dailyPool.shared';
-import { guard } from '@/services/guard.server';
+import { POOL_MAX, POOL_MAX_BYTES, POOL_TTL_DAYS, poolKey, shareableOutfit, validPoolKey } from '@/services/dailyPool.shared';
+import { guard, readJson } from '@/services/guard.server';
 import { checkableGallery } from '@/services/ai/photoCheck.server';
 import { loadVerdicts } from '@/services/photoStore.server';
+import { refreshLive } from '@/services/products/sources.server';
 import { photoId, photoVerdictKey } from '@/services/products/types';
 import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
-import type { Outfit } from '@/services/types';
+import type { Outfit, Product } from '@/services/types';
 
 /** eigene Zähler je Anfrage (requestScope.server.ts) */
 export const GET = scoped(handleGET);
@@ -44,12 +45,8 @@ async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'daily-pool');
   if (blocked) return blocked;
-  let body: { gender?: unknown; bucket?: unknown; outfit?: unknown };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return Response.json({ error: 'bad_request' }, { status: 400 });
-  }
+  const body = await readJson<{ gender?: unknown; bucket?: unknown; outfit?: unknown }>(request, 2 * POOL_MAX_BYTES);
+  if (body instanceof Response) return body;
   if (!validPoolKey(body.gender, body.bucket)) return Response.json({ error: 'bad_request' }, { status: 400 });
   let outfit: Outfit | null = null;
   try {
@@ -61,13 +58,29 @@ async function handlePOST(request: Request): Promise<Response> {
   // Nur Outfits, deren Fotos dieser Server selbst geprüft hat (Davin 21.12.: ein gespeichertes Outfit darf nie eine
   // Prüfung überspringen). Sonst könnte jemand ungeprüfte Bilder in das „Outfit des Tages“ anderer Leute schieben.
   if (!(await allChecked(outfit))) return Response.json({ ok: true, stored: false, reason: 'unchecked' });
+  const items = await confirmed(outfit.items);
+  if (!items) return Response.json({ ok: true, stored: false, reason: 'unconfirmed' });
   const key = poolKey(body.gender as string, body.bucket as string);
   const stored = await pipeline([
-    ['LPUSH', key, JSON.stringify(outfit)],
+    ['LPUSH', key, JSON.stringify({ ...outfit, items })],
     ['LTRIM', key, '0', String(POOL_MAX - 1)],
     ['EXPIRE', key, String(POOL_TTL_DAYS * 24 * 60 * 60)],
   ]);
   return Response.json({ ok: true, stored: stored !== null });
+}
+
+/**
+ * Link und Preis nennt die Produktquelle selbst (kostenlose Abfrage), nicht das Handy: sonst könnte jemand anderen Leuten
+ * einen falschen Shop-Link unterschieben (Davin 27.12.). null = mindestens ein Teil ist nicht bestätigt
+ */
+async function confirmed(items: Product[]): Promise<Product[] | null> {
+  // ohne Shop-Nummer antwortet immer der Katalog, nur er nennt auch den Link
+  const states = await refreshLive(items.map((p) => p.id.replace(/^(sh-[mw]?)\d+\./, '$1')));
+  const out = items.flatMap((p, i) => {
+    const s = states[i];
+    return s.status === 'ok' && s.url ? [{ ...p, url: s.url, shop: s.shop ?? p.shop, price: s.price }] : [];
+  });
+  return out.length === items.length ? out : null;
 }
 
 /** jedes Teil hat ein gespeichertes Prüf-Ergebnis, und das gezeigte Foto ist genau das freigegebene */

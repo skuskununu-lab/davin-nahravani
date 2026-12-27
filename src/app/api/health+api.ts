@@ -13,26 +13,12 @@ import { hasTryOnKey } from '@/services/tryon/tryon.server';
 // Zum Nachprüfen, welche Server-Version wirklich online ist (bei jeder Server-Änderung hochzählen)
 const BUILD = '2026-12-26-wetter-3';
 
-/** Fehlersuche: ?probe=N macht N kleine Abrufe nach draußen und meldet, ab wann der Server „Too many subrequests“ sagt. */
-async function probe(n: number): Promise<{ ok: number; error: string | null }> {
-  for (let i = 0; i < n; i++) {
-    try {
-      await fetch('https://www.gstatic.com/generate_204');
-    } catch (error) {
-      return { ok: i, error: error instanceof Error ? error.message : String(error) };
-    }
-  }
-  return { ok: n, error: null };
-}
-
 /** eigene Zähler je Anfrage (requestScope.server.ts) */
 export const GET = scoped(handleGET);
 
 async function handleGET(request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
-  const n = Math.min(Number(params.get('probe')) || 0, 60);
   return Response.json({
-    ...(n > 0 ? { probe: await probe(n) } : {}),
     // ?store=1: antwortet Upstash wirklich? (nach dem Eintragen der zwei Werte auf expo.dev)
     ...(params.get('store') && hasPhotoStore() ? { storeReachable: await pingStore() } : {}),
     ok: true,

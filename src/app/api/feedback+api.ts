@@ -1,5 +1,5 @@
 /** POST /api/feedback – Feedback aus der App. Landet im Posteingang (inbox.server.ts). */
-import { guard } from '@/services/guard.server';
+import { guard, readJson } from '@/services/guard.server';
 import { addToInbox } from '@/services/inbox.server';
 import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
@@ -13,12 +13,8 @@ async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'feedback');
   if (blocked) return blocked;
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return Response.json({ error: 'bad_request' }, { status: 400 });
-  }
+  const body = await readJson<Record<string, unknown>>(request, 20_000);
+  if (body instanceof Response) return body;
   const message = text(body.message, 2000);
   if (message.length < 2) return Response.json({ error: 'bad_request' }, { status: 400 });
   const stored = await addToInbox('feedback', {

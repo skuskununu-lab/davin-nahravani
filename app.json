@@ -38,7 +38,12 @@
       [
         "expo-router",
         {
-          "origin": "https://outfitbuilder.expo.app"
+          "origin": "https://outfitbuilder.expo.app",
+          "headers": {
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "SAMEORIGIN",
+            "Referrer-Policy": "strict-origin-when-cross-origin"
+          }
         }
       ],
       [

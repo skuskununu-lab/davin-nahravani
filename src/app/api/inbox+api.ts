@@ -37,7 +37,9 @@ function entryHtml(e: InboxEntry): string {
     .filter(([k]) => !['image', 'items', 'at'].includes(k))
     .map(([k, v]) => `<div><b>${esc(k)}:</b> ${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</div>`)
     .join('');
-  return `<article><time>${esc(e.at)}</time>${fields}${items}${img ? `<img src="${esc(img)}" alt="">` : ''}</article>`;
+  // eine fremde Adresse nur als Link: automatisch geladen würde sie Davins Internet-Adresse verraten
+  const picture = !img ? '' : img.startsWith('data:') ? `<img src="${esc(img)}" alt="">` : `<a href="${esc(img)}" rel="noreferrer" target="_blank">Bild öffnen</a>`;
+  return `<article><time>${esc(e.at)}</time>${fields}${items}${picture}</article>`;
 }
 
 /** anonyme Tages-Summen der letzten 14 Tage als Tabelle */

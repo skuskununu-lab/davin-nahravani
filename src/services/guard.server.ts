@@ -126,3 +126,34 @@ export async function guard(request: Request, route: GuardedRoute, now = new Dat
   }
   return null;
 }
+
+/**
+ * Fehlertext, den die App bekommen darf: ohne die Antwort des Anbieters (darin stehen z. B. Projekt-Nummern) und ohne alles,
+ * was wie ein Schlüssel aussieht. Der volle Text steht nur im Server-Log.
+ */
+export const publicError = (text: string): string =>
+  text
+    .replace(/(HTTP \d{3}):[^|]*/g, '$1 ')
+    .replace(/key=[^&\s]+/g, 'key=***')
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza…')
+    .replace(/sk-[0-9A-Za-z_-]{10,}/g, 'sk-…')
+    .slice(0, 300);
+
+/**
+ * Inhalt einer Anfrage lesen, höchstens `max` Zeichen (Sicherheit, Davin 27.12.): ohne Grenze könnte ein fremdes Programm
+ * mit riesigen Paketen den Server lahmlegen oder KI-Kosten verursachen. Erst nach guard() aufrufen.
+ * Kommt eine Response zurück, geht genau diese Antwort hinaus.
+ */
+export async function readJson<T extends object>(request: Request, max: number): Promise<T | Response> {
+  const tooLarge = () => Response.json({ error: 'too_large' }, { status: 413 });
+  if (Number(request.headers.get('content-length')) > max) return tooLarge();
+  try {
+    const text = await request.text();
+    if (text.length > max) return tooLarge();
+    const data = JSON.parse(text) as unknown;
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data as T;
+  } catch {
+    // kein lesbares JSON
+  }
+  return Response.json({ error: 'bad_request' }, { status: 400 });
+}

@@ -8,6 +8,16 @@ import { shareableOutfit, validPoolKey } from '@/services/dailyPool.shared';
 import { resetGuardMemory } from '@/services/guard.server';
 import { defaultRequest, type Outfit, type Product } from '@/services/types';
 
+/** was die Produktquelle zu einem Teil sagt */
+jest.mock('@/services/products/sources.server', () => ({
+  refreshLive: async (ids: string[]) =>
+    ids.map((id) =>
+      id === 'fremd'
+        ? { id, status: 'unknown' }
+        : { id, status: 'ok', price: 45, url: `https://shop.example/${id}`, shop: 'Shop', shopCount: 1, currency: 'EUR', checkedAt: 1 },
+    ),
+}));
+
 const realFetch = global.fetch;
 beforeEach(() => resetGuardMemory());
 afterEach(() => {
@@ -127,4 +137,30 @@ test('nur vom Server geprüfte Teile kommen in den Vorrat (nie ungeprüfte Bilde
   lists = new Map();
   global.fetch = fakeUpstash(lists, { a: 'https://img.example/a.jpg', b: null });
   expect(await (await post(outfit())).json()).toMatchObject({ stored: false });
+});
+
+test('Link und Preis kommen von der Produktquelle, nie vom Handy (falsche Shop-Links für andere)', async () => {
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.test';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 't';
+  const headers = { [APP_HEADER]: APP_TOKEN, [DEVICE_HEADER]: 'device-aaaa-3', 'Content-Type': 'application/json' };
+  const post = (items: Product[]) =>
+    POST(
+      new Request('http://x/api/daily-pool', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ gender: 'women', bucket: 'cool', outfit: outfit({ items }) }),
+      }),
+    );
+  const lists = new Map<string, string[]>();
+  global.fetch = fakeUpstash(lists, {
+    a: 'https://img.example/a.jpg',
+    b: 'https://img.example/b.jpg',
+    fremd: 'https://img.example/fremd.jpg',
+  });
+  await post([item('a', 'top', { url: 'https://boese.example/login', price: 1 }), item('b', 'shoes')]);
+  const [stored] = lists.get('dailypool:women:cool')!.map((o) => JSON.parse(o) as Outfit);
+  expect(stored.items[0]).toMatchObject({ url: 'https://shop.example/a', price: 45 });
+  // ein Teil, das die Quelle nicht kennt: das ganze Outfit bleibt draußen
+  expect(await (await post([item('fremd', 'top'), item('b', 'shoes')])).json()).toMatchObject({ stored: false });
+  expect(lists.get('dailypool:women:cool')).toHaveLength(1);
 });

@@ -2,7 +2,7 @@
 import { hasClaudeCredentials } from '@/services/ai/claude-stylist.server';
 import { detectGarment, detectGarmentGemini } from '@/services/ai/detect-garment.server';
 import { hasGeminiKey } from '@/services/ai/gemini-stylist.server';
-import { guard } from '@/services/guard.server';
+import { guard, readJson } from '@/services/guard.server';
 import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
 
@@ -15,13 +15,11 @@ async function handlePOST(request: Request): Promise<Response> {
   resetSubrequests();
   const blocked = await guard(request, 'wardrobe-detect');
   if (blocked) return blocked;
-  let imageBase64: string | undefined;
-  try {
-    ({ imageBase64 } = (await request.json()) as { imageBase64?: string });
-  } catch {
-    return Response.json({ error: 'invalid json' }, { status: 400 });
-  }
-  if (!imageBase64) return Response.json({ error: 'missing image' }, { status: 400 });
+  // ein verkleinertes Foto
+  const body = await readJson<{ imageBase64?: unknown }>(request, 4_000_000);
+  if (body instanceof Response) return body;
+  const { imageBase64 } = body;
+  if (typeof imageBase64 !== 'string' || !imageBase64) return Response.json({ error: 'missing image' }, { status: 400 });
   try {
     return Response.json({
       available: true,

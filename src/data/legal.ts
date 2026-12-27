@@ -25,8 +25,8 @@ export const PRIVACY: LegalSection[] = [
   {
     title: { de: 'Kurz gesagt', en: 'In short' },
     body: {
-      de: 'Outfitbuilder funktioniert ohne Konto. Dein Profil, gespeicherte Outfits, deine Merkliste und Fotos deiner Kleidung liegen auf deinem Gerät. An unseren Server geht nur, was für eine Funktion nötig ist, und nie dein Name oder deine E-Mail-Adresse.',
-      en: 'Outfitbuilder works without an account. Your profile, saved outfits, wishlist and photos of your clothes stay on your device. Our server only receives what a feature needs, never your name or email address.',
+      de: 'Outfitbuilder funktioniert ohne Konto. Dein Profil, gespeicherte Outfits, deine Merkliste und Fotos deiner Kleidung liegen auf deinem Gerät. An unseren Server geht nur, was für eine Funktion nötig ist. Name und E-Mail-Adresse speichern wir dort nie.',
+      en: 'Outfitbuilder works without an account. Your profile, saved outfits, wishlist and photos of your clothes stay on your device. Our server only receives what a feature needs. We never store your name or email address there.',
     },
   },
   {
@@ -53,8 +53,8 @@ export const PRIVACY: LegalSection[] = [
   {
     title: { de: 'Wetter und Standort', en: 'Weather and location' },
     body: {
-      de: 'Nur wenn du es erlaubst, nutzt die App deinen ungefähren Ort, auf etwa 10 km gerundet, um das Wetter für dein Outfit des Tages zu finden. Dafür fragt die App direkt bei Bright Sky an (offene Wetterdaten des Deutschen Wetterdienstes). Der Ort wird nicht an unseren Server geschickt. Das Wetter merkt sich die App 3 Stunden auf deinem Gerät. Rechtsgrundlage: deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), widerrufbar in den Einstellungen deines Geräts.',
-      en: 'Only if you allow it, the app uses your approximate location, rounded to about 10 km, to find the weather for your outfit of the day. It asks Bright Sky directly (open weather data of the German Weather Service). The location is not sent to our server. The app keeps the weather on your device for 3 hours. Legal basis: your consent (Art. 6(1)(a) GDPR), which you can withdraw in your device settings.',
+      de: 'Nur wenn du es erlaubst, nutzt die App deinen ungefähren Ort, auf etwa 10 km gerundet, um das Wetter für dein Outfit des Tages zu finden. Dafür fragt die App direkt bei Bright Sky an (offene Wetterdaten des Deutschen Wetterdienstes). Den Namen des Ortes nennt Apple bzw. Google, dafür schickt dein Handy ihnen den Ort auf etwa 1 km genau. Gibst du unter „Reise“ einen Ort ein, sucht ihn dein Handy ebenfalls über Apple bzw. Google, und die App fragt das Wetter dort bei Bright Sky oder bei NASA POWER (USA) ab, auch das nur auf etwa 10 km gerundet. Dein Standort wird nicht an unseren Server geschickt. Temperatur, Regen und das Reiseziel gehören zu deinen Wünschen (siehe „Outfits erstellen“). Das Wetter merkt sich die App 3 Stunden auf deinem Gerät. Rechtsgrundlage: deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), widerrufbar in den Einstellungen deines Geräts.',
+      en: 'Only if you allow it, the app uses your approximate location, rounded to about 10 km, to find the weather for your outfit of the day. It asks Bright Sky directly (open weather data of the German Weather Service). Apple or Google provides the name of the place; for this your phone sends them the location to within about 1 km. If you enter a place under “Trip”, your phone also looks it up through Apple or Google, and the app asks Bright Sky or NASA POWER (USA) for the weather there, again only rounded to about 10 km. Your location is not sent to our server. Temperature, rain and the trip destination are part of your wishes (see “Creating outfits”). The app keeps the weather on your device for 3 hours. Legal basis: your consent (Art. 6(1)(a) GDPR), which you can withdraw in your device settings.',
     },
   },
   {
