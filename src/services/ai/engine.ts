@@ -12,6 +12,7 @@ import { CATALOG, COLORS, NEUTRALS } from '@/data/catalog';
 import { fabricMatch } from '@/data/fabrics';
 import { GARMENTS } from '@/data/garments';
 import { canCutout, packshotOf } from '@/data/photos';
+import { LIGHT_OUTER, THICK_OUTER, THIN_OUTER, VEST, WARM_OUTER } from '@/data/weatherWords';
 import { closedSlots, isExcluded } from '@/services/exclude';
 import { fitsWith, formalityOf, pieceScore, styleBreaks, type Wanted } from '@/services/products/styleScore';
 import { wrongKind } from '@/services/products/pieceKind';
@@ -215,14 +216,11 @@ export function needsJacket(req: OutfitRequest): boolean {
 
 /** darunter muss die Jacke wirklich warm sein */
 export const WINTER = 8;
-/** ohne Ärmel: zählt nie als Jacke */
-const VEST = /\b(?:gilets?|vests?|waistcoat|body.?warmer|sleeveless)\b|westen?\b|ärmellos/i;
-/** hält im Winter nicht warm … */
-const THIN_OUTER =
-  /blazer|sakko|\bsuit jacket|anzugjacke|trench|overshirt|shacket|shirt.?jacket|hemdjacke|überhemd|surchemise|denim|jeans|jersey|trucker|varsity|college|letterman|harrington|track.?(?:jacket|top)|trainingsjacke|wind.?breaker|windjacke|coach.?jac?k|chore|fleece|cardigan|strickjacke|hoodie|sweat.?jac?k|mid.?layer|soft.?shell|\brain(?!bow)|\bregen(?!er)|light.?weight|\bleicht|\blinen|\bleinen/i;
-/** … außer, der Name sagt etwas anderes */
-const WARM_OUTER =
-  /\b(?<!button.)down\b|daune|\bpuff(?!.?(?:sleeve|ärmel))|\bpadded(?!.?shoulder)|wattiert|gepolstert|rembourr|quilt|stepp|(?<!un)gefüttert|(?:fleece|wool|warm|pile).?lin(?:ed|ing)|insulated|shearling|lammfell|sherpa|\bborg\b|teddy|\bfur\b|pelz|fell\b|\bparka|winter(?!.?white)|thermo|primaloft|doudoune|piumin|(?:wool|woll|cashmere|kaschmir).*(?:coat|mantel)/i;
+/** im Winter ausdrücklich etwas Warmes suchen: „men's winter jacket“ */
+export const winterText = (text: string, { temperature }: Pick<OutfitRequest, 'temperature'>) =>
+  temperature !== null && temperature < WINTER ? text.replace(/(?=(?:coat|jacket)$)/, 'winter ') : text;
+/** ab hier ist eine Winterjacke zu viel */
+const MILD_DAY = 15;
 
 /**
  * Zu dünn für dieses Wetter (Prüfung am Mac 26.12.: Harrington-Jacke bei 5 °C, eine Weste bei 2 °C)? Nur nach Art und
@@ -232,6 +230,13 @@ export function tooThin(type: GarmentType, name: string, req: OutfitRequest): bo
   if (GARMENTS[type].slot !== 'outer' || !needsJacket(req)) return false;
   if (VEST.test(name)) return true;
   return req.temperature! < WINTER && (type === 'blazer' || THIN_OUTER.test(name)) && !WARM_OUTER.test(name);
+}
+
+/** Jacke oder Mantel für das falsche Wetter: im Winter zu dünn, an milden und warmen Tagen eine Winterjacke (Davin 27.12.) */
+export function wrongOuter(type: GarmentType, name: string, req: OutfitRequest): boolean {
+  const t = req.temperature;
+  const thick = GARMENTS[type].slot === 'outer' && t !== null && t >= MILD_DAY && THICK_OUTER.test(name) && !LIGHT_OUTER.test(name);
+  return thick || tooThin(type, name, req);
 }
 
 /** Teile, die bei bestimmten Temperaturen keinen Sinn ergeben. */
@@ -479,12 +484,16 @@ export function ratedAlternatives(
   const wanted: Wanted = { ...goal, exactStyle: true, aimPrice };
   const breaks = styleBreaks(others, outfit.plan).length;
   const breaksWith = (p: Product) => styleBreaks([...others, p], outfit.plan).length;
+  // auch beim Tauschen zählt das Wetter, für das das Outfit gebaut ist (27.12.: bei 2 °C standen Jeansjacken zur Wahl)
+  const wrongWeather = (p: Product) => p.source !== 'own' && wrongOuter(p.type, `${p.name.de} ${p.name.en}`, req);
+  const anyJacket = !adding && wrongWeather(product);
   const allowed = pool
     .filter((p) => p.id !== product.id && !others.some((o) => o.id === p.id) && p.price <= maxPrice)
     // nichts Ausverkauftes und kein Schuh in der Pullover-Liste (ältere Outfits haben solche Teile noch gespeichert)
     .filter((p) => !p.soldOut && inSize(p, req) !== false && (p.source === 'own' || !wrongKind(p)))
     // No-Go-Farben gelten auch beim Tauschen (Davin 21.12.), Ausgeschlossenes genauso
-    .filter((p) => !hitsNoGoColor(p, req.preferences?.avoidColors) && (p.type === product.type || !isExcluded(p.type, req)));
+    .filter((p) => !hitsNoGoColor(p, req.preferences?.avoidColors) && (p.type === product.type || !isExcluded(p.type, req)))
+    .filter((p) => anyJacket || !wrongWeather(p));
   const clean = allowed.filter((p) => breaksWith(p) <= breaks);
   // Verträgt sich schon das jetzige Teil nicht ganz mit dem Rest, bliebe oft gar nichts übrig: dann nichts Schlechteres als jetzt
   const now = clean.length || adding ? breaks : breaksWith(product);

@@ -6,6 +6,7 @@
  * Schlüssel: SHOPIFY_CLIENT_ID und SHOPIFY_CLIENT_SECRET („Agent Identity“ auf dev.shopify.com, siehe README).
  */
 import { brandOf } from '@/data/retailers';
+import { THIN_OUTER, VEST, WARM_OUTER } from '@/data/weatherWords';
 import { takeSubrequest } from '@/services/subrequests.server';
 import type { GarmentType, Product } from '@/services/types';
 
@@ -340,12 +341,14 @@ const WARM_NAME = new RegExp(
 /** hält im Winter nicht warm genug, auch wenn „Wool“ oder „Padded“ dabeisteht */
 const THIN_NAME =
   /fleece(?!.?(?:lined|lining))|\b(?:vest|gilet|waistcoat|cardigan|blazer|overshirt|shacket|trench|windbreaker|softshell)\b|\bshirt jacket|weste\b|strickjacke|surchemise|light.?weight|\brain/i;
+/** … auch in den anderen Sprachen */
+const isThin = (name: string) => THIN_NAME.test(name) || VEST.test(name) || (THIN_OUTER.test(name) && !WARM_OUTER.test(name));
 
 /** Wer etwas Warmes sucht, bekommt es zuerst; Fleecejacken und Westen kommen zuletzt (26.12.) */
 function warmFirst(list: Product[], query: ProductQuery): Product[][] {
   const text = query.text ?? '';
-  if (query.slot !== 'outer' || !WARM.test(text) || THIN_NAME.test(text)) return [list];
-  const rank = ({ name }: Product) => (THIN_NAME.test(name.en) ? 2 : WARM_NAME.test(name.en) ? 0 : 1);
+  if (query.slot !== 'outer' || !WARM.test(text) || isThin(text)) return [list];
+  const rank = ({ name }: Product) => (isThin(name.en) ? 2 : WARM_NAME.test(name.en) || WARM_OUTER.test(name.en) ? 0 : 1);
   return [0, 1, 2].map((r) => list.filter((p) => rank(p) === r));
 }
 

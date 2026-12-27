@@ -8,7 +8,8 @@
  * ein zweites Mal gebaut wird am selben Tag nicht.
  */
 import { GARMENTS } from '@/data/garments';
-import { tooThin } from '@/services/ai/engine';
+import { RAIN_BAD } from '@/data/weatherWords';
+import { needsJacket, tooThin } from '@/services/ai/engine';
 import { trendPlan } from '@/services/ai/plan';
 import { emptyDiag, emptyReason, fulfillInBudget } from '@/services/products/fulfill';
 import { completeLook } from '@/services/products/pieceKind';
@@ -121,8 +122,6 @@ export function weatherBucket(temperature: number | null, rain: boolean): string
   return `${t}${rain ? '-wet' : ''}`;
 }
 
-const RAIN_BAD_SHOES = /wildleder|suede|canvas|leinen|espadrille|sandal|ballerina|ballet|slipper/i;
-
 /**
  * Passt das Outfit zum Wetter? null = gar nicht (z. B. ohne Jacke bei Frost, Wintermantel bei 25 °C).
  * Die Wärme kommt von der Art des Teils (Mantel, Pullover …), nicht vom Shop.
@@ -131,17 +130,19 @@ export function weatherFit(o: Outfit, temperature: number | null, rain: boolean)
   if (temperature === null) return 0;
   const warmth = (p: Outfit['items'][number]) => GARMENTS[p.type]?.warmth ?? p.warmth;
   // (eine Weste oder zu dünne Jacke zählt bei Kälte nicht)
-  const thin = (p: Outfit['items'][number]) => tooThin(p.type, `${p.name.de} ${p.name.en}`, { ...o.request, temperature, rain });
+  const now = { ...o.request, exclude: [], temperature, rain };
+  const thin = (p: Outfit['items'][number]) => tooThin(p.type, `${p.name.de} ${p.name.en}`, now);
   const outer = o.items.filter((p) => p.slot === 'outer' && !thin(p));
   const outerWarmth = Math.max(0, ...outer.map(warmth));
   const rest = o.items.filter((p) => p.slot !== 'shoes' && p.slot !== 'outer');
   const restWarmth = rest.length ? rest.reduce((a, p) => a + warmth(p), 0) / rest.length : 3;
+  // dieselbe Regel wie bei neuen Outfits: unter 15 °C, bei Regen unter 20 °C, nie ohne Jacke
+  if (needsJacket(now) && !outer.length) return null;
   let s = 0;
   if (temperature < 8) {
-    if (!outer.length) return null;
     s += outerWarmth >= 3 ? 0.3 : -0.5;
   } else if (temperature < 15) {
-    s += outer.length ? 0.2 : -0.4;
+    s += 0.2;
   } else if (temperature < 21) {
     if (outerWarmth >= 4) s -= 0.5;
   } else {
@@ -149,7 +150,7 @@ export function weatherFit(o: Outfit, temperature: number | null, rain: boolean)
     if (outer.length) s -= 0.3;
     if (restWarmth >= 3.5) s -= 0.5;
   }
-  if (rain && o.items.some((p) => p.slot === 'shoes' && RAIN_BAD_SHOES.test(`${p.name.de} ${p.name.en}`))) s -= 0.4;
+  if (rain && o.items.some((p) => p.slot === 'shoes' && RAIN_BAD.test(`${p.name.de} ${p.name.en}`))) s -= 0.4;
   return s;
 }
 

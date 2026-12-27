@@ -5,6 +5,7 @@
  */
 import { GARMENTS } from '@/data/garments';
 import { brandKey, hasEffect, traitsIn, type StyleHint, type TraitId } from '@/data/traits';
+import { RAIN_BAD, RAINPROOF } from '@/data/weatherWords';
 import type { GarmentType, OutfitRequest, Product, Slot, TasteProfile } from '@/services/types';
 import { colorsClash, colorsTonal, hexToHsl, isNeutralHex } from '@/utils/colorHarmony';
 import { nichesInText } from '@/services/niches';
@@ -215,7 +216,7 @@ export interface Wanted {
 }
 
 /** Wünsche der Person, die bei der Auswahl der Teile zählen */
-type ScoreRequest = Pick<OutfitRequest, 'temperature'> & SizeWish;
+type ScoreRequest = Pick<OutfitRequest, 'temperature'> & Partial<Pick<OutfitRequest, 'rain'>> & SizeWish;
 
 /** Wie weit ist das Teil von „so schick wie geplant“ weg? 0 = genau wie geplant */
 export function formalityGap(p: Product, wanted: Wanted): number {
@@ -325,6 +326,11 @@ export function pieceScore(
   if (t !== null && t !== undefined) {
     if (t >= 22 && f.warmth > plan.warmth) s -= 0.7;
     if (t < 12 && f.warmth < plan.warmth) s -= 0.7;
+  }
+  // bei Regen: Schuhe, die ihn vertragen, und eine Jacke, die ihn abhält (Davin 27.12.)
+  if (request.rain && (p.slot === 'shoes' || p.slot === 'outer')) {
+    if (RAIN_BAD.test(title) && !RAIN_BAD.test(wanted.query)) s -= 1;
+    else if (p.slot === 'outer' && RAINPROOF.test(title)) s += 0.5;
   }
   // sicher in der eigenen Größe da: vor Teilen, zu denen der Shop keine Größen nennt
   if (inSize(p, request)) s += SIZE_SURE;

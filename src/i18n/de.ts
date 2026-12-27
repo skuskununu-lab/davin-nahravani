@@ -161,6 +161,7 @@ const de = {
     auto: 'Automatisch',
     manual: 'Manuell',
     trip: 'Reise',
+    feels: 'gefühlt {{temp}} °C',
     autoNone: 'Passend zur Jahreszeit, etwa {{temp}} °C',
     manualLine: 'Selbst eingestellt: {{weather}}',
     place: 'Wohin geht es? z. B. Rom',

@@ -124,6 +124,8 @@ export interface Trip {
   /** 1 bis 12; null = in den nächsten Tagen */
   month: number | null;
   temperature: number;
+  /** gefühlt, mit Wind (nur bei einer Vorhersage) */
+  feels?: number;
   rain: boolean;
 }
 

@@ -163,6 +163,7 @@ const en: Translation = {
     auto: 'Automatic',
     manual: 'Manual',
     trip: 'Trip',
+    feels: 'feels like {{temp}} °C',
     autoNone: 'To suit the season, about {{temp}} °C',
     manualLine: 'Set by you: {{weather}}',
     place: 'Where to? e.g. Rome',

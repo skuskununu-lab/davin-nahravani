@@ -8,12 +8,12 @@
  * erst danach wurde geschaut, ob sie zum Outfit passen. Passte keins, blieb die Liste für den ganzen Tag leer.
  */
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
-import { ratedAlternatives } from '@/services/ai/engine';
+import { ratedAlternatives, winterText } from '@/services/ai/engine';
 import { isExcluded } from '@/services/exclude';
 import { classFloor, outfitTotal } from '@/services/products/budget';
 import { shapeFound } from '@/services/products/fulfill';
 import { knownVerdict, turnedPhoto, viewRank } from '@/services/products/photoVerdicts';
-import { sameBrand, samePiece } from '@/services/products/samePiece';
+import { sameArticle, sameBrand, samePiece } from '@/services/products/samePiece';
 import { plainText, shorterText } from '@/services/products/shopText';
 import { ADD_ITEM_ID, type ProductProvider } from '@/services/products/types';
 import { styleBreaks } from '@/services/products/styleScore';
@@ -42,7 +42,9 @@ export function swapChoices(
   gone = NONE,
   list = outfit.options?.[product.slot],
 ): Rated[] {
-  const left = list?.filter((p) => !gone.has(p.id) && (knownVerdict(p) !== null || turnedPhoto(p)));
+  // auch nichts, was schon an einer anderen Stelle im Outfit steckt (zweite Tasche, nur mit anderem Link)
+  const twice = (p: Product) => p.source === 'channel3' && outfit.items.some((q) => q.id !== product.id && sameArticle(p, q));
+  const left = list?.filter((p) => !gone.has(p.id) && (knownVerdict(p) !== null || turnedPhoto(p)) && !twice(p));
   if (list?.length && !left?.length) return [];
   return ratedAlternatives(product, { ...outfit, options: { ...outfit.options, [product.slot]: left } }, taste);
 }
@@ -150,7 +152,7 @@ export async function searchSwapOptions(
   const planned = plan?.[slot];
   const steps: [GarmentType, string][] = [
     ...(planned?.type === type ? [[type, shorterText(planned.query, gender, type)] as [GarmentType, string]] : []),
-    ...[type, ...nearTypes(type, outfit)].map((t): [GarmentType, string] => [t, plainText(gender, t)]),
+    ...[type, ...nearTypes(type, outfit)].map((t): [GarmentType, string] => [t, winterText(plainText(gender, t), request)]),
   ];
   const found = new Map<string, Product>();
   const fitting = () => (found.size ? swapChoices(product, outfit, taste, gone, [...found.values()]) : []);

@@ -6,7 +6,7 @@
  *  - eigene Teile aus dem Schrank sind in jedem Outfit dabei
  */
 import { GARMENTS } from '@/data/garments';
-import { describeOutfit, needsJacket, newId, sortItems, tooThin, WINTER } from '@/services/ai/engine';
+import { describeOutfit, needsJacket, newId, sortItems, winterText, wrongOuter } from '@/services/ai/engine';
 import { fitsAudience } from '@/services/ai/intent';
 import type { OutfitPlan, PlanPiece } from '@/services/ai/plan';
 import { closest, meets, wishText, type Wish } from '@/services/ai/wishes';
@@ -486,9 +486,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       // geordnet wird immer nach dem Plan, auch wenn mit einfacherem Text gesucht wurde
       const wanted = piece.query || text;
       const fitting = asWished(shapeFound(found, piece.slot, piece.type, request, piece.maxPrice), piece.must);
-      // bei Kälte keine zu dünne Jacke, außer die Person will genau so eine
-      const anyJacket = piece.must || tooThin(piece.type, piece.query, request);
-      const right = newOnes(anyJacket ? fitting : fitting.filter((p) => !tooThin(p.type, `${p.name.de} ${p.name.en}`, request)));
+      // bei Kälte keine zu dünne Jacke, an milden Tagen keine Winterjacke, außer die Person will genau so eine
+      const anyJacket = piece.must || wrongOuter(piece.type, piece.query, request);
+      const right = newOnes(anyJacket ? fitting : fitting.filter((p) => !wrongOuter(p.type, `${p.name.de} ${p.name.en}`, request)));
       // gewünschter Stoff zuerst, darin die geplante Farbe und der geplante Stil
       const list = byFabric(
         byStyle(
@@ -545,7 +545,6 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         ctx.onProgress?.({ stage: 'search', done: ++searchesReady, total: unique.size });
       }
     });
-  const winter = request.temperature !== null && request.temperature < WINTER;
   // (ein verlangtes Teil wird nie nur nach seiner Art gesucht)
   const simplerTexts = ({ query, type, must }: PlanPiece) =>
     [
@@ -553,7 +552,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         shorterText(query, request.gender, type),
         must
           ? wishText(must, request.gender, type)
-          : plainText(request.gender, type).replace(/(?=(?:coat|jacket)$)/, winter ? 'winter ' : ''),
+          : winterText(plainText(request.gender, type), request),
       ]),
     ].filter((t) => t !== query);
   // bei Kälte oder Regen gehört die geplante Jacke fest dazu (Davin 26.12.); vorher fiel sie ohne passendes Foto still weg
@@ -563,7 +562,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const otherWarm = (piece: PlanPiece): [PlanPiece, string][] => {
     const type = piece.type === 'coat' ? 'jacket' : 'coat';
     if (!jacket || piece.slot !== 'outer' || piece.must || isExcluded(type, request)) return [];
-    return [[{ ...piece, type, query: '' }, shopText(request.gender, winter ? `winter ${type}` : type)]];
+    return [[{ ...piece, type, query: '' }, winterText(shopText(request.gender, type), request)]];
   };
   /** Suche mit einfacherem Text ab der untersten Grenze der Preisklasse (dieselbe nie zweimal) */
   const simpleSearches = new Map<string, Promise<Product[]>>();

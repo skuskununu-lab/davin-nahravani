@@ -8,7 +8,7 @@ import * as Location from 'expo-location';
 import { Platform } from 'react-native';
 
 import type { Trip } from './types';
-import { isWet, WARMER_BY_DAY, withTimeout, type BrightSkyHour } from './weather';
+import { feelsLike, isWet, mean, WARMER_BY_DAY, withTimeout, type BrightSkyHour } from './weather';
 
 const STEP_MS = 8000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -31,7 +31,7 @@ async function getJson<T>(url: string): Promise<T | null> {
   }
 }
 
-type Weather = Pick<Trip, 'temperature' | 'rain'>;
+type Weather = Pick<Trip, 'temperature' | 'feels' | 'rain'>;
 
 /** Vorhersage-Stunden → Temperatur am Tag (9 bis 20 Uhr dort) und ob es an mindestens jedem dritten Tag nass ist */
 export function summarizeDays(hours: BrightSkyHour[], lon: number): Weather | null {
@@ -45,7 +45,8 @@ export function summarizeDays(hours: BrightSkyHour[], lon: number): Weather | nu
   const dates = [...new Set(day.map((d) => d.date))];
   const wet = dates.filter((date) => day.filter((d) => d.date === date && isWet(d.h)).length >= 2);
   return {
-    temperature: Math.round(day.reduce((sum, d) => sum + d.h.temperature!, 0) / day.length),
+    temperature: mean(day.map((d) => d.h.temperature!)),
+    feels: mean(day.map((d) => feelsLike(d.h))),
     rain: wet.length * 3 >= dates.length,
   };
 }

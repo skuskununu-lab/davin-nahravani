@@ -327,7 +327,8 @@ export default function HomeScreen() {
     if (w) setWeather(w);
   };
   const season = seasonTemperature(now);
-  const dailyTemperature = weather ? weather.temperature : (request.temperature ?? season);
+  // für die Kleidung zählt die gefühlte Temperatur, wie in withWeather
+  const dailyTemperature = weather ? weather.feels : (request.temperature ?? season);
   const dailyRain = weather ? weather.kind !== 'dry' : request.rain;
   const dailyWeatherKey = weatherBucket(dailyTemperature, dailyRain);
 
@@ -369,9 +370,13 @@ export default function HomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [today, request.gender, request.age, dailySizes, dailyRules, locale, productMode, weatherReady, dailyWeatherKey]);
 
+  // „gefühlt 3 °C“ nur, wenn der Wind spürbar etwas ausmacht
+  const felt = ({ temperature, feels = temperature }: { temperature: number; feels?: number }) =>
+    temperature - feels >= 2 ? t('weather.feels', { temp: feels }) : null;
   const weatherLine = weather
     ? [
         t('home.dailyToday', { temp: weather.temperature }),
+        felt(weather),
         weather.kind !== 'dry' ? t(`home.weather_${weather.kind}`) : null,
         weather.place ?? null,
       ]
@@ -392,7 +397,10 @@ export default function HomeScreen() {
             request.trip.place,
             t(request.trip.month ? `weather.month_${request.trip.month}` : 'weather.soon'),
             degrees(request.trip.temperature, request.trip.rain),
-          ].join(' · ')
+            felt(request.trip),
+          ]
+            .filter(Boolean)
+            .join(' · ')
         : autoText;
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
