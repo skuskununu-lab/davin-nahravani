@@ -335,8 +335,8 @@ export function describeOutfit(items: Product[], req: OutfitRequest, locale: Loc
   const weather =
     req.temperature !== null
       ? locale === 'de'
-        ? ` Passend für ${req.temperature} °C${req.rain ? ' und Regen' : ''}.`
-        : ` Works for ${req.temperature} °C${req.rain ? ' and rain' : ''}.`
+        ? ` Passend für gefühlte ${req.temperature} °C${req.rain ? ' und Regen' : ''}.`
+        : ` Works when it feels like ${req.temperature} °C${req.rain ? ' and rain' : ''}.`
       : '';
   const description = `${parts.join(' · ')}.${weather}${ownText} ${priceText}`;
   return { title, description };
