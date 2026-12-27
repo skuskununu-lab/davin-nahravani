@@ -428,6 +428,99 @@ describe('Davin 24.12.: Schuh schon auf dem Shop-Foto abgeschnitten („nur zur 
   });
 });
 
+describe('Davin 27.12.: „dass immer so alles ausgeschnitten wird, dass kein Rand mehr übrig bleibt“', () => {
+  const GROUND = 238;
+  type Paint = (x: number, y: number) => number | null;
+  /** schwarzer Schuh auf hellem Grund, 400×400; paint: Helligkeit an dieser Stelle, null = Grund */
+  const photo = (paint: Paint) =>
+    image(400, 400, (x, y) => {
+      const v = paint(x, y) ?? GROUND;
+      return [v, v, v];
+    });
+  /** Deckkraft an einer Stelle des Fotos; das Teil fängt bei left/top an (Kante 2 px nach innen, 1 px Auslauf, 2 px Rand) */
+  const see = (paint: Paint, left: number, top: number, shoes: boolean) => {
+    const cut = keyOutBackground(photo(paint), undefined, shoes)!;
+    return (x: number, y: number) => cut.data[((y - top + 1) * cut.width + (x - left + 1)) * 4 + 3];
+  };
+  const box = (x: number, y: number, x0: number, y0: number, x1: number, y1: number) => x >= x0 && x < x1 && y >= y0 && y < y1;
+  /** ovaler Ring: 1 = Band, 0 = Loch in der Mitte, null = daneben */
+  const ring = (x: number, y: number, cx: number, cy: number, rx: number, ry: number, band: number) =>
+    ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1 ? null : ((x - cx) / (rx - band)) ** 2 + ((y - cy) / (ry - band)) ** 2 > 1 ? 1 : 0;
+
+  it('hoher Absatz: der Grund zwischen Absatz und Sohle kommt weg, auch wenn ihn unten der Bodenschatten abschließt', () => {
+    const alpha = see(
+      (x, y) => {
+        if (box(x, y, 80, 150, 320, 200) || box(x, y, 80, 200, 100, 300) || box(x, y, 240, 200, 320, 300)) return 25;
+        return box(x, y, 80, 290, 320, 300) ? 190 : null;
+      },
+      80,
+      150,
+      true,
+    );
+    expect(alpha(170, 250)).toBe(0);
+    expect(alpha(170, 294)).toBe(0); // der Schatten darunter auch
+    expect(alpha(90, 250)).toBe(255); // der Absatz bleibt
+    expect(alpha(280, 250)).toBe(255);
+  });
+
+  it('flacher Absatz: auch über dem schwarzen Schattenstrich auf dem Boden', () => {
+    const alpha = see(
+      (x, y) => {
+        if (box(x, y, 80, 180, 320, 260) || box(x, y, 80, 260, 130, 292) || box(x, y, 220, 260, 320, 292)) return 25;
+        if (!box(x, y, 130, 260, 220, 292)) return null;
+        return y >= 286 ? 25 : y < 270 ? null : GROUND - (y - 269) * 10;
+      },
+      80,
+      180,
+      true,
+    );
+    expect(alpha(170, 265)).toBe(0);
+    expect(alpha(170, 280)).toBe(0);
+    expect(alpha(105, 280)).toBe(255);
+  });
+
+  it('eine weiße Zwischensohle mit Laufsohle darunter und ein weißes Logo bleiben', () => {
+    const alpha = see(
+      (x, y) => {
+        if (box(x, y, 100, 268, 300, 288)) return 232 - (y - 268) * 1.5; // Sohle fast so hell wie der Grund, leicht schattiert
+        if (box(x, y, 180, 200, 220, 222)) return GROUND;
+        return box(x, y, 80, 150, 320, 296) ? 25 : null;
+      },
+      80,
+      150,
+      true,
+    );
+    expect(alpha(200, 278)).toBe(255);
+    expect(alpha(200, 211)).toBe(255);
+  });
+
+  it('Schlaufe an der Ferse: innen leer, und das dünne Band bleibt ringsum stehen', () => {
+    const alpha = see(
+      (x, y) => (box(x, y, 100, 200, 300, 300) || ring(x, y, 125, 183, 13, 23, 3) ? 25 : null),
+      100,
+      160,
+      true,
+    );
+    expect(alpha(125, 183)).toBe(0);
+    for (const [x, y] of [[125, 161], [113, 183], [136, 183]]) expect(alpha(x, y)).toBeGreaterThan(200);
+  });
+
+  it('Kleidung: der kleine Aufhänger am Bund ist innen leer, das weiße Etikett darunter bleibt', () => {
+    const alpha = see(
+      (x, y) => {
+        if (box(x, y, 185, 66, 215, 80)) return x % 4 < 2 ? GROUND : 215; // Etikett mit Schrift
+        return box(x, y, 120, 60, 280, 390) || ring(x, y, 200, 54, 13, 11, 4) ? 25 : null;
+      },
+      120,
+      43,
+      false,
+    );
+    expect(alpha(200, 53)).toBe(0);
+    expect(alpha(200, 45)).toBeGreaterThan(200);
+    expect(alpha(200, 73)).toBe(255);
+  });
+});
+
 describe('Davin 24.12.: weiße Reste, Taschen-Henkel, ausgefranste Kanten', () => {
   const alphaIn = (cut: { data: Uint8Array; width: number }, x: number, y: number) => cut.data[(y * cut.width + x) * 4 + 3];
   /** wie viele fast weiße Pixel sind im Bild noch zu sehen? */
