@@ -17,6 +17,8 @@ export interface Rated {
   points: number;
   /** Abzug, der nur die Reihenfolge ändert (schon gezeigt, schräg fotografiert), nicht, ob das Teil zum Outfit passt */
   later?: number;
+  /** gerade erst geprüft („Weitere Schuhe prüfen“): steht vorn, aber nie als zweites seiner Marke vor einer anderen Marke */
+  fresh?: boolean;
 }
 
 /** so viele Teile davor zählen: vier nebeneinander sollen verschieden sein */
@@ -26,8 +28,10 @@ const SAME_BRAND = 2.5;
 const SAME_TYPE = 0.4;
 const SAME_COLOR = 0.6;
 const SAME_SHAPE = 0.5;
-/** mehr zählt Vielfalt nie: was so viel schlechter zum Outfit passt als das beste, rückt nicht wegen seiner Marke nach vorn */
+/** mehr zählt Vielfalt nie: was so viel schlechter passt als das beste übrige Teil, rückt nicht wegen seiner Marke nach vorn */
 const VARIETY_MAX = 3;
+/** mehr, als alles andere zusammen ausmacht */
+const FRESH = 20;
 /** dasselbe Modell in einer anderen Farbe steht hinter allen anderen Modellen */
 const SAME_MODEL = 2;
 /** so viele Plätze werden gemischt, danach zählt nur noch, wie gut ein Teil passt (hält das Handy schnell) */
@@ -106,24 +110,30 @@ export function varied(list: Rated[], beside: Product[] = [], now?: Product): Pr
   const there = now ? [now, ...beside] : beside;
   const left = list
     .filter(({ p }) => !there.some((q) => sameArticle(p, q)))
-    .map(({ p, points, later = 0 }) => ({
+    .map(({ p, points, later = 0, fresh = false }) => ({
       p,
       points,
+      fresh,
       later: later + (there.some((q) => samePiece(p, q)) ? SAME_MODEL : 0),
       brandThere: there.some((q) => sameBrand(p, q)),
       close: Math.max(0, ...beside.map((q) => tooClose(p, q))),
     }))
     .sort((a, b) => b.points - a.points);
-  const fits = (left[0]?.points ?? 0) - VARIETY_MAX;
   const out: Product[] = [];
   while (left.length && out.length < MIXED) {
     const near = out.slice(-NEAR);
-    const newBrand = left.filter(
-      ({ p, points, brandThere }) => points >= fits && !brandThere && !near.some((q) => sameBrand(p, q)),
-    );
+    // `left` steht nach Punkten: gemessen am besten, das noch da ist. Sonst käme ein zweites Paar derselben Marke, obwohl
+    // eine andere Marke fast genauso gut passt wie dieses (Prüfung am Mac 27.12.: zweimal Khaite, dahinter Fendi)
+    const fits = left[0].points - VARIETY_MAX;
+    const other = left.filter(({ p, points, fresh }) => (fresh || points >= fits) && !near.some((q) => sameBrand(p, q)));
+    const newBrand = other.filter(({ brandThere, fresh }) => fresh || !brandThere);
+    const pool = [newBrand, other, left].find((l) => l.length)!;
     const worth = (r: (typeof left)[number]) =>
-      r.points - r.later - Math.max(r.close, now && sameBrand(r.p, now) ? SAME_BRAND : 0, ...near.map((q) => tooClose(r.p, q)));
-    const best = (newBrand.length ? newBrand : left).reduce((a, b) => (worth(b) > worth(a) ? b : a));
+      r.points +
+      (r.fresh ? FRESH : 0) -
+      r.later -
+      Math.max(r.close, now && sameBrand(r.p, now) ? SAME_BRAND : 0, ...near.map((q) => tooClose(r.p, q)));
+    const best = pool.reduce((a, b) => (worth(b) > worth(a) ? b : a));
     left.splice(left.indexOf(best), 1);
     out.push(best.p);
     for (let i = left.length - 1; i >= 0; i--) {

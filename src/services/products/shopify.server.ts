@@ -283,11 +283,12 @@ export function fromShopify(p: ShopifyProduct, query: ProductQuery): Product | n
   const named = v.options?.find((o) => /colou?r|farbe|couleur|colore/i.test(o.name ?? ''))?.label ?? '';
   const color = colorsInText(named).length ? named : (shopColor(`${named} ${p.title}`) ?? '');
   const photos = shopPhotos(p.media, []);
+  const description = plainText(p.description?.plain);
   const like: C3Product = {
     id: v.id.replace(/^.*\//, ''),
     title: p.title,
-    description: plainText(p.description?.plain),
-    brands: [{ name: brandOf(shop.name, p.title, v.url) }],
+    description,
+    brands: [{ name: brandOf(shop.name, p.title, v.url, description) }],
     images: photos.map((url, i) => ({ url, is_main_image: i === 0, alt_text: color })),
     gender: query.slot === 'accessory' || query.slot === 'head' ? null : query.gender,
     offers: [

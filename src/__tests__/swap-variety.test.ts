@@ -181,6 +181,45 @@ it('neu geprüfte Teile stehen oben; ungeprüfte: zuerst Marken, die noch nicht 
   expect(open).toHaveLength(unchecked.length - 1);
 });
 
+it.each([
+  ['Herren', ['Timberland', 'Allbirds', 'Timberland', 'Nike'], ['G.H. Bass']],
+  ['Damen', ['Allbirds', 'Nike', 'Allbirds', 'Teveo'], ['Odaje', 'G.H. Bass']],
+])('nach „Weitere Schuhe prüfen“ (%s, Mac 27.12.): die neuen vorn, aber keine Marke doppelt', (_, newOnes, before) => {
+  const models = ['Euro Hiker Boot', 'Tree Runner', 'Premium Boot', 'Court Vision'];
+  const fresh = newOnes.map((b, i) => piece('sneakers', b, models[i], ['brown', 'grey', 'black', 'white'][i]));
+  const old = before.map((b) => piece('loafers', b, 'Penny Loafer', 'brown'));
+  const { ready } = list([...old, ...fresh], { fresh: fresh.map((p) => p.id) });
+  expect(new Set(brandsOf(ready.slice(0, 4)))).toEqual(new Set([...newOnes, ...before.slice(0, 1)]));
+  expect(ready.slice(0, 3).every((p) => fresh.includes(p))).toBe(true);
+  expect(ready).toHaveLength(fresh.length + old.length);
+});
+
+it('eine andere Marke geht vor einem zweiten Paar, das kaum besser passt (Mac 27.12.: zweimal Khaite, dahinter Fendi)', () => {
+  const rated = (['Khaite', 'Miu Miu', 'Biffi', 'Khaite', 'Fendi'] as const).map((b, i) => ({
+    p: piece(
+      'heels',
+      b,
+      ['Pump', 'Slingback', 'Kitten Heel', 'Stiletto', 'Block Heel'][i],
+      ['black', 'brown', 'red', 'grey', 'white'][i],
+    ),
+    points: [5, 4.5, 3, 2.6, 1.8][i],
+  }));
+  const current = piece('heels', 'Heute', 'Pump', 'black');
+  expect(brandsOf(swapList(current, rated).ready)).toEqual(['Khaite', 'Miu Miu', 'Biffi', 'Fendi', 'Khaite']);
+  // passt die andere Marke klar schlechter als das zweite Paar, bleibt es dabei: Passung zuerst
+  const far = rated.map((r, i) => ({ ...r, points: i === 4 ? -1 : r.points }));
+  expect(brandsOf(swapList(current, far).ready)).toEqual(['Khaite', 'Miu Miu', 'Biffi', 'Khaite', 'Fendi']);
+});
+
+it('die Marke des jetzigen Schuhs steht einmal da, bevor eine andere zweimal kommt', () => {
+  const rated = ['KOIO', 'KOIO', 'Veja', 'Santoni', 'AMIRI'].map((b, i) => ({
+    p: piece('sneakers', b, ['Capri', 'Primo', 'Campo', 'Duo', 'Skyline'][i], ['white', 'black', 'grey', 'brown', 'red'][i]),
+    points: 3 - i * 0.2,
+  }));
+  const { ready } = swapList(now, rated);
+  expect(new Set(brandsOf(ready.slice(0, 4))).size).toBe(4);
+});
+
 it('schräg fotografierte Paare verdrängen keine andere Marke mehr, stark gedrehte bleiben zuletzt', async () => {
   const [a, b, c, d] = others();
   const more = [piece('sneakers', 'KOIO', 'Primo Black', 'black'), piece('sneakers', 'KOIO', 'Retro Gum', 'grey')];

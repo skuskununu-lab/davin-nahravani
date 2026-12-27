@@ -58,8 +58,8 @@ export function noteShown(current: Product, alternatives: Product[]): void {
 }
 
 /**
- * Reihenfolge im Tausch-Fenster: gerade neu geprüfte Teile, dann die passendsten, möglichst verschieden (variety.ts), stark
- * gedrehte Paare zuletzt. `open` = noch ungeprüfte Teile in der Reihenfolge, in der die Foto-Prüfung sie ansehen soll:
+ * Reihenfolge im Tausch-Fenster: gerade neu geprüfte Teile, dann die passendsten, beides gemischt nach Marken (variety.ts),
+ * stark gedrehte Paare zuletzt. `open` = noch ungeprüfte Teile in der Reihenfolge, in der die Foto-Prüfung sie ansehen soll:
  * zuerst Marken und Formen, die noch nicht zu sehen sind.
  */
 export function swapList(
@@ -75,25 +75,19 @@ export function swapList(
     points: points - (elsewhere.some((q) => samePiece(p, q)) ? ELSEWHERE : 0),
     later: SHOWN * Math.min(3, shown?.get(p.id) ?? 0) + (viewRank(p) === 1 ? ANGLED : 0),
   }));
-  const checked = rated.filter(({ p }) => p.photoOk);
   // beim nächsten Öffnen ist ein neu gefundenes Teil nicht mehr neu
-  const isNew = ({ p }: Rated) => fresh.includes(p.id) && !shown?.has(p.id);
-  const turned = ({ p }: Rated) => viewRank(p) === 2;
-  const ready: Product[] = [];
-  const place = (r: Rated) => (isNew(r) ? 0 : turned(r) ? 2 : 1);
-  [0, 1, 2].forEach((n) =>
-    ready.push(
-      ...varied(
-        checked.filter((r) => place(r) === n),
-        ready,
-        now,
-      ),
-    ),
+  const checked = rated.filter(({ p }) => p.photoOk).map((r) => ({ ...r, fresh: fresh.includes(r.p.id) && !shown?.has(r.p.id) }));
+  const last = (r: Rated) => !r.fresh && viewRank(r.p) === 2;
+  const front = varied(
+    checked.filter((r) => !last(r)),
+    [],
+    now,
   );
+  const ready = [...front, ...varied(checked.filter(last), front, now)];
   return {
     ready,
     open: varied(
-      rated.filter((r) => !checked.includes(r)),
+      rated.filter(({ p }) => !p.photoOk),
       ready,
       now,
     ),

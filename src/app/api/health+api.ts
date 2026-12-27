@@ -11,7 +11,7 @@ import { activeSources } from '@/services/products/sources.server';
 import { hasTryOnKey } from '@/services/tryon/tryon.server';
 
 // Zum Nachprüfen, welche Server-Version wirklich online ist (bei jeder Server-Änderung hochzählen)
-const BUILD = '2026-12-27-tausch-1';
+const BUILD = '2026-12-27-tausch-2';
 
 /** eigene Zähler je Anfrage (requestScope.server.ts) */
 export const GET = scoped(handleGET);
