@@ -505,6 +505,66 @@ describe('Davin 27.12.: „dass immer so alles ausgeschnitten wird, dass kein Ra
     for (const [x, y] of [[125, 161], [113, 183], [136, 183]]) expect(alpha(x, y)).toBeGreaterThan(200);
   });
 
+  /** schwarzer Schuh 80..319 × 90..289, die Spitze geht rechts hoch; under: was zwischen Sohle und Boden liegt */
+  const toe = (x: number) => (x < 220 ? 290 : 290 - Math.round((x - 220) * 0.2));
+  const lifted =
+    (under: (y: number) => number | null, side?: Paint): Paint =>
+    (x, y) => {
+      if (!box(x, y, 80, 90, 320, 294)) return null;
+      return y < toe(x) ? (side?.(x, y) ?? 25) : under(y);
+    };
+
+  it('hochgezogene Spitze: der helle Keil zwischen dunkler Sohle und Bodenschatten kommt weg', () => {
+    // der Schatten ist unten am dunkelsten und wird zur Sohle hin wieder hell
+    const alpha = see(
+      lifted((y) => 110 + (y < 290 ? (290 - y) * 7 : (y - 290) * 30)),
+      80,
+      90,
+      true,
+    );
+    for (const x of [290, 300, 310]) {
+      expect(alpha(x, toe(x) + 3)).toBe(0);
+      expect(alpha(x, toe(x) - 8)).toBe(255); // die Sohle selbst bleibt
+    }
+  });
+
+  it('glänzender Slipper mit flachem Absatz: der Keil davor wird nach oben langsam hell und kommt trotzdem weg', () => {
+    const alpha = see(
+      (x, y) => {
+        if (!box(x, y, 80, 150, 320, 292)) return null;
+        if (box(x, y, 150, 170, 210, 200)) return 200; // Glanzlicht auf dem Leder
+        return box(x, y, 130, 262, 210, 292) ? (y > 289 ? 140 + (y - 290) * 40 : Math.min(230, 95 + (289 - y) * 9)) : 25;
+      },
+      80,
+      150,
+      true,
+    );
+    expect(alpha(170, 285)).toBe(0);
+    expect(alpha(170, 268)).toBe(0);
+    expect(alpha(105, 280)).toBe(255); // Absatz
+    expect(alpha(180, 185)).toBe(255); // Glanzlicht
+  });
+
+  it('eine graue, beleuchtete Sohlenkante und eine weiße Zwischensohle über dunkler Laufsohle bleiben', () => {
+    const grey = see(
+      lifted((y) => (y < 291 ? 150 + (y % 2) : null)),
+      80,
+      90,
+      true,
+    );
+    expect(grey(300, 282)).toBe(255);
+    const white = see(
+      lifted(
+        () => null,
+        (x, y) => (y >= toe(x) - 26 && y < toe(x) - 6 ? 222 : null),
+      ),
+      80,
+      90,
+      true,
+    );
+    for (const x of [100, 200, 290]) expect(white(x, toe(x) - 16)).toBe(255);
+  });
+
   it('Kleidung: der kleine Aufhänger am Bund ist innen leer, das weiße Etikett darunter bleibt', () => {
     const alpha = see(
       (x, y) => {

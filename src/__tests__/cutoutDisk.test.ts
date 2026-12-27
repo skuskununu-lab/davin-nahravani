@@ -227,5 +227,5 @@ it('Freistellung unverändert oder Version hochgezählt', () => {
     version: disk.CUTOUT_CACHE_VERSION,
     cutout: sum(['keyCutout.ts', 'backdrop.ts', 'lightCutout.ts', 'maskTools.ts'].map((f) => readFileSync(join(dir, f), 'utf8')).join('')),
     make: sum(make),
-  }).toEqual({ version: 'c6', cutout: '2d3e6644f6617521', make: '0d0437765805a865' });
+  }).toEqual({ version: 'c7', cutout: '0c85638ce5ed38fc', make: '0d0437765805a865' });
 });

@@ -616,7 +616,8 @@ function withoutStrips(img: Rgba): Rgba {
  * Reicht der „Schatten“ höher als ein Schatten sein kann, ist es der Schuh selbst → die Spalte bleibt.
  * Stößt er oben wieder an den Grund (schmaler Streifen), zählt er nur, wenn er klar dunkler ist (weiße Sohlen-Spitze bleibt).
  */
-function peelShoeShadow(w: number, h: number, isBg: Uint8Array, bg: Float32Array, { px, need }: Blur): void {
+function peelShoeShadow(w: number, h: number, isBg: Uint8Array, bg: Float32Array, blur: Blur): void {
+  const { px, need } = blur;
   let top = h;
   let bottom = -1;
   for (let i = 0; i < w * h; i++)
@@ -668,11 +669,181 @@ function peelShoeShadow(w: number, h: number, isBg: Uint8Array, bg: Float32Array
     }
     if (count && (edge || (reachedBg && kSum / count <= SOLE_SLIVER_K))) for (let k = 0; k < count; k++) isBg[run[k]] = 1;
   }
+  const ground = clearUnderSole(w, h, isBg, bg, blur, top, bottom);
   const low = Math.round(bottom - (bottom - top + 1) * SOLE_SPUR_ZONE);
   // schmale Schatten-Zipfel, die zwischen den Spalten stehen bleiben: Öffnen mit Radius 6 im unteren Drittel, aber nur graue
   // Schatten-Pixel gehen weg (dünne Schnürsenkel, Farbe, dunkles Leder bleiben)
   const opened = morph(morph(isBg, w, h, SOLE_SPUR, false), w, h, SOLE_SPUR, true);
-  for (let i = low * w; i < w * h; i++) if (opened[i] && !isBg[i] && grey(i)) isBg[i] = 1;
+  for (let i = low * w; i < w * h; i++) if (opened[i] && !isBg[i] && (grey(i) || ground?.(i))) isBg[i] = 1;
+}
+
+/** dunkler oder farbiger als das (Anteil vom Grund, Unterschied der Farbkanäle) ist Sohle und kein Boden */
+const UNDER_K = 0.42;
+const UNDER_TINT = 16;
+const UNDER_COLOUR = 30;
+/** so hoch darf der Rest höchstens sein (Anteil der Schuhhöhe), so breit (px) ist der Übergang zur Sohle */
+const UNDER_MAX = 0.1;
+const UNDER_EDGE = 4;
+/** auf so viel der Breite muss die Sohle unten dunkel oder farbig sein, so wenig vom Schuh darf selbst wie Boden aussehen */
+const UNDER_SOLE = 0.6;
+const UNDER_LOOKALIKE = 0.12;
+/** neben dem Schuh wird nur geräumt, wenn er selbst gar nichts Helles hat (sonst ist es die Seite einer hellen Sohle) */
+const UNDER_DARK_ONLY = 0.02;
+/** ein Zehntel davon ist so hell (Anteil vom Grund): die beleuchtete Seite einer grauen Sohle ist überall dunkler */
+const UNDER_BRIGHT = 0.72;
+const UNDER_BRIGHT_SHARE = 0.1;
+/** so genau (px) muss die dunkle Sohle daneben weitergehen, sonst wäre es eine weiße Zwischensohle */
+const UNDER_JOINT = 5;
+/** vor flachen Absätzen: so breit höchstens (Anteil der Schuhbreite), so dick der dunkle Strich am Boden, so langsam wird es heller */
+const UNDER_ARCH = 0.45;
+const UNDER_LINE = 14;
+const UNDER_LINE_K = 0.5;
+const UNDER_FADE = 24;
+
+/**
+ * Unter einer dunklen oder farbigen Sohle ist alles Helle, Graue nur noch Boden: Wo die Sohle vorne hochgeht oder der flache
+ * Absatz beginnt, liegt zwischen ihr und dem Schatten oft ein heller Keil (Davin 27.12.). peelShoeShadow hält ihn für den
+ * Anfang einer weißen Sohle. Zurück kommt, was bei diesem Schuh sicher Boden ist, oder null (helle Sohle, viel Weiß am Schuh).
+ */
+function clearUnderSole(w: number, h: number, isBg: Uint8Array, plane: Float32Array, { px, need }: Blur, top: number, bottom: number) {
+  const height = bottom - top + 1;
+  const maxUp = Math.max(4, Math.round(height * UNDER_MAX));
+  const low = Math.max(1, Math.round(bottom - height * SOLE_SPUR_ZONE));
+  const lum = (i: number) => {
+    need(i);
+    return px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2];
+  };
+  const share = (i: number) => lum(i) / (plane[i * 3] + plane[i * 3 + 1] + plane[i * 3 + 2] + 1);
+  /** wie farbig gegenüber dem Grund */
+  const colour = (i: number, k: number) => {
+    const r = px[i * 4] - k * plane[i * 3];
+    const g = px[i * 4 + 1] - k * plane[i * 3 + 1];
+    const b = px[i * 4 + 2] - k * plane[i * 3 + 2];
+    return Math.max(r, g, b) - Math.min(r, g, b);
+  };
+  const ground = (i: number) => {
+    const k = share(i);
+    return k >= UNDER_K && k <= REST_MAX && colour(i, k) <= UNDER_TINT;
+  };
+  /** schwarzer Schatten ohne Farbe (eine Laufsohle aus Gummi ist farbig) */
+  const shadow = (i: number) => share(i) < UNDER_LINE_K && colour(i, share(i)) <= UNDER_TINT;
+  const sole = (i: number) => {
+    const k = share(i);
+    return k < UNDER_K || colour(i, k) >= UNDER_COLOUR;
+  };
+  /** je Spalte: unterstes Pixel und so viel Boden darüber */
+  const foot = new Int32Array(w);
+  const count = new Int32Array(w);
+  /** …danach kommt: 1 = Sohle, 2 = nur noch Grund; 3 = Durchblick über dem dunklen Strich */
+  const kind = new Uint8Array(w);
+  /** Stücke unter dem Schuh, durch Grund von ihm getrennt (Spalte, unten, bis) */
+  const loose: [number, number, number][] = [];
+  let columns = 0;
+  let solid = 0;
+  for (let x = 0; x < w; x++) {
+    for (let y = bottom; ; ) {
+      while (y >= low && isBg[y * w + x]) y--;
+      if (y < low) break;
+      let end = y;
+      while (end >= low && !isBg[end * w + x]) end--;
+      let to = y;
+      while (to > end && ground(to * w + x)) to--;
+      let above = end;
+      while (above >= low && isBg[above * w + x]) above--;
+      const piece = y - end;
+      if (above >= low && (piece <= EDGE_PEEL || (to === end && piece <= maxUp))) {
+        if (y > to) loose.push([x, y, to]);
+        y = end;
+        continue;
+      }
+      columns++;
+      foot[x] = y;
+      count[x] = y - to;
+      if (to === end && end >= low) kind[x] = 2;
+      else for (let k = 0; k < UNDER_EDGE && to - k >= top; k++) if (sole((to - k) * w + x)) kind[x] = 1;
+      if (kind[x] === 1 && count[x] < 3) solid++;
+      break;
+    }
+  }
+  if (!columns || solid < columns * UNDER_SOLE) return null;
+  let own = 0;
+  let same = 0;
+  for (let y = top; y <= bottom; y += 4)
+    for (let i = y * w; i < (y + 1) * w; i += 4)
+      if (!isBg[i]) {
+        own++;
+        if (ground(i)) same++;
+      }
+  let beside = 0;
+  for (let x = 0; x < w; x++) if (kind[x] === 2) beside += count[x];
+  const darkOnly = same - beside / 16 <= own * UNDER_DARK_ONLY;
+  /** Spalten räumen, wenn das Stück heller Boden ist (ohne die untersten Pixel, dort mischt sich die Kante mit dem Grund) */
+  const clear = (from: number, to: number) => {
+    let bright = 0;
+    let inner = 0;
+    for (let c = from; c <= to; c++)
+      for (let k = EDGE_PEEL + 1; k < count[c]; k++, inner++) if (share((foot[c] - k) * w + c) >= UNDER_BRIGHT) bright++;
+    if (!inner || bright < inner * UNDER_BRIGHT_SHARE) return;
+    for (let c = from; c <= to; c++) for (let k = 0; k < count[c]; k++) isBg[(foot[c] - k) * w + c] = 1;
+  };
+  const solidAt = (x: number) => x >= 0 && x < w && kind[x] === 1 && count[x] < 3;
+  /** Unterkante der Sohle, wenn der Boden darunter weg ist */
+  const edge = (x: number) => foot[x] - count[x];
+  const wedge = (x: number) => x < w && kind[x] === 1 && count[x] > 0 && count[x] <= maxUp;
+  for (let x = 0; x < w; x++) {
+    if (kind[x] === 2 && darkOnly) clear(x, x);
+    if (!wedge(x)) continue;
+    let end = x;
+    while (wedge(end + 1) && Math.abs(edge(end + 1) - edge(end)) <= UNDER_JOINT) end++;
+    const joins = (a: number, b: number) => solidAt(b) && Math.abs(edge(a) - edge(b)) <= UNDER_JOINT;
+    if (joins(x, x - 1) || joins(end, end + 1) || solidAt(x) || solidAt(end)) clear(x, end);
+    x = end;
+  }
+  // die losen Stücke sind Schatten, außer sie gehen zur Seite in eine helle Sohle über
+  const paint = ([x, from, to]: [number, number, number], value: number) => {
+    for (let y = from; y > to; y--) isBg[y * w + x] = value;
+  };
+  for (const piece of loose) paint(piece, 1);
+  for (const [side, pieces] of [[-1, loose], [1, [...loose].reverse()]] as const)
+    for (const piece of pieces) {
+      const [x, from, to] = piece;
+      let light = 0;
+      for (let y = from; y > to; y--) if (x + side >= 0 && x + side < w && !isBg[y * w + x + side] && ground(y * w + x + side)) light++;
+      if (light * 2 > from - to) paint(piece, 0);
+    }
+  // flacher Absatz: unten der dunkle Strich, mit dem der Schuh auf dem Boden steht, darüber heller Boden, darüber die Sohle
+  for (let x = 0; x < w; x++) {
+    if (kind[x] !== 1) continue;
+    let y = foot[x];
+    while (y >= low && isBg[y * w + x]) y--;
+    foot[x] = y;
+    count[x] = 0;
+    while (foot[x] - y < EDGE_PEEL && !shadow(y * w + x)) y--; // weiche Kante unter dem Strich
+    const start = y;
+    while (y >= low && foot[x] - y <= UNDER_LINE && !isBg[y * w + x] && shadow(y * w + x)) y--;
+    const line = y;
+    while (y >= low && !isBg[y * w + x] && ground(y * w + x) && lum(y * w + x) - lum((y + 1) * w + x) <= UNDER_FADE * 3) y--;
+    const to = y;
+    while (y >= low && isBg[y * w + x]) y--;
+    if (line < start && to < line && y >= low && !ground(y * w + x)) {
+      count[x] = foot[x] - to;
+      kind[x] = 3;
+    }
+  }
+  const arches: [number, number][] = [];
+  let arch = 0;
+  for (let x = 0; x < w; x++) {
+    if (kind[x] !== 3) continue;
+    const from = x;
+    while (x + 1 < w && kind[x + 1] === 3) x++;
+    if (x - from >= columns * UNDER_ARCH) continue;
+    arches.push([from, x]);
+    for (let c = from; c <= x; c++) arch += count[c];
+  }
+  // hat der Schuh sonst viel Helles, könnte es zu ihm gehören
+  if (same - (beside + arch) / 16 > own * UNDER_LOOKALIKE) return null;
+  for (const [from, to] of arches) clear(from, to);
+  return darkOnly ? (i: number) => ground(i) && share(i) >= UNDER_BRIGHT : null;
 }
 
 /** Durchblick unter dem Schuh: so groß (Anteil am Bild; unter dunklem Leder reicht weniger), und so viel vom Rand muss passen */
