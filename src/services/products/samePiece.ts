@@ -30,11 +30,15 @@ const words = remember((text): string[] =>
 /** „Clarks“ und „Clark“, „adidas“ und „adidas Originals“ sind eine Marke */
 const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 3 && (a.startsWith(b) || b.startsWith(a)));
 
-const brandWords = remember((brand) => words(brand).filter((w) => w.length > 3 && !NO_SHOE_NAME.test(w)));
+/** steht in vielen Shop-Namen und auch in Produktnamen: „Kamakura Shirts“ macht nicht jedes „Shirt“ zu dieser Marke */
+const NO_BRAND =
+  /^(london|paris|milano|berlin|copenhagen|amsterdam|clothing|shirts?|watch(es)?|store|shop|denim|jeans|fashion|boutique|goods?|brand|company|country|studios?|projects?|collective|maison|general|green|north|apparel|supply|label|wool|knit|suit|women|club|worldwide|street|daily|life|calzature|eyewear|footwear|urban|market|works|point)$/;
+const brandWords = remember((brand) => words(brand).filter((w) => w.length > 3 && !NO_SHOE_NAME.test(w) && !NO_BRAND.test(w)));
 /** Wörter im Namen, die das Modell nennen können (die Marke steht noch dabei) */
 const shoeName = remember((name) => words(name).filter((w) => w.length > 2 && !NO_SHOE_NAME.test(w)));
 const otherName = remember((name) => words(name).filter((w) => w.length > 1 && !NO_NAME.test(w)));
-const sameBrand = (a: Product, b: Product): boolean => {
+/** auch „adidas“ und „adidas Originals“, und wenn die Marke nur im Namen steht (Händler) */
+export const sameBrand = (a: Product, b: Product): boolean => {
   const named = (p: Product, other: Product) =>
     brandWords(p.brand).some((w) => [...words(other.brand), ...words(other.name.de)].some((v) => alike(v, w)));
   return a.brand.toLowerCase() === b.brand.toLowerCase() || named(a, b) || named(b, a);
@@ -69,6 +73,22 @@ export function samePiece(a: Product, b: Product): boolean {
   // Kleidung heißt nach Schnitt und Stoff („Oversized Cotton T-Shirt“): erst viele gleiche Wörter sind dasselbe Teil
   return shared / (one.length + two.length - shared) >= (sameColor ? 0.5 : 0.7);
 }
+
+/** Name ohne Marke, Farbe und Füllwörter, Reihenfolge egal: „MA-1 – Black“ und „Black MA-1 Sneaker“ ergeben dasselbe */
+const bareName = remember((key) => {
+  const [slot, brand, name] = key.split('|');
+  const plain = slot === 'shoes' ? NO_SHOE_NAME : NO_NAME;
+  const kept = words(name).filter((w) => w && !plain.test(w) && !words(brand).includes(w));
+  return [...new Set(kept)].sort().join(' ') || name.trim().toLowerCase();
+});
+const bare = (p: Product) => bareName([p.slot, p.brand.replace(/\|/g, ' '), p.name.de.replace(/\|/g, ' ')].join('|'));
+
+/** dasselbe Teil noch einmal, nur mit anderem Link oder Preis. Eine andere Farbe desselben Modells ist ein anderes Teil. */
+export const sameArticle = (a: Product, b: Product): boolean =>
+  a.id === b.id ||
+  (a.slot === b.slot &&
+    ((!!a.imageUrl && !!b.imageUrl && photo(a.imageUrl) === photo(b.imageUrl)) ||
+      (a.type === b.type && colorGap(a, b) < SAME_COLOR && bare(a) === bare(b) && sameBrand(a, b))));
 
 /** jedes Modell nur einmal (das erste der Liste), nichts davon wie in `taken` */
 export const otherPieces = (list: Product[], taken: Product[] = []): Product[] =>

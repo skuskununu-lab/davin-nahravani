@@ -63,12 +63,14 @@ function fakeProvider(results: Product[]) {
 
 it('Outfit des Tages ohne Tausch-Liste braucht eine Suche, eins mit Liste nicht', () => {
   const o = daily();
-  expect(needsSwapOptions(o, o.items[0])).toBe(true);
+  expect(needsSwapOptions(o, o.items[0])).toBe('now');
   expect(alternativesFor(o.items[0], o)).toEqual([]); // vorher: leere Tausch-Liste
-  const withOptions = { ...o, options: { top: [piece('x', 'top', 'sweater')] } };
-  expect(needsSwapOptions(withOptions, o.items[0])).toBe(false);
+  // vier Marken reichen; sonst sucht die App nebenbei weiter (Davin 27.12.: nicht immer dieselbe Marke)
+  const brands = ['Aa', 'Bb', 'Cc', 'Dd'].map((brand) => ({ ...piece(brand, 'top', 'sweater'), brand }));
+  expect(needsSwapOptions({ ...o, options: { top: brands } }, o.items[0])).toBeNull();
+  expect(needsSwapOptions({ ...o, options: { top: brands.slice(1) } }, o.items[0])).toBe('later');
   // eigene Teile werden nie gesucht
-  expect(needsSwapOptions(o, { ...o.items[0], source: 'own' })).toBe(false);
+  expect(needsSwapOptions(o, { ...o.items[0], source: 'own' })).toBeNull();
 });
 
 it('sucht passend (gleiche Art, Herren) und lässt Kinder-, falsche und doppelte Teile weg', async () => {
@@ -98,11 +100,15 @@ describe('Davin 26.12.: beim Antippen wurde nichts angezeigt', () => {
   const many = (type: Product['type'], n: number, name: string, more: Partial<Product> = {}) =>
     Array.from({ length: n }, (_, i) => ({ ...piece(`${name}-${i}`, 'top', type, `${name} ${i}`), ...more }));
 
-  it('genug Passendes: nur eine Suche', async () => {
-    const { provider, queries } = fakeProvider(many('sweater', 6, 'Herren Pullover'));
+  it('genug Passendes: nur eine Suche; ist fast alles von einer Marke, höchstens zwei', async () => {
     const o = daily();
-    await expect(searchSwapOptions(o, o.items[0], provider)).resolves.toHaveLength(6);
-    expect(queries).toHaveLength(1);
+    const found = many('sweater', 6, 'Herren Pullover');
+    const mixed = fakeProvider(found.map((p, i) => ({ ...p, brand: `Marke${i}` })));
+    await expect(searchSwapOptions(o, o.items[0], mixed.provider)).resolves.toHaveLength(6);
+    expect(mixed.queries).toHaveLength(1);
+    const one = fakeProvider(found);
+    await expect(searchSwapOptions(o, o.items[0], one.provider)).resolves.toHaveLength(6);
+    expect(one.queries).toHaveLength(2);
   });
 
   it('zur Foto-Prüfung kommt nur, was zum Outfit passt und ins Budget passt', async () => {
@@ -141,15 +147,15 @@ describe('Davin 26.12.: beim Antippen wurde nichts angezeigt', () => {
     await rememberVerdicts(first.slice(0, 2).map((p) => [p, null]));
     const gone = new Set(first.slice(2).map((p) => p.id));
     const listed = { ...o, options: { top: first } };
-    expect(needsSwapOptions(listed, o.items[0])).toBe(false);
-    expect(needsSwapOptions(listed, o.items[0], undefined, gone)).toBe(true);
+    expect(needsSwapOptions(listed, o.items[0])).toBe('later');
+    expect(needsSwapOptions(listed, o.items[0], undefined, gone)).toBe('now');
     const found = await searchSwapOptions(listed, o.items[0], provider, undefined, gone);
     expect(found.map((p) => p.id).sort()).toEqual([0, 1, 2].map((i) => `Herren Strickpullover-${i}`));
   });
 
   it('eine gespeicherte Liste, aus der nichts mehr passt, wird neu gesucht', () => {
     const o = { ...daily(), options: { top: [{ ...piece('weg', 'top', 'sweater'), soldOut: true }] } };
-    expect(needsSwapOptions(o, o.items[0])).toBe(true);
+    expect(needsSwapOptions(o, o.items[0])).toBe('now');
   });
 
   it('beißt sich schon das jetzige Teil mit dem Rest, gibt es trotzdem Alternativen, nur nichts Schlechteres', () => {

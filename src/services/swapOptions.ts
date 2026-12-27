@@ -8,18 +8,26 @@
  * erst danach wurde geschaut, ob sie zum Outfit passen. Passte keins, blieb die Liste für den ganzen Tag leer.
  */
 import { GARMENTS, GARMENT_TYPES } from '@/data/garments';
-import { alternativesFor } from '@/services/ai/engine';
+import { ratedAlternatives } from '@/services/ai/engine';
 import { isExcluded } from '@/services/exclude';
 import { classFloor, outfitTotal } from '@/services/products/budget';
 import { shapeFound } from '@/services/products/fulfill';
-import { knownVerdict, turnedPhoto } from '@/services/products/photoVerdicts';
+import { knownVerdict, turnedPhoto, viewRank } from '@/services/products/photoVerdicts';
+import { sameBrand, samePiece } from '@/services/products/samePiece';
 import { plainText, shorterText } from '@/services/products/shopText';
 import { ADD_ITEM_ID, type ProductProvider } from '@/services/products/types';
 import { styleBreaks } from '@/services/products/styleScore';
+import { varied, type Rated } from '@/services/products/variety';
 import type { GarmentType, Outfit, Product, TasteProfile } from '@/services/types';
 
-/** so viele passende Teile sollen zur Auswahl stehen, bevor nicht weiter gesucht wird (= ein Paket der Foto-Prüfung) */
+/** so viele passende Teile und Marken sollen zur Auswahl stehen, bevor nicht weiter gesucht wird (= ein Paket der Foto-Prüfung) */
 const ENOUGH = 4;
+/** schräg fotografierte Paare kommen nach gleich guten von vorne (Regel 6l), verdrängen aber keine andere Marke mehr */
+const ANGLED = 1;
+/** schon einmal unter den ersten Vorschlägen gezeigt: beim nächsten Öffnen kommen zuerst andere dran (Davin 27.12.) */
+const SHOWN = 2;
+/** gehört schon zu einem der anderen Outfits: kommt zuletzt */
+const ELSEWHERE = 4;
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -33,15 +41,73 @@ export function swapChoices(
   taste?: TasteProfile,
   gone = NONE,
   list = outfit.options?.[product.slot],
-): Product[] {
+): Rated[] {
   const left = list?.filter((p) => !gone.has(p.id) && (knownVerdict(p) !== null || turnedPhoto(p)));
   if (list?.length && !left?.length) return [];
-  return alternativesFor(product, { ...outfit, options: { ...outfit.options, [product.slot]: left } }, taste);
+  return ratedAlternatives(product, { ...outfit, options: { ...outfit.options, [product.slot]: left } }, taste);
 }
 
-/** Braucht dieses Teil eine nachgeladene Auswahl? (Live-Teil, und es steht nichts zur Wahl) */
-export function needsSwapOptions(outfit: Outfit, product: Product, taste?: TasteProfile, gone = NONE): boolean {
-  return product.source === 'channel3' && !swapChoices(product, outfit, taste, gone).length;
+/** so oft stand ein Teil schon unter den ersten Vorschlägen (bis die App neu startet) */
+const timesShown = new Map<string, number>();
+export const shownSoFar = (): ReadonlyMap<string, number> => new Map(timesShown);
+/** beim Schließen des Fensters: die ersten vier Vorschläge hat die Person gesehen, das jetzige Teil gerade getauscht oder angesehen */
+export function noteShown(current: Product, alternatives: Product[]): void {
+  [current, current, ...alternatives.slice(0, ENOUGH)].forEach((p) => timesShown.set(p.id, (timesShown.get(p.id) ?? 0) + 1));
+}
+
+/**
+ * Reihenfolge im Tausch-Fenster: gerade neu geprüfte Teile, dann die passendsten, möglichst verschieden (variety.ts), stark
+ * gedrehte Paare zuletzt. `open` = noch ungeprüfte Teile in der Reihenfolge, in der die Foto-Prüfung sie ansehen soll:
+ * zuerst Marken und Formen, die noch nicht zu sehen sind.
+ */
+export function swapList(
+  product: Product,
+  choices: Rated[],
+  { fresh = [], shown, elsewhere = [] }: { fresh?: string[]; shown?: ReadonlyMap<string, number>; elsewhere?: Product[] } = {},
+): { ready: Product[]; open: Product[] } {
+  // eigene und Demo-Teile haben keine Foto-Prüfung, und zwei gleiche T-Shirts im Schrank sind zwei Teile
+  if (product.source !== 'channel3') return { ready: choices.map(({ p }) => p), open: [] };
+  const now = product.id === ADD_ITEM_ID ? undefined : product;
+  const rated = choices.map(({ p, points }) => ({
+    p,
+    points: points - (elsewhere.some((q) => samePiece(p, q)) ? ELSEWHERE : 0),
+    later: SHOWN * Math.min(3, shown?.get(p.id) ?? 0) + (viewRank(p) === 1 ? ANGLED : 0),
+  }));
+  const checked = rated.filter(({ p }) => p.photoOk);
+  // beim nächsten Öffnen ist ein neu gefundenes Teil nicht mehr neu
+  const isNew = ({ p }: Rated) => fresh.includes(p.id) && !shown?.has(p.id);
+  const turned = ({ p }: Rated) => viewRank(p) === 2;
+  const ready: Product[] = [];
+  const place = (r: Rated) => (isNew(r) ? 0 : turned(r) ? 2 : 1);
+  [0, 1, 2].forEach((n) =>
+    ready.push(
+      ...varied(
+        checked.filter((r) => place(r) === n),
+        ready,
+        now,
+      ),
+    ),
+  );
+  return {
+    ready,
+    open: varied(
+      rated.filter((r) => !checked.includes(r)),
+      ready,
+      now,
+    ),
+  };
+}
+
+const brands = (list: Rated[]) => list.filter(({ p }, i) => !list.slice(0, i).some((r) => sameBrand(r.p, p))).length;
+
+/**
+ * Braucht dieses Teil eine nachgeladene Auswahl? 'now' = es steht nichts zur Wahl, 'later' = es gibt weniger als vier Marken
+ * (dann sucht die App nebenbei weiter; eine Suche kostet nichts, Fotos prüft sie dafür nicht).
+ */
+export function needsSwapOptions(outfit: Outfit, product: Product, taste?: TasteProfile, gone = NONE): 'now' | 'later' | null {
+  if (product.source !== 'channel3') return null;
+  const choices = swapChoices(product, outfit, taste, gone);
+  return !choices.length ? 'now' : brands(choices) < ENOUGH ? 'later' : null;
 }
 
 /** Höchstens zwei Arten, die dasselbe tun und ähnlich schick und warm sind (Hoodie → Pullover). Eine Tasche ersetzt keine Uhr. */
@@ -59,7 +125,7 @@ function nearTypes(type: GarmentType, outfit: Outfit): GarmentType[] {
 
 /**
  * Sucht Teile zum Tauschen und gibt nur zurück, was wirklich zum Outfit passt, das beste zuerst: erst im geplanten Stil,
- * dann dieselbe Art, dann eine ähnliche. Meistens reicht eine Suche. Leer, wenn nichts passt oder die Suche nicht geht.
+ * dann dieselbe Art, dann eine ähnliche. Meistens reichen eine oder zwei Suchen. Leer, wenn nichts passt oder die Suche nicht geht.
  */
 export async function searchSwapOptions(
   outfit: Outfit,
@@ -89,7 +155,7 @@ export async function searchSwapOptions(
   const found = new Map<string, Product>();
   const fitting = () => (found.size ? swapChoices(product, outfit, taste, gone, [...found.values()]) : []);
   const breaks = styleBreaks(others, plan).length;
-  const clean = () => fitting().filter((p) => styleBreaks([...others, p], plan).length <= breaks);
+  const clean = () => fitting().filter(({ p }) => styleBreaks([...others, p], plan).length <= breaks);
   const asked = new Set<string>();
   for (const [kind, text] of steps) {
     if (asked.has(text)) continue;
@@ -111,7 +177,9 @@ export async function searchSwapOptions(
     } catch {
       break;
     }
-    if (clean().length >= ENOUGH) break;
+    // genug Teile, aber fast alle von einer Marke: noch eine Suche
+    if (clean().length >= ENOUGH && (brands(clean()) >= ENOUGH || asked.size > 1)) break;
   }
-  return fitting();
+  const { ready, open } = swapList(product, fitting());
+  return [...ready, ...open];
 }

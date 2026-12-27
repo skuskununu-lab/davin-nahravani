@@ -15,6 +15,7 @@ import { canCutout, packshotOf } from '@/data/photos';
 import { closedSlots, isExcluded } from '@/services/exclude';
 import { fitsWith, formalityOf, pieceScore, styleBreaks, type Wanted } from '@/services/products/styleScore';
 import { wrongKind } from '@/services/products/pieceKind';
+import type { Rated } from '@/services/products/variety';
 import { inSize } from '@/services/products/sizes';
 import { ADD_ITEM_ID } from '@/services/products/types';
 import { OPTIONAL_SLOTS, fitToBudget, hardItemCap, outfitTotal, slotCap } from '@/services/products/budget';
@@ -451,13 +452,17 @@ export function generateOutfits(req: OutfitRequest, opts: GenerateOptions = {}):
  * 25.12., Phase 8), also mit Blick auf den geplanten Stil UND auf alle anderen Teile. Was mit einem davon einen Stilbruch
  * gäbe (beißende Farben, Trainingsjacke zum Sakko …), steht nicht in der Liste. Ohne KI-Aufruf.
  */
-export function alternativesFor(
+export const alternativesFor = (product: Product, outfit: Outfit, taste?: TasteProfile, aimPrice?: number | null): Product[] =>
+  ratedAlternatives(product, outfit, taste, aimPrice).map((x) => x.p);
+
+/** wie alternativesFor, mit den Punkten: das Tausch-Fenster mischt danach nur Teile, die ähnlich gut passen (variety.ts) */
+export function ratedAlternatives(
   product: Product,
   outfit: Outfit,
   taste?: TasteProfile,
   // ähnlicher Preis zuerst, damit das Outfit in seiner Preisklasse bleibt; beim Spar-Tipp zählt er nicht (null)
   aimPrice: number | null = product.id === ADD_ITEM_ID ? null : product.price || null,
-): Product[] {
+): Rated[] {
   const others = outfit.items.filter((p) => p.id !== product.id);
   const req = normalizeRequest(outfit.request);
   // Beim Tauschen darf das Gesamtbudget nicht gesprengt werden
@@ -486,12 +491,11 @@ export function alternativesFor(
   return (now > breaks ? allowed.filter((p) => breaksWith(p) <= now) : clean)
     .map((p, rank) => ({
       p,
-      s: pieceScore(p, wanted, req, taste) + fitsWith(p, others, outfit.plan) - Math.min(rank, 10) * 0.1,
+      points: pieceScore(p, wanted, req, taste) + fitsWith(p, others, outfit.plan) - Math.min(rank, 10) * 0.1,
     }))
-    .sort((a, b) => b.s - a.s)
+    .sort((a, b) => b.points - a.points)
     // Schuhe kommen aus mehreren Suchen (Sneaker, Stiefel, Loafer …) → mehr zeigen
-    .slice(0, product.slot === 'shoes' ? 150 : 40)
-    .map((x) => x.p);
+    .slice(0, product.slot === 'shoes' ? 150 : 40);
 }
 
 /**

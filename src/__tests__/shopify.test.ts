@@ -168,6 +168,43 @@ describe('ohne Schlüssel (nur zum Testen)', () => {
   });
 });
 
+// Davin 27.12.: beim Tauschen standen vier Schuhe derselben Marke oben
+it('füllt ein Shop die erste Seite nicht, wird ganz normal geblättert; kommt aus anderen Shops fast nichts, auch', async () => {
+  const of = (shop: string, ids: number[]) => ids.map((i) => item({}, { id: `gid://shopify/ProductVariant/${i}` }, shop));
+  const two = shopify((_t, { pagination }) =>
+    pagination.cursor ? { products: of(PERCIVAL, [9]) } : { products: [...of(COLE_BUXTON, [1, 2]), ...of(PERCIVAL, [3])], pagination: { cursor: 'c' } },
+  );
+  await shopifyProvider({ ...two.config, key: null }).search(sweater);
+  expect(two.calls.catalog.map((c) => c.catalog.pagination.cursor)).toEqual([undefined, 'c']);
+  const few = shopify((_t, { filters, pagination }) =>
+    pagination.cursor
+      ? { products: of(COLE_BUXTON, [9]) }
+      : filters.shops.includes(`gid://shopify/Shop/${COLE_BUXTON}`)
+        ? { products: of(COLE_BUXTON, [1, 2, 3, 4]), pagination: { cursor: 'c' } }
+        : { products: of(PERCIVAL, [5]) },
+  );
+  const found = await shopifyProvider({ ...few.config, key: null }).search({ ...sweater, text: 'cable knit sweater' });
+  expect(few.calls.catalog.map((c) => c.catalog.pagination.cursor)).toEqual([undefined, undefined, 'c']);
+  expect(found).toHaveLength(6);
+});
+
+it('füllt ein Shop die erste Seite, holt die zweite Abfrage andere Shops dazu; vorne stehen höchstens zwei je Shop', async () => {
+  const of = (shop: string, ids: number[]) => ids.map((i) => item({}, { id: `gid://shopify/ProductVariant/${i}` }, shop));
+  const s = shopify((_t, { filters }) =>
+    filters.shops.includes(`gid://shopify/Shop/${COLE_BUXTON}`)
+      ? { products: [...of(COLE_BUXTON, [1, 2, 3, 4]), ...of(PERCIVAL, [5])], pagination: { cursor: 'c' } }
+      : { products: of(PERCIVAL, [5, 6, 7, 8, 9]) },
+  );
+  const found = await shopifyProvider({ ...s.config, key: null }).search(sweater);
+  const [one, two] = s.calls.catalog.map((c) => c.catalog);
+  expect(s.calls.catalog).toHaveLength(2);
+  expect(two.pagination).toEqual({ limit: 10 });
+  expect(two.filters.shops).toHaveLength(one.filters.shops.length - 1);
+  expect({ ...two.filters, shops: [] }).toEqual({ ...one.filters, shops: [] });
+  expect(found.map((p) => p.id.replace(/^.*[.-]/, '')).sort()).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+  expect(found.slice(0, 3).filter((p) => p.brand === 'Cole Buxton')).toHaveLength(2);
+});
+
 describe('direkt beim Shop nachsehen', () => {
   const id = `sh-${APC}.111`;
   it('Shops mit passendem erstem Foto stehen in der Nummer, zwei davon kommen vor jedem anderen', async () => {
@@ -366,10 +403,11 @@ describe('eine ganze Runde ohne Schlüssel', () => {
     pieces: Object.entries(PIECES).map(([type, slot]) => ({ type: type as keyof typeof PIECES, slot, query: `men's ${color} ${type}`, maxPrice: null })),
   });
   /** alle Suchen einer Art finden dieselben 14 Teile, die zweite Seite wiederholt 6 davon; mit neuer Größe = neuer Nummer */
-  const find = ({ query = '', pagination }: { query?: string; pagination?: { cursor?: string } }) => {
+  const find = ({ query = '', filters }: { query?: string; filters?: { shops: string[] } }) => {
     const kind = Object.keys(PIECES).findIndex((t) => query.includes(t));
     const other = query.includes('grey') ? 500 : 0;
-    const from = pagination?.cursor ? 4 : 0;
+    // die zweite Abfrage lässt den Shop weg, der die erste füllt
+    const from = filters?.shops.includes(`gid://shopify/Shop/${COLE_BUXTON}`) ? 0 : 4;
     return {
       products: Array.from({ length: 10 }, (_, i) => {
         const n = 100 * (kind + 1) + from + i;

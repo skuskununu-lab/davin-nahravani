@@ -36,6 +36,7 @@ import { boughtIn, otherPieces, samePiece } from './samePiece';
 import { plainText, shorterText, shopText } from './shopText';
 import { inSize } from './sizes';
 import { bestCombo, byStyle, fitsWith, formalityGap, lookGrade, pieceScore, styleBreaks, type ComboSlot, type Planned } from './styleScore';
+import { mixBrands } from './variety';
 import { watchCap, watchFloor } from './watches';
 import {
   isAngledFallback,
@@ -86,6 +87,8 @@ const MIN_GRADE = -2.5;
  * Seit 23.12. 16 statt 8: die neue Foto-KI ist günstiger, lehnt aber mehr schräge Paare ab (Davins Ja 23.12.).
  */
 const FIRST_SHOES = 16;
+/** so viele Paare je Marke zuerst, dann erst weitere derselben Marke */
+const SHOES_PER_BRAND = 2;
 /** fehlen danach noch Paare: automatisch weitere Runden mit je so vielen Schuhen (nie ein schlechtes Paar nehmen) */
 const SHOE_MORE_ROUNDS = 4;
 const SHOE_ROUND = 8;
@@ -885,14 +888,16 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const known = (p: Product) => !!provider.photoKnown?.(p);
     /**
      * die nächsten ungeprüften Schuhe. Kein Modell, von dem es schon ein geprüftes Paar gibt; zuerst Paare, die auf
-     * diesem Handy schon geprüft sind (kostet nichts), dann verschiedene Modelle, erst zuletzt ein zweites vom selben.
+     * diesem Handy schon geprüft sind (kostet nichts), dann verschiedene Modelle von verschiedenen Marken (Davin 27.12.: beim
+     * Tauschen waren die geprüften Paare fast alle von einer Marke), erst zuletzt ein zweites vom selben Modell.
      */
     const nextShoes = (list: Product[], limit: number) => {
       const ok = okShoes();
       const open = list
         .filter((p) => isOpen(p) && !ok.some((q) => samePiece(p, q)))
         .sort((a, b) => Number(known(b)) - Number(known(a)));
-      const first = otherPieces(open, allShoes().filter((p) => inFlight.has(p.id)));
+      const coming = allShoes().filter((p) => inFlight.has(p.id));
+      const first = mixBrands(otherPieces(open, coming), SHOES_PER_BRAND, [...ok, ...coming]);
       return [...first, ...open.filter((p) => !first.includes(p))].slice(0, limit);
     };
     /** prüft diese Schuhe; reicht es danach nicht, ist für die nächste Runde schon im Lager nachgesehen */

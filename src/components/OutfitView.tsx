@@ -10,10 +10,10 @@ import { useTranslation } from 'react-i18next';
 
 import { similarCheaper } from '@/services/cheaper';
 import { keepDailyChanges } from '@/services/daily';
-import { needsSwapOptions, searchSwapOptions, swapChoices } from '@/services/swapOptions';
+import { needsSwapOptions, noteShown, searchSwapOptions, shownSoFar, swapChoices, swapList } from '@/services/swapOptions';
 import { outfitTotal } from '@/services/products/budget';
 import { findMoreOptions } from '@/services/products/moreOptions';
-import { checkedVersion, deviceVerdicts, knownVerdict, turnedPhoto, viewRank } from '@/services/products/photoVerdicts';
+import { checkedVersion, deviceVerdicts, knownVerdict, turnedPhoto } from '@/services/products/photoVerdicts';
 import { remoteProvider } from '@/services/products/remote';
 import { boughtIn, otherPieces } from '@/services/products/samePiece';
 import { inSize } from '@/services/products/sizes';
@@ -87,15 +87,21 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   const [rateNote, setRateNote] = useState<{ id: string; r: 1 | -1 } | null>(null);
   const rateShown = rateNote?.id === outfit.id && rateNote.r === rating ? rateNote.r : null;
   const searched = useRef(new Set<string>());
+  // was schon unter den ersten Vorschlägen stand (Stand beim Öffnen, damit sich die offene Liste nicht verschiebt)
+  const [shown, setShown] = useState(shownSoFar);
   const openSwap = (p: Product) => {
     setSwapNote(null);
+    setShown(shownSoFar());
     setSwapTarget(p);
     const k = `${outfit.id}|${p.slot}`;
-    if (!needsSwapOptions(outfit, p, taste, rejected) || searched.current.has(k)) return;
+    const needed = needsSwapOptions(outfit, p, taste, rejected);
+    if (!needed || searched.current.has(k)) return;
     searched.current.add(k);
-    setSearching(true);
+    const waiting = needed === 'now';
+    if (waiting) setSearching(true);
     void searchSwapOptions(outfit, p, remoteProvider(), taste, rejected).then(async (found) => {
       addSwapOptions(outfit.id, p.slot, found);
+      if (!waiting) return;
       setSearching(false);
       // steht beim nächsten Tippen immer noch nichts zur Wahl (kein Netz, alle Fotos abgelehnt), wird noch einmal gesucht
       searched.current.delete(k);
@@ -113,32 +119,31 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
   };
   // gerade neu gefundene Schuhe stehen ganz oben (sonst tauchen sie irgendwo in der Liste auf)
   const [freshIds, setFreshIds] = useState<string[]>([]);
-  const fresh = (p: Product) => (freshIds.includes(p.id) ? 0 : 1);
   // stark gedrehtes Paar (Notlösung): wählbar erst, wenn „Weitere Schuhe prüfen“ es bringt; bis dahin zählt es als ungeprüft
   const lastResort = (p: Product): Product | null => {
     const url = rejected.has(p.id) ? null : turnedPhoto(p);
     if (!url) return null;
     return freshIds.includes(p.id) ? { ...p, imageUrl: withoutMark(url), photoOk: true } : p;
   };
-  const pool = useMemo(
-    () =>
-      swapTarget
-        ? swapChoices(swapTarget, outfit, taste, rejected)
-            .map((p) => offered(p) ?? lastResort(p))
-            .filter((p): p is Product => !!p)
-        : [],
-    // verdictTick: nach „Weitere Schuhe prüfen“ neu rechnen
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [swapTarget, outfit, taste, rejected, verdictTick],
-  );
   // Live-Teile in der Tausch-Liste nur mit geprüftem Foto: Schuhe seit 16.12. (nur Paar von vorne), alle anderen Teile
   // seit Davin 21.12. („keine Produkte vorschlagen, wo es keine richtigen Bilder gibt“). Ungeprüfte erst nach „Weitere prüfen“.
-  const liveChecked = swapTarget?.source === 'channel3';
   const swapShoes = swapTarget?.slot === 'shoes';
-  const alternatives = liveChecked
-    ? pool.filter((p) => p.photoOk).sort((a, b) => fresh(a) - fresh(b) || viewRank(a) - viewRank(b))
-    : pool;
-  const unchecked = liveChecked ? pool.filter((p) => !p.photoOk) : [];
+  const { ready: alternatives, open: unchecked } = useMemo(
+    () =>
+      swapTarget
+        ? swapList(
+            swapTarget,
+            swapChoices(swapTarget, outfit, taste, rejected).flatMap(({ p, points }) => {
+              const piece = offered(p) ?? lastResort(p);
+              return piece ? [{ p: piece, points }] : [];
+            }),
+            { fresh: freshIds, shown, elsewhere: boughtIn(looksBeside(outfit.id)) },
+          )
+        : { ready: [], open: [] },
+    // verdictTick: nach „Weitere Schuhe prüfen“ neu rechnen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [swapTarget, outfit, taste, rejected, verdictTick, freshIds, shown],
+  );
   const checkMore = async (open: Product[], target: Product, max?: number) => {
     setLoadingMore((ids) => [...ids, target.id]);
     setSwapNote(null);
@@ -205,6 +210,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
     const problem = await swapItem(outfit, target, p);
     setCheckingId(null);
     if (!problem) {
+      noteShown(target, alternatives);
       // inzwischen für ein anderes Teil geöffnet: dann offen lassen
       setSwapTarget((now) => (now?.id === target.id ? null : now));
       return;
@@ -414,6 +420,7 @@ export function OutfitView({ outfit, onRefine, onShuffle, shuffling }: Props) {
         current={adding ? null : swapTarget}
         alternatives={alternatives}
         onClose={() => {
+          if (swapTarget) noteShown(swapTarget, alternatives);
           setSwapTarget(null);
           setSwapNote(null);
         }}

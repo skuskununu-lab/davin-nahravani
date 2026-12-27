@@ -5,6 +5,7 @@
  *
  * Schlüssel: SHOPIFY_CLIENT_ID und SHOPIFY_CLIENT_SECRET („Agent Identity“ auf dev.shopify.com, siehe README).
  */
+import { brandOf } from '@/data/retailers';
 import { takeSubrequest } from '@/services/subrequests.server';
 import type { GarmentType, Product } from '@/services/types';
 
@@ -160,8 +161,12 @@ const CONTEXT = { address_country: COUNTRY, currency: CURRENCY, language: 'de' }
 const PRICE_MS = 10 * 60 * 1000;
 const PAGE = 50;
 const PAGE_KEYLESS = 10;
-/** höchstens so viele Teile eines Shops vorne, sonst füllt ein einziger Shop die ganze Auswahl */
-const PER_SHOP = 4;
+/** höchstens so viele Teile eines Shops vorne (bis 27.12. vier: dann standen beim Tauschen vier Schuhe derselben Marke oben) */
+const PER_SHOP = 2;
+/** hat ein Shop so viele der ersten 10 Treffer, sucht die zweite Abfrage in den anderen Shops weiter statt zu blättern */
+const CROWDED = 3;
+/** kommt dabei fast nichts, wird doch geblättert */
+const FEW_OTHERS = 5;
 /** groß genug für die Ausgelegt-Ansicht; die Originale haben oft 4000 Pixel */
 const PHOTO_WIDTH = 1000;
 const MAX_PHOTOS = 4;
@@ -174,6 +179,7 @@ const VARIANT = 'gid://shopify/ProductVariant/';
 export const SHOPIFY_ID = /^sh-([mw]?)(?:(\d{1,20})\.)?(\d{1,20})$/;
 
 const shopId = (v: Variant) => v.seller?.id?.replace(/^.*\//, '') ?? '';
+const shopGid = (id: string) => `gid://shopify/Shop/${id}`;
 const shopOf = (v: Variant) => SHOPS[shopId(v)];
 
 const shopHost = (v: Variant): string => {
@@ -280,7 +286,7 @@ export function fromShopify(p: ShopifyProduct, query: ProductQuery): Product | n
     id: v.id.replace(/^.*\//, ''),
     title: p.title,
     description: plainText(p.description?.plain),
-    brands: [{ name: shop.name }],
+    brands: [{ name: brandOf(shop.name, p.title, v.url) }],
     images: photos.map((url, i) => ({ url, is_main_image: i === 0, alt_text: color })),
     gender: query.slot === 'accessory' || query.slot === 'head' ? null : query.gender,
     offers: [
@@ -406,6 +412,20 @@ const COLORS: Record<string, string[]> = {
   pink: ['Pink'],
   beige: ['Beige'],
 };
+/**
+ * Füllt ein Shop die erste Seite: alle Shops, von denen schon PER_SHOP Teile da sind. Nachgemessen am 27.12. an 34 echten
+ * Suchen: „men's sneakers“ ab 550 € brachte 19 Teile von 2 Marken (17 von AMIRI), so sind es 20 Teile von 9 Marken.
+ */
+function fullShops(products: ShopifyProduct[]): string[] {
+  const count = new Map<string, number>();
+  products.forEach((p) => {
+    const id = p.variants?.[0] ? shopGid(shopId(p.variants[0])) : '';
+    count.set(id, (count.get(id) ?? 0) + 1);
+  });
+  const most = Math.max(0, ...count.values());
+  return most < CROWDED ? [] : [...count.keys()].filter((id) => count.get(id)! >= PER_SHOP);
+}
+
 /** weniger Treffer in der gesuchten Farbe: noch einmal ohne Farbe suchen */
 const FEW_HITS = 10;
 
@@ -439,7 +459,7 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
         filters: {
           ships_to: { country: COUNTRY },
           condition: ['new'],
-          shops: (shoes ? SHOE_SHOPS : OTHER_SHOPS).map((id) => `gid://shopify/Shop/${id}`),
+          shops: (shoes ? SHOE_SHOPS : OTHER_SHOPS).map(shopGid),
           ...(max || min ? { price: { ...(min ? { min: min * 100 } : {}), ...(max ? { max: max * 100 } : {}) } } : {}),
           ...(query.type ? { categories: CATEGORIES[query.type].map((id) => `gid://shopify/TaxonomyCategory/${id}`) } : {}),
           ...(attributes.length ? { attributes } : {}),
@@ -455,11 +475,18 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
         const few = colors.length > 0 && hit.products.length < FEW_HITS;
         if (cursor || few) {
           // ohne Schlüssel kommen nur 10 auf einmal; klappt die zweite Abfrage nicht, reicht die erste
+          const page2 = { ...catalog, pagination: { ...catalog.pagination, cursor } };
+          const full = few ? [] : fullShops(hit.products);
           const next = few
             ? { ...catalog, filters: { ...catalog.filters, attributes: attributes.filter((a) => a.name !== 'Color') } }
-            : { ...catalog, pagination: { ...catalog.pagination, cursor } };
-          const more = await catalogCall<Page>(config, 'search_catalog', next).catch((): Page => ({}));
-          hit.products = [...hit.products, ...(more.products ?? [])];
+            : full.length
+              ? { ...catalog, filters: { ...catalog.filters, shops: catalog.filters.shops.filter((id) => !full.includes(id)) } }
+              : page2;
+          const ask = (c: Record<string, unknown>) =>
+            catalogCall<Page>(config, 'search_catalog', c).then(({ products }) => products ?? [], () => null);
+          const more = await ask(next);
+          const rest = full.length && more && more.length < FEW_OTHERS ? await ask(page2) : null;
+          hit.products = [...hit.products, ...(more ?? []), ...(rest ?? [])];
         }
         if (searches.size >= SEARCHES_MAX) searches.delete(searches.keys().next().value!);
         searches.set(key, hit);
