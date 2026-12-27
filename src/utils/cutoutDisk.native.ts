@@ -8,10 +8,10 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { cutoutShape, noteShape } from './cutoutShape';
 
 /**
- * Zählt hoch, sobald sich die Freistellung ändert (keyCutout.ts / keyedImage.native.ts) – dann werden alte
+ * Zählt hoch, sobald sich die Freistellung ändert (keyCutout.ts / backdrop.ts / keyedImage.native.ts) – dann werden alte
  * Bilder nicht mehr benutzt. Ein Test (cutoutDisk.test.ts) passt auf, dass das nicht vergessen wird.
  */
-export const CUTOUT_CACHE_VERSION = 'c4';
+export const CUTOUT_CACHE_VERSION = 'c5';
 const DIR_PREFIX = 'cutouts-';
 const MAX_BYTES = 40 * 1024 * 1024;
 const MAX_FILES = 300;

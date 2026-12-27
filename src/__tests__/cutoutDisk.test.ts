@@ -208,13 +208,14 @@ describe('keyedImageUri mit Ablage', () => {
 });
 
 /**
- * Wer die Freistellung ändert (keyCutout.ts, lightCutout.ts, maskTools.ts oder make() in keyedImage.native.ts), muss CUTOUT_CACHE_VERSION
+ * Wer die Freistellung ändert (keyCutout.ts, backdrop.ts, lightCutout.ts, maskTools.ts oder make() in keyedImage.native.ts), muss CUTOUT_CACHE_VERSION
  * in cutoutDisk.native.ts hochzählen – sonst zeigen gespeicherte Outfits noch die alten Bilder.
  * Danach hier die neuen Prüfsummen eintragen.
  * 24.12.: weiße und graue Reste weg, glatte Kanten, Umriss der Jacke wird mit abgelegt → c2.
  * 24.12. abends: abgeschnittene Schuhe werden nur erkannt, die Bilder sind gleich (825 Fotos verglichen) → bleibt c3.
  * 24.12. abends: helle Teile auf hellem Grund werden neu geschnitten, Schatten zwischen Hosenbeinen weg → c4.
  * 24.12. abends: Foto wird beim Verkleinern gemittelt, Randstreifen weg, Stoff neben Falten bleibt (c4 war nie live).
+ * 27.12.: Fotos vor einer Studio-Leinwand (Amiri) ohne Fetzen vom Grund, alle anderen Bit für Bit gleich → c5.
  */
 it('Freistellung unverändert oder Version hochgezählt', () => {
   const dir = join(__dirname, '..', 'utils');
@@ -224,7 +225,7 @@ it('Freistellung unverändert oder Version hochgezählt', () => {
   const { disk } = fresh();
   expect({
     version: disk.CUTOUT_CACHE_VERSION,
-    cutout: sum(['keyCutout.ts', 'lightCutout.ts', 'maskTools.ts'].map((f) => readFileSync(join(dir, f), 'utf8')).join('')),
+    cutout: sum(['keyCutout.ts', 'backdrop.ts', 'lightCutout.ts', 'maskTools.ts'].map((f) => readFileSync(join(dir, f), 'utf8')).join('')),
     make: sum(make),
-  }).toEqual({ version: 'c4', cutout: '6b65d9f23875e65c', make: '0d0437765805a865' });
+  }).toEqual({ version: 'c5', cutout: '85a856e341f4cd8a', make: '0d0437765805a865' });
 });

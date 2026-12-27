@@ -4,6 +4,7 @@
  * dann wird auf das Teil zugeschnitten – damit es wie die alten Freisteller aussieht.
  * Kein einfarbiger Rand (z. B. Foto mit Model oder Szene) → null, dann zeigt die App das normale Foto.
  */
+import { studioBackdrop } from './backdrop';
 import { closeCracks, redoLight } from './lightCutout';
 import { blurField, border, countItem, dropSpecks, morph } from './maskTools';
 
@@ -654,8 +655,9 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
   for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
   for (let y = 1; y < h - 1; y++) edge.push(y * w, y * w + w - 1);
   // Hintergrund = sanfter Verlauf (einfarbig ist der Sonderfall davon)
-  const fit = fitBackground(data, w, h, edge);
-  if (!fit) return null;
+  const bow = fitBackground(data, w, h, edge);
+  if (!bow) return null;
+  const fit = studioBackdrop(data, w, h, edge, bow) ?? bow;
   const bgPlane = fit.plane;
   // Abstand jedes Pixels zum erwarteten Grund (größter der drei Farbkanäle)
   const diff = fit.diff;
@@ -688,7 +690,7 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
     const light = !shoes && itemContrast(w * h, mask, diff) < LIGHT_CONTRAST;
     const redone = light ? redoLight(data, w, h, bgPlane, mask, peel) : null;
     const best = redone?.isBg ?? mask;
-    const torn = light && closeCracks(best, diff, w, h);
+    const torn = (light && closeCracks(best, diff, w, h)) || (fit !== bow && !shoes && losesStraps(best, w, h));
     const cut = finish(data, w, h, best, bgPlane, light);
     return cut && (redone?.bad || torn || (shoes && cutByPhoto(data, w, h, isBg, diff))) ? { ...cut, cropped: true } : cut;
   };
@@ -1260,6 +1262,16 @@ function growSpotlight(data: Uint8Array, w: number, h: number, isBg: Uint8Array,
   }
   if (!added || itemContrast(n, grown, diff) < CLEAR_CONTRAST) return;
   isBg.set(grown);
+}
+
+/** So viel vom Teil darf beim Abtragen der Kante ganz verschwinden (dünne Schnüre einer Tasche), sonst hängt sie in der Luft. */
+const STRAPS_MAX = 0.005;
+
+function losesStraps(isBg: Uint8Array, w: number, h: number): boolean {
+  const kept = morph(morph(isBg, w, h, EDGE_PEEL, false), w, h, EDGE_PEEL + 1, true);
+  let lost = 0;
+  for (let i = 0; i < isBg.length; i++) if (!isBg[i] && kept[i]) lost++;
+  return lost > countItem(isBg) * STRAPS_MAX;
 }
 
 /** Kante weich machen, Saum entfernen und auf das Teil zuschneiden (gemeinsam für beide Freisteller) */
