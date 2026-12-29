@@ -165,6 +165,50 @@ test('gemeinsame Nachsuche: jedes Teil zeigt genau das geprüfte Foto, und keins
   expect(new Set(checked).size).toBe(checked.length);
 });
 
+describe('ein Outfit passt nur im Preis, nicht im Stil (Davin 29.12.)', () => {
+  const PRICE = { coat: 130, sweater: 130, trousers: 90, loafers: 90 } as Record<string, number>;
+  const NAME = { coat: 'Wool Coat', trousers: 'Checked Suit Trousers', loafers: 'Leather Loafers' } as Record<string, string>;
+  const named = (p: Product, name: string, brand: string) => ({ ...p, brand, name: { de: name, en: name } });
+  /** vom geplanten Pullover gibt es zwei schöne und einen Tarn-Hoodie, die einfachere Suche zeigt zuerst sechs am Model */
+  const outfits = async (looks: number, onOutfit?: () => void) => {
+    const simpler: ProductQuery[] = [];
+    const provider = {
+      id: 'channel3' as const,
+      search: async (q: ProductQuery) => {
+        const all = ['Alfa', 'Bravo', 'Charlie'].map((brand, i) =>
+          named(item(`${q.type}${i}`, q.type!, (PRICE[q.type!] ?? 130) + i), NAME[q.type!] ?? 'Wool Sweater', brand),
+        );
+        if (/ \d$/.test(q.text!))
+          return q.type === 'sweater' ? [...all.slice(0, 2), named(all[2], 'Camouflage Jogging Hoodie', 'Charlie')] : all;
+        simpler.push(q);
+        if (q.type !== 'sweater') return all;
+        const more = 'abcdef'.split('').map((id) => item(`amModel${id}`, 'sweater', 135));
+        return [...more, item('neu', 'sweater', 140)];
+      },
+      pickPhotos: async (list: Product[]) => new Map(list.map((p) => [p.id, /^amModel/.test(p.id) ? null : `geprueft-${p.id}`])),
+    };
+    const out = await fulfillPlans(
+      Array.from({ length: looks }, (_, look) => plan(LOOK, look)),
+      { request: request(500), provider: provider as never, locale: 'de', generatedBy: 'gemini', onOutfit },
+    );
+    return { out, simpler };
+  };
+
+  test('zwei stehen, das dritte fehlt: einmal nachsuchen, dann sind es drei, keins über dem Budget', async () => {
+    const { out, simpler } = await outfits(3, () => undefined);
+    // nur der Pullover wird noch einmal gesucht, so teuer, wie es das Budget zulässt
+    expect(simpler.at(-1)).toMatchObject({ type: 'sweater', maxPrice: 186 });
+    expect(out).toHaveLength(3);
+    expect(out.flatMap((o) => o.items.map((p) => p.id))).toEqual(expect.arrayContaining(['sweater0', 'sweater1', 'neu']));
+    out.forEach((o) => expect(o.items.reduce((sum, p) => sum + p.price, 0)).toBeLessThanOrEqual(500));
+  });
+  test('ein einzelnes Outfit (z. B. Outfit des Tages) sucht nicht unnötig nach', async () => {
+    const { out, simpler } = await outfits(1);
+    expect(out).toHaveLength(1);
+    expect(simpler).toHaveLength(0);
+  });
+});
+
 describe('falsche Treffer', () => {
   const wrong = (type: GarmentType, name: string) => wrongKind({ slot: GARMENTS[type].slot, type, name: { de: name, en: name } });
   test.each(['Leather Handbag', 'Suede Tote', 'Crossbodybag aus Leder', 'Evening Clutch', 'Lederrucksack'])(

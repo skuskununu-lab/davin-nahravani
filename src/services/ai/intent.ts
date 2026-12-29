@@ -82,6 +82,8 @@ const WOMEN_WORDS = new RegExp(
   `\\b(damen|women'?s?|woman|ladies|high\\s*heels?|heels|pumps|stiletto\\w*|slingback\\w*|${SKIRT_WORD.source}|röcke|skirt|kleid|dress(?!\\s*(?:shirt|shoes?|pants|trousers|boots?|hemd))|bluse|blouse|bh|bra|bikini|mädchen|girls?|handtaschen?|handbags?|hobo(?:-?bags?)?|clutch(?:es)?|purses?)\\b`,
   'i',
 );
+/** „W“ oder „WMNS“ allein im Namen („W Soprano Boot“) heißt Damen, „Jeans W32 L34“ und „Jacket W/ Hood“ nicht */
+const WOMEN_MARK = /(?:^|\s)(?:W|W['’]s|WMNS?|Wmns?)(?=\s(?!\d|[/&+])|$)/;
 const MEN_WORDS = /\b(herren|men'?s|männer|for\s+men|jungen|boys?)\b/i;
 /** Kinderartikel passen nie (Regel 6h) */
 const KIDS_WORDS = new RegExp(
@@ -102,7 +104,7 @@ export function fitsAudience(
   const title = product.name ? `${product.name.de} ${product.name.en}` : '';
   if (title) {
     if (KIDS_WORDS.test(title)) return false;
-    if (audience === 'men' && WOMEN_WORDS.test(title)) return false;
+    if (audience === 'men' && (WOMEN_WORDS.test(title) || WOMEN_MARK.test(title))) return false;
     if (audience === 'women' && MEN_WORDS.test(title) && !WOMEN_WORDS.test(title)) return false;
   }
   return true;

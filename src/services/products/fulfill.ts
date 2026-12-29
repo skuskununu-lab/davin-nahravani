@@ -1170,7 +1170,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
       const { low, over } = cheapestLook(index, (p) => okIds.has(p.id), taken);
       const bought = normalized[index].pieces.filter((p) => !p.ownItemId && isRequired(p) && p.slot !== 'shoes');
       bought.filter((p) => !low.has(p.slot)).forEach((p) => again.set(searchKey(p), p));
-      if (over <= 0) return;
+      // Andere Outfits stehen schon, und für dieses passen die günstigsten Teile nur im Preis, nicht im Stil: auch noch einmal
+      // suchen (Davin 29.12.). Liegen sie weit unter dem Budget, fehlen teurere Teile, dann hilft es nicht
+      if (over <= (shown.length ? -0.3 * (request.maxBudget || Infinity) : 0)) return;
       // das Teil, das am weitesten über seinem Mindestpreis liegt
       const lower = bought
         .flatMap((p) => ({ p, min: classFloor(p.slot, request) ?? 0, max: Math.floor((low.get(p.slot)?.price ?? 0) - over) }))

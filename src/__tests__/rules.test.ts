@@ -81,6 +81,17 @@ describe('fitsAudience', () => {
     expect(fitsAudience({ ...base, name: { de: 'Herren Dress Shirt', en: '' }, gender: 'men' }, 'men')).toBe(true);
     expect(fitsAudience(base, 'men')).toBe(true);
   });
+  it('erkennt „W“ und „WMNS“ allein im Namen als Damen, Bundweiten nicht (Davin 29.12.)', () => {
+    const forMen = (name: string) => fitsAudience({ ...base, gender: 'men', name: { de: name, en: name } }, 'men');
+    ['W SOPRANO BOOT', 'The Dry Boot W', 'WMNS Dunk Low', 'Tailored Trousers WMNS', "W's Down Jacket"].forEach((name) =>
+      expect([name, forMen(name)]).toEqual([name, false]),
+    );
+    ['Jeans W32 L34', 'Jeans W 32 L 34', 'Jacket W/ Hood', 'Wool Coat', 'M Soprano Boot'].forEach((name) =>
+      expect([name, forMen(name)]).toEqual([name, true]),
+    );
+    const women = { ...base, gender: 'women' as const, name: { de: 'W SOPRANO BOOT', en: 'W SOPRANO BOOT' } };
+    expect(fitsAudience(women, 'women')).toBe(true);
+  });
   it('nimmt nie Kinderartikel (Regel 6h)', () => {
     const named = (de: string) => ({ ...base, gender: 'men' as const, name: { de, en: de } });
     expect(fitsAudience(named('Ua Vibe Webstoff Windbreaker Für Jungen'), 'men')).toBe(false);
