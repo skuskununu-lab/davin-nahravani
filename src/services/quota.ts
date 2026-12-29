@@ -1,11 +1,11 @@
 /**
- * Tageslimit in der App: nur anzeigen und vorher prüfen (spart unnötige Anfragen).
+ * Limit in der App: nur anzeigen und vorher prüfen (spart unnötige Anfragen).
  * Entscheiden tut immer der Server (quota.server.ts), die Zahlen stehen in limits.ts.
  */
 import { useSyncExternalStore } from 'react';
 
 import { getApi, postApi } from '@/services/api';
-import { quotaDay, type QuotaKind, type QuotaMap, type QuotaState } from '@/services/limits';
+import { quotaMonth, type QuotaKind, type QuotaMap, type QuotaState } from '@/services/limits';
 
 export type { QuotaKind, QuotaMap, QuotaState } from '@/services/limits';
 
@@ -31,7 +31,7 @@ export async function fetchQuota(): Promise<QuotaMap | null> {
   }
 }
 
-/** Antwort 429 vom Server: war es das Tageslimit? Dann dessen Stand */
+/** Antwort 429 vom Server: war es das Limit? Dann dessen Stand */
 export async function quotaFromResponse(res: Response): Promise<QuotaState | null> {
   if (res.status !== 429) return null;
   try {
@@ -56,7 +56,7 @@ export type QuotaView = Partial<QuotaMap>;
 type Listener = () => void;
 let current: QuotaView | null = null;
 let hit: QuotaKind | null = null;
-let day = quotaDay();
+let month = quotaMonth();
 const listeners = new Set<Listener>();
 /** fester Schnappschuss für React (neues Objekt nur bei Änderung – sonst merkt sich der React Compiler den alten Stand) */
 let snap: { quota: QuotaView | null; hit: QuotaKind | null } = { quota: null, hit: null };
@@ -66,9 +66,9 @@ const emit = () => {
 };
 
 export function currentQuota(): QuotaView | null {
-  // neuer Tag (Mitternacht deutscher Zeit): alter Stand gilt nicht mehr
-  if (day !== quotaDay()) {
-    day = quotaDay();
+  // neuer Monat (am 1. um Mitternacht deutscher Zeit): alter Stand gilt nicht mehr
+  if (month !== quotaMonth()) {
+    month = quotaMonth();
     current = null;
   }
   return current;
@@ -87,25 +87,25 @@ export function subscribeQuota(fn: Listener): () => void {
 /** neuer Stand (ganz oder für eine Art) */
 export function setQuota(update: QuotaMap | QuotaState | null): void {
   if (!update) return;
-  day = quotaDay();
+  month = quotaMonth();
   current = 'kind' in update ? { ...(current ?? {}), [update.kind]: update } : update;
   emit();
 }
 
-/** Meldung „Für heute aufgebraucht“ zeigen (kind) oder schließen (null) */
+/** Meldung „aufgebraucht“ zeigen (kind) oder schließen (null) */
 export function showQuotaHit(kind: QuotaKind | null): void {
   hit = kind;
   emit();
 }
 
-/** Stand vom Server neu holen (Start der App, neuer Tag, Anmelden/Abmelden) */
+/** Stand vom Server neu holen (Start der App, neuer Monat, Anmelden/Abmelden) */
 export async function refreshQuota(): Promise<QuotaMap | null> {
   const q = await fetchQuota();
   if (q) setQuota(q);
   return q;
 }
 
-/** Die Runde hat kein einziges Outfit gebracht: der Server schreibt sie wieder gut (höchstens ein paar Mal am Tag) */
+/** Die Runde hat kein einziges Outfit gebracht: der Server schreibt sie wieder gut (höchstens ein paar Mal im Monat) */
 export async function giveBackRound(): Promise<void> {
   try {
     const res = await postApi('/api/quota', {});
@@ -134,7 +134,7 @@ export function useQuota(): { quota: QuotaView | null; hit: QuotaKind | null } {
 }
 
 function quotaSnapshot() {
-  // neuer Tag: alten Stand nicht mehr zeigen
+  // neuer Monat: alten Stand nicht mehr zeigen
   if (snap.quota && currentQuota() === null) snap = { quota: null, hit };
   return snap;
 }

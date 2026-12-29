@@ -122,7 +122,7 @@ async function handlePost(request: Request): Promise<Response> {
   if (!stylist) {
     return Response.json(await demoAnswer(body, live));
   }
-  // Tageslimit (limits.ts): ist es erreicht, läuft keine KI. Rückfragen („erst fragen“) zählen nicht als Outfit-Runde.
+  // Limit (limits.ts): ist es erreicht, läuft keine KI. Rückfragen („erst fragen“) zählen nicht als Outfit-Runde.
   const ticket = body.askFirst ? null : await takeQuota(request, 'outfits');
   if (ticket && !ticket.ok) return quotaReached(ticket.state);
   const quota = ticket?.state;
@@ -131,7 +131,10 @@ async function handlePost(request: Request): Promise<Response> {
       stylist === geminiStylist ? geminiStylist(body, from, onLook) : stylist(body, from);
     try {
       try {
-        return { ...(await ask(live ?? demoProvider)), ...photoDiag(), quota };
+        const result = await ask(live ?? demoProvider);
+        // nur eine Frage zum gezeigten Outfit, es kommen keine neuen: zählt auch nicht
+        const onlyTalk = !!ticket && !result.outfits.length && result.deferred?.plans.length === 0;
+        return { ...result, ...photoDiag(), quota: onlyTalk ? await ticket.refund() : quota };
       } catch (error) {
         // Produktquelle kaputt (Schlüssel/Guthaben)? Dann Claude mit Demo-Produkten.
         if (live && error instanceof ProductSourceError) {

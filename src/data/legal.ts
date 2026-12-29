@@ -60,8 +60,8 @@ export const PRIVACY: LegalSection[] = [
   {
     title: { de: 'Schutz vor Missbrauch', en: 'Abuse protection' },
     body: {
-      de: 'Damit niemand unseren Server überlastet, schickt die App bei jeder Anfrage eine zufällige Geräte-Nummer mit. Zusammen mit der IP-Adresse zählt der Server, wie viele Anfragen pro Tag kommen. Diese Zähler werden nach zwei Tagen automatisch gelöscht. Rechtsgrundlage: berechtigtes Interesse an einem sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO).',
-      en: 'To keep our server from being overloaded, the app sends a random device number with each request. Together with the IP address, the server counts requests per day. These counters are deleted automatically after two days. Legal basis: legitimate interest in secure operation (Art. 6(1)(f) GDPR).',
+      de: 'Damit niemand unseren Server überlastet und die Limits für alle gleich gelten, schickt die App bei jeder Anfrage eine zufällige Geräte-Nummer mit. Zusammen mit der IP-Adresse und, wenn du angemeldet bist, deiner Konto-Nummer zählt der Server die Anfragen pro Tag und pro Monat und was sie an KI-Kosten verursachen. Zähler mit IP-Adresse werden nach zwei Tagen automatisch gelöscht, alle anderen 35 Tage nach der letzten Nutzung. Auf dem iPhone liegt die Geräte-Nummer im Schlüsselbund und bleibt dort auch, wenn du die App löschst, damit niemand die Limits durch Neuinstallieren umgeht. Rechtsgrundlage: berechtigtes Interesse an einem sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO).',
+      en: 'To keep our server from being overloaded and the limits fair for everyone, the app sends a random device number with each request. Together with the IP address and, if you are signed in, your account number, the server counts requests per day and per month and the AI costs they cause. Counters with an IP address are deleted automatically after two days, all others 35 days after the last use. On the iPhone the device number is kept in the keychain and stays there even if you delete the app, so that nobody gets around the limits by reinstalling. Legal basis: legitimate interest in secure operation (Art. 6(1)(f) GDPR).',
     },
   },
   {

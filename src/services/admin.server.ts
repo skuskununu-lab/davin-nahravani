@@ -27,7 +27,7 @@ export function isAdmin(request: Request): boolean {
 const fromWebsite = ({ headers }: Request) => /^\s*mozilla\//i.test(headers.get('user-agent') ?? '');
 
 /**
- * Keine Tageslimits: immer beim Admin, vor dem Release (LIMITS) auch in der Handy-App. Die öffentliche Webseite behält sie,
+ * Keine Limits: immer beim Admin, vor dem Release (LIMITS) auch in der Handy-App. Die öffentliche Webseite behält sie,
  * damit nicht jeder Besucher unbegrenzt KI-Kosten auslöst. Kein echter Schutz: ein Programm kann sich als App ausgeben,
  * dann bremst die Grenze je IP (guard.server.ts).
  */

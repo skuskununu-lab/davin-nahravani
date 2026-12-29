@@ -57,7 +57,7 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
     const job = getTryOn(key, () => requestTryOn(items, outfit.request?.gender === 'men' ? 'men' : 'women', outfit.request?.age));
     redraw();
     const url = await job;
-    // Tageslimit: dafür gibt es die eigene Meldung (LimitSheet), kein „hat nicht geklappt“
+    // Limit: dafür gibt es die eigene Meldung (LimitSheet), kein „hat nicht geklappt“
     if (!url && !quotaHit()) setFailedKey(key);
     redraw();
   };
@@ -135,7 +135,7 @@ export function TryOnView({ outfit, width }: { outfit: Outfit; width: number }) 
             small
             icon={<Ionicons name="sparkles" size={16} color={colors.onInk} />}
           />
-          {/* Tageslimit sichtbar (Davin 21.12.) */}
+          {/* Limit sichtbar (Davin 21.12.) */}
           {modelQuota && (
             <T variant="small" style={[styles.center, styles.quota]}>
               {modelQuota.unlimited

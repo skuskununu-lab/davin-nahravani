@@ -2,8 +2,10 @@
  * "Am Model" mit Googles Bild-KI (Nano Banana 3) – läuft mit demselben GEMINI_API_KEY wie der Stylist.
  * Die KI bekommt die geprüften Produktfotos (als Adressen, der Server lädt keine Bilder) und
  * macht daraus ein realistisches Ganzkörper-Foto, auf dem ein Model genau diese Teile trägt.
- * Kosten laut Google-Preisliste (Dez. 2026): ca. 3,4 ct pro 1K-Bild + wenige Zehntel-Cent für die Eingabefotos.
+ * Kosten laut Google-Preisliste (Dez. 2026): 3,36 ct pro 1K-Bild, dazu die Eingabefotos und das Nachdenken der KI.
+ * Wie viel es wirklich war, steht in Googles Antwort und wird mitgeschrieben (usageOf).
  */
+import { recordAiCall } from '@/services/requestScope.server';
 import { takeSubrequest } from '@/services/subrequests.server';
 
 import { accessoryName, accessoryRules } from './accessories';
@@ -11,6 +13,8 @@ import { accessoryName, accessoryRules } from './accessories';
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-nano-banana-3';
 const TIMEOUT_MS = 60_000;
+/** ein Bild in 1K */
+const IMAGE_TOKENS = 1_120;
 
 export interface GeminiTryOnPart {
   src: string;
@@ -75,6 +79,27 @@ export function findImage(value: unknown): { data: string; mime: string } | null
   return null;
 }
 
+/** Verbrauch laut Google; fehlt die Angabe (Interactions-API), zählt nur das Bild selbst */
+export function usageOf(data: unknown, image: boolean): { in: number; out: number; img: number } {
+  const u = (
+    data as {
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        thoughtsTokenCount?: number;
+        candidatesTokensDetails?: { modality?: string; tokenCount?: number }[];
+      };
+    }
+  ).usageMetadata;
+  if (!u) return { in: 0, out: 0, img: image ? IMAGE_TOKENS : 0 };
+  const all = u.candidatesTokenCount ?? 0;
+  // ohne Aufteilung gilt alles als Bild (der teurere Preis)
+  const img = u.candidatesTokensDetails
+    ? u.candidatesTokensDetails.reduce((n, d) => n + (d.modality === 'IMAGE' ? (d.tokenCount ?? 0) : 0), 0)
+    : all;
+  return { in: u.promptTokenCount ?? 0, out: all - img + (u.thoughtsTokenCount ?? 0), img };
+}
+
 async function post(url: string, body: unknown): Promise<Response> {
   if (!takeSubrequest('ai')) throw new Error('tryon: subrequest budget used up');
   return fetch(url, {
@@ -88,8 +113,28 @@ async function post(url: string, body: unknown): Promise<Response> {
 /** Gibt das Model-Foto als data:-Adresse zurück oder wirft einen Fehler. */
 export async function geminiTryOn(parts: GeminiTryOnPart[], gender: 'women' | 'men', age?: number | null): Promise<string> {
   const prompt = tryOnPrompt(parts, gender, age);
+  const started = Date.now();
+  let status = 0;
+  let data: unknown;
+  try {
+    const res = await askForImage(prompt, parts);
+    status = res.status;
+    if (!res.ok) throw new Error(`tryon gemini ${status}: ${(await res.text()).slice(0, 300)}`);
+    data = await res.json();
+  } catch (error) {
+    // auch abgebrochene Aufrufe mitschreiben: Google kann sie trotzdem berechnen
+    recordAiCall({ model: MODEL, in: 0, out: 0, ms: Date.now() - started, ok: false, status });
+    throw error;
+  }
+  const image = findImage(data);
+  recordAiCall({ model: MODEL, ...usageOf(data, !!image), ms: Date.now() - started, ok: !!image });
+  if (!image) throw new Error('tryon gemini: no image in answer');
+  return `data:${image.mime};base64,${image.data}`;
+}
+
+async function askForImage(prompt: string, parts: GeminiTryOnPart[]): Promise<Response> {
   // 1. klassischer Weg (generateContent) – so laufen auch die Foto-Prüfungen
-  let res = await post(`${BASE}/models/${MODEL}:generateContent`, {
+  const res = await post(`${BASE}/models/${MODEL}:generateContent`, {
     contents: [
       {
         role: 'user',
@@ -100,16 +145,11 @@ export async function geminiTryOn(parts: GeminiTryOnPart[], gender: 'women' | 'm
   });
   // 2. Modell über generateContent nicht gefunden? Dann über die Interactions-API.
   //    Nur bei 404 – bei anderen Fehlern kein zweiter (evtl. bezahlter) Versuch.
-  if (res.status === 404) {
-    console.warn('[tryon] generateContent', res.status, (await res.text()).slice(0, 300));
-    res = await post(`${BASE}/interactions`, {
-      model: MODEL,
-      input: [{ type: 'text', text: prompt }, ...parts.map(interactionImage)],
-      response_format: { type: 'image', mime_type: 'image/jpeg', aspect_ratio: '3:4', image_size: '1K' },
-    });
-  }
-  if (!res.ok) throw new Error(`tryon gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const image = findImage(await res.json());
-  if (!image) throw new Error('tryon gemini: no image in answer');
-  return `data:${image.mime};base64,${image.data}`;
+  if (res.status !== 404) return res;
+  console.warn('[tryon] generateContent', res.status, (await res.text()).slice(0, 300));
+  return post(`${BASE}/interactions`, {
+    model: MODEL,
+    input: [{ type: 'text', text: prompt }, ...parts.map(interactionImage)],
+    response_format: { type: 'image', mime_type: 'image/jpeg', aspect_ratio: '3:4', image_size: '1K' },
+  });
 }

@@ -10,7 +10,7 @@ import type { Product } from '@/services/types';
 
 import { applyFresh, fetchFresh, noteSearch, RANK } from './fresh';
 import { loadPhotoData, preloadPhotos } from './photoData';
-import { deviceVerdicts, knownVerdict, rememberVerdicts, turnedPhoto } from './photoVerdicts';
+import { deviceVerdicts, knownVerdict, noteCheck, rememberVerdicts, runningCheck, turnedPhoto } from './photoVerdicts';
 import { wrongKind } from './pieceKind';
 import { inSize, kidsSizes } from './sizes';
 import {
@@ -72,7 +72,7 @@ const allPhotos = (p: Product, photos?: string[]): Partial<Product> =>
 
 /** trace = Zeitmessung der Outfit-Anfrage (timing.ts): misst jede Suche und Foto-Prüfung, ändert nichts am Ergebnis */
 export function remoteProvider(trace?: Trace): ProductProvider {
-  return {
+  const provider: ProductProvider = {
     id: 'channel3',
     async search(query: ProductQuery): Promise<Product[]> {
       let data: { products?: Product[]; error?: { reason?: ProductSourceError['reason']; message?: string } };
@@ -143,9 +143,20 @@ export function remoteProvider(trace?: Trace): ProductProvider {
         out.set(p.id, currentPhoto(p, store.get(key) ?? null));
         return false;
       });
-      if (!open.length) return out;
       // schon bekannte Teile sofort melden, jedes weitere Paket, sobald es fertig ist (Davin 22.12., Phase 4)
       if (out.size) onPart?.(new Map(out));
+      if (!open.length) return out;
+      // läuft die Prüfung eines Teils gerade schon (andere Runde, Tauschen), deren Ergebnis nehmen
+      const busy = open.filter(runningCheck);
+      if (busy.length) {
+        const free = open.filter((p) => !busy.includes(p));
+        const parts = await Promise.all([
+          free.length ? provider.pickPhotos!(free, onPart, enough) : null,
+          Promise.all(busy.map(runningCheck)).then(() => provider.pickPhotos!(busy, onPart, enough)),
+        ]);
+        parts.forEach((part) => part?.forEach((url, id) => out.set(id, url)));
+        return out.size || parts.some(Boolean) ? out : null;
+      }
       const shoes = open.filter((p) => p.slot === 'shoes');
       const rest = open.filter((p) => p.slot !== 'shoes');
       const split = (list: Product[], size: number) =>
@@ -199,20 +210,19 @@ export function remoteProvider(trace?: Trace): ProductProvider {
           photoCheckStats.slowestMs = Math.max(photoCheckStats.slowestMs, Date.now() - started);
         }
       };
-      const answers = await Promise.all(
-        batches.map(async (batch) => {
-          if (batch[0].slot !== 'shoes') return ask(batch);
-          // Schuhe: erst nur das erste Foto (klare Paare sind sofort da), dann die weiteren der unklaren
-          const first = await ask(batch, 'first');
-          const unclear = first?.unclear ?? {};
-          const more = batch.filter((p) => p.id in unclear);
-          if (more.length && !enough?.())
-            await Promise.all(split(more, SHOE_REST_BATCH).map((part) => ask(part, 'rest', unclear)));
-          return first;
-        }),
-      );
+      const check = async (batch: Product[]) => {
+        if (batch[0].slot !== 'shoes') return ask(batch);
+        // Schuhe: erst nur das erste Foto (klare Paare sind sofort da), dann die weiteren der unklaren
+        const first = await ask(batch, 'first');
+        const unclear = first?.unclear ?? {};
+        const more = batch.filter((p) => p.id in unclear);
+        if (more.length && !enough?.()) await Promise.all(split(more, SHOE_REST_BATCH).map((part) => ask(part, 'rest', unclear)));
+        return first;
+      };
+      const answers = await Promise.all(batches.map((batch) => noteCheck(batch, check(batch))));
       if (answers.every((a) => !a)) return out.size ? out : null;
       return out;
     },
   };
+  return provider;
 }

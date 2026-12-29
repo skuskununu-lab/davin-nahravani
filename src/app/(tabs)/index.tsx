@@ -220,7 +220,7 @@ export default function HomeScreen() {
     if (ok && !shown) show();
     if (!ok && !shown) {
       setGame(false);
-      // Tageslimit: dafür kommt schon die eigene Meldung (LimitSheet)
+      // Limit: dafür kommt schon die eigene Meldung (LimitSheet)
       if (!quotaHit()) setFailed(true);
     }
   };
@@ -414,7 +414,7 @@ export default function HomeScreen() {
         <View style={styles.inner}>
           <View style={styles.topBar}>
             <Logo size={24} />
-            {/* Tageslimit sichtbar (Davin 21.12.): wie viele Runden heute noch gehen */}
+            {/* Limit sichtbar (Davin 21.12.): wie viele Runden diesen Monat noch gehen */}
             {outfitsQuota && (
               <T
                 variant="small"
@@ -427,7 +427,7 @@ export default function HomeScreen() {
                 {outfitsQuota.unlimited
                   ? t('limits.admin')
                   : outfitsQuota.remaining > 0
-                    ? t('home.leftToday', { n: outfitsQuota.remaining })
+                    ? t('home.leftMonth', { n: outfitsQuota.remaining })
                     : t('home.leftNone')}
               </T>
             )}

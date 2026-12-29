@@ -65,6 +65,38 @@ it('prüft jedes Teil nur einmal – beim zweiten Mal kommt das Ergebnis vom Han
   expect(checks).toBe(1);
 });
 
+it('dasselbe Teil wird nie zweimal gleichzeitig geprüft (Davin 29.12.): zwei Runden, Tauschen und ein neues Teil', async () => {
+  const a = shoe('ok1');
+  const b = shoe('bad1');
+  const c = shoe('ok2');
+  const parts: string[] = [];
+  const [first, second, swapped] = await Promise.all([
+    remoteProvider().pickPhotos!([a, b]),
+    remoteProvider().pickPhotos!([a, b, c], (part) => parts.push(...part.keys())),
+    checkPhoto(a),
+  ]);
+  // a und b einmal, c einmal
+  expect(checks).toBe(2);
+  expect(first?.get('ok1')).toBe('https://cdn.trychannel3.com/ok1.jpg#turn-10');
+  expect(second).toEqual(new Map([...first!, ['ok2', 'https://cdn.trychannel3.com/ok2.jpg#turn-10']]));
+  // jedes Teil wird auch der zweiten Runde gemeldet, das neue wartet nicht auf die anderen
+  expect(parts.sort()).toEqual(['bad1', 'ok1', 'ok2']);
+  expect(swapped).toBe('https://cdn.trychannel3.com/ok1.jpg');
+});
+
+it('schlägt die laufende Prüfung fehl, fragt der Zweite selbst noch einmal', async () => {
+  const works = global.fetch;
+  let calls = 0;
+  global.fetch = (async (url: string, init?: RequestInit) => {
+    if (url === '/api/photo-check' && ++calls === 1) throw new Error('Netz weg');
+    return works(url, init);
+  }) as typeof fetch;
+  const [first, second] = await Promise.all([remoteProvider().pickPhotos!([shoe('ok1')]), checkPhoto(shoe('ok1'))]);
+  expect(first).toBeNull();
+  expect(second).toBe('https://cdn.trychannel3.com/ok1.jpg');
+  expect(calls).toBe(2);
+});
+
 it('Tausch-Liste eines Live-Outfits füllt nie mit den alten Demo-Schuhen auf', () => {
   const current = { ...shoe('ok1'), photoOk: true };
   const outfit: Outfit = {

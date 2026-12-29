@@ -1,6 +1,6 @@
 /**
- * GET /api/quota – wie viele KI-Anfragen heute noch übrig sind (Anzeige in der App). Zählt nichts.
- * POST /api/quota – die letzte Runde hat kein einziges Outfit gebracht: gutschreiben (höchstens EMPTY_REFUNDS am Tag).
+ * GET /api/quota – wie viele KI-Anfragen diesen Monat noch übrig sind (Anzeige in der App). Zählt nichts.
+ * POST /api/quota – die letzte Runde hat kein einziges Outfit gebracht: gutschreiben (höchstens EMPTY_REFUNDS im Monat).
  */
 import { guard } from '@/services/guard.server';
 import { peekQuota, refundEmptyRound } from '@/services/quota.server';

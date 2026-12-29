@@ -1,5 +1,5 @@
 /**
- * Tageslimits (Davin 21.12.): der Server zählt, die App kann es nicht umgehen.
+ * Limits (Davin 21.12., seit 29.12. pro Monat): der Server zählt, die App kann es nicht umgehen.
  * @jest-environment node
  */
 import { GET as quotaRoute, POST as emptyRoundRoute } from '@/app/api/quota+api';
@@ -7,8 +7,8 @@ import { POST as tryon } from '@/app/api/tryon+api';
 import { createSession } from '@/services/account/session.server';
 import { ADMIN_HEADER, APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
 import { DAILY_LIMITS, guard, resetGuardMemory } from '@/services/guard.server';
-import { EMPTY_REFUNDS, LIMITS, quotaDay, USAGE_LIMITS } from '@/services/limits';
-import { peekQuota, refundEmptyRound, resetQuotaMemory, takeQuota } from '@/services/quota.server';
+import { EMPTY_REFUNDS, LIMITS, QUOTA_IP_PER_DAY, quotaDay, quotaMonth, USAGE_LIMITS } from '@/services/limits';
+import { peekQuota, quotaReached, refundEmptyRound, resetQuotaMemory, takeQuota } from '@/services/quota.server';
 
 const realFetch = global.fetch;
 const switchNow = LIMITS.on;
@@ -38,7 +38,11 @@ const headers = (device = 'device-aaaa-1', ip = '1.2.3.4', extra: Record<string,
 const req = (h = headers()) => new Request('http://x/api/stylist', { method: 'POST', headers: h, body: '{}' });
 const FREE = USAGE_LIMITS.free.outfits;
 
-test('kostenlos: genau FREE Outfit-Runden am Tag, danach abgelehnt; am nächsten Tag wieder', async () => {
+test('Davins Zahlen vom 29.12.: gratis 12 Runden und 4 Bilder, Premium 60 und 15', () => {
+  expect(USAGE_LIMITS).toEqual({ free: { outfits: 12, model: 4 }, premium: { outfits: 60, model: 15 } });
+});
+
+test('kostenlos: genau FREE Outfit-Runden im Monat, danach abgelehnt; erst im nächsten Monat wieder', async () => {
   for (let i = 1; i <= FREE; i++) {
     const t = await takeQuota(req(), 'outfits', DAY);
     expect(t.ok).toBe(true);
@@ -51,11 +55,15 @@ test('kostenlos: genau FREE Outfit-Runden am Tag, danach abgelehnt; am nächsten
   expect((await peekQuota(req(), DAY)).outfits).toMatchObject({ used: FREE, remaining: 0 });
   // „Am Model“ hat ein eigenes Limit
   expect((await takeQuota(req(), 'model', DAY)).ok).toBe(true);
-  // neuer Tag (Mitternacht deutscher Zeit)
-  expect((await takeQuota(req(), 'outfits', new Date('2026-12-22T00:30:00+01:00'))).ok).toBe(true);
+  // am nächsten Tag nicht, erst am 1. (Mitternacht deutscher Zeit)
+  expect((await takeQuota(req(), 'outfits', new Date('2026-12-22T00:30:00+01:00'))).ok).toBe(false);
+  expect((await takeQuota(req(), 'outfits', new Date('2026-12-31T23:30:00+01:00'))).ok).toBe(false);
+  expect((await takeQuota(req(), 'outfits', new Date('2027-01-01T00:30:00+01:00'))).ok).toBe(true);
 });
 
-test('Tag wechselt um Mitternacht deutscher Zeit, nicht UTC', () => {
+test('Tag und Monat wechseln um Mitternacht deutscher Zeit, nicht UTC', () => {
+  expect(quotaMonth(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01');
+  expect(quotaMonth(new Date('2026-12-31T22:30:00Z'))).toBe('2026-12');
   expect(quotaDay(new Date('2026-12-21T23:30:00Z'))).toBe('2026-12-22');
   expect(quotaDay(new Date('2026-12-21T22:30:00Z'))).toBe('2026-12-21');
 });
@@ -67,8 +75,8 @@ test('schiefgegangene Anfrage wird gutgeschrieben', async () => {
 });
 
 describe('Runde ohne ein einziges Outfit (Davin 24.12.: fehlgeschlagene Runden korrekt zurück)', () => {
-  test('wird gutgeschrieben, aber höchstens EMPTY_REFUNDS mal am Tag', async () => {
-    for (let i = 0; i < EMPTY_REFUNDS; i++) {
+  test('wird gutgeschrieben, aber höchstens EMPTY_REFUNDS mal im Monat', async () => {
+    for (let i = 0; i < EMPTY_REFUNDS.free; i++) {
       await takeQuota(req(), 'outfits', DAY);
       expect((await refundEmptyRound(req(), DAY)).remaining).toBe(FREE);
     }
@@ -101,12 +109,25 @@ test('neue Geräte-Nummer hilft angemeldet nicht (Konto zählt), IP fängt Neu-I
   for (let i = 0; i < FREE; i++) expect((await takeQuota(signed('device-one-11'), 'outfits', DAY)).ok).toBe(true);
   expect((await takeQuota(signed('device-two-22'), 'outfits', DAY)).ok).toBe(false);
 
-  // Gast: viele neue Geräte-Nummern aus derselben IP → irgendwann Schluss
-  let refused = 0;
-  for (let i = 0; i < FREE * 6; i++) {
-    if (!(await takeQuota(req(headers(`device-${i}-abcd`, '9.9.9.9')), 'outfits', DAY)).ok) refused++;
+  // Gast: immer neue Geräte-Nummern über denselben Anschluss → nach QUOTA_IP_PER_DAY ist für diesen Tag Schluss
+  const guest = (i: number, at = DAY) => takeQuota(req(headers(`device-${i}-abcd`, '9.9.9.9')), 'outfits', at);
+  for (let i = 0; i < QUOTA_IP_PER_DAY.outfits; i++) expect((await guest(i)).ok).toBe(true);
+  const refused = await guest(99);
+  expect(refused.ok).toBe(false);
+  // das eigene Limit ist nicht verbraucht: die App sagt „morgen geht es weiter“, nicht „diesen Monat ist Schluss“
+  expect(refused.state.remaining).toBe(FREE);
+  expect(await quotaReached(refused.state).json()).toMatchObject({ error: { reason: 'rate' } });
+  expect((await guest(99, new Date('2026-12-22T12:00:00Z'))).ok).toBe(true);
+});
+
+test('ein IPv6-Anschluss hat sehr viele Adressen: alle mit demselben Anfang zählen zusammen', async () => {
+  const ask = (i: number, ip: string) => takeQuota(req(headers(`device-${i}-ipv6`, ip)), 'outfits', DAY);
+  for (let i = 0; i < QUOTA_IP_PER_DAY.outfits; i++) {
+    expect((await ask(i, `2a02:0908:12::${i.toString(16)}`)).ok).toBe(true);
   }
-  expect(refused).toBeGreaterThan(0);
+  expect((await ask(100, '2a02:908:12:0:abcd:1:2:3')).ok).toBe(false);
+  // ein anderer Anschluss ist nicht betroffen
+  expect((await ask(101, '2a02:908:12:1::1')).ok).toBe(true);
 });
 
 test('/api/quota zeigt den Stand und zählt nichts; ohne App-Zeichen 403', async () => {
@@ -208,13 +229,13 @@ describe('Admin ohne Limits (Davin 22.12.) – nie eine allgemeine Nutzerregel',
   });
 });
 
-describe('vor dem Release: keine Tageslimits in der Handy-App (Davin 26.12.)', () => {
+describe('vor dem Release: keine Limits in der Handy-App (Davin 26.12.)', () => {
   beforeEach(() => {
     LIMITS.on = false;
   });
   const website = (h: Record<string, string>) => req(headers('device-web-1', '5.5.5.5', h));
 
-  test('Handy: viel mehr Runden als sonst erlaubt, auch wenn das Limit heute schon erreicht war', async () => {
+  test('Handy: viel mehr Runden als sonst erlaubt, auch wenn das Limit schon erreicht war', async () => {
     LIMITS.on = true;
     for (let i = 0; i <= FREE; i++) await takeQuota(req(), 'outfits', DAY);
     expect((await peekQuota(req(), DAY)).outfits.remaining).toBe(0);

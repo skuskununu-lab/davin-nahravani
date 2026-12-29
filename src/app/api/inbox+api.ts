@@ -1,8 +1,11 @@
 /**
- * GET /api/inbox?token=… – Davins Posteingang: gemeldete KI-Bilder und Feedback, neueste zuerst.
+ * GET /api/inbox?token=… – Davins Posteingang: gemeldete KI-Bilder und Feedback, neueste zuerst, dazu KI-Kosten und Nutzung.
  * Nur mit dem geheimen INBOX_TOKEN (steht nur auf expo.dev). Im Browser öffnen.
  */
-import { hasInboxStore, listInbox, pipeline, type InboxEntry } from '@/services/inbox.server';
+import { SEARCH_CENTS, SEARCHES_FREE } from '@/services/ai/aiCost';
+import { costDayKey, dayCents } from '@/services/costs.server';
+import { hashOf, hasInboxStore, listInbox, pipeline, type InboxEntry } from '@/services/inbox.server';
+import { AI_DAY_CENTS } from '@/services/limits';
 import { STAT_EVENTS, statsKey } from '@/services/stats.shared';
 import { scoped } from '@/services/requestScope.server';
 import { resetSubrequests } from '@/services/subrequests.server';
@@ -47,18 +50,53 @@ async function statsHtml(): Promise<string> {
   const days = Array.from({ length: 14 }, (_, i) => new Date(Date.now() - i * 86400_000).toISOString().slice(0, 10));
   const result = await pipeline(days.map((d) => ['HGETALL', statsKey(d)]));
   if (!result) return '<p>Keine Statistik (Upstash nicht erreichbar oder nicht eingerichtet).</p>';
-  const rows = result.map((r) => {
-    const list = Array.isArray(r) ? (r as string[]) : [];
-    const map: Record<string, string> = {};
-    for (let i = 0; i + 1 < list.length; i += 2) map[list[i]] = list[i + 1];
-    return map;
-  });
+  const rows = result.map(hashOf);
   const cols = [...STAT_EVENTS, 'app_open:ios', 'app_open:android', 'app_open:web'];
   const head = `<tr><th>Tag</th>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr>`;
   const body = days
     .map((d, i) => `<tr><td>${esc(d)}</td>${cols.map((c) => `<td>${esc(rows[i]?.[c] ?? '')}</td>`).join('')}</tr>`)
     .join('');
   return `<div style="overflow-x:auto"><table>${head}${body}</table></div>`;
+}
+
+/** Wege mit bezahlter KI: Spalte der Kosten, dahinter die Anzahl (Fotos prüfen gehört zu den Runden, ohne eigene Zahl) */
+const COST_COLUMNS: [route: string, title: string, count?: string][] = [
+  ['stylist', 'Outfits planen', 'Anfragen'],
+  ['photo-check', 'Fotos prüfen'],
+  ['tryon', 'Am Model', 'Bilder'],
+  ['closet', 'Schrank-Outfits', 'Runden'],
+  ['wardrobe-detect', 'Schrank-Scan', 'Teile'],
+];
+const dollar = (cents: number) => `${(cents / 100).toFixed(2)} $`;
+
+/** echte KI-Kosten seit Anfang des letzten Monats, je Tag und je Monat (costs.server.ts) */
+async function costHtml(now = new Date()): Promise<string> {
+  const first = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+  const days: string[] = [];
+  for (let at = now.getTime(); at >= first; at -= 86400_000) days.push(costDayKey(new Date(at)));
+  const result = await pipeline(days.map((key) => ['HGETALL', key]));
+  if (!result) return '<p>Keine Kosten-Tabelle (Upstash nicht erreichbar oder nicht eingerichtet).</p>';
+  const rows = days.map((_, i) => hashOf(result[i]));
+  const cell = (v: string | number) => `<td>${esc(v)}</td>`;
+  const line = (title: string, list: Record<string, string>[]) => {
+    const sum = (field: string) => list.reduce((n, r) => n + (Number(r[field]) || 0), 0);
+    const cols = COST_COLUMNS.map(([route, , count]) => cell(dollar(sum(route) / 1000)) + (count ? cell(sum(`${route}:n`)) : ''));
+    const total = list.reduce((n, r) => n + dayCents(r), 0);
+    return `<tr>${cell(title)}<td><b>${dollar(total)}</b></td>${cols.join('')}${cell(sum('google:n'))}</tr>`;
+  };
+  const titles = COST_COLUMNS.map(([, title, count]) => `<th>${title}</th>${count ? `<th>${count}</th>` : ''}`).join('');
+  const months = [...new Set(days.map((key) => key.slice(5, 12)))].map((month) =>
+    line(
+      `Monat ${month}`,
+      rows.filter((_, i) => days[i].includes(month)),
+    ),
+  );
+  return `<p>Gerechnet aus den Zahlen in Googles Antworten und der Preisliste, in US-Dollar ohne Steuer. Die Rechnung von Google gilt.
+Google-Suchen: ${SEARCHES_FREE} im Monat sind frei, jede weitere kostet ${SEARCH_CENTS} Cent extra (nicht in der Summe).
+Notbremse: ab ${dollar(AI_DAY_CENTS)} am Tag macht die KI Pause.</p>
+<div style="overflow-x:auto"><table><tr><th>Tag</th><th>Gesamt</th>${titles}<th>Google-Suchen</th></tr>${months.join('')}${days
+    .map((key, i) => (Object.keys(rows[i]).length ? line(key.slice(5), [rows[i]]) : ''))
+    .join('')}</table></div>`;
 }
 
 /** eigene Zähler je Anfrage (requestScope.server.ts) */
@@ -69,7 +107,12 @@ async function handleGET(request: Request): Promise<Response> {
   const token = new URL(request.url).searchParams.get('token') ?? '';
   if (expected.length < 16 || !sameText(token, expected)) return new Response('Not found', { status: 404 });
   resetSubrequests();
-  const [reports, feedback, stats] = await Promise.all([listInbox('report'), listInbox('feedback'), statsHtml()]);
+  const [reports, feedback, stats, costs] = await Promise.all([
+    listInbox('report'),
+    listInbox('feedback'),
+    statsHtml(),
+    costHtml(),
+  ]);
   const section = (title: string, list: InboxEntry[] | null) =>
     `<h2>${title} (${list?.length ?? 0})</h2>${list?.length ? list.map(entryHtml).join('') : '<p>Nichts da.</p>'}`;
   const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -77,6 +120,7 @@ async function handleGET(request: Request): Promise<Response> {
 <style>body{font-family:-apple-system,system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#F6F3EE;color:#1F1E22}
 article{background:#fff;border-radius:12px;padding:14px;margin:12px 0}time{color:#888;font-size:13px}table{border-collapse:collapse;font-size:12px;background:#fff}td,th{border:1px solid #ddd;padding:4px 6px;text-align:right}img{max-width:100%;border-radius:8px;margin-top:8px}</style></head>
 <body><h1>Posteingang</h1>${hasInboxStore() ? '' : '<p><b>Upstash ist nicht eingerichtet:</b> Meldungen stehen nur in den Server-Logs auf expo.dev.</p>'}
+<h2>KI-Kosten</h2>${costs}
 ${section('Gemeldete KI-Bilder', reports)}${section('Feedback', feedback)}<h2>Nutzung (anonym, Tages-Summen)</h2>${stats}</body></html>`;
   return new Response(html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },

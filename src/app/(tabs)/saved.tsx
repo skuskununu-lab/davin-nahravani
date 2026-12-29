@@ -68,7 +68,7 @@ export default function SavedScreen() {
     if (ok) show();
     setBuilding(false);
     if (shown) setPicked([]);
-    // Tageslimit: dafür kommt schon die eigene Meldung (LimitSheet)
+    // Limit: dafür kommt schon die eigene Meldung (LimitSheet)
     else if (!quotaHit()) setFailed(true);
   };
   const showBar = tab === 'pieces' && (building || failed || pieces.length > 0);

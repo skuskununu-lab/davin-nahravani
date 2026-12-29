@@ -42,7 +42,7 @@ async function handlePOST(request: Request): Promise<Response> {
     .slice(0, 6);
   if (!items.length) return Response.json({ error: 'bad_request' }, { status: 400 });
   const gender = body.gender === 'men' ? 'men' : 'women';
-  // Tageslimit „Am Model“ (limits.ts) – erst zählen, dann das teure Bild
+  // Limit „Am Model“ (limits.ts) – erst zählen, dann das teure Bild
   const ticket = await takeQuota(request, 'model');
   if (!ticket.ok) return quotaReached(ticket.state);
   try {

@@ -121,7 +121,7 @@ Die App in Expo Go hat keinen eigenen Server. Damit die Live-Suche auch auf dem 
    Beim ersten Mal fragt EAS nach einer Adresse (z. B. `outfitbuilder`). Am Ende steht die Adresse, z. B. `https://outfitbuilder.expo.app`.
 3. Diese Adresse in `app.json` beim Plugin `expo-router` als `origin` eintragen: `["expo-router", { "origin": "https://outfitbuilder.expo.app" }]`, dann ein neues EAS-Update veröffentlichen.
 4. Schlüssel geändert? Einfach Schritt 2 noch mal (jede Veröffentlichung nimmt die Schlüssel von dem Moment mit).
-5. **Vor dem Release:** In `src/services/limits.ts` bei `LIMITS` den Wert `on` auf `true` stellen und Schritt 2 noch mal machen. Bis dahin gibt es in der Handy-App keine Tageslimits.
+5. **Vor dem Release:** In `src/services/limits.ts` bei `LIMITS` den Wert `on` auf `true` stellen und Schritt 2 noch mal machen. Bis dahin gibt es in der Handy-App keine Limits. Dort auch die Notbremse `AI_DAY_CENTS` an die Zahl der Nutzer anpassen.
 
 Das Freistellen von Demo-Fotos (`/api/cutout`) läuft dort nicht – braucht es mit Channel3 auch nicht, die Shop-Fotos sind schon freigestellt.
 

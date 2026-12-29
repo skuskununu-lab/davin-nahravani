@@ -1,40 +1,55 @@
 /**
  * NUTZUNGSLIMITS – hier zentral einstellen (Davin 21.12.).
  *
- * Wie viele KI-Anfragen jemand pro Tag machen darf. Der Server zählt mit (quota.server.ts) und lehnt ab,
+ * Wie viele KI-Anfragen jemand pro Monat machen darf (Davin 29.12.). Der Server zählt mit (quota.server.ts) und lehnt ab,
  * wenn das Limit erreicht ist – das Handy kann das nicht umgehen. Die App zeigt nur an, was der Server sagt.
  *
  *  outfits = eine Runde mit 3 Outfits (Formular, Anlass-Kachel, „Neu mischen“, Chat-Nachricht, Schrank-Outfits).
- *            Kostet heute ca. 8 Cent (ab 1.1.2027 bis ca. 25 Cent), vor allem die Foto-Prüfung.
- *  model   = ein Bild „Am Model“ (ca. 3,4 Cent).
+ *            Kostet geschätzt 1,5 US-Cent, ab 1.1.2027 etwa 2.
+ *  model   = ein Bild „Am Model“, geschätzt 4 bis 5,5 US-Cent.
  *
- * Kostenlos ohne Limit: Outfit des Tages, gespeicherte Outfits ansehen, Teile tauschen, Teilen, Wunschliste.
- * Neuer Tag = Mitternacht deutscher Zeit.
+ * Kostenlos ohne Limit: Outfit des Tages, gespeicherte Outfits ansehen, Teile tauschen, Teilen, Wunschliste, Schrank-Scan
+ * und Fragen im Chat, bei denen keine neuen Outfits kommen. Gegen Missbrauch gilt für alles zusammen AI_PERSON_CENTS.
+ * Neuer Monat = am 1. um Mitternacht deutscher Zeit. Was wirklich anfällt, zeigt der Posteingang (costs.server.ts).
  */
 export type Plan = 'free' | 'premium';
 export type QuotaKind = 'outfits' | 'model';
 
 export const USAGE_LIMITS: Record<Plan, Record<QuotaKind, number>> = {
-  // kostenlos: reicht für normales Stöbern (die meisten machen 1–3 Runden am Tag)
-  free: { outfits: 6, model: 3 },
-  // für später (kostenpflichtige Version) – noch nicht verkauft, nur vorbereitet
-  premium: { outfits: 40, model: 20 },
+  free: { outfits: 12, model: 4 },
+  // für später (9,99 € im Monat) – noch nicht verkauft, nur vorbereitet (planFor in person.server.ts)
+  premium: { outfits: 60, model: 15 },
 };
 
 /**
- * Vor dem Release gibt es in der Handy-App keine Tageslimits (Davin 26.12.), auf der Webseite gelten sie weiter
+ * Vor dem Release gibt es in der Handy-App keine Limits (Davin 26.12.), auf der Webseite gelten sie weiter
  * (admin.server.ts). ZUM RELEASE auf true stellen und den Server hochladen.
  */
 export const LIMITS = { on: false };
 
-/** Mehrere Handys im selben WLAN teilen sich eine Internet-Adresse → dort so viel mal mehr erlaubt */
-export const QUOTA_IP_FACTOR = 4;
+/**
+ * Rückhalt gegen immer neue Geräte-Nummern: so viel geht für Gratis-Nutzer am TAG über einen Internet-Anschluss.
+ * Nicht pro Monat, weil sich in Büros, Schulen und Mobilfunknetzen viele Leute einen Anschluss teilen.
+ */
+export const QUOTA_IP_PER_DAY: Record<QuotaKind, number> = { outfits: 24, model: 12 };
 
 /**
- * Runde ohne ein einziges Outfit: wird gutgeschrieben (Davin 24.12.), höchstens so oft am Tag. Ohne Grenze könnte
- * jemand das Tageslimit umgehen: das Handy meldet die leere Runde, der Server sieht die fertigen Outfits nicht.
+ * Runde ohne ein einziges Outfit: wird gutgeschrieben (Davin 24.12.), höchstens so oft im Monat. Ohne Grenze könnte
+ * jemand das Limit umgehen: das Handy meldet die leere Runde, der Server sieht die fertigen Outfits nicht.
  */
-export const EMPTY_REFUNDS = 2;
+export const EMPTY_REFUNDS: Record<Plan, number> = { free: 4, premium: 20 };
+
+/**
+ * Kostendeckel je Gerät und Monat in US-Cent, für alles zusammen (Runden, Bilder, Scans, Chat, Tauschen, Neuversuche).
+ * Wer die Limits oben ganz ausnutzt, kommt geschätzt auf 58 bzw. 221: normale Nutzung stößt nie daran.
+ */
+export const AI_PERSON_CENTS: Record<Plan, number> = { free: 80, premium: 350 };
+
+/**
+ * Notbremse gegen eine hohe Rechnung: mehr US-Cent geben alle zusammen am Tag nicht aus (etwa 150 Runden), danach ist bis
+ * Mitternacht Pause. Gilt auch vor dem Release. ZUM RELEASE erhöhen: etwa 300 je 100 aktive Nutzer.
+ */
+export const AI_DAY_CENTS = 300;
 
 /** Was der Server über das Limit sagt */
 export interface QuotaState {
@@ -43,13 +58,13 @@ export interface QuotaState {
   limit: number;
   used: number;
   remaining: number;
-  /** Admin (admin.server.ts) oder Limits aus (LIMITS): kein Tageslimit */
+  /** Admin (admin.server.ts) oder Limits aus (LIMITS): kein Limit */
   unlimited?: true;
 }
 
 export type QuotaMap = Record<QuotaKind, QuotaState>;
 
-/** Tag in deutscher Zeit (JJJJ-MM-TT) – um Mitternacht gibt es neue Anfragen */
+/** Tag in deutscher Zeit (JJJJ-MM-TT) */
 export function quotaDay(now = new Date()): string {
   try {
     return new Intl.DateTimeFormat('en-CA', {
@@ -62,6 +77,9 @@ export function quotaDay(now = new Date()): string {
     return now.toISOString().slice(0, 10);
   }
 }
+
+/** Monat in deutscher Zeit (JJJJ-MM) – am 1. gibt es neue Anfragen */
+export const quotaMonth = (now = new Date()): string => quotaDay(now).slice(0, 7);
 
 /** Stand für den Admin oder bei ausgeschalteten Limits: wird nicht gezählt und nie abgelehnt */
 export function adminState(kind: QuotaKind): QuotaState {

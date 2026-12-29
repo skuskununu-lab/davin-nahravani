@@ -41,6 +41,14 @@ export async function pipeline(commands: string[][]): Promise<unknown[] | null> 
   }
 }
 
+/** Antwort auf HGETALL: Upstash schickt Feld und Wert abwechselnd in einer Liste */
+export function hashOf(result: unknown): Record<string, string> {
+  const list = Array.isArray(result) ? (result as string[]) : [];
+  const map: Record<string, string> = {};
+  for (let i = 0; i + 1 < list.length; i += 2) map[list[i]] = list[i + 1];
+  return map;
+}
+
 /** true = dauerhaft gespeichert · false = nur im Server-Protokoll */
 export async function addToInbox(kind: InboxKind, entry: InboxEntry): Promise<boolean> {
   const { image, ...rest } = entry as InboxEntry & { image?: unknown };

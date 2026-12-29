@@ -104,9 +104,9 @@ export interface StylistResponseBody {
   seenStyles?: string[];
   /** Stile, Schnitte, Stoffe, Muster und Farben auf den Referenzfotos: die App merkt sie sich im Stil-Profil, nie das Foto */
   seenLook?: SeenLook;
-  /** Tageslimit nach dieser Anfrage (Anzeige „noch X übrig“) */
+  /** Limit nach dieser Anfrage (Anzeige „noch X übrig“) */
   quota?: QuotaState;
-  /** Anfrage lief nicht, weil das Tageslimit erreicht ist */
+  /** Anfrage lief nicht, weil das Limit erreicht ist */
   limitReached?: boolean;
   /** mit dem Budget ging es nicht auf: mit so viel sollte es klappen (Regler im Chat, setzt die App) */
   tryBudget?: number;

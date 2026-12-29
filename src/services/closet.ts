@@ -204,7 +204,7 @@ async function askAi(body: ClosetAiBody): Promise<ClosetAiOutfit[] | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
   try {
-    // Tageslimit erreicht: ohne KI weiter (die App stellt die Outfits dann selbst zusammen)
+    // Limit erreicht: ohne KI weiter (die App stellt die Outfits dann selbst zusammen)
     if (usedUp(currentQuota(), 'outfits')) return null;
     const res = await postApi('/api/closet', body, controller.signal);
     const limit = await quotaFromResponse(res);

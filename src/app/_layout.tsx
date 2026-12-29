@@ -80,7 +80,7 @@ function RootNavigator() {
         <Stack.Screen name="legal/[doc]" />
         <Stack.Screen name="sso-return" />
       </Stack>
-      {/* Tageslimit: Meldung „Für heute ist Schluss“ und Stand vom Server */}
+      {/* Limit: Meldung „Für diesen Monat ist Schluss“ und Stand vom Server */}
       <LimitSheet />
     </ThemeProvider>
   );

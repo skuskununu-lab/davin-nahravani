@@ -10,13 +10,13 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { deferTask } from 'expo-server';
+
+import { centsFor, type AiTokens } from '@/services/ai/aiCost';
+
 /** ein einzelner Gemini-Aufruf dieser Anfrage (auch abgebrochene: Google kann sie trotzdem berechnen) */
-export interface AiCall {
-  model: string;
-  /** Eingabe-Tokens laut Google (0, wenn keine Antwort kam) */
-  in: number;
-  /** Ausgabe-Tokens inkl. Nachdenken laut Google */
-  out: number;
+export interface AiCall extends AiTokens {
+  // in und out laut Google (0, wenn keine Antwort kam), out inkl. Nachdenken
   ms: number;
   ok: boolean;
   /** HTTP-Status bei Fehlern, 0 = Zeitlimit/Netz */
@@ -47,6 +47,8 @@ export interface RequestScope {
   steps: StepTime[];
   /** stückweise Antwort: ist fertig, wenn alles geschrieben ist (erst dann stimmen die Messwerte) */
   open?: Promise<unknown>;
+  /** läuft nach der Antwort, wenn alle Messwerte feststehen (Kosten speichern, costs.server.ts) */
+  after?: (s: RequestScope) => Promise<unknown>;
 }
 
 export function newScope(): RequestScope {
@@ -97,9 +99,21 @@ export function scoped<A extends unknown[], R>(handler: (...args: A) => Promise<
         };
         if (s.open) void s.open.then(log);
         else log();
+        const { open, after } = s;
+        if (after) afterAnswer(() => store.run(s, async () => (await open, after(s))));
       }
     });
   };
+}
+
+/** Arbeit nach der Antwort: die App wartet nicht darauf, der Server hält so lange durch */
+function afterAnswer(task: () => Promise<unknown>): void {
+  try {
+    deferTask(task);
+  } catch {
+    // außerhalb des Servers (Tests)
+    void task();
+  }
 }
 
 /** Antwort stückweise schicken: jedes send() ist eine Zeile JSON, das Ergebnis von run ist die letzte */
@@ -144,6 +158,9 @@ function logTiming(s: RequestScope, request: Request, status: number | 'error', 
       ms,
       steps: s.steps,
       ai: s.calls.map((c) => [c.model, c.in, c.out, c.ms, c.ok ? 'ok' : (c.status ?? 0)]),
+      // US-Cent dieser Anfrage ohne Google-Suchen; null = für ein Modell fehlt der Preis (aiCost.ts)
+      ct: centsFor(s.calls),
+      ...(s.searches ? { google: s.searches } : {}),
       sub: s.subrequests,
     })}`,
   );

@@ -11,7 +11,7 @@ import { blockedByQuota, giveBackRound, quotaFromResponse, quotaRefused, readQuo
 import { earlySearches } from '@/services/products/early';
 import { emptyDiag, emptyReason, fulfillInBudget, searchesFor, type FulfillProgress } from '@/services/products/fulfill';
 import { loadPhotoData } from '@/services/products/photoData';
-import { deviceVerdicts, rememberVerdicts } from '@/services/products/photoVerdicts';
+import { deviceVerdicts, noteCheck, rememberVerdicts, runningCheck } from '@/services/products/photoVerdicts';
 import i18n from '@/i18n';
 import { classFloor, CLOTHES_MAX, euroText } from '@/services/products/budget';
 import { remoteProvider } from '@/services/products/remote';
@@ -39,12 +39,12 @@ async function keepResearch(notes: StyleResearch[]) {
   await saveJson(RESEARCH_KEY, [...notes, ...others].slice(0, 8));
 }
 
-/** Antwort, wenn das Tageslimit erreicht ist: keine KI, die letzten Outfits bleiben stehen */
+/** Antwort, wenn das Limit erreicht ist: keine KI, die letzten Outfits bleiben stehen */
 function limitAnswer(body: StylistRequestBody): StylistResponseBody {
   const notice =
     body.locale === 'en'
-      ? 'You have used all outfit rounds for today – your last outfits stay. New ones at midnight.'
-      : 'Für heute sind alle Outfit-Runden aufgebraucht – deine letzten Outfits bleiben stehen. Ab Mitternacht gibt es neue.';
+      ? 'You have used all outfit rounds for this month. Your last outfits stay. New ones arrive on the 1st.'
+      : 'Deine Outfit-Runden für diesen Monat sind aufgebraucht. Deine letzten Outfits bleiben stehen. Am 1. gibt es neue.';
   return { ...demoStylist(body), outfits: [], reply: notice, notice, products: 'demo', limitReached: true };
 }
 
@@ -316,7 +316,7 @@ export async function requestTryOn(
   gender: 'women' | 'men',
   age?: number | null,
 ): Promise<string | null> {
-  // Tageslimit „Am Model“ (limits.ts): erreicht → kein teures Bild anfragen
+  // Limit „Am Model“ (limits.ts): erreicht → kein teures Bild anfragen
   if (blockedByQuota('model')) return null;
   try {
     const res = await postApi('/api/tryon', { items, gender, age: age ?? null });
@@ -347,6 +347,12 @@ export async function checkPhoto(product: Product): Promise<string | null | unde
     const known = currentPhoto(product, store.get(key) ?? null);
     return known && withoutMark(known);
   }
+  const busy = runningCheck(product);
+  if (busy) return busy.then(() => checkPhoto(product));
+  return noteCheck([product], askPhoto(product));
+}
+
+async function askPhoto(product: Product): Promise<string | null | undefined> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 40_000);
   try {

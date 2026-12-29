@@ -1,5 +1,5 @@
 /**
- * Tageslimit (Davin 21.12.): freundliche Meldung, wenn alle KI-Runden für heute verbraucht sind.
+ * Limit (Davin 21.12., seit 29.12. pro Monat): freundliche Meldung, wenn alle KI-Runden verbraucht sind.
  * Holt außerdem den Stand vom Server – beim Start, nach An-/Abmelden und wenn die App wieder nach vorne kommt.
  * Die Zahlen stehen zentral in services/limits.ts, entscheiden tut der Server.
  */
@@ -8,7 +8,7 @@ import React, { useEffect, useRef } from 'react';
 import { AppState as RNAppState, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { quotaDay } from '@/services/limits';
+import { quotaMonth } from '@/services/limits';
 import { refreshQuota, showQuotaHit, useQuota } from '@/services/quota';
 import { useApp } from '@/state/AppState';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
@@ -23,19 +23,19 @@ export function LimitSheet() {
   const { t } = useTranslation();
   const { user } = useApp();
   const { quota, hit } = useQuota();
-  const fetched = useRef({ at: 0, day: '' });
+  const fetched = useRef({ at: 0, month: '' });
 
-  // Stand holen: Start, anderes Konto, und beim Zurückkommen in die App (neuer Tag oder > 10 Min.)
+  // Stand holen: Start, anderes Konto, und beim Zurückkommen in die App (neuer Monat oder > 10 Min.)
   useEffect(() => {
     if (!user) return;
     const load = () => {
-      fetched.current = { at: Date.now(), day: quotaDay() };
+      fetched.current = { at: Date.now(), month: quotaMonth() };
       refreshQuota().catch(() => {});
     };
     load();
     const sub = RNAppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
-      if (fetched.current.day !== quotaDay() || Date.now() - fetched.current.at > REFRESH_MS) load();
+      if (fetched.current.month !== quotaMonth() || Date.now() - fetched.current.at > REFRESH_MS) load();
     });
     return () => sub.remove();
   }, [user]);

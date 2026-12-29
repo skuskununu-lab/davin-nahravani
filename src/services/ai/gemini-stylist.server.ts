@@ -93,7 +93,12 @@ interface GeminiAnswer {
     finishReason?: string;
     groundingMetadata?: { webSearchQueries?: string[] };
   }[];
-  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+  usageMetadata?: {
+    promptTokenCount?: number;
+    cachedContentTokenCount?: number;
+    candidatesTokenCount?: number;
+    thoughtsTokenCount?: number;
+  };
 }
 
 const answerText = (data: GeminiAnswer) =>
@@ -166,6 +171,7 @@ export async function generate(
     model,
     in: u?.promptTokenCount ?? 0,
     out: (u?.candidatesTokenCount ?? 0) + (u?.thoughtsTokenCount ?? 0),
+    ...(u?.cachedContentTokenCount ? { cached: u.cachedContentTokenCount } : {}),
     ms: Date.now() - started,
     ok: true,
   });

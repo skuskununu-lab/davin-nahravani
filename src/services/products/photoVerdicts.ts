@@ -35,6 +35,18 @@ export function deviceVerdicts(): Promise<Map<string, string | null>> {
   return loading;
 }
 
+/** Prüfungen, die gerade laufen, je Teil */
+const running = new Map<string, Promise<unknown>>();
+
+/** Dasselbe Teil nie zweimal gleichzeitig prüfen und bezahlen (Davin 29.12.): läuft gerade seine Prüfung, auf sie warten */
+export const runningCheck = (p: Product): Promise<unknown> | undefined => running.get(photoVerdictKey(p));
+
+export function noteCheck<T>(products: Product[], check: Promise<T>): Promise<T> {
+  const keys = products.map(photoVerdictKey);
+  keys.forEach((key) => running.set(key, check));
+  return check.finally(() => keys.forEach((key) => running.get(key) === check && running.delete(key)));
+}
+
 /** schon bekanntes Ergebnis: Foto-URL, null (kein Foto passt) oder undefined (noch nie geprüft / noch nicht geladen) */
 export function knownVerdict(p: Product): string | null | undefined {
   const known = memory?.get(photoVerdictKey(p));
