@@ -288,6 +288,62 @@ function dropShadows(data: Uint8Array, w: number, h: number, isBg: Uint8Array, b
   if (some) for (let i = 0; i < n; i++) if (careful[i]) isBg[i] = 1;
 }
 
+/** so viel ändert sich glatter Grund über 4 Pixel höchstens; ohne grundfarbene Stellen am Schuh darf es mehr sein */
+const SMOOTH_STEP = 2;
+const SMOOTH_WIDE = 3.5;
+const SMOOTH_ALIKE = 0.07;
+/** auf so viel seines Umrisses darf ein Schuh höchstens ohne jede Kante in den Grund übergehen (echte Fotos: bis 6 %) */
+const SMOOTH_FADE = 0.12;
+
+/**
+ * Wie floodBackground, aber nur durch glatten Grund: auch eine schwache Kante (weißes Leder auf Hellgrau) hält auf.
+ * null = der Schuh läuft weich in den Grund aus, da hält nichts auf.
+ */
+function floodSmooth(w: number, h: number, edge: number[], open: Uint8Array, diff: ArrayLike<number>, tol: number, { px, need }: Blur) {
+  const n = w * h;
+  const step = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = i % w;
+    const l = x > 1 ? i - 2 : i;
+    const r = x < w - 2 ? i + 2 : i;
+    const u = i >= 2 * w ? i - 2 * w : i;
+    const d = i + 2 * w < n ? i + 2 * w : i;
+    need(l); need(r); need(u); need(d);
+    let most = 0;
+    for (let c = 0; c < 3; c++) most = Math.max(most, Math.abs(px[l * 4 + c] - px[r * 4 + c]), Math.abs(px[u * 4 + c] - px[d * 4 + c]));
+    step[i] = most;
+  }
+  const flood = (max: number) => {
+    const rough = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (!open[i] || step[i] > max) rough[i] = 1;
+    // nicht durch eine Lücke in der Kante, und am Ende zurück bis an die Kante (3 Pixel daneben merkt man sie schon)
+    const mask = floodBackground(w, h, edge, morph(rough, w, h, 1, false), 0);
+    const near = morph(mask, w, h, 4, false);
+    for (let i = 0; i < n; i++) if (near[i] && open[i]) mask[i] = 1;
+    // Krümel, die am Rand stehen bleiben (Bildrauschen)
+    const opened = morph(morph(mask, w, h, 3, false), w, h, 3, true);
+    for (let i = 0; i < n; i++) if (opened[i] && open[i]) mask[i] = 1;
+    return mask;
+  };
+  let mask = flood(SMOOTH_WIDE);
+  let own = 0;
+  let alike = 0;
+  for (let i = 0; i < n; i++)
+    if (!mask[i]) {
+      own++;
+      if (diff[i] <= tol) alike++;
+    }
+  if (alike >= own * SMOOTH_ALIKE) mask = flood(SMOOTH_STEP);
+  const sharp = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (step[i] > SMOOTH_STEP) sharp[i] = 1;
+  const close = morph(sharp, w, h, 2, false);
+  const list = new Int32Array(n);
+  const rim = border(mask, 0, w, h, list);
+  let fades = 0;
+  for (let k = 0; k < rim; k++) if (!close[list[k]]) fades++;
+  return fades > rim * SMOOTH_FADE ? null : mask;
+}
+
 /** höchstens `max` auseinander (in beide Richtungen) */
 const within = (d: number, max: number) => d <= max && d >= -max;
 
@@ -681,11 +737,14 @@ function peelShoeShadow(w: number, h: number, isBg: Uint8Array, bg: Float32Array
 const UNDER_K = 0.42;
 const UNDER_TINT = 16;
 const UNDER_COLOUR = 30;
-/** so hoch darf der Rest höchstens sein (Anteil der Schuhhöhe), so breit (px) ist der Übergang zur Sohle */
+/** so hoch darf der Rest höchstens sein (Anteil der Schuhhöhe, höchstens das 1,5-Fache der höchsten Spalte), so breit (px) ist der Übergang zur Sohle */
 const UNDER_MAX = 0.1;
+const UNDER_TALL = 1.5;
 const UNDER_EDGE = 4;
 /** auf so viel der Breite muss die Sohle unten dunkel oder farbig sein, so wenig vom Schuh darf selbst wie Boden aussehen */
 const UNDER_SOLE = 0.6;
+/** …und auf so viel der Breite ganz ohne Rest darunter */
+const UNDER_SOLID = 0.4;
 const UNDER_LOOKALIKE = 0.12;
 /** neben dem Schuh wird nur geräumt, wenn er selbst gar nichts Helles hat (sonst ist es die Seite einer hellen Sohle) */
 const UNDER_DARK_ONLY = 0.02;
@@ -694,6 +753,11 @@ const UNDER_BESIDE = 0.8;
 /** ein Zehntel davon ist so hell (Anteil vom Grund): die beleuchtete Seite einer grauen Sohle ist überall dunkler */
 const UNDER_BRIGHT = 0.72;
 const UNDER_BRIGHT_SHARE = 0.1;
+/** so hell ist es sicher Boden; dunkler darf es kaum farbig sein (graue und fliederfarbene Sohlen, Davin: nichts vom Schuh) */
+const UNDER_SURE = 0.85;
+const UNDER_PALE = 8;
+/** …und eine Fläche, deren Helligkeit weniger als so viel schwankt, ist kein Schatten */
+const UNDER_FLAT = 0.05;
 /** so genau (px) muss die dunkle Sohle daneben weitergehen, sonst wäre es eine weiße Zwischensohle */
 const UNDER_JOINT = 5;
 /** vor flachen Absätzen: so breit höchstens (Anteil der Schuhbreite), so dick der dunkle Strich am Boden, so langsam wird es heller */
@@ -702,6 +766,14 @@ const UNDER_LINE = 14;
 const UNDER_LINE_K = 0.5;
 const UNDER_FADE = 24;
 
+/** wie farbig gegenüber dem Grund bei Helligkeit k */
+function colourAt(px: Float32Array, plane: Float32Array, i: number, k: number): number {
+  const r = px[i * 4] - k * plane[i * 3];
+  const g = px[i * 4 + 1] - k * plane[i * 3 + 1];
+  const b = px[i * 4 + 2] - k * plane[i * 3 + 2];
+  return Math.max(r, g, b) - Math.min(r, g, b);
+}
+
 /**
  * Unter einer dunklen oder farbigen Sohle ist alles Helle, Graue nur noch Boden: Wo die Sohle vorne hochgeht oder der flache
  * Absatz beginnt, liegt zwischen ihr und dem Schatten oft ein heller Keil (Davin 27.12.). peelShoeShadow hält ihn für den
@@ -709,20 +781,23 @@ const UNDER_FADE = 24;
  */
 function clearUnderSole(w: number, h: number, isBg: Uint8Array, plane: Float32Array, { px, need }: Blur, top: number, bottom: number) {
   const height = bottom - top + 1;
-  const maxUp = Math.max(4, Math.round(height * UNDER_MAX));
+  // zwei Schuhe übereinander (von oben fotografiert): gemessen wird nur einer, ein hoher Absatzschuh ist in keiner Spalte ganz hoch
+  let tall = 0;
+  for (let x = 0; x < w; x++) {
+    let y = bottom;
+    while (y > top && isBg[y * w + x]) y--;
+    const from = y;
+    while (y > top && !isBg[y * w + x]) y--;
+    tall = Math.max(tall, from - y);
+  }
+  const maxUp = Math.max(4, Math.round(Math.min(height, tall * UNDER_TALL) * UNDER_MAX));
   const low = Math.max(1, Math.round(bottom - height * SOLE_SPUR_ZONE));
   const lum = (i: number) => {
     need(i);
     return px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2];
   };
   const share = (i: number) => lum(i) / (plane[i * 3] + plane[i * 3 + 1] + plane[i * 3 + 2] + 1);
-  /** wie farbig gegenüber dem Grund */
-  const colour = (i: number, k: number) => {
-    const r = px[i * 4] - k * plane[i * 3];
-    const g = px[i * 4 + 1] - k * plane[i * 3 + 1];
-    const b = px[i * 4 + 2] - k * plane[i * 3 + 2];
-    return Math.max(r, g, b) - Math.min(r, g, b);
-  };
+  const colour = (i: number, k: number) => colourAt(px, plane, i, k);
   const ground = (i: number) => {
     const k = share(i);
     return k >= UNDER_K && k <= REST_MAX && colour(i, k) <= UNDER_TINT;
@@ -742,6 +817,7 @@ function clearUnderSole(w: number, h: number, isBg: Uint8Array, plane: Float32Ar
   const loose: [number, number, number][] = [];
   let columns = 0;
   let solid = 0;
+  let near = 0;
   for (let x = 0; x < w; x++) {
     for (let y = bottom; ; ) {
       while (y >= low && isBg[y * w + x]) y--;
@@ -764,10 +840,11 @@ function clearUnderSole(w: number, h: number, isBg: Uint8Array, plane: Float32Ar
       if (to === end && end >= low) kind[x] = 2;
       else for (let k = 0; k < UNDER_EDGE && to - k >= top; k++) if (sole((to - k) * w + x)) kind[x] = 1;
       if (kind[x] === 1 && count[x] < 3) solid++;
+      if (kind[x] === 1 && count[x] <= maxUp) near++;
       break;
     }
   }
-  if (!columns || solid < columns * UNDER_SOLE) return null;
+  if (!columns || solid < columns * UNDER_SOLID || near < columns * UNDER_SOLE) return null;
   let own = 0;
   let same = 0;
   for (let y = top; y <= bottom; y += 4)
@@ -779,13 +856,27 @@ function clearUnderSole(w: number, h: number, isBg: Uint8Array, plane: Float32Ar
   let beside = 0;
   for (let x = 0; x < w; x++) if (kind[x] === 2) beside += count[x];
   const darkOnly = same - beside / 16 <= own * UNDER_DARK_ONLY;
+  /** heller Boden: ab `least` nur ohne Farbe */
+  const bright = (i: number, k: number, least: number) => k >= UNDER_SURE || (k >= least && colour(i, k) <= UNDER_PALE);
   /** Spalten räumen, wenn das Stück heller Boden ist (ohne die untersten Pixel, dort mischt sich die Kante mit dem Grund) */
-  const clear = (from: number, to: number) => {
-    let bright = 0;
+  const clear = (from: number, to: number, least = UNDER_BRIGHT) => {
+    let light = 0;
     let inner = 0;
+    let most = 0;
+    let sum = 0;
+    let squares = 0;
     for (let c = from; c <= to; c++)
-      for (let k = EDGE_PEEL + 1; k < count[c]; k++, inner++) if (share((foot[c] - k) * w + c) >= UNDER_BRIGHT) bright++;
-    if (!inner || bright < inner * UNDER_BRIGHT_SHARE) return;
+      for (let up = EDGE_PEEL + 1; up < count[c]; up++, inner++) {
+        const i = (foot[c] - up) * w + c;
+        const k = share(i);
+        if (bright(i, k, least)) light++;
+        most = Math.max(most, k);
+        sum += k;
+        squares += k * k;
+      }
+    if (!inner || light < inner * UNDER_BRIGHT_SHARE) return;
+    // Schatten läuft aus; eine gleichmäßige Fläche, die nirgends so hell wie der Grund wird, ist eine Seite vom Schuh
+    if (most < UNDER_SURE && squares / inner - (sum / inner) ** 2 < UNDER_FLAT * UNDER_FLAT) return;
     for (let c = from; c <= to; c++) for (let k = 0; k < count[c]; k++) isBg[(foot[c] - k) * w + c] = 1;
   };
   const solidAt = (x: number) => x >= 0 && x < w && kind[x] === 1 && count[x] < 3;
@@ -861,7 +952,7 @@ function clearUnderSole(w: number, h: number, isBg: Uint8Array, plane: Float32Ar
   }
   // hat der Schuh sonst viel Helles, könnte es zu ihm gehören
   if (same - (beside + arch) / 16 > own * UNDER_LOOKALIKE) return null;
-  for (const [from, to] of arches) clear(from, to);
+  for (const [from, to] of arches) clear(from, to, UNDER_SURE);
   return darkOnly ? (i: number) => ground(i) && share(i) >= UNDER_BRIGHT : null;
 }
 
@@ -911,6 +1002,12 @@ function clearArches(data: Uint8Array, w: number, h: number, isBg: Uint8Array, p
       if (y < top[x]) top[x] = y;
       bottom[x] = y;
     }
+  let first = 0;
+  let last = right.length - 1;
+  while (first < last && right[first] < 0) first++;
+  while (last > first && right[last] < 0) last--;
+  /** ab hier abwärts liegt der Boden, darüber ist ein schmaler dunkler Strich eine Schlaufe */
+  const low = last - (last - first + 1) * SOLE_SPUR_ZONE;
   const seen = new Uint8Array(n);
   const area = new Int32Array(n);
   const lum = (i: number) => px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2];
@@ -918,6 +1015,7 @@ function clearArches(data: Uint8Array, w: number, h: number, isBg: Uint8Array, p
   const share = (i: number) => lum(i) / Math.max(1, plane[i * 3] + plane[i * 3 + 1] + plane[i * 3 + 2]);
   /** Kommt unter der Fläche nur noch weicher Schatten und dann der schmale schwarze Strich auf dem Boden? */
   const onLine = (x: number, to: number) => {
+    if (to < low) return false;
     let i = (to + 1) * w + x;
     let fade = 0;
     for (; i < n && look[i] && !isBg[i]; i += w) fade++;
@@ -957,7 +1055,14 @@ function clearArches(data: Uint8Array, w: number, h: number, isBg: Uint8Array, p
     const sides = [...rows].filter(([y, [from, to]]) => left[y] < from && right[y] > to).length;
     if (sides < rows.size * ARCH_FITS) continue;
     let bright = 0;
-    for (let k = 0; k < size; k++) bright += share(area[k]);
+    let colour = 0;
+    for (let k = 0; k < size; k++) {
+      const s = share(area[k]);
+      bright += s;
+      colour += colourAt(px, plane, area[k], s);
+    }
+    // grau und farbig: die helle Kante einer Sohle
+    if (bright < size * UNDER_SURE && colour > size * UNDER_PALE) continue;
     let dark = 0;
     let open = 0;
     let line = 0;
@@ -1061,7 +1166,13 @@ export function keyOutBackground(img: Rgba, tol = TOLERANCE, shoes = false): Rgb
     // Deutlich andersfarbiges Teil (z. B. brauner Mantel auf hellem Verlauf)? Dann geht nichts vom Teil verloren.
     const contrast = itemContrast(w * h, careful, diff);
     const lost = countItem(careful) - countItem(isBg);
-    if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) return done(softKey(data, w, h, edge, bgPlane, blur));
+    if (contrast < CLEAR_CONTRAST && lost > countItem(careful) * 0.01) {
+      const soft = softKey(data, w, h, edge, bgPlane, blur);
+      // Schuhe: Der grobe Weg ließ einen hellen Rand, die Fläche am Absatz und den Schatten stehen (Davin 27.12.)
+      const smooth = shoes && soft ? floodSmooth(w, h, edge, isBg, diff, used, blur) : null;
+      if (!smooth) return done(soft);
+      isBg.set(smooth);
+    }
   }
   // Schuhe: nur Schlaufen (ringsum schmal), kein weißes Etikett auf der Zunge
   const holes = dropHoles(w, h, isBg, diff, used, shoes ? { ...HOLE_WIDE, thin: HOLE_THIN_SHOES } : HOLE_WIDE);

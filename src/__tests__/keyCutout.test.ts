@@ -582,6 +582,63 @@ describe('Davin 27.12.: „dass immer so alles ausgeschnitten wird, dass kein Ra
     for (const x of [100, 200, 290]) expect(white(x, toe(x) - 16)).toBe(255);
   });
 
+  // Nachgebaut nach zwei Originalfotos in voller Größe (die Fotos selbst gehören dem Shop und liegen nicht im Projekt)
+  type Rgb = [number, number, number];
+  const seeColour = (paint: (x: number, y: number) => Rgb | null, left: number, top: number) => {
+    const cut = keyOutBackground(image(400, 400, (x, y) => paint(x, y) ?? [GROUND, GROUND, GROUND]), undefined, true)!;
+    return { cut, alpha: (x: number, y: number) => cut.data[((y - top + 1) * cut.width + (x - left + 1)) * 4 + 3] };
+  };
+
+  it('cremefarbener Pumps auf unruhigem Verlauf: kein heller Rand, die Fläche am Absatz ist leer, der Schuh ganz', () => {
+    // wellige Helligkeit im Grund, rund um den Schuh etwas dunkler, unten schließt der Schatten die Fläche ab
+    const ground = (x: number, y: number) => {
+      const near = Math.max(0, 1 - Math.hypot(Math.max(60 - x, 0, x - 340), Math.max(120 - y, 0, y - 320)) / 40);
+      return Math.round(232 + 8 * Math.sin((x + y) / 28) * (1 - near) - 10 * near);
+    };
+    const { cut, alpha } = seeColour(
+      (x, y) => {
+        const g = ground(x, y);
+        if (box(x, y, 60, 318, 345, 324)) return [g - 45, g - 45, g - 45];
+        if (box(x, y, 60, 300, 80, 320) || box(x, y, 200, 296, 340, 320)) return [30, 30, 30];
+        return box(x, y, 60, 120, 82, 320) || box(x, y, 60, 120, 260, 200) || box(x, y, 200, 190, 340, 320) ? [222, 216, 202] : [g, g, g];
+      },
+      60,
+      120,
+    );
+    expect([cut.width, cut.height]).toEqual([282, 201]);
+    expect(alpha(140, 270)).toBe(0);
+    for (const [x, y] of [[70, 250], [150, 160], [250, 225], [330, 225], [280, 308]]) expect(alpha(x, y)).toBe(255);
+  });
+
+  it('eine leicht getönte graue Sohle über einer dunklen Kante bleibt (sie ist kein Durchblick auf den Boden)', () => {
+    const { alpha } = seeColour(
+      (x, y) => {
+        if (!box(x, y, 80, 180, 320, 292)) return null;
+        if (!box(x, y, 130, 260, 220, 286)) return [25, 25, 25];
+        const fade = Math.max(0, y - 272) * 7;
+        return [186 - fade, 178 - fade, 172 - fade];
+      },
+      80,
+      180,
+    );
+    expect(alpha(170, 268)).toBe(255);
+    expect(alpha(170, 280)).toBe(255);
+  });
+
+  it('eine helle, leicht fliederfarbene Sohlenkante unter der hochgezogenen Spitze bleibt', () => {
+    const { alpha } = seeColour(
+      (x, y) => {
+        if (!box(x, y, 80, 90, 320, 292)) return null;
+        if (y < toe(x)) return [25, 25, 25];
+        const v = 172 + ((x >> 2) % 3) * 9;
+        return y >= 289 ? [125, 125, 125] : [v + 2, v - 6, v + 8];
+      },
+      80,
+      90,
+    );
+    for (const x of [300, 310]) expect(alpha(x, 281)).toBe(255);
+  });
+
   it('Kleidung: der kleine Aufhänger am Bund ist innen leer, das weiße Etikett darunter bleibt', () => {
     const alpha = see(
       (x, y) => {
