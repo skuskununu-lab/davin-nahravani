@@ -14,7 +14,7 @@ const SHOES =
   /schuh(e|en)?\b|\bshoes?\b|slip.?ons?\b|\bslippers?\b|sneaker|\btrainers\b|\bboots?\b(?![ -]?cut)|\bbooties\b|stiefel|loafer|mokassin|moccasin|\bmules?\b|\bsandal(s|en?|etten?)?\b|pantolette|espadrille|\b(derbys|derbies|oxfords|brogues|pumps|heels|flats|ballerinas|clogs|flip.?flops)\b|slingback|mary.?janes?\b|footwear/i;
 // Schuh-Suchen liefern manchmal Zubehör (z. B. Wildleder-Handschuhe) – das sind keine Schuhe („Blazer“ heißt ein Nike-Schuh)
 const NOT_SHOES =
-  /handschuh|glove|socke|\bsocks?\b|schnürsenkel|shoelace|einlegesohle|insole|schuhcreme|schuhpflege|shoe ?care|schuhspanner|shoe ?tree|schuhanzieher|shoe ?horn|t-?shirt|\bshirt|hemd|\bhose\b|trousers|\bjacke|jacket|mütze|tasche|\bbag\b|pullover|sweater|hoodie|cardigan|mantel\b|bluse\b|kleid\b/i;
+  /handschuh|glove|socke|\bsocks?\b|schnürsenkel|shoelace|einlegesohle|insole|schuhcreme|schuhpflege|shoe ?care|schuhspanner|shoe ?tree|schuhanzieher|shoe ?horn|t-?shirt|\bshirt|hemd|\bhose\b|trousers|\bjacke|jacket|mütze|tasche|bag\b|\btote\b|\bclutch\b|\bpurse\b|backpack|rucksack|\bwallet\b|geldbörse|portemonnaie|pullover|sweater|hoodie|cardigan|mantel\b|bluse\b|kleid\b/i;
 const SKIRT = `${SKIRT_WORD.source}|skirt`;
 /** Jeans als Hose – Jeansjacke und Jeanshemd sind keine (Fund vom 24.12.: sie flogen alle raus) */
 const JEANS = /(?<!(?:hemd|shirt|bluse|jacke|jacket)[ -])jeans(?![ -]?(?:hemd|shirt|bluse|top\b|jacke|jacket|blouson|blazer|mantel|weste|hoodie))/;
@@ -32,15 +32,15 @@ const WRONG_KIND: Partial<Record<Slot, RegExp>> = {
   shoes: NOT_SHOES,
   // deutsche Wörter auch am Wortende (z. B. „Chinohose“, „Strickjacke“, „Minirock“)
   outer: new RegExp(
-    `hosen?\\b|trousers|\\bpants?\\b|${JEANS.source}|shorts|${SKIRT}|t-?shirt|\\btop\\b|long.?sleeve(?!.*(?:jacket|coat))|(?<!über)hemd\\b|pullover|socke|\\bsocks?\\b|mütze|tasche(?!n?[ -]?(?:weste|jacke))|\\bbag\\b|gürtel|\\bbelt\\b`,
+    `hosen?\\b|trousers|\\bpants?\\b|${JEANS.source}|shorts|${SKIRT}|t-?shirt|\\btop\\b|long.?sleeve(?!.*(?:jacket|coat))|(?<!über)hemd\\b|pullover|socke|\\bsocks?\\b|mütze|tasche(?!n?[ -]?(?:weste|jacke))|bag\\b|gürtel|\\bbelt\\b`,
     'i',
   ),
   top: new RegExp(
-    `hosen?\\b|trousers|\\bpants?\\b|${JEANS.source}|shorts|${SKIRT}|mantel\\b|\\bcoat\\b|blazer|parka|trench|(leder|daunen|stepp|bomber|regen|winter|jeans[ -]?)jacke\\b|socke|\\bsocks?\\b|tasche|\\bbag\\b|gürtel|\\bbelt\\b`,
+    `hosen?\\b|trousers|\\bpants?\\b|${JEANS.source}|shorts|${SKIRT}|mantel\\b|\\bcoat\\b|blazer|parka|trench|(leder|daunen|stepp|bomber|regen|winter|jeans[ -]?)jacke\\b|socke|\\bsocks?\\b|tasche|bag\\b|gürtel|\\bbelt\\b`,
     'i',
   ),
   bottom:
-    /jacke\b|jacket|mantel\b|\bcoat\b|blazer|shirt\b|hemd\b|bluse\b|pullover|sweater|hoodie|strick(?!hose|rock)|socke|\bsocks?\b|tasche|\bbag\b|gürtel|\bbelt\b/i,
+    /jacke\b|jacket|mantel\b|\bcoat\b|blazer|shirt\b|hemd\b|bluse\b|pullover|sweater|hoodie|strick(?!hose|rock)|socke|\bsocks?\b|tasche|bag\b|gürtel|\bbelt\b/i,
 };
 /** dasselbe für einzelne Arten: Zubehör zum Zubehör (Etui, Kästchen …) und Kleidung „mit Gürtel“ */
 const WRONG_TYPE: Partial<Record<GarmentType, RegExp>> = {

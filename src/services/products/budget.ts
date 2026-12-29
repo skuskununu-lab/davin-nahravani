@@ -38,14 +38,25 @@ export const isFine = (type: GarmentType): boolean => BIG_TYPES.includes(type);
 /** auch knapp darüber keine billige Uhr: so viel wie bei 15.000 € (s. watchFloor) */
 const BIG_FROM = 1500;
 
-/** Preisrahmen des Accessoires, das bei sehr hohen Budgets den Rest trägt (null = normales Budget oder normales Teil) */
+/**
+ * Preisrahmen des Accessoires, das bei sehr hohen Budgets den Rest trägt (null = normales Budget oder normales Teil).
+ * `clothes` = was sonst gekauft wird: ohne Mantel oder Jacke muss die Uhr mehr tragen
+ */
 export function bigPiece(
   type: GarmentType,
   max: number | null | undefined,
+  clothes: Slot[] = ['outer'],
 ): { min: number; aim: number; max: number } | null {
   if (!max || max <= CLOTHES_MAX || !isFine(type)) return null;
   const aim = Math.max(BIG_FROM, Math.round((max - CLOTHES_MAX) * BUDGET_AIM));
-  return { min: Math.max(BIG_FROM, Math.round(aim * 0.8)), aim, max: Math.floor(Math.max(max * 0.5, max - CLOTHES_MAX * 0.8)) };
+  const min = Math.max(BIG_FROM, Math.round(aim * 0.8));
+  const rest = clothes.reduce((sum, s) => sum + restFloor(s, clothes, CLOTHES_MAX), 0);
+  const missing = roundUp(max * BUDGET_LOWEST - rest);
+  if (!clothes.includes('outer') && missing > min) {
+    const others = clothes.reduce((sum, s) => sum + restPart(s, clothes, CLOTHES_MAX), 0);
+    return { min: missing, aim: Math.round((max - others) * BUDGET_AIM), max: max - rest };
+  }
+  return { min, aim, max: Math.floor(Math.max(max * 0.5, max - CLOTHES_MAX * 0.8)) };
 }
 
 /** ab hier zählt ein Preis nur noch bei Häusern und Stoffen, die wirklich so teuer sind (s. luxuryHouses.ts) */
@@ -121,8 +132,31 @@ const TOP_PRICE: Record<Slot, number> = { outer: Infinity, top: 5000, bottom: 22
  */
 function slotPart(slot: Slot, slots: Slot[], amount: number): number {
   if (!slots.includes('outer')) return evenPart(slot, slots, amount);
-  const part = (s: Slot) => Math.min(TOP_PRICE[s], evenPart(s, slots, amount));
-  return slot === 'outer' ? amount - slots.filter((s) => s !== 'outer').reduce((sum, s) => sum + part(s), 0) : part(slot);
+  if (slot !== 'outer') return restPart(slot, slots, amount);
+  return amount - slots.filter((s) => s !== 'outer').reduce((sum, s) => sum + restPart(s, slots, amount), 0);
+}
+
+/** Anteil von Oberteil, Hose, Schuhen: nie mehr, als sie wirklich kosten */
+const restPart = (slot: Slot, slots: Slot[], amount: number) => Math.min(TOP_PRICE[slot], evenPart(slot, slots, amount));
+
+const ROUND = 500;
+const roundUp = (v: number) => Math.ceil(v / ROUND) * ROUND;
+const roundDown = (v: number) => (v < 1000 ? Math.floor(v) : Math.floor(v / ROUND) * ROUND);
+/** ihr Mindestpreis bei sehr hohen Budgets */
+const restFloor = (slot: Slot, slots: Slot[], amount: number) => roundDown(restPart(slot, slots, amount) * BUDGET_GOOD * 0.8);
+
+/**
+ * Mindestpreise über CLOTHES_MAX (Davin 28.12.): zusammen kosten alle Teile immer mindestens 70 % vom Budget, die Uhr
+ * (`carried`) zählt mit. Vorher waren es oft nur 40 %, dann passte höchstens ein Outfit. Was Oberteil, Hose und Schuhe
+ * nicht kosten können, trägt der Mantel; Uhr oder nicht, sie bekommen gleich viel.
+ */
+function highFloor(slot: Slot, slots: Slot[], max: number, carried: boolean): number {
+  const amount = clothesPart(max, carried);
+  if (slot !== 'outer') return restFloor(slot, slots, amount);
+  const others = slots.filter((s) => s !== 'outer').reduce((sum, s) => sum + restFloor(s, slots, amount), 0);
+  const watch = carried ? bigPiece('watch', max)!.min : 0;
+  // trägt eine sehr teure Uhr fast alles, bleibt der Mantel trotzdem in der Preisklasse
+  return Math.max(roundUp(max * BUDGET_LOWEST - others - watch), roundDown(evenPart(slot, slots, amount) * BUDGET_GOOD * 0.5));
 }
 
 /** was Kleidung und Schuhe tragen: über CLOTHES_MAX nur dann das ganze Budget, wenn keine Uhr und kein Schmuck dabei ist */
@@ -136,12 +170,13 @@ function partFloor(slot: Slot, slots: Slot[], amount: number | null | undefined,
 
 /**
  * Mindestpreis, mit dem zuerst gesucht wird (die Summe prüft fitToBudget). Bis 24.12. war es nur der halbe Anteil: oft lag
- * das Outfit dann unter 70 % vom Budget und wurde nicht gezeigt. Trägt die Uhr das Budget (`carried`), reicht über
- * CLOTHES_MAX der halbe Anteil.
+ * das Outfit dann unter 70 % vom Budget und wurde nicht gezeigt. Sehr hohe Budgets: s. highFloor
  */
 export function slotFloor(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'maxBudget'>, carried = false): number | null {
   const max = req.maxBudget ?? 0;
-  if (carried) return partFloor(slot, slots, clothesPart(max, carried), max > CLOTHES_MAX ? 0.5 : 0.8);
+  // (ohne Mantel und ohne Uhr müssen Oberteil, Hose und Schuhe das ganze Budget unter sich aufteilen)
+  if (max > CLOTHES_MAX && (carried || slots.includes('outer'))) return highFloor(slot, slots, max, carried);
+  if (carried) return partFloor(slot, slots, max, 0.8);
   const even = partFloor(slot, slots, max, 0.8);
   if (!even) return null;
   const part = slotPart(slot, slots, max);
@@ -167,10 +202,10 @@ export function classFloor(slot: Slot, req: Pick<OutfitRequest, 'maxBudget' | 'm
 
 /** Wunschpreis für ein Teil: kosten alle Teile ungefähr so viel, liegt das Outfit knapp unter dem Budget */
 export function slotAim(slot: Slot, slots: Slot[], req: Pick<OutfitRequest, 'maxBudget'>, carried = false): number | null {
-  const part = carried ? evenPart : slotPart;
-  return req.maxBudget && req.maxBudget > 0
-    ? Math.round(part(slot, slots, clothesPart(req.maxBudget, carried)) * BUDGET_AIM)
-    : null;
+  const max = req.maxBudget;
+  if (!max || max <= 0) return null;
+  const part = !carried ? slotPart : max <= CLOTHES_MAX ? evenPart : slot === 'outer' ? slotPart : restPart;
+  return Math.round(part(slot, slots, clothesPart(max, carried)) * BUDGET_AIM);
 }
 
 /** Faire Aufteilung des Gesamtbudgets ohne Spielraum (für Hinweise an die KI). */

@@ -45,9 +45,9 @@ export function watchFloor(req: Pick<OutfitRequest, 'maxBudget' | 'budget'>): nu
   return req.budget === 'luxury' ? 1500 : null;
 }
 
-/** Zubehör, das Uhren-Suchen mitliefern (Armband, Uhrenbox, Wanduhr …), Smartwatches und Nachbauten */
+/** Zubehör, das Uhren-Suchen mitliefern (Armband, Uhrenbox, Wanduhr …), Smartwatches, Nachbauten und umgebaute Uhren */
 export const NOT_A_WATCH =
-  /uhren?(?:arm)?band\b|ersatz(?:arm)?band|watch\s?(?:strap|band|box|case|roll|winder|stand)|uhren(?:box|beweger|etui|kasten|rolle|ständer|halter)|wanduhr|taschenuhr|tischuhr|standuhr|wecker|pocket\s?watch|wall\s?clock|\bclock\b|smart\s?watch|apple\s?watch|fitness|garmin|replica|replik|hommage|homage|spielzeug/i;
+  /uhren?(?:arm)?band\b|ersatz(?:arm)?band|watch\s?(?:strap|band|box|case|roll|winder|stand)|uhren(?:box|beweger|etui|kasten|rolle|ständer|halter)|wanduhr|taschenuhr|tischuhr|standuhr|wecker|pocket\s?watch|wall\s?clock|\bclock\b|smart\s?watch|apple\s?watch|fitness|garmin|replica|replik|hommage|homage|spielzeug|umgebaut|umbau\b|after.?market|\bcustom(?:i[sz]ed|.?made)?\b|\bmodified\b|\bmodded\b|seiko\s?mod\b|iced.?out|bust.?down/i;
 
 /** Hinweis für die KI – nur wenn eine Uhr erlaubt ist */
 export function watchHint(req: WatchRequest, message = ''): string {

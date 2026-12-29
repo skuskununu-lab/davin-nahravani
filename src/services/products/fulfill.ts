@@ -40,8 +40,8 @@ import { mixBrands } from './variety';
 import { watchCap, watchFloor } from './watches';
 import {
   isAngledFallback,
-  priceFloorStep,
-  priceStep,
+  searchMax,
+  searchMin,
   ProductSourceError,
   TURNED,
   turnOf,
@@ -307,9 +307,10 @@ export function normalizePieces(
   const clothes = buySlots.filter((s) => !bigPiece(bySlot.get(s)!.type, max));
   const carried = [...bySlot.values()].some((p) => isFine(p.type)) || (!!max && max > CLOTHES_MAX && ownSlots.has('accessory'));
   const tight = !!max && max <= WISH_TIGHT && [...bySlot.values()].some((p) => p.must);
+  const high = !!max && max > CLOTHES_MAX;
   const pieces: PlanPiece[] = [...bySlot.values()].map((piece) => {
     const watch = piece.type === 'watch';
-    const big = bigPiece(piece.type, max);
+    const big = bigPiece(piece.type, max, clothes);
     const lowest = classFloor(piece.slot, ctx.request);
     const share = slotCap(piece.slot, buySlots, ctx.request, carried);
     const caps = [
@@ -324,7 +325,7 @@ export function normalizePieces(
       ? big.min
       : watch
         ? watchFloor(ctx.request)
-        : piece.must || tight
+        : (piece.must && !(high && piece.slot === 'outer')) || tight
           ? null
           : slotFloor(piece.slot, clothes, ctx.request, carried);
     const aim = big ? big.aim : watch ? null : slotAim(piece.slot, clothes, ctx.request, carried);
@@ -335,6 +336,7 @@ export function normalizePieces(
       maxPrice,
       minPrice: [minPrice, lowest].find((v) => v && (!maxPrice || v < maxPrice)) ?? null,
       aimPrice: aim && maxPrice ? Math.min(aim, maxPrice) : aim,
+      ...(high ? { exactPrice: true } : {}),
     };
   });
   own.forEach((p) =>
@@ -356,6 +358,7 @@ const queryFor = (piece: PlanPiece, text: string, request: OutfitRequest): Produ
   text,
   maxPrice: piece.maxPrice,
   minPrice: piece.minPrice ?? null,
+  ...(piece.exactPrice ? { exactPrice: true } : {}),
   tier: request.budget,
   styles: request.styles,
   limit: 30,
@@ -415,12 +418,16 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   };
   // Sehr hohes Budget: Uhr oder Schmuck tragen in jedem Outfit den großen Teil – ohne Mehrkosten (Davin 22.12. abends):
   // alle Outfits teilen sich EINE Suche danach, dafür teilen sich je zwei Outfits zwei Kleidungs-Suchen.
+  const dear = !!request.maxBudget && request.maxBudget > CLOTHES_MAX;
   const isBig = (p: PlanPiece) => !p.ownItemId && !!bigPiece(p.type, request.maxBudget);
   const bigPieces = normalized.flatMap(({ pieces }) => pieces.filter(isBig));
   const lead = bigPieces.find((p) => p.type === 'watch') ?? bigPieces[0];
   if (lead)
     normalized.forEach((look) => {
-      if (!look.pieces.some((p) => isBig(p) || p.wished)) look.pieces = [...look.pieces.filter((p) => p.slot !== 'accessory'), lead];
+      if (look.pieces.some((p) => isBig(p) || p.wished)) return;
+      // (neu verteilen: mit Uhr bleibt weniger für den Mantel)
+      const clothes = look.plan.pieces.filter((p) => GARMENTS[p?.type]?.slot !== 'accessory');
+      look.pieces = normalizePieces({ ...look.plan, pieces: [...clothes, lead] }, ctx);
     });
 
   // gleiche Suchen nur einmal ausführen (spart Guthaben, Davin 21.12.: ca. 10 statt 13 Suchen):
@@ -428,8 +435,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   // (Channel3 bekommt ohnehin nur die Preisstufe; genau gefiltert wird danach je Teil)
   const ownKey = (p: PlanPiece) =>
     `${request.gender}|${p.slot}|${p.type}|${p.query.trim().toLowerCase().replace(/\s+/g, ' ')}|${
-      p.maxPrice ? (priceStep(p.maxPrice) ?? p.maxPrice) : ''
-    }|${p.minPrice ? (priceFloorStep(p.minPrice) ?? '') : ''}`;
+      searchMax(p) ?? p.maxPrice ?? ''
+    }|${searchMin(p) ?? ''}`;
   const shared = new Map(
     (lead ? similarSearches(normalized.map((look) => look.pieces.filter((p) => !p.ownItemId && !isBig(p)))) : [])
       .slice(0, SHARED_SEARCHES)
@@ -566,9 +573,11 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   };
   /** Suche mit einfacherem Text ab der untersten Grenze der Preisklasse (dieselbe nie zweimal) */
   const simpleSearches = new Map<string, Promise<Product[]>>();
+  const halfPrice = ({ slot, minPrice }: PlanPiece) => Math.max(classFloor(slot, request) ?? 0, Math.round((minPrice ?? 0) / 2));
   const searchSimple = (piece: PlanPiece, text: string) => {
-    const key = `${piece.type}|${text}|${piece.maxPrice ?? ''}`;
-    const known = simpleSearches.get(key) ?? search({ ...piece, minPrice: classFloor(piece.slot, request) }, text);
+    const minPrice = (piece.exactPrice && halfPrice(piece)) || classFloor(piece.slot, request);
+    const key = `${piece.type}|${text}|${piece.maxPrice ?? ''}|${minPrice ?? ''}`;
+    const known = simpleSearches.get(key) ?? search({ ...piece, minPrice }, text);
     simpleSearches.set(key, known);
     return known;
   };
@@ -580,16 +589,23 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           searchSimple(what, text),
     );
   const searchOne = async (key: string, piece: PlanPiece) => {
+    // Sehr hohes Budget ohne Uhr: der Mantel trägt fast alles, und so teure gibt es manchmal kaum. Darum läuft gleichzeitig eine
+    // Suche ab dem halben Mindestpreis mit: mit teurerem Oberteil reicht das Outfit auch dann an das Budget heran
+    const spare = dear && !lead && piece.slot === 'outer' ? searchSimple(piece, simplerTexts(piece).pop() ?? piece.query) : null;
+    spare?.catch(() => {});
     let found = await search(piece, piece.query);
+    if (spare && otherPieces(found).length < 3) found = [...found, ...(await spare).filter((p) => !found.some((q) => q.id === p.id)).sort((a, b) => b.price - a.price)];
     // nichts nah am Wunschpreis: einmal ab der untersten Grenze der Preisklasse
     // (eine Uhr nicht: lieber keine als eine, die nicht zum Rest passt)
     const wider = { ...piece, minPrice: classFloor(piece.slot, request) };
     const texts = simplerTexts(piece);
+    // sehr hohes Budget: alle weiteren Texte gleichzeitig (gibt es nur wenige so teure Teile, sucht topUp nach)
+    if (!found.length && piece.exactPrice) found = interleave(await Promise.all(moreSearches(piece).map((next) => next())));
     if (!found.length && piece.minPrice && piece.type !== 'watch' && !isBig(piece))
       found = await search(wider, piece.query);
     if (!found.length && isRequired(piece)) {
       // zweiter Versuch mit einfacherem Suchtext, zuletzt nur mit der Art
-      for (const text of texts) if (!found.length) found = await searchSimple(piece, text);
+      for (const text of texts) if (!found.length) found = await searchSimple(wider, text);
     }
     results.set(key, found);
   };
@@ -600,6 +616,7 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
   const caps = shoePieces.map((p) => p.maxPrice).filter((v): v is number => typeof v === 'number' && v > 0);
   const planned = shoePieces.map((p) => p.query.trim().toLowerCase());
   const shoeWish = shoePieces.find((p) => p.must)?.must;
+  const dearShoes = shoePieces.find((p) => p.exactPrice);
   const general = shoeKinds(request)
     .filter(([type]) => (shoeWish?.type ? shoeWish.type === type : !isExcluded(type, request)))
     .map(([type, text]): [GarmentType, string] => [type, shopText(request.gender, text)]);
@@ -629,7 +646,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
             type,
             query: '',
             maxPrice: extraCap,
-            minPrice: classFloor('shoes', request),
+            minPrice: dearShoes ? dearShoes.minPrice : classFloor('shoes', request),
+            exactPrice: !!dearShoes,
             ownItemId: null,
             must: shoeWish,
           },
@@ -789,7 +807,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
     const topUps = new Map<Slot, Promise<unknown>>();
     const topUp = () => {
       if (!showsEarly || searchFailed || allShown()) return;
-      required.forEach((slot) => {
+      // sehr hohes Budget: Mantel und Uhr tragen es, ohne drei davon gibt es keine drei Outfits (Davin 28.12.)
+      const carriers: Slot[] = lead ? ['outer', 'accessory'] : dear ? ['outer'] : [];
+      new Set([...required, ...carriers]).forEach((slot) => {
         const keys = [...needed.keys()].filter((k) => slotOf(k) === slot);
         if (slot === 'shoes' || topUps.has(slot) || !keys.length || !keys.every((k) => results.has(k))) return;
         const list = keys.flatMap((k) => results.get(k)!);
@@ -801,6 +821,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         const left = (k: string) => results.get(k)!.filter((p) => verdict.get(p.id) !== null).length;
         const key = keys.sort((a, b) => left(a) - left(b))[0];
         const add = (found: Product[]) => {
+          // kommt die Suche erst nach der Foto-Prüfung an: das geprüfte Foto fehlt an diesen Treffern
+          if (checked) return;
           const fresh = found.filter((p) => !keys.some((k) => results.get(k)!.some((q) => q.id === p.id)));
           results.set(key, [...results.get(key)!, ...fresh]);
         };
@@ -1154,8 +1176,10 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         .flatMap((p) => ({ p, min: classFloor(p.slot, request) ?? 0, max: Math.floor((low.get(p.slot)?.price ?? 0) - over) }))
         .filter(({ min, max }) => max > min)
         .sort((a, b) => b.max - b.min - (a.max - a.min))[0];
-      if (lower) again.set(searchKey(lower.p), { ...lower.p, maxPrice: lower.max });
+      if (lower) again.set(searchKey(lower.p), { ...lower.p, maxPrice: lower.max, minPrice: lower.min });
     });
+    /** wird schon für einen anderen Bereich geprüft: kein Foto zweimal */
+    const asked = new Set<string>();
     await runPooled(
       [...unique.entries()]
         // (Schuhe nicht: ein neuer Treffer hätte kein geprüftes Paar-Foto)
@@ -1172,7 +1196,9 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
           for (const searchNext of moreSearches(piece)) {
             if (near.length) break;
             found = await searchNext();
-            near = await inStock(found.filter((p) => !chosenPhoto.has(p.id)).slice(0, 4));
+            near = found.filter((p) => !chosenPhoto.has(p.id) && !asked.has(p.id)).slice(0, 4);
+            near.forEach((p) => asked.add(p.id));
+            near = await inStock(near);
           }
           // neue Treffer brauchen auch die Foto-Prüfung, sonst dürfen sie nicht ins Outfit
           const verdict = near.length && provider.pickPhotos ? await provider.pickPhotos(near) : null;
@@ -1190,6 +1216,8 @@ export async function fulfillPlans(plans: OutfitPlan[], ctx: FulfillContext): Pr
         }),
       PARALLEL_SEARCHES,
     );
+    // zwei Bereiche können dieselben Treffer bekommen haben: jedes geprüfte Teil zeigt überall genau das geprüfte Foto
+    results.forEach((list, key) => results.set(key, clean(list, true)));
   }
 
   /**

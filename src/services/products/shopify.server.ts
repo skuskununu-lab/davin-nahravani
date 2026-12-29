@@ -13,7 +13,7 @@ import type { GarmentType, Product } from '@/services/types';
 import { isKidsItem, isProductUrl, toProduct, usableImage, type C3Product, type FreshState } from './channel3.server';
 import { SHOPS } from './shopifyShops.server';
 import { kidsSizes, shopSizes } from './sizes';
-import { fromCatalog, priceFloorStep, priceStep, ProductSourceError, type ProductProvider, type ProductQuery } from './types';
+import { fromCatalog, ProductSourceError, searchMax, searchMin, type ProductProvider, type ProductQuery } from './types';
 import { colorsInText } from './userRules';
 
 const ENDPOINT = 'https://catalog.shopify.com/api/ucp/mcp';
@@ -445,8 +445,8 @@ export function shopifyProvider(config: ShopifyConfig): ProductProvider {
     id: 'channel3',
     async search(query) {
       const shoes = query.slot === 'shoes';
-      const max = query.maxPrice && query.maxPrice > 0 ? priceStep(query.maxPrice) : null;
-      const min = query.minPrice && query.minPrice > 0 ? priceFloorStep(query.minPrice) : null;
+      const max = searchMax(query);
+      const min = searchMin(query);
       const colors = [...new Set(colorsInText(query.text ?? '').flatMap((c) => COLORS[c] ?? []))];
       const attributes = [
         ...(query.slot !== 'accessory' && query.slot !== 'head'

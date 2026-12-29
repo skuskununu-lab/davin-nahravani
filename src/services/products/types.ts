@@ -14,6 +14,8 @@ export interface ProductQuery {
   maxPrice?: number | null;
   /** Mindestpreis in € (Davin 21.12.: das Budget wird genutzt – bei 3.000 € keine 30-€-Teile) */
   minPrice?: number | null;
+  /** sehr hohes Budget: mit genau diesen Preisgrenzen suchen, nicht mit den groben Stufen (s. searchMin) */
+  exactPrice?: boolean;
   /** Preisniveau als Hinweis */
   tier?: PriceTier | null;
   styles?: StyleId[];
@@ -159,6 +161,16 @@ export function priceStep(max: number): number | null {
 export function priceFloorStep(min: number): number | null {
   return [...PRICE_STEPS].reverse().find((s) => s <= min) ?? null;
 }
+
+type PriceLimits = Pick<ProductQuery, 'minPrice' | 'maxPrice' | 'exactPrice'>;
+/**
+ * Preisgrenzen, wie sie die Produktsuche bekommt. Bei sehr hohen Budgets sind die Stufen zu grob: aus „ab 8.500 €“ wurde
+ * „ab 6.000 €“, und drei solche Teile reichten zusammen nicht für das Budget (Davin 28.12.)
+ */
+export const searchMin = (q: PriceLimits) =>
+  !q.minPrice || q.minPrice < 0 ? null : q.exactPrice ? q.minPrice : priceFloorStep(q.minPrice);
+export const searchMax = (q: PriceLimits) =>
+  !q.maxPrice || q.maxPrice < 0 ? null : q.exactPrice ? Math.ceil(q.maxPrice / 500) * 500 : priceStep(q.maxPrice);
 
 export const isShopify = (id: string) => id.startsWith('sh-');
 /** Teil, das der Shopify-Katalog nachsieht: erst er nennt alle Fotos, und er erlaubt nur wenige Abfragen. Mit Punkt = der Shop selbst. */

@@ -5,22 +5,15 @@
  */
 import type { Product, Slot } from '@/services/types';
 
-import { priceFloorStep, priceStep, type ProductProvider, type ProductQuery } from './types';
+import { searchMax, searchMin, type ProductProvider, type ProductQuery } from './types';
 
 /** wie fulfillPlans: höchstens so viele Suchen gleichzeitig */
 const PARALLEL = 6;
 
 /** Channel3 bekommt nur die Preisstufe; genau gefiltert wird danach je Teil → gleiche Stufe = dieselbe Suche */
-const topPrice = (q: ProductQuery) => (q.maxPrice ? (priceStep(q.maxPrice) ?? q.maxPrice) : null);
+const topPrice = (q: ProductQuery) => searchMax(q) ?? q.maxPrice ?? null;
 const keyOf = (q: ProductQuery) =>
-  [
-    q.gender,
-    q.slot,
-    q.type,
-    (q.text ?? '').trim().toLowerCase().replace(/\s+/g, ' '),
-    topPrice(q),
-    q.minPrice ? priceFloorStep(q.minPrice) : null,
-  ].join('|');
+  [q.gender, q.slot, q.type, (q.text ?? '').trim().toLowerCase().replace(/\s+/g, ' '), topPrice(q), searchMin(q)].join('|');
 
 export function earlySearches(provider: ProductProvider): {
   provider: ProductProvider;

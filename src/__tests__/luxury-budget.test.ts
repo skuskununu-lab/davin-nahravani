@@ -230,11 +230,14 @@ describe('möglichst nah am Budget (Davin 22.12. abends)', () => {
     expect(out).toHaveLength(1);
     expect(outfitTotal(out[0].items)).toBeLessThanOrEqual(maxBudget);
     expect(outfitTotal(out[0].items)).toBeGreaterThanOrEqual(maxBudget * 0.7);
-    // alle vier Teile beim ersten Mal gefunden, kein zweiter Versuch ohne Mindestpreis
-    expect(asked).toHaveLength(4);
-    // die Mindestpreise reichen zusammen für mehr als die Hälfte, und keiner liegt unter der Preisklasse
-    const lowest = asked.reduce((sum, q) => sum + q.minPrice!, 0);
-    expect(lowest).toBeGreaterThan(maxBudget * 0.55);
+    // alle vier Teile beim ersten Mal gefunden. Nur für den Mantel läuft gleichzeitig eine zweite Suche ab dem halben
+    // Mindestpreis mit (Davin 28.12.), denn so teure Mäntel gibt es manchmal kaum
+    const coats = asked.filter((q) => q.slot === 'outer').map((q) => q.minPrice!);
+    expect(asked).toHaveLength(5);
+    expect(Math.min(...coats)).toBe(Math.max(...coats) / 2);
+    // die Mindestpreise reichen zusammen für 70 % vom Budget, und keiner liegt unter der Preisklasse
+    const lowest = asked.reduce((sum, q) => sum + q.minPrice!, 0) - Math.min(...coats);
+    expect(lowest).toBeGreaterThanOrEqual(maxBudget * 0.7);
     asked.forEach((q) => expect(q.minPrice!).toBeGreaterThanOrEqual(classFloor(q.slot, { maxBudget, maxItemPrice: null })!));
   });
 

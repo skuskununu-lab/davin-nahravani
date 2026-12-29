@@ -22,9 +22,9 @@ import { wrongKind } from './pieceKind';
 import { appSizes, kidsSizes, shopSizes, type ShopSize } from './sizes';
 import {
   photoPrint,
-  priceFloorStep,
-  priceStep,
   ProductSourceError,
+  searchMax,
+  searchMin,
   type ProductProvider,
   type ProductQuery,
 } from './types';
@@ -480,8 +480,8 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
       if (query.slot !== 'accessory' && query.slot !== 'head') {
         filters.gender = query.gender === 'men' ? 'male' : 'female';
       }
-      const step = query.maxPrice && query.maxPrice > 0 ? priceStep(query.maxPrice) : null;
-      const floor = query.minPrice && query.minPrice > 0 ? priceFloorStep(query.minPrice) : null;
+      const step = searchMax(query);
+      const floor = searchMin(query);
       if (step || floor) filters.price = { ...(floor ? { min_price: floor } : {}), ...(step ? { max_price: step } : {}) };
       const body = {
         query: query.text || query.type || query.slot,
