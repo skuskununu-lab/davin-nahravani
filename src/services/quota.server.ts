@@ -24,7 +24,6 @@ import {
   type QuotaState,
 } from '@/services/limits';
 import { clientIp, personOf } from '@/services/person.server';
-import { serverMemory } from '@/services/serverMemory.server';
 import { upstashResults } from '@/services/upstash.server';
 
 const TIMEOUT_MS = 1_500;
@@ -34,7 +33,7 @@ const ttl = (key: string) => String(DAY_S * (key.includes(':ip:') ? 2 : 35));
 const KINDS: QuotaKind[] = ['outfits', 'model'];
 
 /** Zähler ohne Upstash (nur dieser Server, bis zum neuen Monat) */
-const memory = serverMemory('quota', () => ({ month: '', counts: new Map<string, number>() }));
+const memory = { month: '', counts: new Map<string, number>() };
 
 export function resetQuotaMemory(): void {
   memory.month = '';

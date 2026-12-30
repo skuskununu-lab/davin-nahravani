@@ -13,7 +13,6 @@ import { centsFor, CHANNEL3_CENTS, CHANNEL3_FREE, SEARCH_CENTS, SEARCHES_FREE } 
 import { hashOf } from '@/services/inbox.server';
 import { AI_DAY_CENTS, OUTAGE_CENTS, quotaMonth, RESERVE_CENTS } from '@/services/limits';
 import { scope, type RequestScope } from '@/services/requestScope.server';
-import { serverMemory } from '@/services/serverMemory.server';
 import { STAT_DAYS_KEPT } from '@/services/stats.shared';
 import { expireOnce, hasUpstash, upstash, type UpstashAnswer } from '@/services/upstash.server';
 
@@ -40,26 +39,23 @@ const put = (map: Map<string, number>, id: string, n: number) => {
   else map.delete(id);
 };
 
-const memory = serverMemory('costs', () => ({
-  /** noch nicht im gemeinsamen Zähler; ohne Upstash: alles, was dieser Server gesehen hat */
-  own: new Map<string, number>(),
-  /** gerade unterwegs zum gemeinsamen Zähler */
-  away: new Map<string, number>(),
-  /** Notbremse, ohne Antwort geblieben: vorgemerkt für laufende Anfragen … */
-  doubtful: new Map<string, number>(),
-  /** … und echte Beträge fertiger Anfragen, die noch mit der Tabelle verglichen werden */
-  unproven: new Map<string, number>(),
-  /** letzter bekannter Stand der gemeinsamen Notbremse */
-  known: { id: '', total: 0 },
-  /**
-   * Tabelle: „Tag Feld“ → Summe dieses Servers. Geschickt wird immer die ganze Summe mit einer Kennung des Servers, und
-   * ZADD GT behält die größte. Darum darf dieselbe Meldung mehrmals ankommen, auch in falscher Reihenfolge.
-   */
-  table: new Map<string, number>(),
-  unsaved: new Set<string>(),
-  serverId: '',
-}));
-const { own, away, doubtful, unproven, table, unsaved } = memory;
+/** noch nicht im gemeinsamen Zähler; ohne Upstash: alles, was dieser Server gesehen hat */
+const own = new Map<string, number>();
+/** gerade unterwegs zum gemeinsamen Zähler */
+const away = new Map<string, number>();
+/** Notbremse, ohne Antwort geblieben: vorgemerkt für laufende Anfragen … */
+const doubtful = new Map<string, number>();
+/** … und echte Beträge fertiger Anfragen, die noch mit der Tabelle verglichen werden */
+const unproven = new Map<string, number>();
+/** letzter bekannter Stand der gemeinsamen Notbremse */
+let known = { id: '', total: 0 };
+/**
+ * Tabelle: „Tag Feld“ → Summe dieses Servers. Geschickt wird immer die ganze Summe mit einer Kennung des Servers, und
+ * ZADD GT behält die größte. Darum darf dieselbe Meldung mehrmals ankommen, auch in falscher Reihenfolge.
+ */
+const table = new Map<string, number>();
+const unsaved = new Set<string>();
+let serverId = '';
 
 /** Abzüge, die unterwegs sind, können schon angekommen sein: nicht noch einmal abziehen */
 const waiting = (id: string) =>
@@ -72,8 +68,8 @@ const note = (day: string, field: string, n: number) => {
 
 export function resetCostMemory(): void {
   [own, away, doubtful, unproven, table, unsaved].forEach((m) => m.clear());
-  memory.known = { id: '', total: 0 };
-  memory.serverId = '';
+  known = { id: '', total: 0 };
+  serverId = '';
 }
 
 /** Rechnung einer Anfrage */
@@ -121,12 +117,12 @@ export function holdResult(bill: Bill, cents: number, answers: UpstashAnswer[]):
     const shared = Number(answers[i]?.result ?? NaN);
     const isDay = i === 0;
     if (Number.isFinite(shared)) {
-      if (isDay) memory.known = { id, total: shared };
+      if (isDay) known = { id, total: shared };
       return shared + waiting(id);
     }
     if (!lost) put(own, id, amount);
     if (isDay) alone = hasUpstash();
-    return waiting(id) + (isDay && memory.known.id === id ? memory.known.total : 0);
+    return waiting(id) + (isDay && known.id === id ? known.total : 0);
   });
   // ohne den gemeinsamen Zähler darf jeder Server nur noch einen kleinen Rest ausgeben
   const rest = OUTAGE_CENTS + bill.limit - AI_DAY_CENTS;
@@ -216,7 +212,7 @@ async function flush(now: Date): Promise<void> {
   own.clear();
   batch.forEach(([id, n]) => put(away, id, n));
   // Zufallszahlen gibt es auf dem Server erst während einer Anfrage
-  memory.serverId ||= Math.random().toString(36).slice(2, 10);
+  serverId ||= Math.random().toString(36).slice(2, 10);
   const rows = new Map<string, [field: string, sum: number][]>();
   unsaved.forEach((id) => {
     const [day, field] = id.split(' ');
@@ -225,12 +221,7 @@ async function flush(now: Date): Promise<void> {
   const days = [...rows];
   const commands = [
     ...batch.map(([id, n]) => increase(id, n)),
-    ...days.map(([day, fields]) => [
-      'ZADD',
-      day,
-      'GT',
-      ...fields.flatMap(([f, sum]) => [String(sum), `${f}@${memory.serverId}`]),
-    ]),
+    ...days.map(([day, fields]) => ['ZADD', day, 'GT', ...fields.flatMap(([f, sum]) => [String(sum), `${f}@${serverId}`])]),
   ];
   const debt = unproven.get(today) ?? 0;
   if (debt) commands.push(['ZRANGE', costDayKey(now), '0', '-1', 'WITHSCORES'], ['GET', today]);

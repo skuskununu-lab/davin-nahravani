@@ -24,10 +24,8 @@ afterEach(() => {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Route = (request: Request) => Promise<Response>;
-type Shared = { __outfitbuilder?: object };
-/** ein eigener Server: eigene Kopie aller Module und eigener Arbeitsspeicher. ofSameServer = nur eine neue Kopie der Module */
-function server(limitsOn = false, ofSameServer = false) {
-  if (!ofSameServer) delete (globalThis as Shared).__outfitbuilder;
+/** ein eigener Server: eigene Kopie aller Module, also eigener Arbeitsspeicher */
+function server(limitsOn = false) {
   let mod!: {
     tryon: Route;
     detect: Route;
@@ -194,18 +192,6 @@ test('nacheinander auf 3 Servern: alle sehen dieselbe Summe', async () => {
   }
   expect(w.state.ai).toBe(6);
   expect(w.brake()).toBeCloseTo(300);
-});
-
-test('ohne Upstash: jeder Weg hat seine eigene Kopie der Dateien (so packt Expo), die Bremse zählt trotzdem zusammen', async () => {
-  const w = world({ upstash: false, answer: () => Response.json(imageFor(299)) });
-  const pictures = server();
-  const outfits = server(false, true);
-  await pictures.tryon(image());
-  await wait(5);
-  const ask = async (s: typeof outfits) => (await s.scoped(() => s.guard(post('stylist', {}), 'stylist'))())?.status ?? 'erlaubt';
-  expect(await ask(outfits)).toBe(429);
-  expect(await ask(server())).toBe('erlaubt');
-  expect(w.state.ai).toBe(1);
 });
 
 describe('Upstash fällt aus', () => {
