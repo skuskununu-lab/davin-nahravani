@@ -1,0 +1,5 @@
+{
+  "NSPhotoLibraryUsageDescription": "Outfitbuilder braucht Zugriff auf deine Fotos, damit du der KI Referenz-Looks und deine eigene Kleidung zeigen kannst.",
+  "NSCameraUsageDescription": "Outfitbuilder braucht die Kamera, damit du deine eigene Kleidung fotografieren kannst.",
+  "NSLocationWhenInUseUsageDescription": "Outfitbuilder nutzt deinen ungefähren Ort nur, um das heutige Wetter für dein Outfit des Tages zu finden."
+}
