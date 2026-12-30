@@ -24,7 +24,8 @@ import {
   type QuotaState,
 } from '@/services/limits';
 import { clientIp, personOf } from '@/services/person.server';
-import { takeSubrequest } from '@/services/subrequests.server';
+import { serverMemory } from '@/services/serverMemory.server';
+import { upstashResults } from '@/services/upstash.server';
 
 const TIMEOUT_MS = 1_500;
 const DAY_S = 24 * 60 * 60;
@@ -33,7 +34,7 @@ const ttl = (key: string) => String(DAY_S * (key.includes(':ip:') ? 2 : 35));
 const KINDS: QuotaKind[] = ['outfits', 'model'];
 
 /** Zähler ohne Upstash (nur dieser Server, bis zum neuen Monat) */
-const memory = { month: '', counts: new Map<string, number>() };
+const memory = serverMemory('quota', () => ({ month: '', counts: new Map<string, number>() }));
 
 export function resetQuotaMemory(): void {
   memory.month = '';
@@ -61,29 +62,6 @@ const keysFor = (kind: QuotaKind | 'refund', now: Date, w: Who) => [
   `q:${kind}:${quotaDay(now)}:ip:${w.ip}`,
 ];
 
-async function upstash(commands: string[][]): Promise<unknown[] | null> {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token || !takeSubrequest('ai')) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(`${url.replace(/\/$/, '')}/pipeline`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(commands),
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { result?: unknown }[];
-    return data.map((d) => d?.result ?? null);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 function memoryFor(now: Date) {
   const month = quotaMonth(now);
   if (memory.month !== month) {
@@ -95,7 +73,13 @@ function memoryFor(now: Date) {
 
 async function add(keys: string[], by: 1 | -1, now: Date): Promise<number[]> {
   const op = by > 0 ? 'INCR' : 'DECR';
-  const res = await upstash(keys.flatMap((k) => [[op, k], ['EXPIRE', k, ttl(k)]]));
+  const res = await upstashResults(
+    keys.flatMap((k) => [
+      [op, k],
+      ['EXPIRE', k, ttl(k)],
+    ]),
+    TIMEOUT_MS,
+  );
   const counts = res && keys.map((_, i) => Number(res[i * 2]));
   if (counts && counts.every(Number.isFinite)) return counts;
   const m = memoryFor(now);
@@ -107,7 +91,7 @@ async function add(keys: string[], by: 1 | -1, now: Date): Promise<number[]> {
 }
 
 async function read(keys: string[], now: Date): Promise<number[]> {
-  const res = await upstash([['MGET', ...keys]]);
+  const res = await upstashResults([['MGET', ...keys]], TIMEOUT_MS);
   const values = Array.isArray(res?.[0]) ? (res[0] as unknown[]) : null;
   if (values) return keys.map((_, i) => Number(values[i] ?? 0) || 0);
   const m = memoryFor(now);

@@ -8,7 +8,8 @@ import type { Plan } from '@/services/limits';
  */
 export function clientIp(request: Request): string {
   const h = request.headers;
-  const ip = (h.get('cf-connecting-ip') ?? h.get('x-forwarded-for')?.split(',')[0] ?? h.get('x-real-ip') ?? '')
+  // x-real-ip nennt Expo in der Hosting-Anleitung, der Anfang von x-forwarded-for kann vom Absender stammen (Davin 30.12.)
+  const ip = (h.get('x-real-ip') ?? h.get('cf-connecting-ip') ?? h.get('x-forwarded-for')?.split(',')[0] ?? '')
     .trim()
     .slice(0, 64);
   if (!ip.includes(':') || ip.includes('.')) return ip || 'unknown';

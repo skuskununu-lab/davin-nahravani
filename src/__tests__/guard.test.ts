@@ -4,14 +4,22 @@
  */
 import { POST as search } from '@/app/api/search+api';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
-import { DAILY_LIMITS, guard, resetGuardMemory } from '@/services/guard.server';
+import { resetCostMemory } from '@/services/costs.server';
+import { DAILY_LIMITS, guard as rawGuard, resetGuardMemory } from '@/services/guard.server';
 import { LIMITS } from '@/services/limits';
+import { clientIp } from '@/services/person.server';
+import { scoped } from '@/services/requestScope.server';
+import { resetUpstash } from '@/services/upstash.server';
 
 const realFetch = global.fetch;
 const switchNow = LIMITS.on;
+/** wie in einer echten Anfrage: danach wird umgebucht, was vorgemerkt war */
+const guard = (...args: Parameters<typeof rawGuard>) => scoped(() => rawGuard(...args))();
 beforeEach(() => {
   LIMITS.on = true;
   resetGuardMemory();
+  resetCostMemory();
+  resetUpstash();
 });
 afterEach(() => {
   LIMITS.on = switchNow;
@@ -55,26 +63,32 @@ test('viele neue Geräte-Nummern von einer IP helfen nicht über das IP-Limit', 
   for (let i = 0; i < DAILY_LIMITS.tryon * 6; i++) {
     if (await guard(req(app(`device-${i}-xxxx`)), 'tryon', day)) blocked++;
   }
-  expect(blocked).toBeGreaterThan(0);
+  expect(blocked).toBe(DAILY_LIMITS.tryon);
 });
 
 test('mit Upstash: ein Abruf zählt Gerät und IP gemeinsam; ist Upstash weg, läuft die App weiter', async () => {
   process.env.UPSTASH_REDIS_REST_URL = 'https://redis.example';
   process.env.UPSTASH_REDIS_REST_TOKEN = 'tok';
-  const calls: { url: string; body: string }[] = [];
-  global.fetch = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
-    calls.push({ url: String(url), body: String(init?.body) });
-    return Response.json([{ result: 3 }, { result: 1 }, { result: 3 }, { result: 1 }]);
-  }) as typeof fetch;
-  expect(await guard(req(app()), 'stylist')).toBeNull();
+  const calls: { url: string; commands: string[][] }[] = [];
+  /** Upstash antwortet auf jeden Zähler mit `count` */
+  const answerWith = (count: number) => {
+    global.fetch = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const commands = JSON.parse(String(init?.body)) as string[][];
+      calls.push({ url: String(url), commands });
+      return Response.json(commands.map(([cmd]) => ({ result: cmd === 'HINCRBY' ? count : 1 })));
+    }) as typeof fetch;
+  };
+  answerWith(3);
+  expect(await guard(req(app()), 'search')).toBeNull();
   expect(calls).toHaveLength(1);
   expect(calls[0].url).toBe('https://redis.example/pipeline');
-  expect(JSON.parse(calls[0].body)[0][0]).toBe('INCR');
+  expect(calls[0].commands.map(([cmd]) => cmd)).toEqual(['HINCRBY', 'HINCRBY', 'EXPIRE']);
+  // das Ablaufdatum hat Upstash bestätigt, danach sind es nur noch die zwei Zähler
+  expect(await guard(req(app()), 'search')).toBeNull();
+  expect(calls[1].commands.map(([cmd]) => cmd)).toEqual(['HINCRBY', 'HINCRBY']);
 
-  global.fetch = jest.fn(async () =>
-    Response.json([{ result: DAILY_LIMITS.stylist + 1 }, { result: 1 }, { result: 1 }, { result: 1 }]),
-  ) as typeof fetch;
-  expect((await guard(req(app()), 'stylist'))?.status).toBe(429);
+  answerWith(DAILY_LIMITS.search + 1);
+  expect((await guard(req(app()), 'search'))?.status).toBe(429);
 
   global.fetch = jest.fn(async () => {
     throw new Error('down');
@@ -91,4 +105,12 @@ test('Route /api/search: ohne Erkennungszeichen kein Channel3-Abruf', async () =
   );
   expect(res.status).toBe(403);
   expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test('Internet-Adresse: zuerst das Feld, das Expo dafür nennt; der Absender kann es nicht mit eigenen Angaben überdecken', () => {
+  const ip = (headers: Record<string, string>) => clientIp(new Request('http://x', { headers }));
+  expect(ip({ 'x-forwarded-for': '6.6.6.6, 1.2.3.4', 'x-real-ip': '1.2.3.4' })).toBe('1.2.3.4');
+  expect(ip({ 'cf-connecting-ip': '5.5.5.5', 'x-real-ip': '1.2.3.4' })).toBe('1.2.3.4');
+  expect(ip({ 'x-forwarded-for': '1.2.3.4, 10.0.0.1' })).toBe('1.2.3.4');
+  expect(ip({})).toBe('unknown');
 });

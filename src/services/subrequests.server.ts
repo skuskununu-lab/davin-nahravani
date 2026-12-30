@@ -7,7 +7,7 @@
 import { resetScope, scope } from './requestScope.server';
 
 const TOTAL_LIMIT = 10;
-const SEARCH_LIMIT = 6;
+const SEARCH_LIMIT = 7;
 
 /** Abrufe der laufenden Anfrage */
 export function subrequestsUsed(): number {

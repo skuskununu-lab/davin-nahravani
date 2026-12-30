@@ -46,7 +46,7 @@ test('zählt nur bekannte Ereignisse, ohne Gerät oder Person; Posteingang zeigt
     }),
   );
   expect(res.status).toBe(200);
-  const stats = sent.find((c) => c.some(([cmd]) => cmd === 'HINCRBY'))!;
+  const stats = sent.find((c) => c.some(([cmd, key]) => cmd === 'HINCRBY' && !key.startsWith('rl:')))!;
   const text = JSON.stringify(stats);
   expect(text).toContain('outfits_created');
   expect(text).toContain('app_open:ios');

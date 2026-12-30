@@ -52,6 +52,8 @@ test('Meldung landet in Upstash (Liste inbox:report, gekürzt)', async () => {
   });
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ ok: true, stored: true });
+  // höchstens 30 Bilder behalten, sonst ist der Gratis-Speicher voll und kein Zähler geht mehr
+  expect((bodies as string[][][]).flat()).toContainEqual(['LTRIM', 'inbox:report', '0', '29']);
   const push = (bodies as string[][][]).flat().find((c) => c[0] === 'LPUSH')!;
   expect(push[1]).toBe('inbox:report');
   const entry = JSON.parse(push[2]);

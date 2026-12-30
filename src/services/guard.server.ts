@@ -2,19 +2,20 @@
  * Schutz der kostenpflichtigen Server-Routen (Davin 17.12., Fehler F1):
  *  1. nur Anfragen mit dem Erkennungszeichen der App (appAccess.ts), sonst 403
  *  2. Tageslimit pro Gerät und pro Internet-Anschluss (IP), sonst 429
- *  3. bei KI-Routen: Notbremse für alle zusammen und Kostendeckel je Gerät (limits.ts), gerechnet aus den echten Kosten
+ *  3. bei KI-Routen: Notbremse für alle zusammen und Kostendeckel je Konto oder Gerät (limits.ts). Der Betrag wird vorher
+ *     vorgemerkt und danach auf die echten Kosten umgebucht (costs.server.ts)
  * Gezählt wird in Upstash (UPSTASH_REDIS_REST_URL/_TOKEN auf expo.dev), gemeinsam für alle Server.
  * Ohne Upstash zählt jeder Server für sich (schwächer, aber besser als nichts).
- * Ist der Zähler gerade nicht erreichbar, lassen wir die Anfrage durch (die App soll nicht ausfallen).
+ * Ist der Zähler gerade nicht erreichbar, läuft die App weiter, bezahlte KI aber nur noch für einen kleinen Rest.
  */
 import { isAdmin, noLimit } from '@/services/admin.server';
 import { APP_HEADER, APP_TOKEN, DEVICE_HEADER, DEVICE_ID_PATTERN } from '@/services/appAccess';
-import { costReads, costSoFar, saveCosts } from '@/services/costs.server';
-import { AI_DAY_CENTS, AI_PERSON_CENTS, quotaState, USAGE_LIMITS } from '@/services/limits';
+import { holdCommands, holdResult, newBill, saveCosts } from '@/services/costs.server';
+import { AI_PERSON_CENTS, LAST_ROUND_DAY_CENTS, quotaState, RESERVE_CENTS, USAGE_LIMITS } from '@/services/limits';
 import { clientIp, personOf } from '@/services/person.server';
 import { dayLimitReached, quotaReached } from '@/services/quota.server';
 import { scope } from '@/services/requestScope.server';
-import { takeSubrequest } from '@/services/subrequests.server';
+import { expireOnce, upstash } from '@/services/upstash.server';
 
 export type GuardedRoute =
   | 'stylist'
@@ -60,6 +61,8 @@ export const DAILY_LIMITS: Record<GuardedRoute, number> = {
 const IP_FACTOR = 5;
 /** hier läuft bezahlte KI */
 const AI_ROUTES: GuardedRoute[] = ['stylist', 'closet', 'photo-check', 'tryon', 'wardrobe-detect'];
+/** die gehören zu einer angefangenen Runde und dürfen noch etwas über die Notbremse */
+const LAST_ROUND_ROUTES: GuardedRoute[] = ['photo-check', 'search'];
 /** so viele Cent darf die Foto-Prüfung über den Deckel: eine angefangene Runde wird noch fertig */
 const LAST_ROUND_CENTS = 5;
 const TIMEOUT_MS = 1_500;
@@ -71,38 +74,6 @@ const memory = { day: '', counts: new Map<string, number>() };
 export function resetGuardMemory(): void {
   memory.day = '';
   memory.counts.clear();
-}
-
-/** zählt mit; reads = Befehle, die im selben Abruf nur nachsehen */
-async function countUpstash(keys: string[], reads: string[][]): Promise<{ counts: number[]; seen: unknown[] } | null> {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token || !takeSubrequest('ai')) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(`${url.replace(/\/$/, '')}/pipeline`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify([
-        ...keys.flatMap((k) => [
-          ['INCR', k],
-          ['EXPIRE', k, String(TWO_DAYS)],
-        ]),
-        ...reads,
-      ]),
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { result?: unknown }[];
-    const counts = keys.map((_, i) => Number(data[i * 2]?.result));
-    if (!counts.every(Number.isFinite)) return null;
-    return { counts, seen: data.slice(keys.length * 2).map((d) => d?.result) };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 function countMemory(keys: string[], day: string): number[] {
@@ -123,25 +94,40 @@ export async function guard(request: Request, route: GuardedRoute, now = new Dat
   if (request.headers.get(APP_HEADER) !== APP_TOKEN || !DEVICE_ID_PATTERN.test(device)) {
     return Response.json({ error: { reason: 'auth', message: 'forbidden' } }, { status: 403 });
   }
+  const s = scope();
   const ai = AI_ROUTES.includes(route);
-  if (ai) scope().after = (s) => saveCosts(s, route, device);
-  if (isAdmin(request)) return null;
-  const day = now.toISOString().slice(0, 10);
-  const keys = [`rl:${route}:${day}:d:${device}`, `rl:${route}:${day}:ip:${clientIp(request)}`];
-  const answer = await countUpstash(keys, ai ? costReads(device, now) : []);
-  const [perDevice, perIp] = answer?.counts ?? countMemory(keys, day);
-  const limit = DAILY_LIMITS[route];
-  const free = noLimit(request);
-  if ((perDevice > limit && !free) || perIp > limit * IP_FACTOR) return dayLimitReached();
-  if (!ai) return null;
-  const spent = costSoFar(answer?.seen ?? [], device, now);
-  if (spent.day > AI_DAY_CENTS) {
-    console.error(`[kosten] Notbremse: heute schon ${Math.round(spent.day)} US-Cent, bis Mitternacht (UTC) keine KI mehr`);
-    return dayLimitReached();
+  if (ai || route === 'search') s.after = (done) => saveCosts(done, route);
+  if (isAdmin(request)) {
+    s.bill = newBill(null, Infinity, now);
+    return null;
   }
-  if (free) return null;
-  const { plan } = await personOf(request);
-  if (spent.device <= AI_PERSON_CENTS[plan] + (route === 'photo-check' ? LAST_ROUND_CENTS : 0)) return null;
+  const free = noLimit(request);
+  // angemeldet zählt das Konto, egal auf welchem Gerät
+  const person = ai && !free ? await personOf(request) : null;
+  const bill = newBill(
+    person && (person.uid ? `u:${person.uid}` : `d:${device}`),
+    LAST_ROUND_ROUTES.includes(route) ? LAST_ROUND_DAY_CENTS : 0,
+    now,
+  );
+  s.bill = bill;
+
+  // alles in einem Abruf: Anfragen zählen und die Kosten vormerken
+  const day = now.toISOString().slice(0, 10);
+  const key = `rl:${day}`;
+  // ohne Tageslimits zählt nur der Anschluss
+  const fields = [`${route}:ip:${clientIp(request)}`, ...(free ? [] : [`${route}:d:${device}`])];
+  const counting = [...fields.map((f) => ['HINCRBY', key, f, '1']), ...expireOnce(key, TWO_DAYS)];
+  const cents = RESERVE_CENTS[route] ?? 0;
+  const answers = (await upstash([...counting, ...(ai ? holdCommands(bill, cents) : [])], TIMEOUT_MS)) ?? [];
+  const spent = ai ? holdResult(bill, cents, answers.slice(counting.length)) : null;
+
+  const shared = fields.map((_, i) => Number(answers[i]?.result ?? NaN));
+  const [perIp, perDevice = 0] = shared.every(Number.isFinite) ? shared : countMemory(fields, day);
+  if (perDevice > DAILY_LIMITS[route] || perIp > DAILY_LIMITS[route] * IP_FACTOR) return dayLimitReached();
+  if (spent?.tooMuch) return dayLimitReached();
+  if (!spent || !person) return null;
+  const { plan } = person;
+  if (spent.person <= AI_PERSON_CENTS[plan] + (route === 'photo-check' ? LAST_ROUND_CENTS : 0)) return null;
   const kind = route === 'tryon' ? 'model' : 'outfits';
   return quotaReached(quotaState(kind, plan, USAGE_LIMITS[plan][kind]));
 }

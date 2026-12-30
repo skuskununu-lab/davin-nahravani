@@ -40,7 +40,8 @@ export const QUOTA_IP_PER_DAY: Record<QuotaKind, number> = { outfits: 24, model:
 export const EMPTY_REFUNDS: Record<Plan, number> = { free: 4, premium: 20 };
 
 /**
- * Kostendeckel je Gerät und Monat in US-Cent, für alles zusammen (Runden, Bilder, Scans, Chat, Tauschen, Neuversuche).
+ * Kostendeckel je Person (angemeldet das Konto, sonst das Gerät) und Monat in US-Cent, für alles zusammen (Runden,
+ * Bilder, Scans, Chat, Tauschen, Neuversuche).
  * Wer die Limits oben ganz ausnutzt, kommt geschätzt auf 58 bzw. 221: normale Nutzung stößt nie daran.
  */
 export const AI_PERSON_CENTS: Record<Plan, number> = { free: 80, premium: 350 };
@@ -50,6 +51,22 @@ export const AI_PERSON_CENTS: Record<Plan, number> = { free: 80, premium: 350 };
  * Mitternacht Pause. Gilt auch vor dem Release. ZUM RELEASE erhöhen: etwa 300 je 100 aktive Nutzer.
  */
 export const AI_DAY_CENTS = 300;
+/** so viel dürfen Suche und Foto-Prüfung über die Notbremse: eine angefangene Runde wird noch fertig (Davin 30.12.) */
+export const LAST_ROUND_DAY_CENTS = 10;
+/** Upstash antwortet nicht, der gemeinsame Zähler fehlt: so viel darf jeder Server noch ausgeben (dazu LAST_ROUND_DAY_CENTS) */
+export const OUTAGE_CENTS = 20;
+
+/**
+ * So viel US-Cent merkt der Server je Anfrage vor, bevor die KI läuft (danach zählt der echte Betrag): geschätzt etwas mehr,
+ * als eine Anfrage kostet. Ohne Angabe von Google bleibt es bei diesem Betrag. Teurere Modelle: hier erhöhen.
+ */
+export const RESERVE_CENTS: Record<string, number> = {
+  tryon: 6,
+  stylist: 3,
+  closet: 2,
+  'photo-check': 0.5,
+  'wardrobe-detect': 0.3,
+};
 
 /** Was der Server über das Limit sagt */
 export interface QuotaState {

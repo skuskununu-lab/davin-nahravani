@@ -9,11 +9,13 @@ import { POST as tryon } from '@/app/api/tryon+api';
 import { POST as detect } from '@/app/api/wardrobe-detect+api';
 import { centsFor } from '@/services/ai/aiCost';
 import { ADMIN_HEADER, APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
-import { costSoFar, resetCostMemory } from '@/services/costs.server';
+import { costDayKey, costTable, dayCents, dayId, resetCostMemory } from '@/services/costs.server';
 import { guard, resetGuardMemory } from '@/services/guard.server';
 import { AI_DAY_CENTS, AI_PERSON_CENTS, LIMITS, quotaMonth, USAGE_LIMITS } from '@/services/limits';
 import { resetQuotaMemory } from '@/services/quota.server';
+import { scoped } from '@/services/requestScope.server';
 import { defaultRequest } from '@/services/types';
+import { resetUpstash } from '@/services/upstash.server';
 
 const env = { ...process.env };
 const realFetch = global.fetch;
@@ -28,6 +30,7 @@ beforeEach(() => {
   resetCostMemory();
   resetGuardMemory();
   resetQuotaMemory();
+  resetUpstash();
   log = jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -72,14 +75,20 @@ function fakeServices(answer: () => Response = () => Response.json(IMAGE)) {
   const hashes = new Map<string, Map<string, number>>();
   const ttl = new Map<string, number>();
   const state = { down: false, pipelines: 0, ai: 0 };
-  const run = ([cmd, key, a, b]: string[]): unknown => {
+  const run = ([cmd, key, a, b, ...more]: string[]): unknown => {
     const bump = (n: number) => (store.set(key, (store.get(key) ?? 0) + n), store.get(key));
     if (cmd === 'INCR') return bump(1);
     if (cmd === 'DECR') return bump(-1);
     if (cmd === 'INCRBY') return bump(Number(a));
     if (cmd === 'GET') return store.has(key) ? String(store.get(key)) : null;
     if (cmd === 'EXPIRE') return (ttl.set(key, Number(a)), 1);
-    if (cmd === 'HGETALL') return [...(hashes.get(key) ?? [])].flat().map(String);
+    if (cmd === 'ZADD') {
+      const h = hashes.get(key) ?? hashes.set(key, new Map()).get(key)!;
+      for (let i = 0, list = [b, ...more]; i < list.length; i += 2)
+        h.set(list[i + 1], Math.max(h.get(list[i + 1]) ?? 0, Number(list[i])));
+      return 0;
+    }
+    if (cmd === 'HGETALL' || cmd === 'ZRANGE') return [...(hashes.get(key) ?? [])].flat().map(String);
     if (cmd === 'HINCRBY') {
       const h = hashes.get(key) ?? new Map<string, number>();
       hashes.set(key, h.set(a, (h.get(a) ?? 0) + Number(b)));
@@ -96,8 +105,17 @@ function fakeServices(answer: () => Response = () => Response.json(IMAGE)) {
     state.pipelines++;
     return Response.json((JSON.parse(String(init?.body)) as string[][]).map((c) => ({ result: run(c) })));
   }) as typeof fetch;
-  return { store, hashes, ttl, state };
+  /** Tabelle von heute: Feld → Summe */
+  const table = () => costTable([...(hashes.get(costDayKey(new Date())) ?? [])].flat().map(String));
+  return { store, hashes, ttl, state, table };
 }
+
+test('Preise: auch die Ersatz-Modelle der Foto-Prüfung haben einen, ab Januar den neuen', () => {
+  const cents = (name: string, at: string) => centsFor([{ model: name, in: 1_000_000, out: 1_000_000 }], new Date(at));
+  expect(cents('gemini-3.6-flash', '2026-12-31T12:00:00Z')).toBeCloseTo(450);
+  expect(cents('gemini-3.6-flash', '2027-01-01T12:00:00Z')).toBeCloseTo(900);
+  expect(cents('gemini-3.1-flash-lite', '2027-01-01T12:00:00Z')).toBeCloseTo(175);
+});
 
 test('Preise: Bild, Nachdenken und schon bekannte Eingabe werden richtig gerechnet', () => {
   const image = { model: 'gemini-nano-banana-3', in: 4000, out: 800, img: 1120 };
@@ -108,17 +126,17 @@ test('Preise: Bild, Nachdenken und schon bekannte Eingabe werden richtig gerechn
 });
 
 test('ein Bild „Am Model“ steht mit seinen echten Kosten im Server-Log und im Speicher, ohne Gerät in der Tages-Summe', async () => {
-  const { hashes, store, ttl } = fakeServices();
+  const { hashes, store, ttl, table } = fakeServices();
   expect((await model()).status).toBe(200);
   await settle();
   const line = log.mock.calls.map((c) => String(c[0])).find((t) => t.startsWith('[timing]'))!;
   expect(JSON.parse(line.slice(9)).ct).toBeCloseTo(IMAGE_CENTS);
-  const day = `cost:${new Date().toISOString().slice(0, 10)}`;
-  expect(Object.fromEntries(hashes.get(day)!)).toEqual({ tryon: 4560, 'tryon:n': 1 });
-  expect(store.get(`cost:${quotaMonth()}:d:${DEVICE}`)).toBe(4560);
-  expect(JSON.stringify([...hashes])).not.toContain(DEVICE);
-  // jeder Zähler löscht sich von selbst, der mit der Internet-Adresse nach zwei Tagen
-  for (const [key, seconds] of ttl) expect(seconds).toBeLessThanOrEqual((key.includes(':ip:') ? 2 : 400) * 86400);
+  expect(table()).toEqual({ tryon: 4560, 'tryon:n': 1 });
+  expect(store.get(dayId(new Date()))).toBe(4560);
+  expect(hashes.get(`cost:${quotaMonth()}`)!.get(`d:${DEVICE}`)).toBe(4560);
+  expect(JSON.stringify([...hashes.get(costDayKey(new Date()))!])).not.toContain(DEVICE);
+  // jeder Zähler löscht sich von selbst, die mit der Internet-Adresse nach zwei Tagen
+  for (const [key, seconds] of ttl) expect(seconds).toBeLessThanOrEqual((/:ip:|^rl:/.test(key) ? 2 : 400) * 86400);
   expect([...store.keys(), ...hashes.keys()].every((key) => ttl.has(key))).toBe(true);
 });
 
@@ -131,14 +149,15 @@ test('auch ein abgebrochener oder fehlgeschlagener Aufruf steht im Log', async (
 
 test('Admin: ohne Limit, die Kosten zählen trotzdem mit', async () => {
   process.env.ADMIN_CODE = 'a1'.repeat(20);
-  const { hashes } = fakeServices();
+  const { table, store } = fakeServices();
   await model({ [ADMIN_HEADER]: 'a1'.repeat(20) });
   await settle();
-  expect([...hashes.values()][0].get('tryon')).toBe(4560);
+  expect(table().tryon).toBe(4560);
+  expect(store.get(dayId(new Date()))).toBe(4560);
 });
 
 test('Speicher kurz weg: nichts geht verloren, beim nächsten Mal wird nachgetragen', async () => {
-  const { hashes, state } = fakeServices();
+  const { hashes, state, table } = fakeServices();
   state.down = true;
   await model();
   await settle();
@@ -146,8 +165,7 @@ test('Speicher kurz weg: nichts geht verloren, beim nächsten Mal wird nachgetra
   state.down = false;
   await model();
   await settle();
-  expect([...hashes.values()][0].get('tryon')).toBe(2 * 4560);
-  expect([...hashes.values()][0].get('tryon:n')).toBe(2);
+  expect(table()).toEqual({ tryon: 2 * 4560, 'tryon:n': 2 });
 });
 
 test('Posteingang: Tabelle mit Tag und Monat', async () => {
@@ -164,7 +182,8 @@ test('Posteingang: Tabelle mit Tag und Monat', async () => {
 });
 
 describe('Kostendeckel je Gerät und Notbremse für alle', () => {
-  const ask = (path: 'stylist' | 'photo-check' | 'tryon' | 'wardrobe-detect' | 'search') => guard(post(path, {}), path);
+  const ask = (path: 'stylist' | 'photo-check' | 'tryon' | 'wardrobe-detect' | 'search', now?: Date) =>
+    scoped(() => guard(post(path, {}), path, now))();
 
   test('normale Nutzung stößt nie an den Deckel: alle Runden und Bilder zu Preisen ab Januar passen darunter', () => {
     // geschätzt: 2,1 Cent je Runde, 5 Cent je Bild, 13 Cent für Outfit des Tages, Scans und Tauschen
@@ -173,8 +192,8 @@ describe('Kostendeckel je Gerät und Notbremse für alle', () => {
   });
 
   test('Deckel erreicht: freundliche Meldung statt KI, eine angefangene Runde wird fertig, Suchen gehen weiter', async () => {
-    const { store } = fakeServices();
-    store.set(`cost:${quotaMonth()}:d:${DEVICE}`, AI_PERSON_CENTS.free * 1000 + 1);
+    const { hashes } = fakeServices();
+    hashes.set(`cost:${quotaMonth()}`, new Map([[`d:${DEVICE}`, AI_PERSON_CENTS.free * 1000 + 1]]));
     const stop = await ask('stylist');
     expect(stop?.status).toBe(429);
     expect(await stop!.json()).toMatchObject({ error: { reason: 'quota' }, quota: { kind: 'outfits', remaining: 0 } });
@@ -189,25 +208,20 @@ describe('Kostendeckel je Gerät und Notbremse für alle', () => {
 
   test('Notbremse: über dem Tagesbetrag läuft keine KI mehr, auch vor dem Release; am nächsten Tag wieder', async () => {
     LIMITS.on = false;
-    const { hashes, state } = fakeServices();
-    hashes.set(
-      `cost:${new Date().toISOString().slice(0, 10)}`,
-      new Map([
-        ['stylist', AI_DAY_CENTS * 1000 + 1],
-        ['stylist:n', 9],
-      ]),
-    );
+    const { store, state } = fakeServices();
+    store.set(dayId(new Date()), AI_DAY_CENTS * 1000);
     const res = await model();
     expect(res.status).toBe(429);
     expect(await res.json()).toMatchObject({ error: { reason: 'rate' } });
     expect(state.ai).toBe(0);
     expect(await ask('search')).toBeNull();
-    expect(await guard(post('tryon', {}), 'tryon', new Date(Date.now() + 86400_000))).toBeNull();
+    expect(await ask('tryon', new Date(Date.now() + 86400_000))).toBeNull();
   });
 
-  test('Anzahl und Google-Suchen zählen nicht als Geld', () => {
-    const now = new Date();
-    expect(costSoFar([['stylist', '1500', 'stylist:n', '999999', 'google:n', '999999'], null], DEVICE, now).day).toBe(1.5);
+  test('Tabelle: Summe über alle Server, eine Anzahl ist kein Geld', () => {
+    const sums = costTable(['stylist@a', '1500', 'stylist@b', '500', 'stylist:n@a', '999999', 'google:n@b', '999999']);
+    expect(sums).toEqual({ stylist: 2000, 'stylist:n': 999999, 'google:n': 999999 });
+    expect(dayCents(sums)).toBe(2);
   });
 
   test('ohne Upstash bremst jeder Server für sich', async () => {
@@ -256,9 +270,9 @@ test('Frage im Chat ohne neue Outfits zählt nicht als Runde, eine echte Runde s
 
 test('Schrank-Scan wird mit seinen Kosten mitgeschrieben', async () => {
   const usageMetadata = { promptTokenCount: 1000, candidatesTokenCount: 100 };
-  const { hashes } = fakeServices(() => Response.json({ candidates: [{ content: { parts: [{ text: '{}' }] } }], usageMetadata }));
+  const { table } = fakeServices(() => Response.json({ candidates: [{ content: { parts: [{ text: '{}' }] } }], usageMetadata }));
   await detect(post('wardrobe-detect', { imageBase64: 'QUJD' }));
   await settle();
-  expect([...hashes.values()][0].get('wardrobe-detect')).toBeGreaterThan(0);
-  expect([...hashes.values()][0].get('wardrobe-detect:n')).toBe(1);
+  expect(table()['wardrobe-detect']).toBeGreaterThan(0);
+  expect(table()['wardrobe-detect:n']).toBe(1);
 });

@@ -1,13 +1,14 @@
 /**
  * Posteingang für Davin: gemeldete KI-Bilder („Am Model“) und Feedback aus der App (Davin 20.12.).
  * Gespeichert in Upstash (dieselben zwei Einträge wie für die Foto-Prüfungen auf expo.dev),
- * je Art die neuesten MAX_ENTRIES. Ansehen: /api/inbox?token=… (INBOX_TOKEN auf expo.dev).
+ * je Art höchstens MAX_ENTRIES, die neuesten. Ansehen: /api/inbox?token=… (INBOX_TOKEN auf expo.dev).
  * Ohne Upstash landet jede Meldung trotzdem im Server-Protokoll (expo.dev → Hosting → Logs), ohne Bild.
  */
-import { takeSubrequest } from '@/services/subrequests.server';
+import { hasUpstash, upstashResults } from '@/services/upstash.server';
 
 export type InboxKind = 'report' | 'feedback';
-export const MAX_ENTRIES = 500;
+/** ein gemeldetes Bild hat bis zu 2,8 MB, der Gratis-Speicher 256 MB: nur so viele behalten, sonst steht alles still */
+export const MAX_ENTRIES: Record<InboxKind, number> = { report: 30, feedback: 500 };
 const TIMEOUT_MS = 3_000;
 
 export interface InboxEntry {
@@ -15,31 +16,10 @@ export interface InboxEntry {
   [key: string]: unknown;
 }
 
-export function hasInboxStore(): boolean {
-  return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
-}
+export const hasInboxStore = hasUpstash;
 
-/** mehrere Upstash-Befehle in einem Abruf (auch für den gemeinsamen Outfit-Vorrat) */
-export async function pipeline(commands: string[][]): Promise<unknown[] | null> {
-  if (!hasInboxStore() || !takeSubrequest('ai')) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(`${process.env.UPSTASH_REDIS_REST_URL!.replace(/\/$/, '')}/pipeline`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(commands),
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { result?: unknown }[];
-    return data.map((d) => d.result);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+/** mehrere Upstash-Befehle in einem Abruf (auch für den gemeinsamen Outfit-Vorrat); null = hat nicht geklappt */
+export const pipeline = (commands: string[][]): Promise<unknown[] | null> => upstashResults(commands, TIMEOUT_MS);
 
 /** Antwort auf HGETALL: Upstash schickt Feld und Wert abwechselnd in einer Liste */
 export function hashOf(result: unknown): Record<string, string> {
@@ -56,7 +36,7 @@ export async function addToInbox(kind: InboxKind, entry: InboxEntry): Promise<bo
   const key = `inbox:${kind}`;
   const result = await pipeline([
     ['LPUSH', key, JSON.stringify(entry)],
-    ['LTRIM', key, '0', String(MAX_ENTRIES - 1)],
+    ['LTRIM', key, '0', String(MAX_ENTRIES[kind] - 1)],
   ]);
   return result !== null;
 }

@@ -9,6 +9,7 @@
  * Schlüssel: CHANNEL3_API_KEY in der Datei `.env` (siehe README).
  * Kostenlos: 1.000 Suchen pro Monat.
  */
+import { holdChannel3 } from '@/services/costs.server';
 import { loadCached, saveCached } from '@/services/photoStore.server';
 import { takeSubrequest } from '@/services/subrequests.server';
 import { BABY_WORD } from '@/services/ai/intent';
@@ -440,6 +441,7 @@ export function channel3Provider(config: Channel3Config): ProductProvider {
         body: JSON.stringify(body),
       });
     };
+    if (!(await holdChannel3())) throw new ProductSourceError('credits', 'Channel3 paused until tomorrow');
     let res: Response;
     try {
       res = await send();

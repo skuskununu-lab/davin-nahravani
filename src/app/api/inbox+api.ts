@@ -2,8 +2,8 @@
  * GET /api/inbox?token=… – Davins Posteingang: gemeldete KI-Bilder und Feedback, neueste zuerst, dazu KI-Kosten und Nutzung.
  * Nur mit dem geheimen INBOX_TOKEN (steht nur auf expo.dev). Im Browser öffnen.
  */
-import { SEARCH_CENTS, SEARCHES_FREE } from '@/services/ai/aiCost';
-import { costDayKey, dayCents } from '@/services/costs.server';
+import { CHANNEL3_CENTS, CHANNEL3_FREE, SEARCH_CENTS, SEARCHES_FREE } from '@/services/ai/aiCost';
+import { costDayKey, costTable, dayCents, dayId } from '@/services/costs.server';
 import { hashOf, hasInboxStore, listInbox, pipeline, type InboxEntry } from '@/services/inbox.server';
 import { AI_DAY_CENTS } from '@/services/limits';
 import { STAT_EVENTS, statsKey } from '@/services/stats.shared';
@@ -66,6 +66,10 @@ const COST_COLUMNS: [route: string, title: string, count?: string][] = [
   ['tryon', 'Am Model', 'Bilder'],
   ['closet', 'Schrank-Outfits', 'Runden'],
   ['wardrobe-detect', 'Schrank-Scan', 'Teile'],
+  ['google', 'Google-Suchen', 'Suchen'],
+  ['channel3', 'Channel3', 'Suchen'],
+  // die KI hat keine Angabe geschickt: vorsichtiger Betrag (RESERVE_CENTS in limits.ts)
+  ['unsure', 'Ohne Angabe (geschätzt)'],
 ];
 const dollar = (cents: number) => `${(cents / 100).toFixed(2)} $`;
 
@@ -73,29 +77,32 @@ const dollar = (cents: number) => `${(cents / 100).toFixed(2)} $`;
 async function costHtml(now = new Date()): Promise<string> {
   const first = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
   const days: string[] = [];
-  for (let at = now.getTime(); at >= first; at -= 86400_000) days.push(costDayKey(new Date(at)));
-  const result = await pipeline(days.map((key) => ['HGETALL', key]));
+  for (let at = now.getTime(); at >= first; at -= 86400_000) days.push(new Date(at).toISOString().slice(0, 10));
+  const result = await pipeline([
+    ...days.map((day) => ['ZRANGE', costDayKey(new Date(day)), '0', '-1', 'WITHSCORES']),
+    ['GET', dayId(now)],
+  ]);
   if (!result) return '<p>Keine Kosten-Tabelle (Upstash nicht erreichbar oder nicht eingerichtet).</p>';
-  const rows = days.map((_, i) => hashOf(result[i]));
+  const rows = days.map((_, i) => costTable(result[i]));
   const cell = (v: string | number) => `<td>${esc(v)}</td>`;
-  const line = (title: string, list: Record<string, string>[]) => {
-    const sum = (field: string) => list.reduce((n, r) => n + (Number(r[field]) || 0), 0);
+  const line = (title: string, list: Record<string, number>[]) => {
+    const sum = (field: string) => list.reduce((n, r) => n + (r[field] ?? 0), 0);
     const cols = COST_COLUMNS.map(([route, , count]) => cell(dollar(sum(route) / 1000)) + (count ? cell(sum(`${route}:n`)) : ''));
     const total = list.reduce((n, r) => n + dayCents(r), 0);
-    return `<tr>${cell(title)}<td><b>${dollar(total)}</b></td>${cols.join('')}${cell(sum('google:n'))}</tr>`;
+    return `<tr>${cell(title)}<td><b>${dollar(total)}</b></td>${cols.join('')}</tr>`;
   };
   const titles = COST_COLUMNS.map(([, title, count]) => `<th>${title}</th>${count ? `<th>${count}</th>` : ''}`).join('');
-  const months = [...new Set(days.map((key) => key.slice(5, 12)))].map((month) =>
+  const months = [...new Set(days.map((day) => day.slice(0, 7)))].map((month) =>
     line(
       `Monat ${month}`,
-      rows.filter((_, i) => days[i].includes(month)),
+      rows.filter((_, i) => days[i].startsWith(month)),
     ),
   );
-  return `<p>Gerechnet aus den Zahlen in Googles Antworten und der Preisliste, in US-Dollar ohne Steuer. Die Rechnung von Google gilt.
-Google-Suchen: ${SEARCHES_FREE} im Monat sind frei, jede weitere kostet ${SEARCH_CENTS} Cent extra (nicht in der Summe).
-Notbremse: ab ${dollar(AI_DAY_CENTS)} am Tag macht die KI Pause.</p>
-<div style="overflow-x:auto"><table><tr><th>Tag</th><th>Gesamt</th>${titles}<th>Google-Suchen</th></tr>${months.join('')}${days
-    .map((key, i) => (Object.keys(rows[i]).length ? line(key.slice(5), [rows[i]]) : ''))
+  return `<p>Gerechnet aus den Zahlen in Googles Antworten und der Preisliste, in US-Dollar ohne Steuer. Die Rechnungen der Anbieter gelten.
+Im Monat sind ${SEARCHES_FREE} Google-Suchen frei, jede weitere kostet ${SEARCH_CENTS} Cent. Bei Channel3 sind ${CHANNEL3_FREE} frei, danach ${CHANNEL3_CENTS} Cent.
+Notbremse: ab ${dollar(AI_DAY_CENTS)} am Tag macht die KI Pause. Heute gebucht, mit allem, was gerade läuft: <b>${dollar((Number(result[days.length]) || 0) / 1000)}</b></p>
+<div style="overflow-x:auto"><table><tr><th>Tag</th><th>Gesamt</th>${titles}</tr>${months.join('')}${days
+    .map((day, i) => (Object.keys(rows[i]).length ? line(day, [rows[i]]) : ''))
     .join('')}</table></div>`;
 }
 

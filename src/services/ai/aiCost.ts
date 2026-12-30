@@ -1,11 +1,14 @@
 /**
  * Geschätzte KI-Kosten einer Outfit-Anfrage (Davin 22.12.: Kosten je Schritt mitschreiben, nichts erfinden).
  * Tokens sind echte Zahlen aus Googles Antwort, die Cent sind daraus gerechnet: Listenpreise von
- * ai.google.dev/gemini-api/docs/pricing, geprüft am 29.12.2026, in $ je 1 Mio. Tokens [Eingabe, Ausgabe, Bild].
+ * ai.google.dev/gemini-api/docs/pricing, geprüft am 30.12.2026, in $ je 1 Mio. Tokens [Eingabe, Ausgabe, Bild].
  */
 const PRICES: Record<string, [number, number, number?]> = {
   'gemini-3.8-flash': [0.75, 3.75],
   'gemini-3-flash-preview': [0.5, 3],
+  // Ersatz der Foto-Prüfung (photoCheck.server.ts)
+  'gemini-3.6-flash': [0.75, 3.75],
+  'gemini-3.1-flash-lite': [0.25, 1.5],
   'gemini-3.5-flash-lite': [0.3, 2.5],
   // Foto-Prüfung, Antworten sind kostenlos (geprüft am 23.12.2026)
   'gemini-decision-2': [0.1, 0],
@@ -13,7 +16,7 @@ const PRICES: Record<string, [number, number, number?]> = {
   'gemini-nano-banana-3': [1.5, 7.5, 30],
 };
 /** ab 1.1.2027 laut Google doppelt so teuer */
-const PRICES_2027: Record<string, [number, number]> = { 'gemini-3.8-flash': [1.5, 7.5] };
+const PRICES_2027: Record<string, [number, number]> = { 'gemini-3.8-flash': [1.5, 7.5], 'gemini-3.6-flash': [1.5, 7.5] };
 
 /** was Google von der Eingabe schon kannte, kostet nur ein Zehntel */
 const CACHED_SHARE = 0.1;
@@ -21,6 +24,9 @@ const CACHED_SHARE = 0.1;
 /** Google-Suche der Stil-Recherche: 5.000 im Monat frei, danach 14 $ je 1.000 (alle Nutzer zusammen) */
 export const SEARCHES_FREE = 5_000;
 export const SEARCH_CENTS = 1.4;
+/** Channel3, die Reserve der Produktsuche: 1.000 im Monat frei, danach 7 $ je 1.000 */
+export const CHANNEL3_FREE = 1_000;
+export const CHANNEL3_CENTS = 0.7;
 
 export interface AiTokens {
   model: string;

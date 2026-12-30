@@ -13,6 +13,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { deferTask } from 'expo-server';
 
 import { centsFor, type AiTokens } from '@/services/ai/aiCost';
+import type { Bill } from '@/services/costs.server';
 
 /** ein einzelner Gemini-Aufruf dieser Anfrage (auch abgebrochene: Google kann sie trotzdem berechnen) */
 export interface AiCall extends AiTokens {
@@ -41,18 +42,22 @@ export interface RequestScope {
   tokens: Record<string, { in: number; out: number }>;
   /** Google-Suchen der Stil-Recherche */
   searches: number;
+  /** Channel3-Suchen (nach dem Gratis-Kontingent bezahlt) */
+  channel3: number;
   calls: AiCall[];
   photo: { error: string | null; model?: string; raw?: unknown };
   searchErrors: string[];
   steps: StepTime[];
   /** stückweise Antwort: ist fertig, wenn alles geschrieben ist (erst dann stimmen die Messwerte) */
   open?: Promise<unknown>;
+  /** was für diese Anfrage schon in der Notbremse vorgemerkt ist (costs.server.ts) */
+  bill?: Bill;
   /** läuft nach der Antwort, wenn alle Messwerte feststehen (Kosten speichern, costs.server.ts) */
   after?: (s: RequestScope) => Promise<unknown>;
 }
 
 export function newScope(): RequestScope {
-  return { subrequests: 0, tokens: {}, searches: 0, calls: [], photo: { error: null }, searchErrors: [], steps: [] };
+  return { subrequests: 0, tokens: {}, searches: 0, channel3: 0, calls: [], photo: { error: null }, searchErrors: [], steps: [] };
 }
 
 const store = new AsyncLocalStorage<RequestScope>();

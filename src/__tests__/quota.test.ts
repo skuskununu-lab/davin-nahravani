@@ -6,17 +6,22 @@ import { GET as quotaRoute, POST as emptyRoundRoute } from '@/app/api/quota+api'
 import { POST as tryon } from '@/app/api/tryon+api';
 import { createSession } from '@/services/account/session.server';
 import { ADMIN_HEADER, APP_HEADER, APP_TOKEN, DEVICE_HEADER } from '@/services/appAccess';
-import { DAILY_LIMITS, guard, resetGuardMemory } from '@/services/guard.server';
+import { resetCostMemory } from '@/services/costs.server';
+import { DAILY_LIMITS, guard as rawGuard, resetGuardMemory } from '@/services/guard.server';
 import { EMPTY_REFUNDS, LIMITS, QUOTA_IP_PER_DAY, quotaDay, quotaMonth, USAGE_LIMITS } from '@/services/limits';
 import { peekQuota, quotaReached, refundEmptyRound, resetQuotaMemory, takeQuota } from '@/services/quota.server';
+import { scoped } from '@/services/requestScope.server';
 
 const realFetch = global.fetch;
 const switchNow = LIMITS.on;
+/** wie in einer echten Anfrage: danach wird umgebucht, was vorgemerkt war */
+const guard = (...args: Parameters<typeof rawGuard>) => scoped(() => rawGuard(...args))();
 beforeEach(() => {
   // so gilt es ab dem Release; wie es bis dahin ist, steht ganz unten
   LIMITS.on = true;
   resetQuotaMemory();
   resetGuardMemory();
+  resetCostMemory();
 });
 afterEach(() => {
   LIMITS.on = switchNow;
@@ -100,6 +105,20 @@ describe('Runde ohne ein einziges Outfit (Davin 24.12.: fehlgeschlagene Runden k
     expect((await post({ 'x-forwarded-for': '1.2.3.4' })).status).toBe(403);
     expect(await (await post(headers())).json()).toMatchObject({ quota: { kind: 'outfits', remaining: FREE } });
   });
+});
+
+test('Gratis-Kontingent bei Upstash leer (Fehler je Befehl, Status 200): die Limits gelten trotzdem, der Server zählt selbst', async () => {
+  process.env.UPSTASH_REDIS_REST_URL = 'https://redis.test';
+  process.env.UPSTASH_REDIS_REST_TOKEN = 't';
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  global.fetch = jest.fn(async (_url: unknown, init?: RequestInit) =>
+    Response.json((JSON.parse(String(init?.body)) as unknown[]).map(() => ({ error: 'ERR max requests limit exceeded' }))),
+  ) as unknown as typeof fetch;
+  // jede echte Anfrage hat ihr eigenes Abruf-Budget
+  const take = scoped(() => takeQuota(req(), 'outfits', DAY));
+  for (let i = 0; i < FREE; i++) expect((await take()).ok).toBe(true);
+  expect((await take()).ok).toBe(false);
+  expect((await scoped(() => peekQuota(req(), DAY))()).outfits.remaining).toBe(0);
 });
 
 test('neue Geräte-Nummer hilft angemeldet nicht (Konto zählt), IP fängt Neu-Installieren ab', async () => {

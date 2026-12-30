@@ -671,7 +671,7 @@ describe('Abruf-Grenze (EAS Hosting)', () => {
     for (let i = 0; i < 12; i++) {
       await provider.search({ gender: 'men', slot: 'top', text: `q${i}` }).catch(() => []);
     }
-    expect((fetchImpl as unknown as jest.Mock).mock.calls.length).toBe(6);
+    expect((fetchImpl as unknown as jest.Mock).mock.calls.length).toBe(7);
     expect(takeSubrequest('ai')).toBe(true);
   });
 });
